@@ -7,6 +7,7 @@ import 'models/downstream.dart';
 import 'models/rule.dart';
 import 'providers/connection_provider.dart';
 import 'providers/local_mode_provider.dart';
+import 'providers/theme_provider.dart';
 import 'screens/about/about_screen.dart';
 import 'screens/aliases/alias_list.dart';
 import 'screens/connect_screen.dart';
@@ -215,13 +216,15 @@ class TresorApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final themeMode = ref.watch(themeModeProvider);
+
     return MaterialApp.router(
       routerConfig: appRouter,
       debugShowCheckedModeBanner: false,
       title: 'TresorOne',
       theme: lightTheme,
       darkTheme: darkTheme,
-      themeMode: ThemeMode.system,
+      themeMode: themeMode,
     );
   }
 }
