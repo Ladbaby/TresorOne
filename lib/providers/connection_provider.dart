@@ -217,13 +217,17 @@ class ConnectionNotifier extends _$ConnectionNotifier {
   /// Start periodic health checks to detect connection loss.
   void _startHealthCheck() {
     _stopHealthCheck();
-    _healthCheckTimer = Timer.periodic(Constants.healthCheckInterval, (_) async {
+    _healthCheckTimer = Timer.periodic(Constants.healthCheckInterval, (
+      _,
+    ) async {
       if (!state.isConnected) {
         _stopHealthCheck();
         return;
       }
       try {
-        final response = await http.get(Uri.parse('${state.config.baseUrl}${Constants.apiHealth}'));
+        final response = await http.get(
+          Uri.parse('${state.config.baseUrl}${Constants.apiHealth}'),
+        );
         if (response.statusCode != 200) {
           // Server unreachable — disconnect
           await disconnect();

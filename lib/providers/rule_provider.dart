@@ -75,7 +75,9 @@ class Rules extends _$Rules {
     // Optimistic update
     final currentValue = state.value;
     if (currentValue != null) {
-      final updated = currentValue.map((r) => r.id == id ? r.copyWith(isEnabled: enabled) : r).toList();
+      final updated = currentValue
+          .map((r) => r.id == id ? r.copyWith(isEnabled: enabled) : r)
+          .toList();
       state = AsyncValue.data(updated);
     }
 

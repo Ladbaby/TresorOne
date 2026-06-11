@@ -25,7 +25,8 @@ final GoRouter appRouter = GoRouter(
   initialLocation: '/connect',
   redirect: (context, state) {
     // Check if already on the target page to avoid redirect loop
-    if (state.uri.path == '/connect' || state.uri.path == '/dashboard' ||
+    if (state.uri.path == '/connect' ||
+        state.uri.path == '/dashboard' ||
         state.uri.path == '/home') {
       return null;
     }
@@ -49,10 +50,8 @@ final GoRouter appRouter = GoRouter(
   routes: [
     GoRoute(
       path: '/connect',
-      pageBuilder: (context, state) => NoTransitionPage(
-        child: const ConnectScreen(),
-        key: state.pageKey,
-      ),
+      pageBuilder: (context, state) =>
+          NoTransitionPage(child: const ConnectScreen(), key: state.pageKey),
     ),
     StatefulShellRoute.indexedStack(
       builder: (context, state, navigationShell) {
@@ -90,8 +89,9 @@ final GoRouter appRouter = GoRouter(
                   path: ':id',
                   pageBuilder: (context, state) => NoTransitionPage(
                     child: DownstreamFormScreen(
-                      existing: state.extra as Downstream? ??
-                              Downstream(
+                      existing:
+                          state.extra as Downstream? ??
+                          Downstream(
                             id: state.pathParameters['id']!,
                             name: '',
                             baseUrl: '',
@@ -138,8 +138,9 @@ final GoRouter appRouter = GoRouter(
                   path: ':id',
                   pageBuilder: (context, state) => NoTransitionPage(
                     child: RuleFormScreen(
-                      existing: state.extra as Rule? ??
-                              Rule(
+                      existing:
+                          state.extra as Rule? ??
+                          Rule(
                             id: state.pathParameters['id']!,
                             name: '',
                             patternPath: '',

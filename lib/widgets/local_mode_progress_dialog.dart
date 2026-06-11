@@ -20,7 +20,10 @@ class LocalModeProgressDialog extends ConsumerWidget {
     final theme = Theme.of(context);
 
     // Trigger download if not already downloading or done
-    if (!state.isDownloading && state.downloadProgress < 1.0 && state.error == null && !state.isStarting) {
+    if (!state.isDownloading &&
+        state.downloadProgress < 1.0 &&
+        state.error == null &&
+        !state.isStarting) {
       if (state.hasBinary) {
         // Binary exists — skip download, go straight to start
         localModeNotifier.start();
@@ -61,10 +64,9 @@ class LocalModeProgressDialog extends ConsumerWidget {
                 const SizedBox(height: 12),
                 LinearProgressIndicator(
                   value: state.downloadProgress,
-                  backgroundColor:
-                      theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
-                  valueColor:
-                      AlwaysStoppedAnimation<Color>(tresorAccent),
+                  backgroundColor: theme.colorScheme.surfaceContainerHighest
+                      .withValues(alpha: 0.3),
+                  valueColor: AlwaysStoppedAnimation<Color>(tresorAccent),
                 ),
                 const SizedBox(height: 8),
                 Text(
@@ -79,10 +81,7 @@ class LocalModeProgressDialog extends ConsumerWidget {
                   valueColor: AlwaysStoppedAnimation<Color>(tresorAccent),
                 ),
                 const SizedBox(height: 16),
-                Text(
-                  'Starting Tresor...',
-                  style: theme.textTheme.bodyMedium,
-                ),
+                Text('Starting Tresor...', style: theme.textTheme.bodyMedium),
                 const SizedBox(height: 8),
                 Text(
                   'Waiting for daemon to become ready',
@@ -92,16 +91,13 @@ class LocalModeProgressDialog extends ConsumerWidget {
                 ),
               ] else if (state.isRunning) ...[
                 const SizedBox(height: 16),
-                Icon(
-                  Icons.check_circle,
-                  size: 48,
-                  color: Colors.green,
-                ),
+                Icon(Icons.check_circle, size: 48, color: Colors.green),
                 const SizedBox(height: 12),
                 Text(
                   'Tresor daemon started successfully',
-                  style: theme.textTheme.bodyMedium
-                      ?.copyWith(fontWeight: FontWeight.w500),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
                 const SizedBox(height: 24),
                 FilledButton(
@@ -117,27 +113,23 @@ class LocalModeProgressDialog extends ConsumerWidget {
                 ),
               ] else if (state.error != null) ...[
                 const SizedBox(height: 16),
-                Icon(
-                  Icons.error_outline,
-                  size: 48,
-                  color: Colors.red,
-                ),
+                Icon(Icons.error_outline, size: 48, color: Colors.red),
                 const SizedBox(height: 12),
                 Text(
                   _errorTitle(state),
-                  style: theme.textTheme.bodyMedium
-                      ?.copyWith(fontWeight: FontWeight.w500),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Text(
                   state.error!,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: Colors.red,
-                  ),
+                  style: theme.textTheme.bodySmall?.copyWith(color: Colors.red),
                   textAlign: TextAlign.center,
                 ),
                 // Show process output if available
-                if (state.processOutput != null && state.processOutput!.isNotEmpty) ...[
+                if (state.processOutput != null &&
+                    state.processOutput!.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   Container(
                     width: double.infinity,
@@ -201,8 +193,7 @@ class LocalModeProgressDialog extends ConsumerWidget {
   static String _errorTitle(LocalModeState state) {
     if (state.error!.contains('health check timed out'))
       return 'Daemon failed to start';
-    if (state.error!.contains('Download failed'))
-      return 'Download failed';
+    if (state.error!.contains('Download failed')) return 'Download failed';
     if (state.error!.contains('No available port'))
       return 'No available port found';
     if (state.error!.contains('binary not downloaded'))
@@ -210,10 +201,7 @@ class LocalModeProgressDialog extends ConsumerWidget {
     return 'Failed to start local mode';
   }
 
-  static void _showDialog(
-    BuildContext context,
-    LocalModeNotifier notifier,
-  ) {
+  static void _showDialog(BuildContext context, LocalModeNotifier notifier) {
     showDialog(
       context: context,
       barrierDismissible: false,

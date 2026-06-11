@@ -48,7 +48,8 @@ class AliasListScreen extends ConsumerWidget {
           if (groups.isEmpty) {
             return const EmptyState(
               title: 'No aliases yet',
-              message: 'Create your first alias group to map input models to downstream providers.',
+              message:
+                  'Create your first alias group to map input models to downstream providers.',
               icon: Icons.label_outline,
             );
           }
@@ -79,10 +80,7 @@ class AliasListScreen extends ConsumerWidget {
         ref.read(aliasesProvider.notifier).reorderGroups(ids);
       },
       children: groups.map((group) {
-        return _AliasGroupCard(
-          key: ValueKey(group.inputModelId),
-          group: group,
-        );
+        return _AliasGroupCard(key: ValueKey(group.inputModelId), group: group);
       }).toList(),
     );
   }
@@ -92,10 +90,7 @@ class AliasListScreen extends ConsumerWidget {
 class _AliasGroupCard extends ConsumerWidget {
   final AliasGroup group;
 
-  const _AliasGroupCard({
-    super.key,
-    required this.group,
-  });
+  const _AliasGroupCard({super.key, required this.group});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -118,9 +113,9 @@ class _AliasGroupCard extends ConsumerWidget {
                 child: Text(
                   group.inputModelId,
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: tresorAccent,
-                        fontWeight: FontWeight.bold,
-                      ),
+                    color: tresorAccent,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
               // Add option button
@@ -144,7 +139,9 @@ class _AliasGroupCard extends ConsumerWidget {
                     confirmText: 'Delete Group',
                   );
                   if (confirmed) {
-                    await ref.read(aliasesProvider.notifier).deleteGroup(group.inputModelId);
+                    await ref
+                        .read(aliasesProvider.notifier)
+                        .deleteGroup(group.inputModelId);
                   }
                 },
                 tooltip: 'Delete group',
@@ -192,7 +189,8 @@ class _AliasOptionTile extends ConsumerWidget {
         children: [
           // Edit action
           SlidableAction(
-            onPressed: (_) => context.push('/dashboard/aliases/edit/${alias.id}'),
+            onPressed: (_) =>
+                context.push('/dashboard/aliases/edit/${alias.id}'),
             backgroundColor: tresorAccent,
             foregroundColor: Colors.white,
             icon: Icons.edit_outlined,
@@ -232,7 +230,9 @@ class _AliasOptionTile extends ConsumerWidget {
               : colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
-            color: isActive ? tresorAccent : colorScheme.outline.withValues(alpha: 0.2),
+            color: isActive
+                ? tresorAccent
+                : colorScheme.outline.withValues(alpha: 0.2),
             width: isActive ? 1.5 : 1,
           ),
         ),
@@ -244,16 +244,13 @@ class _AliasOptionTile extends ConsumerWidget {
             }
           },
           child: ListTile(
-            leading: Radio(
-              value: true,
-              activeColor: tresorAccent,
-            ),
+            leading: Radio(value: true, activeColor: tresorAccent),
             title: Text(
               alias.outputModelId,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    fontWeight: isActive ? FontWeight.w600 : FontWeight.normal,
-                    color: isActive ? tresorAccentDark : null,
-                  ),
+                fontWeight: isActive ? FontWeight.w600 : FontWeight.normal,
+                color: isActive ? tresorAccentDark : null,
+              ),
             ),
             subtitle: Text(
               alias.downstreamName ?? alias.downstreamId,
@@ -265,23 +262,36 @@ class _AliasOptionTile extends ConsumerWidget {
                 if (alias.isRegex)
                   Tooltip(
                     message: 'Regex matching',
-                    child: const Icon(Icons.code, size: 16, color: Colors.orange),
+                    child: const Icon(
+                      Icons.code,
+                      size: 16,
+                      color: Colors.orange,
+                    ),
                   ),
                 const SizedBox(width: 4),
                 if (isActive)
                   Tooltip(
                     message: 'Active',
-                    child: Icon(Icons.check_circle, size: 18, color: tresorAccent),
+                    child: Icon(
+                      Icons.check_circle,
+                      size: 18,
+                      color: tresorAccent,
+                    ),
                   ),
                 const SizedBox(width: 4),
                 IconButton(
                   icon: const Icon(Icons.edit_outlined, size: 20),
-                  onPressed: () => context.push('/dashboard/aliases/edit/${alias.id}'),
+                  onPressed: () =>
+                      context.push('/dashboard/aliases/edit/${alias.id}'),
                   tooltip: 'Edit',
                   visualDensity: VisualDensity.compact,
                 ),
                 IconButton(
-                  icon: const Icon(Icons.delete_outline, size: 20, color: Colors.red),
+                  icon: const Icon(
+                    Icons.delete_outline,
+                    size: 20,
+                    color: Colors.red,
+                  ),
                   onPressed: () async {
                     final confirmed = await showConfirmDialog(
                       context: context,

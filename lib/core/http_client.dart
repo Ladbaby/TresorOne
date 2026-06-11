@@ -17,10 +17,10 @@ class ApiClient {
     required String baseUrl,
     String? token,
     Duration? timeout,
-  })  : _client = client,
-        _baseUrl = baseUrl,
-        _token = token,
-        _timeout = timeout;
+  }) : _client = client,
+       _baseUrl = baseUrl,
+       _token = token,
+       _timeout = timeout;
 
   String get baseUrl => _baseUrl;
   String? get token => _token;
@@ -35,9 +35,8 @@ class ApiClient {
   void setTimeout(Duration timeout) => _timeout = timeout;
 
   /// Build a full URI from a relative path
-  Uri _uri(String path, {Map<String, String>? queryParameters}) => Uri.parse('$_baseUrl$path').replace(
-        queryParameters: queryParameters,
-      );
+  Uri _uri(String path, {Map<String, String>? queryParameters}) =>
+      Uri.parse('$_baseUrl$path').replace(queryParameters: queryParameters);
 
   /// Build headers with optional auth
   Map<String, String> _headers({Map<String, String>? extra}) {
@@ -50,35 +49,48 @@ class ApiClient {
     return headers;
   }
 
-  Future<http.Response> get(String path, {Map<String, String>? queryParameters}) async {
-    final response = await _client.get(_uri(path, queryParameters: queryParameters), headers: _headers())
+  Future<http.Response> get(
+    String path, {
+    Map<String, String>? queryParameters,
+  }) async {
+    final response = await _client
+        .get(_uri(path, queryParameters: queryParameters), headers: _headers())
         .timeout(_timeout ?? const Duration(seconds: 10));
     if (response.statusCode == 401) await onAuthError();
     return response;
   }
 
-  Future<http.Response> post(String path, {Map<String, dynamic>? body, Map<String, String>? queryParameters}) async {
-    final response = await _client.post(
-      _uri(path, queryParameters: queryParameters),
-      headers: _headers(),
-      body: body != null ? jsonEncode(body) : null,
-    ).timeout(_timeout ?? const Duration(seconds: 10));
+  Future<http.Response> post(
+    String path, {
+    Map<String, dynamic>? body,
+    Map<String, String>? queryParameters,
+  }) async {
+    final response = await _client
+        .post(
+          _uri(path, queryParameters: queryParameters),
+          headers: _headers(),
+          body: body != null ? jsonEncode(body) : null,
+        )
+        .timeout(_timeout ?? const Duration(seconds: 10));
     if (response.statusCode == 401) await onAuthError();
     return response;
   }
 
   Future<http.Response> put(String path, {Map<String, dynamic>? body}) async {
-    final response = await _client.put(
-      _uri(path),
-      headers: _headers(),
-      body: body != null ? jsonEncode(body) : null,
-    ).timeout(_timeout ?? const Duration(seconds: 10));
+    final response = await _client
+        .put(
+          _uri(path),
+          headers: _headers(),
+          body: body != null ? jsonEncode(body) : null,
+        )
+        .timeout(_timeout ?? const Duration(seconds: 10));
     if (response.statusCode == 401) await onAuthError();
     return response;
   }
 
   Future<http.Response> delete(String path) async {
-    final response = await _client.delete(_uri(path), headers: _headers())
+    final response = await _client
+        .delete(_uri(path), headers: _headers())
         .timeout(_timeout ?? const Duration(seconds: 10));
     if (response.statusCode == 401) await onAuthError();
     return response;

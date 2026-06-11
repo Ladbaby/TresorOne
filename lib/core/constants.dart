@@ -32,5 +32,6 @@ class Constants {
   static const Duration apiTimeout = Duration(seconds: 10);
 
   /// Tresor GitHub releases
-  static const String githubReleases = 'https://github.com/anthropics/tresor/releases';
+  static const String githubReleases =
+      'https://github.com/Ladbaby/Tresor/releases';
 }

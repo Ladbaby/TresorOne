@@ -31,11 +31,7 @@ void main() {
     test('connectRemote updates config and clears token', () {
       container
           .read(connectionNotifierProvider.notifier)
-          .connectRemote(
-            host: '192.168.1.1',
-            port: 8080,
-            useTls: true,
-          );
+          .connectRemote(host: '192.168.1.1', port: 8080, useTls: true);
 
       final state = container.read(connectionNotifierProvider);
 
@@ -50,10 +46,7 @@ void main() {
     test('switchToLocal sets local mode config', () {
       container
           .read(connectionNotifierProvider.notifier)
-          .switchToLocal(
-            port: 11511,
-            adminPassword: 'local-pass',
-          );
+          .switchToLocal(port: 11511, adminPassword: 'local-pass');
 
       final state = container.read(connectionNotifierProvider);
 

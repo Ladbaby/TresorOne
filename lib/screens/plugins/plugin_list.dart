@@ -54,10 +54,7 @@ class PluginListScreen extends ConsumerWidget {
             separatorBuilder: (index, _) => const SizedBox(height: 12),
             itemBuilder: (context, index) {
               final plugin = plugins[index];
-              return _PluginCard(
-                plugin: plugin,
-                theme: theme,
-              );
+              return _PluginCard(plugin: plugin, theme: theme);
             },
           );
         },
@@ -91,11 +88,7 @@ class _PluginCard extends StatelessWidget {
                     color: tresorAccent.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Icon(
-                    Icons.extension,
-                    color: tresorAccent,
-                    size: 20,
-                  ),
+                  child: Icon(Icons.extension, color: tresorAccent, size: 20),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -125,7 +118,9 @@ class _PluginCard extends StatelessWidget {
                     child: Text(
                       plugin.description,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.7,
+                        ),
                       ),
                     ),
                   ),

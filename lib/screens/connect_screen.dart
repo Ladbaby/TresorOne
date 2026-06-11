@@ -55,11 +55,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     // Branding
-                    Icon(
-                      Icons.lock_outline,
-                      size: 72,
-                      color: tresorAccent,
-                    ),
+                    Icon(Icons.lock_outline, size: 72, color: tresorAccent),
                     const SizedBox(height: 8),
                     Text(
                       'Tresor One',
@@ -72,7 +68,9 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
                     Text(
                       'LLM Gateway Admin',
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.6,
+                        ),
                       ),
                       textAlign: TextAlign.center,
                     ),
@@ -126,10 +124,12 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(8),
                           ),
-                          contentPadding:
-                              const EdgeInsets.symmetric(horizontal: 12),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                          ),
                           controlAffinity: ListTileControlAffinity.leading,
-                          onChanged: (v) => _useTlsController.value = v ?? false,
+                          onChanged: (v) =>
+                              _useTlsController.value = v ?? false,
                         );
                       },
                     ),
@@ -141,10 +141,9 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
                       secondChild: _PasswordField(
                         controller: _passwordController,
                       ),
-                      crossFadeState:
-                          _passwordRequired
-                              ? CrossFadeState.showSecond
-                              : CrossFadeState.showFirst,
+                      crossFadeState: _passwordRequired
+                          ? CrossFadeState.showSecond
+                          : CrossFadeState.showFirst,
                       duration: const Duration(milliseconds: 200),
                     ),
                     const SizedBox(height: 8),
@@ -161,10 +160,9 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
                           ),
                         ),
                       ),
-                      crossFadeState:
-                          _errorMessage != null
-                              ? CrossFadeState.showSecond
-                              : CrossFadeState.showFirst,
+                      crossFadeState: _errorMessage != null
+                          ? CrossFadeState.showSecond
+                          : CrossFadeState.showFirst,
                       duration: const Duration(milliseconds: 200),
                     ),
 
@@ -176,7 +174,8 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
                           onPressed: _isLoading
                               ? null
                               : () async {
-                                  if (!_formKey.currentState!.validate()) return;
+                                  if (!_formKey.currentState!.validate())
+                                    return;
 
                                   setState(() {
                                     _isLoading = true;
@@ -184,40 +183,44 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
                                   });
 
                                   final host = _hostController.text.trim();
-                                  final port =
-                                      int.parse(_portController.text.trim());
-                                  final password =
-                                      _passwordController.text.trim();
+                                  final port = int.parse(
+                                    _portController.text.trim(),
+                                  );
+                                  final password = _passwordController.text
+                                      .trim();
 
                                   try {
                                     // Update connection config
                                     await ref
-                                        .read(connectionNotifierProvider.notifier)
+                                        .read(
+                                          connectionNotifierProvider.notifier,
+                                        )
                                         .connectRemote(
                                           host: host,
                                           port: port,
                                           useTls: useTls,
-                                          adminPassword:
-                                              password.isEmpty
-                                                  ? null
-                                                  : password,
+                                          adminPassword: password.isEmpty
+                                              ? null
+                                              : password,
                                         );
 
                                     // Update API client base URL
-                                    final conn =
-                                        ref.read(connectionNotifierProvider);
-                                    final client =
-                                        ref.read(apiClientProvider);
+                                    final conn = ref.read(
+                                      connectionNotifierProvider,
+                                    );
+                                    final client = ref.read(apiClientProvider);
                                     client.setBaseUrl(conn.config.baseUrl);
 
                                     // Attempt login if password provided
                                     if (password.isNotEmpty) {
-                                      final authService =
-                                          AuthService(client);
-                                      final token =
-                                          await authService.login(password);
+                                      final authService = AuthService(client);
+                                      final token = await authService.login(
+                                        password,
+                                      );
                                       await ref
-                                          .read(connectionNotifierProvider.notifier)
+                                          .read(
+                                            connectionNotifierProvider.notifier,
+                                          )
                                           .setToken(token);
                                     }
 
@@ -255,7 +258,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
                     ),
                     const SizedBox(height: 12),
 
-                     // Check auth status button
+                    // Check auth status button
                     TextButton(
                       onPressed: () async {
                         setState(() {
@@ -268,8 +271,8 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
                           final client = ref.read(apiClientProvider);
                           client.setBaseUrl(conn.config.baseUrl);
                           final authService = AuthService(client);
-                          final requiresAuth =
-                              await authService.checkAuthStatus();
+                          final requiresAuth = await authService
+                              .checkAuthStatus();
 
                           setState(() {
                             _isLoading = false;
@@ -278,8 +281,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
                         } catch (e) {
                           setState(() {
                             _isLoading = false;
-                            _errorMessage =
-                                'Could not check auth status: $e';
+                            _errorMessage = 'Could not check auth status: $e';
                           });
                         }
                       },
@@ -300,8 +302,9 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
                           child: Text(
                             'or',
                             style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurface
-                                  .withValues(alpha: 0.5),
+                              color: theme.colorScheme.onSurface.withValues(
+                                alpha: 0.5,
+                              ),
                             ),
                           ),
                         ),
@@ -314,11 +317,12 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
                     ),
                     const SizedBox(height: 12),
 
-                   // Local Mode button
+                    // Local Mode button
                     OutlinedButton.icon(
                       onPressed: () async {
-                        final notifier =
-                            ref.read(localModeNotifierProvider.notifier);
+                        final notifier = ref.read(
+                          localModeNotifierProvider.notifier,
+                        );
                         if (mounted) {
                           await showDialog(
                             context: context,
@@ -330,7 +334,9 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
                           // Navigate to dashboard after successful local mode start
                           if (mounted &&
                               notifier.isRunning &&
-                              ref.read(connectionNotifierProvider).isConnected) {
+                              ref
+                                  .read(connectionNotifierProvider)
+                                  .isConnected) {
                             context.go('/home');
                           }
                         }
@@ -374,7 +380,9 @@ class _PasswordFieldState extends State<_PasswordField> {
         prefixIcon: const Icon(Icons.key_outlined),
         suffixIcon: IconButton(
           icon: Icon(
-            _obscured ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+            _obscured
+                ? Icons.visibility_outlined
+                : Icons.visibility_off_outlined,
           ),
           onPressed: () => setState(() => _obscured = !_obscured),
           tooltip: _obscured ? 'Show password' : 'Hide password',

@@ -58,8 +58,11 @@ class DashboardHome extends ConsumerWidget {
 
     final entries = logState.entries;
     if (entries.isNotEmpty) {
-      recentErrors = entries.where((e) => e.status >= 400 || e.error != null).length;
-      avgLatency = entries.fold(0.0, (sum, e) => sum + e.duration) / entries.length;
+      recentErrors = entries
+          .where((e) => e.status >= 400 || e.error != null)
+          .length;
+      avgLatency =
+          entries.fold(0.0, (sum, e) => sum + e.duration) / entries.length;
     }
 
     final recentEntries = entries.take(5).toList();
@@ -160,13 +163,16 @@ class DashboardHome extends ConsumerWidget {
     return Text(
       title,
       style: Theme.of(context).textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.bold,
-            color: tresorAccent,
-          ),
+        fontWeight: FontWeight.bold,
+        color: tresorAccent,
+      ),
     );
   }
 
-  Widget _metricsGrid(BuildContext context, {required List<_MetricCard> metrics}) {
+  Widget _metricsGrid(
+    BuildContext context, {
+    required List<_MetricCard> metrics,
+  }) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final crossAxisCount = constraints.maxWidth > 600 ? metrics.length : 2;
@@ -272,7 +278,11 @@ class DashboardHome extends ConsumerWidget {
     );
   }
 
-  Widget _recentLogs(BuildContext context, List<LogEntry> entries, WidgetRef ref) {
+  Widget _recentLogs(
+    BuildContext context,
+    List<LogEntry> entries,
+    WidgetRef ref,
+  ) {
     if (entries.isEmpty) {
       return const EmptyState(
         title: 'No recent logs',
@@ -295,17 +305,21 @@ class DashboardHome extends ConsumerWidget {
                       Text(
                         'Time',
                         style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                              fontWeight: FontWeight.bold,
-                              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
-                            ),
+                          fontWeight: FontWeight.bold,
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.onSurface.withValues(alpha: 0.6),
+                        ),
                       ),
                       const SizedBox(width: 12),
                       Text(
                         'Method',
                         style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                              fontWeight: FontWeight.bold,
-                              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
-                            ),
+                          fontWeight: FontWeight.bold,
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.onSurface.withValues(alpha: 0.6),
+                        ),
                       ),
                     ],
                   ),
@@ -315,9 +329,11 @@ class DashboardHome extends ConsumerWidget {
                   child: Text(
                     'Path',
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
-                        ),
+                      fontWeight: FontWeight.bold,
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.onSurface.withValues(alpha: 0.6),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -326,9 +342,11 @@ class DashboardHome extends ConsumerWidget {
                   child: Text(
                     'Status',
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
-                        ),
+                      fontWeight: FontWeight.bold,
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.onSurface.withValues(alpha: 0.6),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -337,9 +355,11 @@ class DashboardHome extends ConsumerWidget {
                   child: Text(
                     'Duration',
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
-                        ),
+                      fontWeight: FontWeight.bold,
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.onSurface.withValues(alpha: 0.6),
+                    ),
                   ),
                 ),
               ],
@@ -353,7 +373,9 @@ class DashboardHome extends ConsumerWidget {
                 color: _rowColor(entry),
                 border: Border(
                   bottom: BorderSide(
-                    color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.3),
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.outlineVariant.withValues(alpha: 0.3),
                   ),
                 ),
               ),
@@ -364,9 +386,8 @@ class DashboardHome extends ConsumerWidget {
                       children: [
                         Text(
                           _formatTime(entry.timestamp),
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                fontFamily: 'Consolas',
-                              ),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(fontFamily: 'Consolas'),
                         ),
                         const SizedBox(width: 12),
                         _MethodBadge(method: entry.method),
@@ -393,9 +414,9 @@ class DashboardHome extends ConsumerWidget {
                     child: Text(
                       _formatDuration(entry.duration),
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            fontFamily: 'Consolas',
-                            color: entry.duration > 1.0 ? Colors.orange : null,
-                          ),
+                        fontFamily: 'Consolas',
+                        color: entry.duration > 1.0 ? Colors.orange : null,
+                      ),
                     ),
                   ),
                 ],
@@ -507,11 +528,16 @@ class _MethodBadge extends StatelessWidget {
 
   Color get _color {
     switch (method.toUpperCase()) {
-      case 'GET': return Colors.green;
-      case 'POST': return Colors.blue;
-      case 'PUT': return Colors.orange;
-      case 'DELETE': return Colors.red;
-      default: return Colors.grey;
+      case 'GET':
+        return Colors.green;
+      case 'POST':
+        return Colors.blue;
+      case 'PUT':
+        return Colors.orange;
+      case 'DELETE':
+        return Colors.red;
+      default:
+        return Colors.grey;
     }
   }
 
@@ -526,9 +552,9 @@ class _MethodBadge extends StatelessWidget {
       child: Text(
         method,
         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: _color,
-              fontWeight: FontWeight.bold,
-            ),
+          color: _color,
+          fontWeight: FontWeight.bold,
+        ),
       ),
     );
   }
@@ -545,8 +571,8 @@ class _StatusBadge extends StatelessWidget {
     final color = status >= 500
         ? Colors.red
         : status >= 400
-            ? Colors.amber
-            : Colors.green;
+        ? Colors.amber
+        : Colors.green;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -557,9 +583,9 @@ class _StatusBadge extends StatelessWidget {
       child: Text(
         '$status',
         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: color,
-              fontWeight: FontWeight.bold,
-            ),
+          color: color,
+          fontWeight: FontWeight.bold,
+        ),
       ),
     );
   }

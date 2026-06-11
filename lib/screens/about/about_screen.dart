@@ -76,8 +76,9 @@ class AboutScreen extends ConsumerWidget {
                     children: [
                       Text(
                         'Connection',
-                        style: theme.textTheme.titleSmall
-                            ?.copyWith(fontWeight: FontWeight.bold),
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                       const SizedBox(height: 8),
                       Row(
@@ -92,8 +93,9 @@ class AboutScreen extends ConsumerWidget {
                                 ? 'Local mode'
                                 : 'Remote',
                             style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurface
-                                  .withOpacity(0.5),
+                              color: theme.colorScheme.onSurface.withOpacity(
+                                0.5,
+                              ),
                             ),
                           ),
                         ],
@@ -113,8 +115,9 @@ class AboutScreen extends ConsumerWidget {
                     children: [
                       Text(
                         'Build Information',
-                        style: theme.textTheme.titleSmall
-                            ?.copyWith(fontWeight: FontWeight.bold),
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                       const SizedBox(height: 12),
                       _infoRow('SDK', 'Dart 3.12 / Flutter 3.27', theme),
@@ -139,8 +142,9 @@ class AboutScreen extends ConsumerWidget {
                     children: [
                       Text(
                         'Links',
-                        style: theme.textTheme.titleSmall
-                            ?.copyWith(fontWeight: FontWeight.bold),
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                       const SizedBox(height: 12),
                       _linkRow(
@@ -209,11 +213,7 @@ class AboutScreen extends ConsumerWidget {
       },
       child: Row(
         children: [
-          Icon(
-            Icons.link,
-            size: 18,
-            color: theme.colorScheme.primary,
-          ),
+          Icon(Icons.link, size: 18, color: theme.colorScheme.primary),
           const SizedBox(width: 8),
           Expanded(
             child: Text(

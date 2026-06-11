@@ -13,30 +13,26 @@ class ErrorSnackbar extends SnackBar {
     Duration? duration,
     VoidCallback? onRetry,
   }) : super(
-          content: Row(
-            children: [
-              Icon(
-                Icons.error_outline,
-                color: Colors.white,
-                size: 20,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  message,
-                  style: const TextStyle(color: Colors.white),
-                ),
-              ),
-            ],
-          ),
-          backgroundColor: backgroundColor ?? Colors.red,
-          duration: duration ?? const Duration(seconds: 4),
-          action: onRetry != null
-              ? SnackBarAction(
-                  label: 'Retry',
-                  textColor: Colors.white,
-                  onPressed: onRetry,
-                )
-              : null,
-        );
+         content: Row(
+           children: [
+             Icon(Icons.error_outline, color: Colors.white, size: 20),
+             const SizedBox(width: 12),
+             Expanded(
+               child: Text(
+                 message,
+                 style: const TextStyle(color: Colors.white),
+               ),
+             ),
+           ],
+         ),
+         backgroundColor: backgroundColor ?? Colors.red,
+         duration: duration ?? const Duration(seconds: 4),
+         action: onRetry != null
+             ? SnackBarAction(
+                 label: 'Retry',
+                 textColor: Colors.white,
+                 onPressed: onRetry,
+               )
+             : null,
+       );
 }

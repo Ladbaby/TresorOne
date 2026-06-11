@@ -75,7 +75,9 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
       _selectedFormats.addAll(r.matchFormat);
       _selectedDownstreamFormats.addAll(r.matchDownstreamFormat);
       _selectedDownstreams.addAll(r.matchDownstreams);
-      _steps = _parsePipelineConfig(r.pipelineConfig).map((s) => s.copy()).toList();
+      _steps = _parsePipelineConfig(
+        r.pipelineConfig,
+      ).map((s) => s.copy()).toList();
     } else {
       _steps = [PipelineStep()];
     }
@@ -116,15 +118,11 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
         data: (data) {
           final plugins = data['plugins'] as List<Plugin>;
           final downstreams = data['downstreams'] as List<dynamic>;
-          final downstreamNames = downstreams.map<String>((d) => d.id.toString()).toList();
+          final downstreamNames = downstreams
+              .map<String>((d) => d.id.toString())
+              .toList();
 
-          return _buildForm(
-            context,
-            _formKey,
-            isNew,
-            plugins,
-            downstreamNames,
-          );
+          return _buildForm(context, _formKey, isNew, plugins, downstreamNames);
         },
       ),
     );
@@ -386,10 +384,8 @@ class PipelineStep {
 
   PipelineStep({this.pluginId, this.jsonConfig = '{}'});
 
-  PipelineStep copy() => PipelineStep(
-        pluginId: pluginId,
-        jsonConfig: jsonConfig,
-      );
+  PipelineStep copy() =>
+      PipelineStep(pluginId: pluginId, jsonConfig: jsonConfig);
 }
 
 List<PipelineStep> _parsePipelineConfig(String? config) {
@@ -439,17 +435,19 @@ class _SectionHeader extends StatelessWidget {
         Text(
           title,
           style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: tresorAccent,
-              ),
+            fontWeight: FontWeight.bold,
+            color: tresorAccent,
+          ),
         ),
         if (subtitle != null) ...[
           const SizedBox(height: 2),
           Text(
             subtitle!,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
-                ),
+              color: Theme.of(
+                context,
+              ).colorScheme.onSurface.withValues(alpha: 0.6),
+            ),
           ),
         ],
       ],
@@ -474,9 +472,9 @@ class _MultiSelectChips extends StatelessWidget {
     if (options.isEmpty) {
       return Text(
         'No options available',
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Colors.grey,
-            ),
+        style: Theme.of(
+          context,
+        ).textTheme.bodySmall?.copyWith(color: Colors.grey),
       );
     }
 
@@ -489,14 +487,18 @@ class _MultiSelectChips extends StatelessWidget {
           key: ValueKey('$option-$isSelected'),
           label: Text(option),
           labelStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: isSelected ? Colors.white : Theme.of(context).colorScheme.onSurface,
-                fontWeight: FontWeight.w600,
-              ),
+            color: isSelected
+                ? Colors.white
+                : Theme.of(context).colorScheme.onSurface,
+            fontWeight: FontWeight.w600,
+          ),
           selected: isSelected,
           selectedColor: tresorAccent,
           backgroundColor: Theme.of(context).colorScheme.surface,
           side: BorderSide(
-            color: isSelected ? tresorAccent : Theme.of(context).colorScheme.outline,
+            color: isSelected
+                ? tresorAccent
+                : Theme.of(context).colorScheme.outline,
           ),
           onSelected: (v) => onToggle(option),
         );
@@ -540,13 +542,17 @@ class _PipelineConfigEditorState extends State<_PipelineConfigEditor> {
         ),
         child: Column(
           children: [
-            const Icon(Icons.production_quantity_limits, size: 48, color: Colors.grey),
+            const Icon(
+              Icons.production_quantity_limits,
+              size: 48,
+              color: Colors.grey,
+            ),
             const SizedBox(height: 8),
             Text(
               'No pipeline steps configured',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Colors.grey,
-                  ),
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(color: Colors.grey),
             ),
             const SizedBox(height: 12),
           ],
@@ -640,10 +646,9 @@ class _PipelineStepCardState extends State<_PipelineStepCard> {
   }
 
   void _notifyChanged() {
-    widget.onChanged(PipelineStep(
-      pluginId: _pluginId,
-      jsonConfig: _jsonController.text,
-    ));
+    widget.onChanged(
+      PipelineStep(pluginId: _pluginId, jsonConfig: _jsonController.text),
+    );
   }
 
   @override
@@ -687,9 +692,9 @@ class _PipelineStepCardState extends State<_PipelineStepCard> {
                 child: Text(
                   'Step ${widget.index + 1}',
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: tresorAccent,
-                      ),
+                    fontWeight: FontWeight.w600,
+                    color: tresorAccent,
+                  ),
                 ),
               ),
               if (widget.canDelete)

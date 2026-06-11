@@ -46,9 +46,10 @@ class ConfigService {
   }
 
   Future<String> setLogLevel(String level) async {
-    final response = await _client.put(Constants.apiLogLevel, body: {
-      'level': level,
-    });
+    final response = await _client.put(
+      Constants.apiLogLevel,
+      body: {'level': level},
+    );
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
       return json['level'] as String;

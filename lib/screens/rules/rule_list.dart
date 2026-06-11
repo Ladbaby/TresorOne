@@ -48,15 +48,13 @@ class RuleListScreen extends ConsumerWidget {
           if (rules.isEmpty) {
             return const EmptyState(
               title: 'No rules yet',
-              message: 'Create your first rule to define request routing and transformation pipelines.',
+              message:
+                  'Create your first rule to define request routing and transformation pipelines.',
               icon: Icons.rule_folder_outlined,
             );
           }
 
-          return _RuleList(
-            rules: rules,
-            theme: theme,
-          );
+          return _RuleList(rules: rules, theme: theme);
         },
       ),
       floatingActionButton: FloatingActionButton(
@@ -136,10 +134,7 @@ class _RuleList extends ConsumerWidget {
                       ),
                     ),
                     DataCell(
-                      _InlineToggle(
-                        enabled: rule.isEnabled,
-                        ruleId: rule.id,
-                      ),
+                      _InlineToggle(enabled: rule.isEnabled, ruleId: rule.id),
                     ),
                     DataCell(
                       Row(
@@ -152,8 +147,9 @@ class _RuleList extends ConsumerWidget {
                               color: tresorAccent,
                             ),
                             tooltip: 'Edit',
-                            onPressed: () =>
-                                context.push('/dashboard/rules/edit/${rule.id}'),
+                            onPressed: () => context.push(
+                              '/dashboard/rules/edit/${rule.id}',
+                            ),
                             visualDensity: VisualDensity.compact,
                           ),
                           IconButton(
@@ -180,7 +176,10 @@ class _RuleList extends ConsumerWidget {
   }
 
   Future<void> _handleDelete(
-      BuildContext context, WidgetRef ref, Rule rule) async {
+    BuildContext context,
+    WidgetRef ref,
+    Rule rule,
+  ) async {
     final confirmed = await showConfirmDialog(
       context: context,
       title: 'Delete Rule',
@@ -239,10 +238,7 @@ class _RuleCardList extends ConsumerWidget {
       separatorBuilder: (index, _) => const SizedBox(height: 12),
       itemBuilder: (context, index) {
         final rule = rules[index];
-        return _RuleCard(
-          rule: rule,
-          theme: theme,
-        );
+        return _RuleCard(rule: rule, theme: theme);
       },
     );
   }
@@ -279,10 +275,7 @@ class _RuleCard extends ConsumerWidget {
                       ),
                     ),
                   ),
-                  _InlineToggle(
-                    enabled: rule.isEnabled,
-                    ruleId: rule.id,
-                  ),
+                  _InlineToggle(enabled: rule.isEnabled, ruleId: rule.id),
                   const SizedBox(width: 8),
                   StatusBadge(enabled: rule.isEnabled),
                 ],
@@ -303,7 +296,9 @@ class _RuleCard extends ConsumerWidget {
                       rule.patternPath,
                       style: theme.textTheme.bodySmall?.copyWith(
                         fontFamily: 'Consolas',
-                        color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.7,
+                        ),
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -327,7 +322,9 @@ class _RuleCard extends ConsumerWidget {
                       child: Text(
                         rule.patternModel!,
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: 0.7,
+                          ),
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -351,7 +348,9 @@ class _RuleCard extends ConsumerWidget {
                           ? 'All downstreams'
                           : rule.matchDownstreams.join(', '),
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.7,
+                        ),
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -366,12 +365,16 @@ class _RuleCard extends ConsumerWidget {
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   TextButton.icon(
-                    icon: Icon(Icons.edit_outlined, size: 18, color: tresorAccent),
+                    icon: Icon(
+                      Icons.edit_outlined,
+                      size: 18,
+                      color: tresorAccent,
+                    ),
                     label: Text(
                       'Edit',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: tresorAccent,
-                          ),
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(color: tresorAccent),
                     ),
                     onPressed: () =>
                         context.push('/dashboard/rules/edit/${rule.id}'),
@@ -386,8 +389,8 @@ class _RuleCard extends ConsumerWidget {
                     label: Text(
                       'Delete',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.error,
-                          ),
+                        color: theme.colorScheme.error,
+                      ),
                     ),
                     onPressed: () => _handleDelete(context, ref, rule),
                   ),
@@ -401,7 +404,10 @@ class _RuleCard extends ConsumerWidget {
   }
 
   Future<void> _handleDelete(
-      BuildContext context, WidgetRef ref, Rule rule) async {
+    BuildContext context,
+    WidgetRef ref,
+    Rule rule,
+  ) async {
     final confirmed = await showConfirmDialog(
       context: context,
       title: 'Delete Rule',

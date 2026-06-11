@@ -31,7 +31,10 @@ class RuleService {
   }
 
   Future<Rule> create(Rule rule) async {
-    final response = await _client.post(Constants.apiRules, body: rule.toJson());
+    final response = await _client.post(
+      Constants.apiRules,
+      body: rule.toJson(),
+    );
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
       return Rule.fromJson(json);
@@ -50,7 +53,10 @@ class RuleService {
       'pipeline_config': rule.pipelineConfig,
       'is_enabled': rule.isEnabled,
     };
-    final response = await _client.put('${Constants.apiRules}/${rule.id}', body: body);
+    final response = await _client.put(
+      '${Constants.apiRules}/${rule.id}',
+      body: body,
+    );
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
       return Rule.fromJson(json);
@@ -67,9 +73,10 @@ class RuleService {
 
   /// Toggle enabled/disabled state.
   Future<Rule> setEnabled(String id, bool enabled) async {
-    final response = await _client.put('${Constants.apiRules}/$id', body: {
-      'is_enabled': enabled,
-    });
+    final response = await _client.put(
+      '${Constants.apiRules}/$id',
+      body: {'is_enabled': enabled},
+    );
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
       return Rule.fromJson(json);

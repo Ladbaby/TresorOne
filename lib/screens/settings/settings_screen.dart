@@ -78,10 +78,7 @@ class SettingsScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 16),
             // Theme section (local preference)
-            _SettingsSection(
-              title: 'Theme',
-              child: const _ThemeSelector(),
-            ),
+            _SettingsSection(title: 'Theme', child: const _ThemeSelector()),
             const SizedBox(height: 32),
           ],
         ),
@@ -95,10 +92,7 @@ class _SettingsSection extends StatelessWidget {
   final String title;
   final Widget child;
 
-  const _SettingsSection({
-    required this.title,
-    required this.child,
-  });
+  const _SettingsSection({required this.title, required this.child});
 
   @override
   Widget build(BuildContext context) {
@@ -138,9 +132,9 @@ class _ProxyModeDropdown extends ConsumerWidget {
       loading: () => const CircularProgressIndicator(),
       error: (e, _) => Text(
         'Error: $e',
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-          color: Colors.red,
-        ),
+        style: Theme.of(
+          context,
+        ).textTheme.bodyMedium?.copyWith(color: Colors.red),
       ),
       data: (config) {
         return DropdownButtonHideUnderline(
@@ -159,7 +153,8 @@ class _ProxyModeDropdown extends ConsumerWidget {
             }).toList(),
             onChanged: (value) {
               if (value != null) {
-                ref.read(runtimeConfigNotifierProvider.notifier)
+                ref
+                    .read(runtimeConfigNotifierProvider.notifier)
                     .update(config.copyWith(proxyMode: value));
               }
             },
@@ -184,16 +179,14 @@ class _LogLevelDropdown extends ConsumerWidget {
       loading: () => const CircularProgressIndicator(),
       error: (e, _) => Text(
         'Error: $e',
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-          color: Colors.red,
-        ),
+        style: Theme.of(
+          context,
+        ).textTheme.bodyMedium?.copyWith(color: Colors.red),
       ),
       data: (config) {
         return DropdownButtonHideUnderline(
           child: DropdownButton<String>(
-            value: _options.contains(config.logLevel)
-                ? config.logLevel
-                : null,
+            value: _options.contains(config.logLevel) ? config.logLevel : null,
             hint: const Text('Select level'),
             isDense: true,
             isExpanded: true,
@@ -205,7 +198,8 @@ class _LogLevelDropdown extends ConsumerWidget {
             }).toList(),
             onChanged: (value) {
               if (value != null) {
-                ref.read(runtimeConfigNotifierProvider.notifier)
+                ref
+                    .read(runtimeConfigNotifierProvider.notifier)
                     .setLogLevel(value);
               }
             },
@@ -258,7 +252,8 @@ class _AdminPasswordField extends ConsumerWidget {
               adminPassword: newPass,
             );
 
-            await ref.read(connectionNotifierProvider.notifier)
+            await ref
+                .read(connectionNotifierProvider.notifier)
                 .connectRemote(
                   host: updatedConfig.host,
                   port: updatedConfig.port,
@@ -299,8 +294,9 @@ class _DefaultTabDropdown extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return FutureBuilder<String?>(
-      future: SharedPreferences.getInstance()
-          .then((prefs) => prefs.getString(_prefsKey)),
+      future: SharedPreferences.getInstance().then(
+        (prefs) => prefs.getString(_prefsKey),
+      ),
       builder: (context, snapshot) {
         if (_isFutureLoading(snapshot)) {
           return const CircularProgressIndicator();
@@ -314,10 +310,7 @@ class _DefaultTabDropdown extends ConsumerWidget {
             isDense: true,
             isExpanded: true,
             items: _tabs.map((tab) {
-              return DropdownMenuItem(
-                value: tab,
-                child: Text(tab),
-              );
+              return DropdownMenuItem(value: tab, child: Text(tab));
             }).toList(),
             onChanged: (value) async {
               if (value != null) {
@@ -353,9 +346,9 @@ class _ServerInfo extends ConsumerWidget {
     if (!connection.isConnected) {
       return Text(
         'Not connected',
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-          color: Colors.grey,
-        ),
+        style: Theme.of(
+          context,
+        ).textTheme.bodyMedium?.copyWith(color: Colors.grey),
       );
     }
 
@@ -363,9 +356,9 @@ class _ServerInfo extends ConsumerWidget {
       loading: () => const CircularProgressIndicator(),
       error: (e, _) => Text(
         'Error loading config: $e',
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-          color: Colors.red,
-        ),
+        style: Theme.of(
+          context,
+        ).textTheme.bodyMedium?.copyWith(color: Colors.red),
       ),
       data: (config) {
         return Column(
@@ -376,20 +369,14 @@ class _ServerInfo extends ConsumerWidget {
               value: config.proxyMode.toUpperCase(),
             ),
             const SizedBox(height: 4),
-            _InfoRow(
-              label: 'Log Level',
-              value: config.logLevel.toUpperCase(),
-            ),
+            _InfoRow(label: 'Log Level', value: config.logLevel.toUpperCase()),
             const SizedBox(height: 4),
             _InfoRow(
               label: 'Auth Enabled',
               value: config.adminPasswordSet ? 'Yes' : 'No',
             ),
             const SizedBox(height: 4),
-            _InfoRow(
-              label: 'Connection',
-              value: connection.config.baseUrl,
-            ),
+            _InfoRow(label: 'Connection', value: connection.config.baseUrl),
           ],
         );
       },
@@ -402,10 +389,7 @@ class _InfoRow extends StatelessWidget {
   final String label;
   final String value;
 
-  const _InfoRow({
-    required this.label,
-    required this.value,
-  });
+  const _InfoRow({required this.label, required this.value});
 
   @override
   Widget build(BuildContext context) {
@@ -416,16 +400,13 @@ class _InfoRow extends StatelessWidget {
           width: 100,
           child: Text(
             label,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              fontWeight: FontWeight.bold,
-            ),
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.bold),
           ),
         ),
         Expanded(
-          child: Text(
-            value,
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
+          child: Text(value, style: Theme.of(context).textTheme.bodyMedium),
         ),
       ],
     );
@@ -465,8 +446,9 @@ class _ThemeSelector extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return FutureBuilder<String?>(
-      future: SharedPreferences.getInstance()
-          .then((prefs) => prefs.getString(_prefsKey)),
+      future: SharedPreferences.getInstance().then(
+        (prefs) => prefs.getString(_prefsKey),
+      ),
       builder: (context, snapshot) {
         if (_isFutureLoading(snapshot)) {
           return const CircularProgressIndicator();
@@ -496,7 +478,10 @@ class _ThemeSelector extends ConsumerWidget {
           onSelectionChanged: (selected) async {
             final mode = selected.first;
             final prefs = await SharedPreferences.getInstance();
-            await prefs.setString(_prefsKey, _themeModeLabel(mode).toLowerCase());
+            await prefs.setString(
+              _prefsKey,
+              _themeModeLabel(mode).toLowerCase(),
+            );
 
             if (!context.mounted) return;
             ScaffoldMessenger.of(context).showSnackBar(

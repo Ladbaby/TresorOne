@@ -16,7 +16,9 @@ class PluginService {
     final response = await _client.get(Constants.apiPlugins);
     if (response.statusCode == 200) {
       final list = jsonDecode(response.body) as List<dynamic>;
-      return list.map((j) => Plugin.fromJson(j as Map<String, dynamic>)).toList();
+      return list
+          .map((j) => Plugin.fromJson(j as Map<String, dynamic>))
+          .toList();
     }
     throw _parseError(response);
   }

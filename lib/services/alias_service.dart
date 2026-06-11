@@ -17,7 +17,9 @@ class AliasService {
     final response = await _client.get(Constants.apiAliases);
     if (response.statusCode == 200) {
       final list = jsonDecode(response.body) as List<dynamic>;
-      return list.map((j) => AliasGroup.fromJson(j as Map<String, dynamic>)).toList();
+      return list
+          .map((j) => AliasGroup.fromJson(j as Map<String, dynamic>))
+          .toList();
     }
     throw _parseError(response);
   }
@@ -32,7 +34,10 @@ class AliasService {
   }
 
   Future<Alias> create(Alias alias) async {
-    final response = await _client.post(Constants.apiAliases, body: alias.toJson());
+    final response = await _client.post(
+      Constants.apiAliases,
+      body: alias.toJson(),
+    );
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
       return Alias.fromJson(json);
@@ -47,7 +52,10 @@ class AliasService {
       'output_model_id': alias.outputModelId,
       'is_regex': alias.isRegex,
     };
-    final response = await _client.put('${Constants.apiAliases}/${alias.id}', body: body);
+    final response = await _client.put(
+      '${Constants.apiAliases}/${alias.id}',
+      body: body,
+    );
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
       return Alias.fromJson(json);
@@ -77,9 +85,10 @@ class AliasService {
 
   /// Reorder groups by providing a list of input model IDs in desired order.
   Future<void> reorderGroups(List<String> order) async {
-    final response = await _client.post('${Constants.apiAliases}/reorder', body: {
-      'order': order,
-    });
+    final response = await _client.post(
+      '${Constants.apiAliases}/reorder',
+      body: {'order': order},
+    );
     if (response.statusCode != 200 && response.statusCode != 204) {
       throw _parseError(response);
     }
@@ -87,7 +96,9 @@ class AliasService {
 
   /// Delete all aliases in a group.
   Future<void> deleteGroup(String inputModelId) async {
-    final response = await _client.delete('${Constants.apiAliases}/group/$inputModelId');
+    final response = await _client.delete(
+      '${Constants.apiAliases}/group/$inputModelId',
+    );
     if (response.statusCode != 200 && response.statusCode != 204) {
       throw _parseError(response);
     }

@@ -16,24 +16,45 @@ void main() {
     registerFallbackValue(<String, String>{});
     registerFallbackValue(<String, dynamic>{});
     mockClient = MockHttpClient();
-    apiClient = ApiClient(client: mockClient, baseUrl: 'http://127.0.0.1:11510');
+    apiClient = ApiClient(
+      client: mockClient,
+      baseUrl: 'http://127.0.0.1:11510',
+    );
     service = AuthService(apiClient);
   });
 
   group('AuthService.login', () {
     test('returns token on success', () async {
-      when(() => mockClient.post(any(), headers: any(named: 'headers'), body: any(named: 'body')))
-          .thenAnswer((_) async => http.Response('{"token":"jwt-abc-123"}', 200));
+      when(
+        () => mockClient.post(
+          any(),
+          headers: any(named: 'headers'),
+          body: any(named: 'body'),
+        ),
+      ).thenAnswer((_) async => http.Response('{"token":"jwt-abc-123"}', 200));
 
       final token = await service.login('admin');
 
       expect(token, 'jwt-abc-123');
-      verify(() => mockClient.post(any(), headers: any(named: 'headers'), body: '{"password":"admin"}')).called(1);
+      verify(
+        () => mockClient.post(
+          any(),
+          headers: any(named: 'headers'),
+          body: '{"password":"admin"}',
+        ),
+      ).called(1);
     });
 
     test('throws on failure', () async {
-      when(() => mockClient.post(any(), headers: any(named: 'headers'), body: any(named: 'body')))
-          .thenAnswer((_) async => http.Response('{"error":"Invalid password"}', 401));
+      when(
+        () => mockClient.post(
+          any(),
+          headers: any(named: 'headers'),
+          body: any(named: 'body'),
+        ),
+      ).thenAnswer(
+        (_) async => http.Response('{"error":"Invalid password"}', 401),
+      );
 
       expect(() => service.login('wrong'), throwsException);
     });
@@ -41,16 +62,18 @@ void main() {
 
   group('AuthService.checkAuthStatus', () {
     test('returns true when auth enabled', () async {
-      when(() => mockClient.get(any(), headers: any(named: 'headers')))
-          .thenAnswer((_) async => http.Response('{"auth_enabled":true}', 200));
+      when(
+        () => mockClient.get(any(), headers: any(named: 'headers')),
+      ).thenAnswer((_) async => http.Response('{"auth_enabled":true}', 200));
 
       final result = await service.checkAuthStatus();
       expect(result, true);
     });
 
     test('returns false when auth disabled', () async {
-      when(() => mockClient.get(any(), headers: any(named: 'headers')))
-          .thenAnswer((_) async => http.Response('{"auth_enabled":false}', 200));
+      when(
+        () => mockClient.get(any(), headers: any(named: 'headers')),
+      ).thenAnswer((_) async => http.Response('{"auth_enabled":false}', 200));
 
       final result = await service.checkAuthStatus();
       expect(result, false);
@@ -59,8 +82,9 @@ void main() {
 
   group('AuthService.refreshToken', () {
     test('returns new token on success', () async {
-      when(() => mockClient.post(any(), headers: any(named: 'headers')))
-          .thenAnswer((_) async => http.Response('{"token":"jwt-new-456"}', 200));
+      when(
+        () => mockClient.post(any(), headers: any(named: 'headers')),
+      ).thenAnswer((_) async => http.Response('{"token":"jwt-new-456"}', 200));
 
       final token = await service.refreshToken();
       expect(token, 'jwt-new-456');

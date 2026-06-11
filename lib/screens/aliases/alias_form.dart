@@ -104,8 +104,11 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                       decoration: InputDecoration(
                         prefixIcon: const Icon(Icons.input),
                         border: const OutlineInputBorder(),
-                        suffixIcon:
-                            const Icon(Icons.lock, size: 18, color: Colors.grey),
+                        suffixIcon: const Icon(
+                          Icons.lock,
+                          size: 18,
+                          color: Colors.grey,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 24),
@@ -199,9 +202,13 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                         const Text('Use regex matching'),
                         const SizedBox(width: 8),
                         Tooltip(
-                          message: 'Regex patterns use RE2 syntax. '
+                          message:
+                              'Regex patterns use RE2 syntax. '
                               'Invalid patterns will be rejected by the server.',
-                          child: const Icon(Icons.info_outline, color: Colors.grey),
+                          child: const Icon(
+                            Icons.info_outline,
+                            color: Colors.grey,
+                          ),
                         ),
                       ],
                     ),
@@ -323,17 +330,19 @@ class _SectionHeader extends StatelessWidget {
         Text(
           title,
           style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: tresorAccent,
-              ),
+            fontWeight: FontWeight.bold,
+            color: tresorAccent,
+          ),
         ),
         if (subtitle != null) ...[
           const SizedBox(height: 2),
           Text(
             subtitle!,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
-                ),
+              color: Theme.of(
+                context,
+              ).colorScheme.onSurface.withValues(alpha: 0.6),
+            ),
           ),
         ],
       ],
@@ -360,15 +369,12 @@ class _InfoTile extends StatelessWidget {
         children: [
           Text(
             '$label: ',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w500,
-                ),
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
           ),
           Expanded(
-            child: Text(
-              value,
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
+            child: Text(value, style: Theme.of(context).textTheme.bodyMedium),
           ),
         ],
       ),
