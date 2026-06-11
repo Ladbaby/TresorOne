@@ -31,7 +31,9 @@ void main() {
     test('connectRemote updates config and clears token', () {
       container
           .read(connectionNotifierProvider.notifier)
-          .connectRemote(host: '192.168.1.1', port: 8080, useTls: true);
+          .connectRemote(
+            endpoint: 'https://192.168.1.1:8080',
+          );
 
       final state = container.read(connectionNotifierProvider);
 
@@ -41,6 +43,7 @@ void main() {
       expect(state.config.port, 8080);
       expect(state.config.useTls, isTrue);
       expect(state.config.isLocalMode, isFalse);
+      expect(state.config.endpoint, 'https://192.168.1.1:8080');
     });
 
     test('switchToLocal sets local mode config', () {
@@ -59,14 +62,17 @@ void main() {
     });
 
     test('ConnectionConfig.baseUrl builds correct URL', () {
-      final config = ConnectionConfig(
-        host: '10.0.0.1',
-        port: 8080,
-        useTls: true,
+      // With endpoint set, baseUrl uses endpoint directly
+      final config = ConnectionConfig.remote(
+        endpoint: 'https://10.0.0.1:8080',
       );
 
       expect(config.baseUrl, 'https://10.0.0.1:8080');
+      expect(config.host, '10.0.0.1');
+      expect(config.port, 8080);
+      expect(config.useTls, isTrue);
 
+      // Without endpoint, baseUrl composes from parts
       final httpConfig = ConnectionConfig(
         host: '10.0.0.1',
         port: 8080,
@@ -83,6 +89,7 @@ void main() {
         useTls: true,
         adminPassword: 'secret',
         isLocalMode: false,
+        endpoint: 'https://10.0.0.1:8080',
       );
 
       final updated = config.copyWith(host: '10.0.0.2');
@@ -91,6 +98,7 @@ void main() {
       expect(updated.port, 8080);
       expect(updated.useTls, isTrue);
       expect(updated.adminPassword, 'secret');
+      expect(updated.endpoint, 'https://10.0.0.1:8080');
     });
 
     test('ConnectionState.connected factory sets correct values', () {

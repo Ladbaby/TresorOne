@@ -255,9 +255,7 @@ class _AdminPasswordField extends ConsumerWidget {
             await ref
                 .read(connectionNotifierProvider.notifier)
                 .connectRemote(
-                  host: updatedConfig.host,
-                  port: updatedConfig.port,
-                  useTls: updatedConfig.useTls,
+                  endpoint: updatedConfig.baseUrl,
                   adminPassword: newPass,
                 );
 
