@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import 'core/theme.dart';
 import 'models/downstream.dart';
 import 'models/rule.dart';
+import 'providers/connection_provider.dart';
+import 'providers/local_mode_provider.dart';
 import 'screens/about/about_screen.dart';
 import 'screens/aliases/alias_list.dart';
 import 'screens/connect_screen.dart';
@@ -25,6 +27,15 @@ final GoRouter appRouter = GoRouter(
     // Check if already on the target page to avoid redirect loop
     if (state.uri.path == '/connect' || state.uri.path == '/dashboard' ||
         state.uri.path == '/home') {
+      return null;
+    }
+
+    final ref = ProviderScope.containerOf(context);
+    final connState = ref.read(connectionNotifierProvider);
+    final localState = ref.read(localModeNotifierProvider);
+
+    // Connected to remote OR local daemon is running — allow access
+    if (connState.isConnected || localState.isRunning) {
       return null;
     }
 

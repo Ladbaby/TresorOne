@@ -148,14 +148,15 @@ class ConnectionNotifier extends _$ConnectionNotifier {
     await prefs.remove(_tokenKey);
   }
 
-  /// Switch to local mode config.
+  /// Switch to local mode config and connect.
   Future<void> switchToLocal({
     required int port,
     required String adminPassword,
   }) async {
     _stopJwtRefresh();
     _stopHealthCheck();
-    state = ConnectionState.disconnected(
+    // Local mode uses the generated password as the auth token
+    state = ConnectionState(
       config: ConnectionConfig(
         host: '127.0.0.1',
         port: port,
@@ -163,7 +164,28 @@ class ConnectionNotifier extends _$ConnectionNotifier {
         adminPassword: adminPassword,
         isLocalMode: true,
       ),
+      token: adminPassword,
+      isConnected: true,
     );
+    await _persist();
+    _startHealthCheck();
+    // No JWT refresh timer for local mode (no JWT tokens)
+  }
+
+  /// Switch back to remote mode config.
+  Future<void> switchToRemote() async {
+    _stopJwtRefresh();
+    _stopHealthCheck();
+    state = ConnectionState.disconnected(
+      config: ConnectionConfig(
+        host: state.config.host,
+        port: state.config.port,
+        useTls: state.config.useTls,
+        adminPassword: state.config.adminPassword,
+        isLocalMode: false,
+      ),
+    );
+    await _persist();
   }
 
   /// Update the base URL for the API client.

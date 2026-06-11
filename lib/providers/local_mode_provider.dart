@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../core/constants.dart';
 import '../services/local_mode_service.dart';
+import 'api_client_provider.dart';
 import 'connection_provider.dart';
 
 part 'local_mode_provider.g.dart';
@@ -66,6 +67,18 @@ class LocalModeNotifier extends _$LocalModeNotifier {
   LocalModeService _ensureService() {
     _service ??= LocalModeService(http.Client());
     return _service!;
+  }
+
+  /// Whether the local daemon is currently running.
+  bool get isRunning => state.isRunning;
+
+  /// Check if the binary exists on disk and update state.
+  Future<void> checkBinary() async {
+    final service = _ensureService();
+    final exists = await service.checkBinaryExists();
+    if (exists && !state.hasBinary) {
+      state = state.copyWith(hasBinary: true);
+    }
   }
 
   /// Download the Tresor binary and auto-start the daemon after download.
@@ -131,11 +144,14 @@ class LocalModeNotifier extends _$LocalModeNotifier {
       );
 
       // Auto-connect to the local daemon
-      final connRef = ref.read(connectionNotifierProvider.notifier);
-      await connRef.switchToLocal(
+      await ref.read(connectionNotifierProvider.notifier).switchToLocal(
         port: service.port!,
         adminPassword: service.adminPassword!,
       );
+
+      // Update API client base URL
+      ref.read(apiClientProvider).setBaseUrl(
+          ref.read(connectionNotifierProvider).config.baseUrl);
 
       // Start health monitoring
       _startHealthCheck();
@@ -169,6 +185,8 @@ class LocalModeNotifier extends _$LocalModeNotifier {
         downloadProgress: state.downloadProgress,
         hasBinary: state.hasBinary,
       );
+      // Disconnect the connection now that the daemon is stopped
+      await ref.read(connectionNotifierProvider.notifier).disconnect();
     } catch (e) {
       state = LocalModeState(
         isRunning: false,

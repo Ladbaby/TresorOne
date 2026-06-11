@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/theme.dart';
 import '../../providers/local_mode_provider.dart';
@@ -104,7 +105,10 @@ class LocalModeProgressDialog extends ConsumerWidget {
                 ),
                 const SizedBox(height: 24),
                 FilledButton(
-                  onPressed: () => Navigator.of(context).pop(),
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    context.go('/home');
+                  },
                   style: FilledButton.styleFrom(
                     backgroundColor: tresorAccent,
                     minimumSize: const Size(double.infinity, 44),

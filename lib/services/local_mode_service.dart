@@ -29,6 +29,13 @@ class LocalModeService {
   String get processOutputText =>
       _processOutput.isNotEmpty ? String.fromCharCodes(_processOutput) : '';
 
+  /// Check if the binary has been downloaded.
+  Future<bool> checkBinaryExists() async {
+    final dir = await getApplicationDocumentsDirectory();
+    final binaryName = Platform.isWindows ? 'tresor.exe' : 'tresor';
+    return File('${dir.path}/$binaryName').exists();
+  }
+
   /// Download the Tresor binary for the current platform.
   Future<String> download({required double Function(double) onProgress}) async {
     final dir = await getApplicationDocumentsDirectory();

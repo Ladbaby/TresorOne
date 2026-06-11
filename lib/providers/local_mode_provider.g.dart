@@ -6,7 +6,7 @@ part of 'local_mode_provider.dart';
 // RiverpodGenerator
 // **************************************************************************
 
-String _$localModeNotifierHash() => r'0e41571be26a1abdf59b06d9008396523f1f286e';
+String _$localModeNotifierHash() => r'784a4d00d8c668a67d9758373e5ae1227d3a3b7d';
 
 /// See also [LocalModeNotifier].
 @ProviderFor(LocalModeNotifier)

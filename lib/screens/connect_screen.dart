@@ -327,6 +327,12 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
                               localModeNotifier: notifier,
                             ),
                           );
+                          // Navigate to dashboard after successful local mode start
+                          if (mounted &&
+                              notifier.isRunning &&
+                              ref.read(connectionNotifierProvider).isConnected) {
+                            context.go('/home');
+                          }
                         }
                       },
                       icon: const Icon(Icons.download_rounded, size: 18),

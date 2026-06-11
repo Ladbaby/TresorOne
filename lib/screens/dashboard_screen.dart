@@ -368,14 +368,14 @@ class _DashboardDesktopLayoutState
           Text(
             'Mode',
             style: theme.textTheme.labelSmall?.copyWith(
-              color: theme.colorScheme.onSurface.withOpacity(0.5),
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
             ),
           ),
           const SizedBox(height: 6),
           ToggleButtons(
             borderRadius: BorderRadius.circular(8),
             selectedColor: tresorAccent,
-            fillColor: tresorAccent.withOpacity(0.1),
+            fillColor: tresorAccent.withValues(alpha: 0.1),
             constraints: const BoxConstraints(minWidth: 80, minHeight: 32),
             isSelected: [!isLocalMode, isLocalMode],
             onPressed: (index) {
@@ -415,7 +415,7 @@ class _DashboardDesktopLayoutState
     if (!confirmed) return;
 
     ref.read(localModeNotifierProvider.notifier).stop();
-    ref.read(connectionNotifierProvider.notifier).disconnect();
+    ref.read(connectionNotifierProvider.notifier).switchToRemote();
     if (context.mounted) {
       context.go('/connect');
     }
@@ -717,14 +717,14 @@ class _DashboardTabletLayoutState
           Text(
             'Mode',
             style: theme.textTheme.labelSmall?.copyWith(
-              color: theme.colorScheme.onSurface.withOpacity(0.5),
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
             ),
           ),
           const SizedBox(height: 6),
           ToggleButtons(
             borderRadius: BorderRadius.circular(8),
             selectedColor: tresorAccent,
-            fillColor: tresorAccent.withOpacity(0.1),
+            fillColor: tresorAccent.withValues(alpha: 0.1),
             constraints: const BoxConstraints(minWidth: 80, minHeight: 32),
             isSelected: [!isLocalMode, isLocalMode],
              onPressed: (index) {
@@ -764,7 +764,7 @@ class _DashboardTabletLayoutState
     if (!confirmed) return;
 
     ref.read(localModeNotifierProvider.notifier).stop();
-    ref.read(connectionNotifierProvider.notifier).disconnect();
+    ref.read(connectionNotifierProvider.notifier).switchToRemote();
     if (context.mounted) {
       context.go('/connect');
     }
@@ -986,7 +986,7 @@ class _DashboardMobileLayoutState
     if (!confirmed) return;
 
     ref.read(localModeNotifierProvider.notifier).stop();
-    ref.read(connectionNotifierProvider.notifier).disconnect();
+    ref.read(connectionNotifierProvider.notifier).switchToRemote();
     if (context.mounted) {
       context.go('/connect');
     }
