@@ -6,6 +6,7 @@ import '../../core/theme.dart';
 import '../../models/runtime_config.dart';
 import '../../providers/config_provider.dart';
 import '../../providers/connection_provider.dart' hide ConnectionState;
+import '../../providers/theme_provider.dart';
 import '../../widgets/connection_indicator.dart';
 
 /// Helper: returns true when a FutureBuilder snapshot is in the loading phase.
@@ -412,23 +413,9 @@ class _InfoRow extends StatelessWidget {
 }
 
 /// Theme toggle: light / dark / system — local preference only.
-/// Stored in SharedPreferences; does not affect server config.
+/// Stored in SharedPreferences via [themeModeProvider]; does not affect server config.
 class _ThemeSelector extends ConsumerWidget {
   const _ThemeSelector();
-
-  static const String _prefsKey = 'theme_mode';
-
-  ThemeMode _parseThemeMode(String? value) {
-    if (value == null) return ThemeMode.system;
-    switch (value) {
-      case 'light':
-        return ThemeMode.light;
-      case 'dark':
-        return ThemeMode.dark;
-      default:
-        return ThemeMode.system;
-    }
-  }
 
   String _themeModeLabel(ThemeMode mode) {
     switch (mode) {
@@ -443,52 +430,37 @@ class _ThemeSelector extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return FutureBuilder<String?>(
-      future: SharedPreferences.getInstance().then(
-        (prefs) => prefs.getString(_prefsKey),
-      ),
-      builder: (context, snapshot) {
-        if (_isFutureLoading(snapshot)) {
-          return const CircularProgressIndicator();
-        }
+    final currentMode = ref.watch(themeModeProvider);
 
-        final currentMode = _parseThemeMode(snapshot.data);
+    return SegmentedButton<ThemeMode>(
+      segments: const <ButtonSegment<ThemeMode>>[
+        ButtonSegment(
+          value: ThemeMode.light,
+          label: Text('Light'),
+          icon: Icon(Icons.wb_sunny_outlined),
+        ),
+        ButtonSegment(
+          value: ThemeMode.dark,
+          label: Text('Dark'),
+          icon: Icon(Icons.nightlight_outlined),
+        ),
+        ButtonSegment(
+          value: ThemeMode.system,
+          label: Text('System'),
+          icon: Icon(Icons.devices_outlined),
+        ),
+      ],
+      selected: {currentMode},
+      onSelectionChanged: (selected) async {
+        final mode = selected.first;
+        await ref.read(themeModeProvider.notifier).setThemeMode(mode);
 
-        return SegmentedButton<ThemeMode>(
-          segments: const <ButtonSegment<ThemeMode>>[
-            ButtonSegment(
-              value: ThemeMode.light,
-              label: Text('Light'),
-              icon: Icon(Icons.wb_sunny_outlined),
-            ),
-            ButtonSegment(
-              value: ThemeMode.dark,
-              label: Text('Dark'),
-              icon: Icon(Icons.nightlight_outlined),
-            ),
-            ButtonSegment(
-              value: ThemeMode.system,
-              label: Text('System'),
-              icon: Icon(Icons.devices_outlined),
-            ),
-          ],
-          selected: {currentMode},
-          onSelectionChanged: (selected) async {
-            final mode = selected.first;
-            final prefs = await SharedPreferences.getInstance();
-            await prefs.setString(
-              _prefsKey,
-              _themeModeLabel(mode).toLowerCase(),
-            );
-
-            if (!context.mounted) return;
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('Theme set to ${_themeModeLabel(mode)}'),
-                duration: const Duration(seconds: 2),
-              ),
-            );
-          },
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Theme set to ${_themeModeLabel(mode)}'),
+            duration: const Duration(seconds: 2),
+          ),
         );
       },
     );

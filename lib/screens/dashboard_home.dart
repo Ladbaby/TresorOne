@@ -28,11 +28,15 @@ class DashboardHome extends ConsumerWidget {
     final plugins = ref.watch(pluginsProvider);
     final logState = ref.watch(logNotifierProvider);
 
-    // Load data on first visit
-    ref.read(downstreamsProvider.notifier).refresh();
-    ref.read(aliasesProvider.notifier).refresh();
-    ref.read(rulesProvider.notifier).refresh();
-    ref.read(pluginsProvider.notifier).refresh();
+    // Load data on first visit (guarded: only when providers are not yet loaded)
+    if (downstreams is! AsyncData)
+      ref.read(downstreamsProvider.notifier).refresh();
+    if (aliases is! AsyncData)
+      ref.read(aliasesProvider.notifier).refresh();
+    if (rules is! AsyncData)
+      ref.read(rulesProvider.notifier).refresh();
+    if (plugins is! AsyncData)
+      ref.read(pluginsProvider.notifier).refresh();
 
     // Compute metrics from data
     int totalDownstreams = 0;
