@@ -28,10 +28,10 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: 3.35.2
+          flutter-version: 3.44.1
           channel: 'stable'
           cache: true
-          cache-key: flutter-win-3.35.2
+          cache-key: flutter-win-3.44.1
 
       - run: flutter pub get
       - run: flutter build windows --release
@@ -58,10 +58,10 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: 3.35.2
+          flutter-version: 3.44.1
           channel: 'stable'
           cache: true
-          cache-key: flutter-macos-3.35.2
+          cache-key: flutter-macos-3.44.1
 
       - run: flutter pub get
       - run: flutter build macos --release
@@ -89,10 +89,10 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: 3.35.2
+          flutter-version: 3.44.1
           channel: 'stable'
           cache: true
-          cache-key: flutter-linux-3.35.2
+          cache-key: flutter-linux-3.44.1
 
       - run: flutter pub get
       - run: flutter build linux --release
