@@ -20,19 +20,21 @@ void main() {
     service = AliasService(apiClient);
   });
 
-  group('AliasService.list', () {
-    test('returns list of aliases on 200', () async {
+  group('AliasService.listGroups', () {
+    test('returns list of alias groups on 200', () async {
       when(() => mockClient.get(any(), headers: any(named: 'headers')))
           .thenAnswer((_) async => http.Response(
-            '[{"id":"al-1","inputModelId":"gpt-4","downstreamId":"anthropic","downstreamName":"Anthropic","outputModelId":"claude-sonnet","isActive":true,"isRegex":false,"groupOrder":0,"createdAt":"2026-01-01T00:00:00Z"}]',
+            '[{"input_model_id":"gpt-4","active_id":"al-1","options":[{"id":"al-1","input_model_id":"gpt-4","downstream_id":"anthropic","downstream_name":"Anthropic","output_model_id":"claude-sonnet","is_active":true,"is_regex":false,"group_order":0,"created_at":"2026-01-01T00:00:00Z"}]}]',
             200,
           ));
 
-      final result = await service.list();
+      final result = await service.listGroups();
 
       expect(result, hasLength(1));
-      expect(result.first.id, 'al-1');
-      expect(result.first.isActive, true);
+      expect(result.first.inputModelId, 'gpt-4');
+      expect(result.first.options, hasLength(1));
+      expect(result.first.options.first.id, 'al-1');
+      expect(result.first.options.first.isActive, true);
     });
   });
 
@@ -40,7 +42,7 @@ void main() {
     test('activates alias on success', () async {
       when(() => mockClient.put(any(), headers: any(named: 'headers')))
           .thenAnswer((_) async => http.Response(
-            '{"id":"al-2","inputModelId":"gpt-4","downstreamId":"openai","downstreamName":"OpenAI","outputModelId":"gpt-4","isActive":true,"isRegex":false,"groupOrder":1,"createdAt":"2026-01-01T00:00:00Z"}',
+            '{"id":"al-2","input_model_id":"gpt-4","downstream_id":"openai","downstream_name":"OpenAI","output_model_id":"gpt-4","is_active":true,"is_regex":false,"group_order":1,"created_at":"2026-01-01T00:00:00Z"}',
             200,
           ));
 

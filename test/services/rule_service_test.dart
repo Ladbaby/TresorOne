@@ -24,7 +24,7 @@ void main() {
     test('returns list of rules on 200', () async {
       when(() => mockClient.get(any(), headers: any(named: 'headers')))
           .thenAnswer((_) async => http.Response(
-            '[{"id":"r-1","name":"Chat Rule","patternPath":"/v1/chat","patternModel":null,"matchFormat":["openai"],"matchDownstreamFormat":["anthropic"],"matchDownstreams":["anthropic"],"pipelineConfig":"[]","isEnabled":true,"createdAt":"2026-01-01T00:00:00Z"}]',
+            '[{"id":"r-1","name":"Chat Rule","pattern_path":"/v1/chat","pattern_model":null,"match_format":["openai"],"match_downstream_format":["anthropic"],"match_downstreams":["anthropic"],"pipeline_config":"[]","is_enabled":true,"created_at":"2026-01-01T00:00:00Z"}]',
             200,
           ));
 
@@ -40,7 +40,7 @@ void main() {
     test('toggles enabled state', () async {
       when(() => mockClient.put(any(), headers: any(named: 'headers'), body: any(named: 'body')))
           .thenAnswer((_) async => http.Response(
-            '{"id":"r-1","name":"Chat Rule","patternPath":"/v1/chat","patternModel":null,"matchFormat":[],"matchDownstreamFormat":[],"matchDownstreams":[],"pipelineConfig":"[]","isEnabled":false,"createdAt":"2026-01-01T00:00:00Z"}',
+            '{"id":"r-1","name":"Chat Rule","pattern_path":"/v1/chat","pattern_model":null,"match_format":[],"match_downstream_format":[],"match_downstreams":[],"pipeline_config":"[]","is_enabled":false,"created_at":"2026-01-01T00:00:00Z"}',
             200,
           ));
 

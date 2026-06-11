@@ -42,13 +42,13 @@ class RuleService {
   Future<Rule> update(Rule rule) async {
     final body = <String, dynamic>{
       'name': rule.name,
-      'patternPath': rule.patternPath,
-      if (rule.patternModel != null) 'patternModel': rule.patternModel,
-      'matchFormat': rule.matchFormat,
-      'matchDownstreamFormat': rule.matchDownstreamFormat,
-      'matchDownstreams': rule.matchDownstreams,
-      'pipelineConfig': rule.pipelineConfig,
-      'isEnabled': rule.isEnabled,
+      'pattern_path': rule.patternPath,
+      if (rule.patternModel != null) 'pattern_model': rule.patternModel,
+      'match_format': rule.matchFormat,
+      'match_downstream_format': rule.matchDownstreamFormat,
+      'match_downstreams': rule.matchDownstreams,
+      'pipeline_config': rule.pipelineConfig,
+      'is_enabled': rule.isEnabled,
     };
     final response = await _client.put('${Constants.apiRules}/${rule.id}', body: body);
     if (response.statusCode >= 200 && response.statusCode < 300) {
@@ -68,7 +68,7 @@ class RuleService {
   /// Toggle enabled/disabled state.
   Future<Rule> setEnabled(String id, bool enabled) async {
     final response = await _client.put('${Constants.apiRules}/$id', body: {
-      'isEnabled': enabled,
+      'is_enabled': enabled,
     });
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final json = jsonDecode(response.body) as Map<String, dynamic>;

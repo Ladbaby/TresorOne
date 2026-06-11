@@ -42,7 +42,7 @@ void main() {
   group('AuthService.checkAuthStatus', () {
     test('returns true when auth enabled', () async {
       when(() => mockClient.get(any(), headers: any(named: 'headers')))
-          .thenAnswer((_) async => http.Response('{"authEnabled":true}', 200));
+          .thenAnswer((_) async => http.Response('{"auth_enabled":true}', 200));
 
       final result = await service.checkAuthStatus();
       expect(result, true);
@@ -50,7 +50,7 @@ void main() {
 
     test('returns false when auth disabled', () async {
       when(() => mockClient.get(any(), headers: any(named: 'headers')))
-          .thenAnswer((_) async => http.Response('{"authEnabled":false}', 200));
+          .thenAnswer((_) async => http.Response('{"auth_enabled":false}', 200));
 
       final result = await service.checkAuthStatus();
       expect(result, false);

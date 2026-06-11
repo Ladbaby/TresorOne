@@ -8,31 +8,31 @@ part of 'alias.dart';
 
 Alias _$AliasFromJson(Map<String, dynamic> json) => Alias(
   id: json['id'] as String,
-  inputModelId: json['inputModelId'] as String,
-  downstreamId: json['downstreamId'] as String,
-  downstreamName: json['downstreamName'] as String?,
-  outputModelId: json['outputModelId'] as String,
-  isActive: json['isActive'] as bool,
-  isRegex: json['isRegex'] as bool? ?? false,
-  groupOrder: (json['groupOrder'] as num).toInt(),
-  createdAt: DateTime.parse(json['createdAt'] as String),
+  inputModelId: json['input_model_id'] as String,
+  downstreamId: json['downstream_id'] as String,
+  downstreamName: json['downstream_name'] as String?,
+  outputModelId: json['output_model_id'] as String,
+  isActive: json['is_active'] as bool,
+  isRegex: json['is_regex'] as bool? ?? false,
+  groupOrder: (json['group_order'] as num).toInt(),
+  createdAt: DateTime.parse(json['created_at'] as String),
 );
 
 Map<String, dynamic> _$AliasToJson(Alias instance) => <String, dynamic>{
   'id': instance.id,
-  'inputModelId': instance.inputModelId,
-  'downstreamId': instance.downstreamId,
-  'downstreamName': instance.downstreamName,
-  'outputModelId': instance.outputModelId,
-  'isActive': instance.isActive,
-  'isRegex': instance.isRegex,
-  'groupOrder': instance.groupOrder,
-  'createdAt': instance.createdAt.toIso8601String(),
+  'input_model_id': instance.inputModelId,
+  'downstream_id': instance.downstreamId,
+  'downstream_name': instance.downstreamName,
+  'output_model_id': instance.outputModelId,
+  'is_active': instance.isActive,
+  'is_regex': instance.isRegex,
+  'group_order': instance.groupOrder,
+  'created_at': instance.createdAt.toIso8601String(),
 };
 
 AliasGroup _$AliasGroupFromJson(Map<String, dynamic> json) => AliasGroup(
-  inputModelId: json['inputModelId'] as String,
-  activeId: json['activeId'] as String?,
+  inputModelId: json['input_model_id'] as String,
+  activeId: json['active_id'] as String?,
   options: (json['options'] as List<dynamic>)
       .map((e) => Alias.fromJson(e as Map<String, dynamic>))
       .toList(),
@@ -40,7 +40,7 @@ AliasGroup _$AliasGroupFromJson(Map<String, dynamic> json) => AliasGroup(
 
 Map<String, dynamic> _$AliasGroupToJson(AliasGroup instance) =>
     <String, dynamic>{
-      'inputModelId': instance.inputModelId,
-      'activeId': instance.activeId,
+      'input_model_id': instance.inputModelId,
+      'active_id': instance.activeId,
       'options': instance.options,
     };

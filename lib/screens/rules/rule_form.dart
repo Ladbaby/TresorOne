@@ -712,7 +712,7 @@ class _PipelineStepCardState extends State<_PipelineStepCard> {
               return DropdownMenuItem(
                 value: p.id,
                 child: Text(
-                  p.name,
+                  p.description.isEmpty ? p.id : p.description,
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
               );

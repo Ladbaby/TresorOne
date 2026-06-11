@@ -12,11 +12,12 @@ class AliasService {
 
   AliasService(this._client);
 
-  Future<List<Alias>> list() async {
+  /// List aliases grouped by input model ID.
+  Future<List<AliasGroup>> listGroups() async {
     final response = await _client.get(Constants.apiAliases);
     if (response.statusCode == 200) {
       final list = jsonDecode(response.body) as List<dynamic>;
-      return list.map((j) => Alias.fromJson(j as Map<String, dynamic>)).toList();
+      return list.map((j) => AliasGroup.fromJson(j as Map<String, dynamic>)).toList();
     }
     throw _parseError(response);
   }

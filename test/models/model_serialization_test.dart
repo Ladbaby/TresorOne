@@ -101,8 +101,7 @@ void main() {
 
     test('Plugin serializes and deserializes correctly', () {
       final original = Plugin(
-        id: 'p-1',
-        name: 'Rate Limiter',
+        id: 'rate_limiter',
         description: 'Limits request rate',
       );
 
@@ -110,7 +109,7 @@ void main() {
       final copied = Plugin.fromJson(json);
 
       expect(copied.id, original.id);
-      expect(copied.name, original.name);
+      expect(copied.description, original.description);
     });
 
     test('ConnectionConfig serializes and deserializes correctly', () {
@@ -132,18 +131,20 @@ void main() {
 
     test('RuntimeConfig serializes and deserializes correctly', () {
       final original = RuntimeConfig(
-        bindAddr: '0.0.0.0:11510',
-        adminPassword: 'secret',
-        dbPath: '/data/tresor.db',
         proxyMode: 'auto',
+        proxyApiKeys: ['sk-ant-123'],
+        adminPasswordSet: true,
+        defaultTab: 'Aliases',
         logLevel: 'info',
       );
 
       final json = original.toJson();
       final copied = RuntimeConfig.fromJson(json);
 
-      expect(copied.bindAddr, original.bindAddr);
       expect(copied.proxyMode, original.proxyMode);
+      expect(copied.proxyApiKeys, original.proxyApiKeys);
+      expect(copied.adminPasswordSet, original.adminPasswordSet);
+      expect(copied.logLevel, original.logLevel);
     });
   });
 }

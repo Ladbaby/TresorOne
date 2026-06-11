@@ -8,18 +8,22 @@ part of 'runtime_config.dart';
 
 RuntimeConfig _$RuntimeConfigFromJson(Map<String, dynamic> json) =>
     RuntimeConfig(
-      bindAddr: json['bindAddr'] as String,
-      adminPassword: json['adminPassword'] as String?,
-      dbPath: json['dbPath'] as String,
-      proxyMode: json['proxyMode'] as String,
-      logLevel: json['logLevel'] as String,
+      proxyMode: json['proxy_mode'] as String,
+      proxyApiKeys:
+          (json['proxy_api_keys'] as List<dynamic>?)
+              ?.map((e) => e as String)
+              .toList() ??
+          const [],
+      adminPasswordSet: json['admin_password_set'] as bool? ?? false,
+      defaultTab: json['default_tab'] as String?,
+      logLevel: json['log_level'] as String,
     );
 
 Map<String, dynamic> _$RuntimeConfigToJson(RuntimeConfig instance) =>
     <String, dynamic>{
-      'bindAddr': instance.bindAddr,
-      'adminPassword': instance.adminPassword,
-      'dbPath': instance.dbPath,
-      'proxyMode': instance.proxyMode,
-      'logLevel': instance.logLevel,
+      'proxy_mode': instance.proxyMode,
+      'proxy_api_keys': instance.proxyApiKeys,
+      'admin_password_set': instance.adminPasswordSet,
+      'default_tab': instance.defaultTab,
+      'log_level': instance.logLevel,
     };

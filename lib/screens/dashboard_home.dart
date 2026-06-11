@@ -45,9 +45,10 @@ class DashboardHome extends ConsumerWidget {
     double avgLatency = 0;
 
     downstreams.whenData((list) => totalDownstreams = list.length);
-    aliases.whenData((list) {
-      totalAliases = list.length;
-      activeAliases = list.where((a) => a.isActive).length;
+    aliases.whenData((groups) {
+      final allAliases = groups.expand((g) => g.options).toList();
+      totalAliases = allAliases.length;
+      activeAliases = allAliases.where((a) => a.isActive).length;
     });
     rules.whenData((list) {
       totalRules = list.length;

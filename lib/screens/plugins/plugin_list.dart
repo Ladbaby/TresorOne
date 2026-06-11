@@ -66,7 +66,7 @@ class PluginListScreen extends ConsumerWidget {
   }
 }
 
-/// Individual plugin card showing ID, name, and description.
+/// Individual plugin card showing ID and description.
 class _PluginCard extends StatelessWidget {
   final Plugin plugin;
   final ThemeData theme;
@@ -82,7 +82,7 @@ class _PluginCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Name row with icon
+            // Plugin ID row with icon
             Row(
               children: [
                 Container(
@@ -100,7 +100,7 @@ class _PluginCard extends StatelessWidget {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    plugin.name,
+                    plugin.id,
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                       color: theme.colorScheme.onSurface,
@@ -111,32 +111,8 @@ class _PluginCard extends StatelessWidget {
             ),
             const SizedBox(height: 12),
 
-            // ID
-            Row(
-              children: [
-                Icon(
-                  Icons.fingerprint,
-                  size: 16,
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
-                ),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Text(
-                    plugin.id,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontFamily: 'Consolas',
-                      color: tresorAccent,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-
             // Description
             if (plugin.description.isNotEmpty) ...[
-              const SizedBox(height: 8),
               Row(
                 children: [
                   Icon(

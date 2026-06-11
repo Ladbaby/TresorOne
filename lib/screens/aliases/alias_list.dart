@@ -21,7 +21,7 @@ class AliasListScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final aliasesAsync = ref.watch(aliasesProvider);
+    final groupsAsync = ref.watch(aliasesProvider);
 
     // Refresh on load
     ref.read(aliasesProvider.notifier).refresh();
@@ -37,15 +37,14 @@ class AliasListScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: aliasesAsync.when(
+      body: groupsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => EmptyState(
           title: 'Error loading aliases',
           message: '$e',
           icon: Icons.error_outline,
         ),
-        data: (aliases) {
-          final groups = ref.watch(aliasGroupsProvider);
+        data: (groups) {
           if (groups.isEmpty) {
             return const EmptyState(
               title: 'No aliases yet',

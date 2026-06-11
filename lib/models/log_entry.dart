@@ -10,10 +10,15 @@ class LogEntry {
   final String method;
   final String path;
   final String model;
+  @JsonKey(name: 'resolved_model')
   final String? resolvedModel;
+  @JsonKey(name: 'downstream_id')
   final String? downstreamId;
+  @JsonKey(name: 'downstream_name')
   final String? downstreamName;
+  @JsonKey(name: 'alias_group')
   final String? aliasGroup;
+  @JsonKey(name: 'rule_ids')
   final List<String> ruleIds;
   final int status;
   final double duration;
