@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tresor_one/providers/connection_provider.dart';
 import 'package:tresor_one/models/connection_config.dart';
 
@@ -8,10 +9,12 @@ void main() {
     late ProviderContainer container;
 
     setUp(() {
+      SharedPreferences.setMockInitialValues({});
       container = ProviderContainer();
     });
 
     tearDown(() {
+      SharedPreferences.resetStatic();
       container.dispose();
     });
 
@@ -54,7 +57,8 @@ void main() {
 
       final state = container.read(connectionNotifierProvider);
 
-      expect(state.isConnected, isFalse);
+      expect(state.isConnected, isTrue);
+      expect(state.token, 'local-pass');
       expect(state.config.isLocalMode, isTrue);
       expect(state.config.host, '127.0.0.1');
       expect(state.config.port, 11511);
