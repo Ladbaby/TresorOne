@@ -1,0 +1,142 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
+
+import '../core/constants.dart';
+import '../core/sse_client.dart';
+import '../models/log_entry.dart';
+import '../services/log_service.dart';
+import 'connection_provider.dart';
+import 'api_client_provider.dart';
+
+part 'log_provider.g.dart';
+
+/// Log buffer state with SSE subscription.
+class LogState {
+  final List<LogEntry> entries;
+  final bool isStreaming;
+  final int newEntryCount;
+  final bool autoScroll;
+
+  const LogState({
+    this.entries = const [],
+    this.isStreaming = false,
+    this.newEntryCount = 0,
+    this.autoScroll = true,
+  });
+
+  LogState copyWith({
+    List<LogEntry>? entries,
+    bool? isStreaming,
+    int? newEntryCount,
+    bool? autoScroll,
+  }) {
+    return LogState(
+      entries: entries ?? this.entries,
+      isStreaming: isStreaming ?? this.isStreaming,
+      newEntryCount: newEntryCount ?? this.newEntryCount,
+      autoScroll: autoScroll ?? this.autoScroll,
+    );
+  }
+}
+
+@riverpod
+class LogNotifier extends _$LogNotifier {
+  SseClient? _sseClient;
+  StreamSubscription<LogEntry>? _subscription;
+
+  @override
+  LogState build() {
+    return const LogState();
+  }
+
+  /// Fetch recent logs.
+  Future<void> fetchRecent({int limit = 100}) async {
+    final connection = ref.watch(connectionNotifierProvider);
+    if (!connection.isConnected) return;
+
+    state = const LogState(isStreaming: true);
+    final client = ref.read(apiClientProvider);
+    final service = LogService(client);
+
+    try {
+      final entries = await service.getRecent(limit: limit);
+      state = LogState(entries: entries, isStreaming: false);
+    } catch (e) {
+      state = LogState(entries: [], isStreaming: false);
+      // Show error via snackbar in UI
+    }
+  }
+
+  /// Start SSE stream.
+  Future<void> startStream() async {
+    final connection = ref.watch(connectionNotifierProvider);
+    if (!connection.isConnected) return;
+
+    // Stop existing stream
+    await stopStream();
+
+    final client = ref.read(apiClientProvider);
+    final service = LogService(client);
+    _sseClient = service.createStream();
+
+    _subscription = _sseClient!.stream.listen(
+      (entry) {
+        final entries = List<LogEntry>.from(state.entries)..add(entry);
+        // Ring buffer
+        if (entries.length > Constants.logBufferSize) {
+          entries.removeAt(0);
+        }
+        if (state.autoScroll) {
+          state = LogState(entries: entries, isStreaming: true, autoScroll: true);
+        } else {
+          state = state.copyWith(entries: entries, newEntryCount: state.newEntryCount + 1);
+        }
+      },
+    );
+
+    state = state.copyWith(isStreaming: true, newEntryCount: 0);
+    await _sseClient!.connect();
+  }
+
+  /// Stop SSE stream.
+  Future<void> stopStream() async {
+    await _subscription?.cancel();
+    _subscription = null;
+    _sseClient?.disconnect();
+    _sseClient = null;
+    state = state.copyWith(isStreaming: false);
+  }
+
+  /// Clear the in-memory buffer.
+  void clearBuffer() {
+    state = LogState(
+      entries: const [],
+      isStreaming: state.isStreaming,
+      newEntryCount: 0,
+      autoScroll: state.autoScroll,
+    );
+  }
+
+  /// Scroll to bottom (consume new entries).
+  void scrollToBottom() {
+    state = state.copyWith(newEntryCount: 0, autoScroll: true);
+  }
+
+  /// Toggle auto-scroll on/off.
+  void toggleAutoScroll() {
+    state = state.copyWith(autoScroll: !state.autoScroll);
+    if (state.autoScroll) {
+      state = state.copyWith(newEntryCount: 0);
+    }
+  }
+
+  void dispose() {
+    // StopStream is async but dispose is sync - just cancel subscription
+    _subscription?.cancel();
+    _subscription = null;
+    _sseClient?.disconnect();
+    _sseClient = null;
+  }
+}

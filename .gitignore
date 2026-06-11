@@ -1,81 +1,47 @@
-.agents/*
-config.yaml
-notes.md
-*.db
-*.db-wal
-*.db-shm
-*.exe
-*.exe~
-cmd/version_gen.go
-.vscode/
-.idea/
-*.pyc
-*.pth
-.DS_Store
-*.safetensors
-pytorch.bin
-*.code-workspace
-
-storage/
-log/
-logs/
-wandb/
-test*.py
-test*.ipynb
-!tests/**
-*.sh
-!.github/gen_release_note.sh
-!setup.sh
-*.npy
-*.csv
-*.pkl
-*.pth
-# Byte-compiled / optimized / DLL files
-__pycache__/
-*.py[cod]
-
-# C extensions
-*.so
-
-# Distribution / packaging
-bin/
-build/
-develop-eggs/
-eggs/
-lib64/
-parts/
-sdist/
-var/
-*.egg-info/
-.installed.cfg
-*.egg
-
-# Installer logs
-pip-log.txt
-pip-delete-this-directory.txt
-
-# Unit test / coverage reports
-.tox/
-.coverage
-.cache
-nosetests.xml
-coverage.xml
-
-# Translations
-*.mo
-
-# Mr Developer
-.mr.developer.cfg
-.project
-.pydevproject
-
-# Rope
-.ropeproject
-
-# Django stuff:
+.agents/
+.claude/
+# Miscellaneous
+*.class
 *.log
-*.pot
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
 
-# Sphinx documentation
-docs/_build/
-models/CSDI/noise
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# The .vscode folder contains launch configuration and tasks you configure in
+# VS Code which you may wish to be included in version control, so this line
+# is commented out by default.
+#.vscode/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+/coverage/
+
+# Symbolication related
+app.*.symbols
+
+# Obfuscation related
+app.*.map.json
+
+# Android Studio will place build artifacts here
+/android/app/debug
+/android/app/profile
+/android/app/release

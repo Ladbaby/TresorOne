@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# Cancel in-progress runs for the same branch
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.35.2
+          channel: 'stable'
+          cache: true
+          cache-key: flutter-3.35.2
+
+      - run: flutter pub get
+      - run: dart format --set-exit-if-changed .
+      - run: dart analyze --fatal-warnings
+
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.35.2
+          channel: 'stable'
+          cache: true
+          cache-key: flutter-test-3.35.2
+
+      - run: flutter pub get
+      # Runs all tests under test/: unit, widget, integration (mock server), e2e smoke
+      - run: flutter test test/
+      - run: dart test/e2e_smoke_test.dart

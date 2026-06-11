@@ -1,0 +1,118 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:tresor_one/providers/connection_provider.dart';
+import 'package:tresor_one/models/connection_config.dart';
+
+void main() {
+  group('ConnectionNotifier', () {
+    late ProviderContainer container;
+
+    setUp(() {
+      container = ProviderContainer();
+    });
+
+    tearDown(() {
+      container.dispose();
+    });
+
+    test('initial state is disconnected with default config', () {
+      final state = container.read(connectionNotifierProvider);
+
+      expect(state.isConnected, isFalse);
+      expect(state.token, isNull);
+      expect(state.config.host, '127.0.0.1');
+      expect(state.config.port, 11510);
+      expect(state.config.isLocalMode, isFalse);
+    });
+
+    test('connectRemote updates config and clears token', () {
+      container
+          .read(connectionNotifierProvider.notifier)
+          .connectRemote(
+            host: '192.168.1.1',
+            port: 8080,
+            useTls: true,
+          );
+
+      final state = container.read(connectionNotifierProvider);
+
+      expect(state.isConnected, isFalse);
+      expect(state.token, isNull);
+      expect(state.config.host, '192.168.1.1');
+      expect(state.config.port, 8080);
+      expect(state.config.useTls, isTrue);
+      expect(state.config.isLocalMode, isFalse);
+    });
+
+    test('switchToLocal sets local mode config', () {
+      container
+          .read(connectionNotifierProvider.notifier)
+          .switchToLocal(
+            port: 11511,
+            adminPassword: 'local-pass',
+          );
+
+      final state = container.read(connectionNotifierProvider);
+
+      expect(state.isConnected, isFalse);
+      expect(state.config.isLocalMode, isTrue);
+      expect(state.config.host, '127.0.0.1');
+      expect(state.config.port, 11511);
+      expect(state.config.adminPassword, 'local-pass');
+    });
+
+    test('ConnectionConfig.baseUrl builds correct URL', () {
+      final config = ConnectionConfig(
+        host: '10.0.0.1',
+        port: 8080,
+        useTls: true,
+      );
+
+      expect(config.baseUrl, 'https://10.0.0.1:8080');
+
+      final httpConfig = ConnectionConfig(
+        host: '10.0.0.1',
+        port: 8080,
+        useTls: false,
+      );
+
+      expect(httpConfig.baseUrl, 'http://10.0.0.1:8080');
+    });
+
+    test('ConnectionConfig.copyWith preserves unchanged fields', () {
+      final config = ConnectionConfig(
+        host: '10.0.0.1',
+        port: 8080,
+        useTls: true,
+        adminPassword: 'secret',
+        isLocalMode: false,
+      );
+
+      final updated = config.copyWith(host: '10.0.0.2');
+
+      expect(updated.host, '10.0.0.2');
+      expect(updated.port, 8080);
+      expect(updated.useTls, isTrue);
+      expect(updated.adminPassword, 'secret');
+    });
+
+    test('ConnectionState.connected factory sets correct values', () {
+      final state = ConnectionState.connected(
+        config: const ConnectionConfig(host: 'test', port: 80),
+        token: 'tok-123',
+      );
+
+      expect(state.isConnected, isTrue);
+      expect(state.token, 'tok-123');
+    });
+
+    test('ConnectionState.disconnected factory sets correct values', () {
+      final state = ConnectionState.disconnected(
+        config: const ConnectionConfig(host: 'test', port: 80),
+      );
+
+      expect(state.isConnected, isFalse);
+      expect(state.token, isNull);
+    });
+  });
+}

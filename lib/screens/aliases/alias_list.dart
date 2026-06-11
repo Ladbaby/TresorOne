@@ -1,0 +1,313 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:flutter_slidable/flutter_slidable.dart';
+
+import '../../core/theme.dart';
+import '../../models/alias.dart';
+import '../../providers/alias_provider.dart';
+import '../../widgets/confirm_dialog.dart';
+import '../../widgets/empty_state.dart';
+
+/// Phase 3 — Aliases Grouped View.
+///
+/// Each section header represents an input model. Below each header are the
+/// alias options (downstream + output model mappings). The active alias is
+/// highlighted with a filled radio button and accent-colored background.
+/// Tapping an inactive option hot-switches to it.
+/// Groups can be reordered by dragging the drag handle.
+class AliasListScreen extends ConsumerWidget {
+  const AliasListScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final aliasesAsync = ref.watch(aliasesProvider);
+
+    // Refresh on load
+    ref.read(aliasesProvider.notifier).refresh();
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Aliases'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            tooltip: 'Refresh',
+            onPressed: () => ref.read(aliasesProvider.notifier).refresh(),
+          ),
+        ],
+      ),
+      body: aliasesAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => EmptyState(
+          title: 'Error loading aliases',
+          message: '$e',
+          icon: Icons.error_outline,
+        ),
+        data: (aliases) {
+          final groups = ref.watch(aliasGroupsProvider);
+          if (groups.isEmpty) {
+            return const EmptyState(
+              title: 'No aliases yet',
+              message: 'Create your first alias group to map input models to downstream providers.',
+              icon: Icons.label_outline,
+            );
+          }
+          return _buildGroupedList(context, ref, groups);
+        },
+      ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () => context.push('/dashboard/aliases/new'),
+        tooltip: 'Add alias group',
+        child: const Icon(Icons.add),
+      ),
+    );
+  }
+
+  Widget _buildGroupedList(
+    BuildContext context,
+    WidgetRef ref,
+    List<AliasGroup> groups,
+  ) {
+    return ReorderableListView(
+      padding: const EdgeInsets.only(bottom: 80),
+      onReorder: (int oldIndex, int newIndex) {
+        final ids = groups.map((g) => g.inputModelId).toList();
+        final item = ids.removeAt(oldIndex);
+        // Adjust newIndex after removal
+        final adjustedIndex = newIndex > oldIndex ? newIndex - 1 : newIndex;
+        ids.insert(adjustedIndex, item);
+        ref.read(aliasesProvider.notifier).reorderGroups(ids);
+      },
+      children: groups.map((group) {
+        return _AliasGroupCard(
+          key: ValueKey(group.inputModelId),
+          group: group,
+        );
+      }).toList(),
+    );
+  }
+}
+
+/// A single group card: section header + alias options.
+class _AliasGroupCard extends ConsumerWidget {
+  final AliasGroup group;
+
+  const _AliasGroupCard({
+    super.key,
+    required this.group,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Section header with drag handle
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          child: Row(
+            children: [
+              // Drag handle
+              Icon(
+                Icons.drag_indicator,
+                size: 20,
+                color: Theme.of(context).colorScheme.onSurface.withOpacity(0.4),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  group.inputModelId,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        color: tresorAccent,
+                        fontWeight: FontWeight.bold,
+                      ),
+                ),
+              ),
+              // Add option button
+              TextButton.icon(
+                icon: const Icon(Icons.add_circle_outline, size: 18),
+                label: const Text('Add'),
+                onPressed: () {
+                  context.push('/dashboard/aliases/new');
+                },
+                style: TextButton.styleFrom(foregroundColor: tresorAccent),
+              ),
+              // Delete group button
+              IconButton(
+                icon: const Icon(Icons.delete_outline, color: Colors.red),
+                onPressed: () async {
+                  final confirmed = await showConfirmDialog(
+                    context: context,
+                    title: 'Delete Group',
+                    message:
+                        'Delete all aliases for input model "${group.inputModelId}"? This cannot be undone.',
+                    confirmText: 'Delete Group',
+                  );
+                  if (confirmed) {
+                    await ref.read(aliasesProvider.notifier).deleteGroup(group.inputModelId);
+                  }
+                },
+                tooltip: 'Delete group',
+              ),
+            ],
+          ),
+        ),
+
+        // Alias options
+        ...group.options.map((alias) {
+          return _AliasOptionTile(
+            key: ValueKey(alias.id),
+            alias: alias,
+            isLast: group.options.last == alias,
+          );
+        }),
+
+        // Spacer between groups
+        const SizedBox(height: 12),
+      ],
+    );
+  }
+}
+
+/// A single alias option tile within a group.
+class _AliasOptionTile extends ConsumerWidget {
+  final Alias alias;
+  final bool isLast;
+
+  const _AliasOptionTile({
+    super.key,
+    required this.alias,
+    required this.isLast,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final isActive = alias.isActive;
+
+    return Slidable(
+      key: ValueKey('slidable-${alias.id}'),
+      endActionPane: ActionPane(
+        motion: const ScrollMotion(),
+        children: [
+          // Edit action
+          SlidableAction(
+            onPressed: (_) => context.push('/dashboard/aliases/edit/${alias.id}'),
+            backgroundColor: tresorAccent,
+            foregroundColor: Colors.white,
+            icon: Icons.edit_outlined,
+            label: 'Edit',
+          ),
+          // Delete action
+          SlidableAction(
+            onPressed: (_) async {
+              final confirmed = await showConfirmDialog(
+                context: context,
+                title: 'Delete Alias',
+                message:
+                    'Delete alias "${alias.outputModelId}" for "${alias.inputModelId}"?',
+              );
+              if (confirmed) {
+                ref.read(aliasesProvider.notifier).delete(alias.id);
+              }
+            },
+            backgroundColor: Colors.red,
+            foregroundColor: Colors.white,
+            icon: Icons.delete_outline,
+            label: 'Delete',
+          ),
+        ],
+      ),
+      child: Container(
+        margin: EdgeInsets.only(
+          left: 16,
+          right: 16,
+          top: 2,
+          bottom: isLast ? 8 : 2,
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: isActive
+              ? tresorAccent.withValues(alpha: 0.12)
+              : colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: isActive ? tresorAccent : colorScheme.outline.withValues(alpha: 0.2),
+            width: isActive ? 1.5 : 1,
+          ),
+        ),
+        child: RadioGroup<bool>(
+          groupValue: isActive,
+          onChanged: (_) async {
+            if (!isActive) {
+              await ref.read(aliasesProvider.notifier).activate(alias.id);
+            }
+          },
+          child: ListTile(
+            leading: Radio(
+              value: true,
+              activeColor: tresorAccent,
+            ),
+            title: Text(
+              alias.outputModelId,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    fontWeight: isActive ? FontWeight.w600 : FontWeight.normal,
+                    color: isActive ? tresorAccentDark : null,
+                  ),
+            ),
+            subtitle: Text(
+              alias.downstreamName ?? alias.downstreamId,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (alias.isRegex)
+                  Tooltip(
+                    message: 'Regex matching',
+                    child: const Icon(Icons.code, size: 16, color: Colors.orange),
+                  ),
+                const SizedBox(width: 4),
+                if (isActive)
+                  Tooltip(
+                    message: 'Active',
+                    child: Icon(Icons.check_circle, size: 18, color: tresorAccent),
+                  ),
+                const SizedBox(width: 4),
+                IconButton(
+                  icon: const Icon(Icons.edit_outlined, size: 20),
+                  onPressed: () => context.push('/dashboard/aliases/edit/${alias.id}'),
+                  tooltip: 'Edit',
+                  visualDensity: VisualDensity.compact,
+                ),
+                IconButton(
+                  icon: const Icon(Icons.delete_outline, size: 20, color: Colors.red),
+                  onPressed: () async {
+                    final confirmed = await showConfirmDialog(
+                      context: context,
+                      title: 'Delete Alias',
+                      message:
+                          'Delete alias "${alias.outputModelId}" for "${alias.inputModelId}"?',
+                    );
+                    if (confirmed) {
+                      await ref.read(aliasesProvider.notifier).delete(alias.id);
+                    }
+                  },
+                  tooltip: 'Delete',
+                  visualDensity: VisualDensity.compact,
+                ),
+              ],
+            ),
+            onTap: () {
+              if (!isActive) {
+                ref.read(aliasesProvider.notifier).activate(alias.id);
+              }
+            },
+            contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,231 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/constants.dart';
+import '../../core/theme.dart';
+import '../../providers/connection_provider.dart';
+import '../../widgets/connection_indicator.dart';
+
+/// About screen showing app version, build info, and links to Tresor.
+class AboutScreen extends ConsumerWidget {
+  const AboutScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final connection = ref.watch(connectionNotifierProvider);
+
+    return Scaffold(
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(32.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // App icon / logo placeholder
+              Container(
+                width: 80,
+                height: 80,
+                decoration: BoxDecoration(
+                  color: tresorAccent.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Icon(
+                  Icons.security_outlined,
+                  size: 48,
+                  color: tresorAccent,
+                ),
+              ),
+              const SizedBox(height: 24),
+
+              // App title
+              Text(
+                'TresorOne',
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  color: tresorAccent,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 4),
+
+              // Version
+              Text(
+                'Version 1.0.0+1',
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  color: theme.colorScheme.onSurface.withOpacity(0.6),
+                ),
+              ),
+              const SizedBox(height: 8),
+
+              // Tagline
+              Text(
+                'Cross-platform client for Tresor LLM gateway',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurface.withOpacity(0.5),
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 32),
+
+              // Connection info card
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Connection',
+                        style: theme.textTheme.titleSmall
+                            ?.copyWith(fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          ConnectionIndicator(
+                            host: connection.config.baseUrl,
+                            isConnected: connection.isConnected,
+                          ),
+                          const Spacer(),
+                          Text(
+                            connection.config.isLocalMode
+                                ? 'Local mode'
+                                : 'Remote',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurface
+                                  .withOpacity(0.5),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // Build info card
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Build Information',
+                        style: theme.textTheme.titleSmall
+                            ?.copyWith(fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 12),
+                      _infoRow('SDK', 'Dart 3.12 / Flutter 3.27', theme),
+                      const SizedBox(height: 8),
+                      _infoRow('State Management', 'Riverpod 2.5', theme),
+                      const SizedBox(height: 8),
+                      _infoRow('Routing', 'go_router 14.2', theme),
+                      const SizedBox(height: 8),
+                      _infoRow('Material Design', '3', theme),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // Links card
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Links',
+                        style: theme.textTheme.titleSmall
+                            ?.copyWith(fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 12),
+                      _linkRow(
+                        context,
+                        'Tresor on GitHub',
+                        Constants.githubReleases,
+                      ),
+                      const SizedBox(height: 8),
+                      _linkRow(
+                        context,
+                        'TresorOne on GitHub',
+                        'https://github.com/anthropics/tresor-one',
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 24),
+
+              // License
+              Text(
+                'Built with Flutter. Tresor is licensed under Apache 2.0.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurface.withOpacity(0.4),
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _infoRow(String label, String value, ThemeData theme) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 120,
+          child: Text(
+            label,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurface.withOpacity(0.7),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _linkRow(BuildContext context, String label, String url) {
+    final theme = Theme.of(context);
+    return InkWell(
+      onTap: () {
+        // Note: url_launcher would be needed to actually open the URL
+        // For now this is a placeholder
+      },
+      child: Row(
+        children: [
+          Icon(
+            Icons.link,
+            size: 18,
+            color: theme.colorScheme.primary,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              label,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.primary,
+                decoration: TextDecoration.underline,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

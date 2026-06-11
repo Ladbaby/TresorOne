@@ -1,0 +1,149 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tresor_one/models/downstream.dart';
+import 'package:tresor_one/models/alias.dart';
+import 'package:tresor_one/models/rule.dart';
+import 'package:tresor_one/models/log_entry.dart';
+import 'package:tresor_one/models/plugin.dart';
+import 'package:tresor_one/models/runtime_config.dart';
+import 'package:tresor_one/models/connection_config.dart';
+
+void main() {
+  group('Model JSON serialization round-trips', () {
+    test('Downstream serializes and deserializes correctly', () {
+      final original = Downstream(
+        id: 'ds-1',
+        name: 'Anthropic',
+        baseUrl: 'https://api.anthropic.com',
+        apiKey: 'sk-ant-123',
+        apiFormats: ['anthropic'],
+        outputModelIds: ['claude-sonnet-4'],
+        createdAt: DateTime(2026, 1, 1),
+      );
+
+      final json = original.toJson();
+      final copied = Downstream.fromJson(json);
+
+      expect(copied.id, original.id);
+      expect(copied.name, original.name);
+      expect(copied.baseUrl, original.baseUrl);
+      expect(copied.apiKey, original.apiKey);
+      expect(copied.apiFormats, original.apiFormats);
+      expect(copied.outputModelIds, original.outputModelIds);
+    });
+
+    test('Alias serializes and deserializes correctly', () {
+      final original = Alias(
+        id: 'al-1',
+        inputModelId: 'gpt-4',
+        downstreamId: 'anthropic',
+        downstreamName: 'Anthropic',
+        outputModelId: 'claude-sonnet',
+        isActive: true,
+        isRegex: false,
+        groupOrder: 0,
+        createdAt: DateTime(2026, 1, 1),
+      );
+
+      final json = original.toJson();
+      final copied = Alias.fromJson(json);
+
+      expect(copied.id, original.id);
+      expect(copied.inputModelId, original.inputModelId);
+      expect(copied.isActive, original.isActive);
+    });
+
+    test('Rule serializes and deserializes correctly', () {
+      final original = Rule(
+        id: 'r-1',
+        name: 'Chat Rule',
+        patternPath: '/v1/chat',
+        patternModel: 'gpt-4',
+        matchFormat: ['openai'],
+        matchDownstreamFormat: ['anthropic'],
+        matchDownstreams: ['anthropic'],
+        pipelineConfig: '[]',
+        isEnabled: true,
+        createdAt: DateTime(2026, 1, 1),
+      );
+
+      final json = original.toJson();
+      final copied = Rule.fromJson(json);
+
+      expect(copied.id, original.id);
+      expect(copied.name, original.name);
+      expect(copied.isEnabled, original.isEnabled);
+    });
+
+    test('LogEntry serializes and deserializes correctly', () {
+      final original = LogEntry(
+        id: 42,
+        timestamp: DateTime(2026, 1, 1),
+        method: 'POST',
+        path: '/v1/chat/completions',
+        model: 'gpt-4',
+        resolvedModel: 'claude-sonnet',
+        downstreamId: 'anthropic',
+        downstreamName: 'Anthropic',
+        aliasGroup: 'gpt-4',
+        ruleIds: ['r-1'],
+        status: 200,
+        duration: 1234.5,
+        error: null,
+      );
+
+      final json = original.toJson();
+      final copied = LogEntry.fromJson(json);
+
+      expect(copied.id, original.id);
+      expect(copied.method, original.method);
+      expect(copied.status, original.status);
+    });
+
+    test('Plugin serializes and deserializes correctly', () {
+      final original = Plugin(
+        id: 'p-1',
+        name: 'Rate Limiter',
+        description: 'Limits request rate',
+      );
+
+      final json = original.toJson();
+      final copied = Plugin.fromJson(json);
+
+      expect(copied.id, original.id);
+      expect(copied.name, original.name);
+    });
+
+    test('ConnectionConfig serializes and deserializes correctly', () {
+      final original = ConnectionConfig(
+        host: '127.0.0.1',
+        port: 11510,
+        useTls: false,
+        adminPassword: 'secret',
+        isLocalMode: false,
+      );
+
+      final json = original.toJson();
+      final copied = ConnectionConfig.fromJson(json);
+
+      expect(copied.host, original.host);
+      expect(copied.port, original.port);
+      expect(copied.baseUrl, 'http://127.0.0.1:11510');
+    });
+
+    test('RuntimeConfig serializes and deserializes correctly', () {
+      final original = RuntimeConfig(
+        bindAddr: '0.0.0.0:11510',
+        adminPassword: 'secret',
+        dbPath: '/data/tresor.db',
+        proxyMode: 'auto',
+        logLevel: 'info',
+      );
+
+      final json = original.toJson();
+      final copied = RuntimeConfig.fromJson(json);
+
+      expect(copied.bindAddr, original.bindAddr);
+      expect(copied.proxyMode, original.proxyMode);
+    });
+  });
+}

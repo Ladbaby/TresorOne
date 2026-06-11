@@ -1,0 +1,751 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/theme.dart';
+import '../../models/plugin.dart';
+import '../../models/rule.dart';
+import '../../providers/downstream_provider.dart';
+import '../../providers/plugin_provider.dart';
+import '../../providers/rule_provider.dart';
+import '../../widgets/empty_state.dart';
+
+/// Phase 4 — Rule Create/Edit screen.
+///
+/// Form for creating or editing a routing/transformation rule. Supports all
+/// rule fields including structured pipeline configuration with plugin
+/// selection and JSON config per step.
+class RuleFormScreen extends ConsumerStatefulWidget {
+  /// The rule to edit, or null for a new rule.
+  final Rule? existing;
+
+  const RuleFormScreen({super.key, this.existing});
+
+  @override
+  ConsumerState<RuleFormScreen> createState() => _RuleFormScreenState();
+}
+
+/// Combined async value for plugins + downstreams.
+final _ruleFormDataProvider = Provider<AsyncValue<Map<String, dynamic>>>((ref) {
+  final plugins = ref.watch(pluginsProvider);
+  final downstreams = ref.watch(downstreamsProvider);
+
+  return plugins.when(
+    data: (p) {
+      return downstreams.when(
+        data: (d) => AsyncValue.data({'plugins': p, 'downstreams': d}),
+        loading: () => const AsyncValue.loading(),
+        error: (e, st) => AsyncValue.error(e, st),
+      );
+    },
+    loading: () => const AsyncValue.loading(),
+    error: (e, st) => AsyncValue.error(e, st),
+  );
+});
+
+class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _nameController = TextEditingController();
+  final _pathController = TextEditingController();
+  final _modelController = TextEditingController();
+
+  bool _isLoading = false;
+
+  /// Multi-select state
+  final _selectedFormats = <String>{};
+  final _selectedDownstreamFormats = <String>{};
+  final _selectedDownstreams = <String>{};
+
+  /// Pipeline steps
+  late final List<PipelineStep> _steps;
+
+  // Common format options
+  static const _formatOptions = ['openai', 'anthropic', 'ollama', 'lmstudio'];
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.existing != null) {
+      final r = widget.existing!;
+      _nameController.text = r.name;
+      _pathController.text = r.patternPath;
+      _modelController.text = r.patternModel ?? '';
+      _selectedFormats.addAll(r.matchFormat);
+      _selectedDownstreamFormats.addAll(r.matchDownstreamFormat);
+      _selectedDownstreams.addAll(r.matchDownstreams);
+      _steps = _parsePipelineConfig(r.pipelineConfig).map((s) => s.copy()).toList();
+    } else {
+      _steps = [PipelineStep()];
+    }
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _pathController.dispose();
+    _modelController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isNew = widget.existing == null;
+    final formDataAsync = ref.watch(_ruleFormDataProvider);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(isNew ? 'New Rule' : 'Edit Rule'),
+        actions: [
+          if (!_isLoading)
+            TextButton(
+              onPressed: _save,
+              style: TextButton.styleFrom(foregroundColor: tresorAccent),
+              child: const Text('Save'),
+            ),
+        ],
+      ),
+      body: formDataAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, st) => EmptyState(
+          title: 'Error loading data',
+          message: '$e',
+          icon: Icons.error_outline,
+        ),
+        data: (data) {
+          final plugins = data['plugins'] as List<Plugin>;
+          final downstreams = data['downstreams'] as List<dynamic>;
+          final downstreamNames = downstreams.map<String>((d) => d.id.toString()).toList();
+
+          return _buildForm(
+            context,
+            _formKey,
+            isNew,
+            plugins,
+            downstreamNames,
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildForm(
+    BuildContext context,
+    GlobalKey<FormState> formKey,
+    bool isNew,
+    List<Plugin> plugins,
+    List<String> downstreamNames,
+  ) {
+    return Form(
+      key: formKey,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // --- Basic Configuration ---
+            _SectionHeader(title: 'Basic Configuration'),
+            const SizedBox(height: 16),
+
+            // Name
+            TextFormField(
+              controller: _nameController,
+              decoration: const InputDecoration(
+                labelText: 'Name',
+                border: OutlineInputBorder(),
+                prefixIcon: Icon(Icons.title),
+                hintText: 'My routing rule',
+              ),
+              textCapitalization: TextCapitalization.words,
+              validator: (v) {
+                if (v == null || v.trim().isEmpty) {
+                  return 'Name is required';
+                }
+                if (v.trim().length < 2) {
+                  return 'Name must be at least 2 characters';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 16),
+
+            // Pattern Path
+            TextFormField(
+              controller: _pathController,
+              decoration: const InputDecoration(
+                labelText: 'Pattern Path',
+                border: OutlineInputBorder(),
+                prefixIcon: Icon(Icons.route),
+                hintText: '/chat/*',
+                helperText: 'Use * as wildcard (e.g. /chat/*)',
+              ),
+              validator: (v) {
+                if (v == null || v.trim().isEmpty) {
+                  return 'Pattern path is required';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 16),
+
+            // Pattern Model
+            TextFormField(
+              controller: _modelController,
+              decoration: const InputDecoration(
+                labelText: 'Pattern Model',
+                border: OutlineInputBorder(),
+                prefixIcon: Icon(Icons.model_training_outlined),
+                hintText: 'Optional, e.g. gpt-4o*',
+              ),
+            ),
+            const SizedBox(height: 32),
+
+            // --- Match Format ---
+            _SectionHeader(
+              title: 'Match Format',
+              subtitle: 'Match requests from these API formats',
+            ),
+            const SizedBox(height: 8),
+            _MultiSelectChips(
+              options: _formatOptions,
+              selected: _selectedFormats,
+              onToggle: (option) {
+                setState(() {
+                  if (_selectedFormats.contains(option)) {
+                    _selectedFormats.remove(option);
+                  } else {
+                    _selectedFormats.add(option);
+                  }
+                });
+              },
+            ),
+            const SizedBox(height: 32),
+
+            // --- Match Downstream Format ---
+            _SectionHeader(
+              title: 'Match Downstream Format',
+              subtitle: 'Route to downstreams with these API formats',
+            ),
+            const SizedBox(height: 8),
+            _MultiSelectChips(
+              options: _formatOptions,
+              selected: _selectedDownstreamFormats,
+              onToggle: (option) {
+                setState(() {
+                  if (_selectedDownstreamFormats.contains(option)) {
+                    _selectedDownstreamFormats.remove(option);
+                  } else {
+                    _selectedDownstreamFormats.add(option);
+                  }
+                });
+              },
+            ),
+            const SizedBox(height: 32),
+
+            // --- Match Downstreams ---
+            _SectionHeader(
+              title: 'Match Downstreams',
+              subtitle: 'Leave empty to match all downstreams',
+            ),
+            const SizedBox(height: 8),
+            _MultiSelectChips(
+              options: downstreamNames,
+              selected: _selectedDownstreams,
+              onToggle: (option) {
+                setState(() {
+                  if (_selectedDownstreams.contains(option)) {
+                    _selectedDownstreams.remove(option);
+                  } else {
+                    _selectedDownstreams.add(option);
+                  }
+                });
+              },
+            ),
+            const SizedBox(height: 32),
+
+            // --- Pipeline Configuration ---
+            _SectionHeader(
+              title: 'Pipeline Configuration',
+              subtitle:
+                  'Define the processing pipeline. Each step uses a plugin with optional JSON config.',
+            ),
+            const SizedBox(height: 12),
+            _PipelineConfigEditor(
+              steps: _steps,
+              plugins: plugins,
+              onAddStep: () {
+                setState(() => _steps.add(PipelineStep()));
+              },
+              onRemoveStep: (index) {
+                setState(() => _steps.removeAt(index));
+              },
+              onStepChanged: (index, step) {
+                setState(() => _steps[index] = step);
+              },
+            ),
+
+            // Action buttons
+            const SizedBox(height: 32),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: _isLoading ? null : () => context.pop(),
+                    child: const Text('Cancel'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: FilledButton(
+                    onPressed: _isLoading ? null : _save,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: tresorAccent,
+                    ),
+                    child: _isLoading
+                        ? const SizedBox(
+                            height: 20,
+                            width: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : Text(isNew ? 'Create' : 'Save'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    setState(() => _isLoading = true);
+
+    final pipelineConfig = _serializePipelineConfig(_steps);
+
+    final rule = Rule(
+      id: widget.existing?.id ?? '',
+      name: _nameController.text.trim(),
+      patternPath: _pathController.text.trim(),
+      patternModel: _modelController.text.trim().isEmpty
+          ? null
+          : _modelController.text.trim(),
+      matchFormat: List.unmodifiable(_selectedFormats),
+      matchDownstreamFormat: List.unmodifiable(_selectedDownstreamFormats),
+      matchDownstreams: List.unmodifiable(_selectedDownstreams),
+      pipelineConfig: pipelineConfig,
+      isEnabled: widget.existing?.isEnabled ?? true,
+      createdAt: widget.existing?.createdAt ?? DateTime.now(),
+    );
+
+    try {
+      if (widget.existing == null) {
+        await ref.read(rulesProvider.notifier).create(rule);
+      } else {
+        await ref.read(rulesProvider.notifier).update(rule);
+      }
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              widget.existing == null
+                  ? '${rule.name} created'
+                  : '${rule.name} updated',
+            ),
+            backgroundColor: tresorAccent,
+          ),
+        );
+        context.pop(true);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Save failed: $e'),
+            backgroundColor: Theme.of(context).colorScheme.error,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+}
+
+// --- Pipeline step model ---
+class PipelineStep {
+  String? pluginId;
+  String jsonConfig;
+
+  PipelineStep({this.pluginId, this.jsonConfig = '{}'});
+
+  PipelineStep copy() => PipelineStep(
+        pluginId: pluginId,
+        jsonConfig: jsonConfig,
+      );
+}
+
+List<PipelineStep> _parsePipelineConfig(String? config) {
+  if (config == null || config.trim().isEmpty) return [];
+  try {
+    final parsed = jsonDecode(config) as List;
+    return parsed.map((e) {
+      final map = e as Map<String, dynamic>;
+      return PipelineStep(
+        pluginId: map['plugin_id'] as String?,
+        jsonConfig: map['config'] != null ? jsonEncode(map['config']) : '{}',
+      );
+    }).toList();
+  } catch (_) {
+    return [];
+  }
+}
+
+String _serializePipelineConfig(List<PipelineStep> steps) {
+  if (steps.isEmpty) return '';
+  final list = steps.map((s) {
+    final stepMap = <String, dynamic>{'plugin_id': s.pluginId};
+    try {
+      stepMap['config'] = jsonDecode(s.jsonConfig);
+    } catch (_) {
+      stepMap['config'] = {};
+    }
+    return stepMap;
+  }).toList();
+  return jsonEncode(list);
+}
+
+// --- Reusable widgets ---
+
+/// Section header with title and optional subtitle.
+class _SectionHeader extends StatelessWidget {
+  final String title;
+  final String? subtitle;
+
+  const _SectionHeader({required this.title, this.subtitle});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.bold,
+                color: tresorAccent,
+              ),
+        ),
+        if (subtitle != null) ...[
+          const SizedBox(height: 2),
+          Text(
+            subtitle!,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+                ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Multi-select chips widget.
+class _MultiSelectChips extends StatelessWidget {
+  final List<String> options;
+  final Set<String> selected;
+  final void Function(String) onToggle;
+
+  const _MultiSelectChips({
+    required this.options,
+    required this.selected,
+    required this.onToggle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (options.isEmpty) {
+      return Text(
+        'No options available',
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Colors.grey,
+            ),
+      );
+    }
+
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: options.map((option) {
+        final isSelected = selected.contains(option);
+        return FilterChip(
+          key: ValueKey('$option-$isSelected'),
+          label: Text(option),
+          labelStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: isSelected ? Colors.white : Theme.of(context).colorScheme.onSurface,
+                fontWeight: FontWeight.w600,
+              ),
+          selected: isSelected,
+          selectedColor: tresorAccent,
+          backgroundColor: Theme.of(context).colorScheme.surface,
+          side: BorderSide(
+            color: isSelected ? tresorAccent : Theme.of(context).colorScheme.outline,
+          ),
+          onSelected: (v) => onToggle(option),
+        );
+      }).toList(),
+    );
+  }
+}
+
+/// Pipeline configuration editor with add/remove steps.
+class _PipelineConfigEditor extends StatefulWidget {
+  final List<PipelineStep> steps;
+  final List<Plugin> plugins;
+  final void Function() onAddStep;
+  final void Function(int) onRemoveStep;
+  final void Function(int, PipelineStep) onStepChanged;
+
+  const _PipelineConfigEditor({
+    required this.steps,
+    required this.plugins,
+    required this.onAddStep,
+    required this.onRemoveStep,
+    required this.onStepChanged,
+  });
+
+  @override
+  State<_PipelineConfigEditor> createState() => _PipelineConfigEditorState();
+}
+
+class _PipelineConfigEditorState extends State<_PipelineConfigEditor> {
+  @override
+  Widget build(BuildContext context) {
+    if (widget.steps.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.2),
+          ),
+        ),
+        child: Column(
+          children: [
+            const Icon(Icons.production_quantity_limits, size: 48, color: Colors.grey),
+            const SizedBox(height: 8),
+            Text(
+              'No pipeline steps configured',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Colors.grey,
+                  ),
+            ),
+            const SizedBox(height: 12),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      children: [
+        // List of steps
+        ...widget.steps.asMap().entries.map((entry) {
+          final index = entry.key;
+          final step = entry.value;
+          return _PipelineStepCard(
+            key: ValueKey('$index-${step.pluginId}-${step.jsonConfig}'),
+            index: index,
+            step: step,
+            plugins: widget.plugins,
+            canDelete: widget.steps.length > 1,
+            onRemove: () => widget.onRemoveStep(index),
+            onChanged: (updated) => widget.onStepChanged(index, updated),
+          );
+        }),
+
+        const SizedBox(height: 12),
+
+        // Add step button
+        FilledButton.tonalIcon(
+          icon: const Icon(Icons.add_circle_outline),
+          label: const Text('Add Step'),
+          onPressed: widget.onAddStep,
+          style: FilledButton.styleFrom(
+            backgroundColor: tresorAccent.withValues(alpha: 0.12),
+            foregroundColor: tresorAccent,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A single pipeline step card.
+class _PipelineStepCard extends StatefulWidget {
+  final int index;
+  final PipelineStep step;
+  final List<Plugin> plugins;
+  final bool canDelete;
+  final VoidCallback onRemove;
+  final void Function(PipelineStep) onChanged;
+
+  const _PipelineStepCard({
+    super.key,
+    required this.index,
+    required this.step,
+    required this.plugins,
+    required this.canDelete,
+    required this.onRemove,
+    required this.onChanged,
+  });
+
+  @override
+  State<_PipelineStepCard> createState() => _PipelineStepCardState();
+}
+
+class _PipelineStepCardState extends State<_PipelineStepCard> {
+  late String? _pluginId;
+  final _jsonController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _pluginId = widget.step.pluginId;
+    _jsonController.text = widget.step.jsonConfig;
+  }
+
+  @override
+  void didUpdateWidget(_PipelineStepCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.step.pluginId != widget.step.pluginId) {
+      _pluginId = widget.step.pluginId;
+    }
+    if (oldWidget.step.jsonConfig != widget.step.jsonConfig) {
+      _jsonController.text = widget.step.jsonConfig;
+    }
+  }
+
+  @override
+  void dispose() {
+    _jsonController.dispose();
+    super.dispose();
+  }
+
+  void _notifyChanged() {
+    widget.onChanged(PipelineStep(
+      pluginId: _pluginId,
+      jsonConfig: _jsonController.text,
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.3),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Step header
+          Row(
+            children: [
+              Container(
+                width: 24,
+                height: 24,
+                decoration: const BoxDecoration(
+                  color: tresorAccent,
+                  shape: BoxShape.circle,
+                ),
+                child: Center(
+                  child: Text(
+                    '${widget.index + 1}',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Step ${widget.index + 1}',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: tresorAccent,
+                      ),
+                ),
+              ),
+              if (widget.canDelete)
+                IconButton(
+                  icon: const Icon(Icons.close, size: 20),
+                  onPressed: widget.onRemove,
+                  tooltip: 'Remove step',
+                  visualDensity: VisualDensity.compact,
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+
+          // Plugin dropdown
+          DropdownButtonFormField<String>(
+            initialValue: _pluginId,
+            hint: const Text('Select a plugin'),
+            isDense: true,
+            items: widget.plugins.map((p) {
+              return DropdownMenuItem(
+                value: p.id,
+                child: Text(
+                  p.name,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              );
+            }).toList(),
+            onChanged: (v) {
+              setState(() => _pluginId = v);
+              _notifyChanged();
+            },
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.extension, size: 20),
+              labelText: 'Plugin',
+              border: OutlineInputBorder(),
+              isDense: true,
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          // JSON config
+          TextFormField(
+            controller: _jsonController,
+            maxLines: 3,
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.code, size: 20),
+              labelText: 'Config (JSON)',
+              border: OutlineInputBorder(),
+              hintText: '{}',
+              isDense: true,
+            ),
+            style: const TextStyle(fontFamily: 'Consolas'),
+            onFieldSubmitted: (_) => _notifyChanged(),
+          ),
+        ],
+      ),
+    );
+  }
+}

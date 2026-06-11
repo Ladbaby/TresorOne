@@ -1,0 +1,230 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
+import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../core/constants.dart';
+import '../models/connection_config.dart';
+import '../services/auth_service.dart';
+import 'api_client_provider.dart';
+
+part 'connection_provider.g.dart';
+
+/// State of the current connection to a Tresor daemon.
+class ConnectionState {
+  final ConnectionConfig config;
+  final String? token;
+  final bool isConnected;
+
+  const ConnectionState({
+    required this.config,
+    this.token,
+    this.isConnected = false,
+  });
+
+  /// Factory for a disconnected state.
+  factory ConnectionState.disconnected({required ConnectionConfig config}) {
+    return ConnectionState(config: config, token: null, isConnected: false);
+  }
+
+  /// Factory for a connected state.
+  factory ConnectionState.connected({
+    required ConnectionConfig config,
+    required String token,
+  }) {
+    return ConnectionState(config: config, token: token, isConnected: true);
+  }
+
+  ConnectionState copyWith({
+    ConnectionConfig? config,
+    String? token,
+    bool? isConnected,
+  }) {
+    return ConnectionState(
+      config: config ?? this.config,
+      token: token ?? this.token,
+      isConnected: isConnected ?? this.isConnected,
+    );
+  }
+}
+
+@riverpod
+class ConnectionNotifier extends _$ConnectionNotifier {
+  static const String _configKey = 'connection_config';
+  static const String _tokenKey = 'auth_token';
+
+  Timer? _jwtRefreshTimer;
+  Timer? _healthCheckTimer;
+
+  @override
+  ConnectionState build() {
+    return ConnectionState.disconnected(
+      config: const ConnectionConfig(host: '127.0.0.1', port: 11510),
+    );
+  }
+
+  /// Load persisted connection config from SharedPreferences.
+  Future<void> loadPersisted() async {
+    final prefs = await SharedPreferences.getInstance();
+    final configJson = prefs.getString(_configKey);
+    final token = prefs.getString(_tokenKey);
+
+    if (configJson != null) {
+      final json = jsonDecode(configJson) as Map<String, dynamic>;
+      state = ConnectionState(
+        config: ConnectionConfig.fromJson(json),
+        token: token,
+        isConnected: token != null,
+      );
+      if (token != null) {
+        _startJwtRefresh();
+        _startHealthCheck();
+      }
+    }
+  }
+
+  /// Save current config to SharedPreferences.
+  Future<void> _persist() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_configKey, jsonEncode(state.config.toJson()));
+    if (state.token != null) {
+      await prefs.setString(_tokenKey, state.token!);
+    } else {
+      await prefs.remove(_tokenKey);
+    }
+  }
+
+  /// Connect to a remote Tresor daemon.
+  Future<void> connectRemote({
+    required String host,
+    required int port,
+    bool useTls = false,
+    String? adminPassword,
+  }) async {
+    state = ConnectionState.disconnected(
+      config: ConnectionConfig(
+        host: host,
+        port: port,
+        useTls: useTls,
+        adminPassword: adminPassword,
+        isLocalMode: false,
+      ),
+    );
+    _stopJwtRefresh();
+    _stopHealthCheck();
+  }
+
+  /// Set the auth token (after successful login).
+  Future<void> setToken(String token) async {
+    state = state.copyWith(token: token, isConnected: true);
+    await _persist();
+    _startJwtRefresh();
+    _startHealthCheck();
+  }
+
+  /// Refresh token via the auth service.
+  Future<void> refreshToken() async {
+    try {
+      final client = ref.read(apiClientProvider);
+      final newToken = await AuthService(client).refreshToken();
+      state = state.copyWith(token: newToken);
+      await _persist();
+      _startJwtRefresh();
+    } catch (_) {
+      // Refresh failed — disconnect
+      await disconnect();
+    }
+  }
+
+  /// Disconnect and clear token.
+  Future<void> disconnect() async {
+    _stopJwtRefresh();
+    _stopHealthCheck();
+    state = ConnectionState.disconnected(config: state.config);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_tokenKey);
+  }
+
+  /// Switch to local mode config.
+  Future<void> switchToLocal({
+    required int port,
+    required String adminPassword,
+  }) async {
+    _stopJwtRefresh();
+    _stopHealthCheck();
+    state = ConnectionState.disconnected(
+      config: ConnectionConfig(
+        host: '127.0.0.1',
+        port: port,
+        useTls: false,
+        adminPassword: adminPassword,
+        isLocalMode: true,
+      ),
+    );
+  }
+
+  /// Update the base URL for the API client.
+  String get baseUrl => state.config.baseUrl;
+
+  /// Start a timer that refreshes the JWT token before it expires.
+  /// JWTs typically last 24h; we refresh at half-life.
+  void _startJwtRefresh() {
+    _stopJwtRefresh();
+    _jwtRefreshTimer = Timer.periodic(const Duration(hours: 12), (_) async {
+      if (!state.isConnected) {
+        _stopJwtRefresh();
+        return;
+      }
+      try {
+        final client = ref.read(apiClientProvider);
+        final token = await AuthService(client).refreshToken();
+        state = state.copyWith(token: token);
+        await _persist();
+        // Restart timer for the new token
+        _startJwtRefresh();
+      } catch (_) {
+        // If refresh fails, disconnect — user needs to re-auth
+        await disconnect();
+      }
+    });
+  }
+
+  /// Start periodic health checks to detect connection loss.
+  void _startHealthCheck() {
+    _stopHealthCheck();
+    _healthCheckTimer = Timer.periodic(Constants.healthCheckInterval, (_) async {
+      if (!state.isConnected) {
+        _stopHealthCheck();
+        return;
+      }
+      try {
+        final response = await http.get(Uri.parse('${state.config.baseUrl}${Constants.apiHealth}'));
+        if (response.statusCode != 200) {
+          // Server unreachable — disconnect
+          await disconnect();
+        }
+      } catch (_) {
+        // Network error — disconnect
+        await disconnect();
+      }
+    });
+  }
+
+  void _stopJwtRefresh() {
+    _jwtRefreshTimer?.cancel();
+    _jwtRefreshTimer = null;
+  }
+
+  void _stopHealthCheck() {
+    _healthCheckTimer?.cancel();
+    _healthCheckTimer = null;
+  }
+
+  void dispose() {
+    _stopJwtRefresh();
+    _stopHealthCheck();
+  }
+}
