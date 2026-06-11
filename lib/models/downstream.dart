@@ -7,10 +7,15 @@ part 'downstream.g.dart';
 class Downstream {
   final String id;
   final String name;
+  @JsonKey(name: 'base_url')
   final String baseUrl;
+  @JsonKey(name: 'api_key')
   final String? apiKey;
+  @JsonKey(name: 'api_formats')
   final List<String> apiFormats;
+  @JsonKey(name: 'output_model_ids')
   final List<String> outputModelIds;
+  @JsonKey(name: 'created_at')
   final DateTime createdAt;
 
   const Downstream({

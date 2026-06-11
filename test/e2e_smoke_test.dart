@@ -45,6 +45,7 @@ Future<void> _handleRequest(HttpRequest req) async {
     return;
   }
 
+  // ---- Downstreams ----
   if (path == '/api/downstreams' && method == 'GET') {
     req.response..statusCode = 200..write(jsonEncode([
       {'id': 'ds-1', 'name': 'OpenAI', 'base_url': 'https://api.openai.com',
@@ -89,12 +90,21 @@ Future<void> _handleRequest(HttpRequest req) async {
     return;
   }
 
+  // ---- Aliases (grouped format) ----
   if (path == '/api/aliases' && method == 'GET') {
     req.response..statusCode = 200..write(jsonEncode([
-      {'id': 'al-1', 'input_model_id': 'gpt-4o', 'downstream_id': 'ds-1',
-       'downstream_name': 'OpenAI', 'output_model_id': 'gpt-4o',
-       'is_active': true, 'is_regex': false, 'group_order': 0,
-       'created_at': '2025-01-01T00:00:00Z'},
+      {
+        'inputModelId': 'gpt-4o',
+        'activeId': 'al-1',
+        'options': [
+          {
+            'id': 'al-1', 'inputModelId': 'gpt-4o', 'downstreamId': 'ds-1',
+            'downstreamName': 'OpenAI', 'outputModelId': 'gpt-4o',
+            'isActive': true, 'isRegex': false, 'groupOrder': 0,
+            'createdAt': '2025-01-01T00:00:00Z',
+          },
+        ],
+      },
     ]));
     req.response.close();
     return;
@@ -103,12 +113,23 @@ Future<void> _handleRequest(HttpRequest req) async {
   if (path == '/api/aliases' && method == 'POST') {
     final body = jsonDecode(await getBody()) as Map<String, dynamic>;
     req.response..statusCode = 201..write(jsonEncode({
-      'id': 'al-new', 'input_model_id': body['input_model_id'],
-      'downstream_id': body['downstream_id'],
-      'downstream_name': body['downstream_name'] ?? 'OpenAI',
-      'output_model_id': body['output_model_id'],
-      'is_active': body['is_active'] ?? false, 'is_regex': body['is_regex'] ?? false,
-      'group_order': 0, 'created_at': DateTime.now().toIso8601String(),
+      'id': 'al-new', 'inputModelId': body['inputModelId'],
+      'downstreamId': body['downstreamId'],
+      'downstreamName': body['downstreamName'] ?? 'OpenAI',
+      'outputModelId': body['outputModelId'],
+      'isActive': body['isActive'] ?? false,
+      'isRegex': body['isRegex'] ?? false,
+      'groupOrder': 0,
+      'createdAt': DateTime.now().toIso8601String(),
+    }));
+    req.response.close();
+    return;
+  }
+
+  if (path.startsWith('/api/aliases/') && path.endsWith('/activate')) {
+    req.response..statusCode = 200..write(jsonEncode({
+      'id': path.split('/').firstWhere((s) => s.isNotEmpty && s.contains('-')),
+      'isActive': true,
     }));
     req.response.close();
     return;
@@ -116,24 +137,20 @@ Future<void> _handleRequest(HttpRequest req) async {
 
   if (path.startsWith('/api/aliases/') && method == 'GET') {
     req.response..statusCode = 200..write(jsonEncode({
-      'id': path.split('/').last, 'input_model_id': 'gpt-4o',
-      'downstream_id': 'ds-1', 'downstream_name': 'OpenAI',
-      'output_model_id': 'gpt-4o', 'is_active': true, 'is_regex': false,
-      'group_order': 0, 'created_at': '2025-01-01T00:00:00Z',
+      'id': path.split('/').last, 'inputModelId': 'gpt-4o',
+      'downstreamId': 'ds-1', 'downstreamName': 'OpenAI',
+      'outputModelId': 'gpt-4o', 'isActive': true, 'isRegex': false,
+      'groupOrder': 0, 'createdAt': '2025-01-01T00:00:00Z',
     }));
     req.response.close();
     return;
   }
 
   if (path.startsWith('/api/aliases/') && method == 'PUT') {
-    if (path.contains('/activate')) {
-      req.response..statusCode = 200..write(jsonEncode({'id': 'al-1', 'is_active': true}));
-      req.response.close();
-      return;
-    }
     final body = jsonDecode(await getBody()) as Map<String, dynamic>;
     req.response..statusCode = 200..write(jsonEncode({
-      'id': body['id'], 'is_active': body['is_active'] ?? false,
+      'id': body['id'] ?? path.split('/').firstWhere((s) => s.isNotEmpty && s.contains('-')),
+      'isActive': body['isActive'] ?? false,
     }));
     req.response.close();
     return;
@@ -151,6 +168,14 @@ Future<void> _handleRequest(HttpRequest req) async {
     return;
   }
 
+  // Handle group delete: DELETE /api/aliases/group/{inputModelId}
+  if (path.startsWith('/api/aliases/group/') && method == 'DELETE') {
+    req.response.statusCode = 204;
+    req.response.close();
+    return;
+  }
+
+  // ---- Rules ----
   if (path == '/api/rules' && method == 'GET') {
     req.response..statusCode = 200..write(jsonEncode([
       {'id': 'rule-1', 'name': 'Chat Rule', 'pattern_path': '/v1/chat/*',
@@ -211,18 +236,23 @@ Future<void> _handleRequest(HttpRequest req) async {
     return;
   }
 
+  // ---- Plugins ----
   if (path == '/api/plugins' && method == 'GET') {
     req.response..statusCode = 200..write(jsonEncode([
-      {'id': 'plugin-1', 'name': 'Rate Limiter', 'description': 'Limits request rate'},
+      {'id': 'rate_limiter', 'description': 'Limits request rate', 'config_schema': null},
     ]));
     req.response.close();
     return;
   }
 
+  // ---- Config ----
   if (path == '/api/config' && method == 'GET') {
     req.response..statusCode = 200..write(jsonEncode({
-      'bind_addr': '0.0.0.0:11510', 'proxy_mode': 'auto',
-      'log_level': 'info', 'db_path': '/tmp/tresor.db', 'admin_password': null,
+      'proxy_mode': 'auto',
+      'proxy_api_keys': [],
+      'admin_password_set': false,
+      'default_tab': 'Downstreams',
+      'log_level': 'info',
     }));
     req.response.close();
     return;
@@ -231,16 +261,17 @@ Future<void> _handleRequest(HttpRequest req) async {
   if (path == '/api/config' && method == 'PUT') {
     final body = jsonDecode(await getBody()) as Map<String, dynamic>;
     req.response..statusCode = 200..write(jsonEncode({
-      'bind_addr': body['bind_addr'] ?? '0.0.0.0:11510',
       'proxy_mode': body['proxy_mode'] ?? 'auto',
+      'proxy_api_keys': body['proxy_api_keys'] ?? [],
+      'admin_password_set': false,
+      'default_tab': body['default_tab'] ?? 'Downstreams',
       'log_level': body['log_level'] ?? 'info',
-      'db_path': body['db_path'] ?? '/tmp/tresor.db',
-      'admin_password': body['admin_password'],
     }));
     req.response.close();
     return;
   }
 
+  // ---- Log Level ----
   if (path == '/api/log_level' && method == 'GET') {
     req.response..statusCode = 200..write(jsonEncode({'log_level': 'info'}));
     req.response.close();
@@ -254,6 +285,7 @@ Future<void> _handleRequest(HttpRequest req) async {
     return;
   }
 
+  // ---- Logs ----
   if (path == '/api/logs' && method == 'GET') {
     req.response..statusCode = 200..write(jsonEncode([
       {'id': 1, 'timestamp': '2025-06-09T12:34:56Z', 'method': 'POST',
@@ -266,6 +298,7 @@ Future<void> _handleRequest(HttpRequest req) async {
     return;
   }
 
+  // ---- Version ----
   if (path == '/api/version') {
     req.response..statusCode = 200..write(jsonEncode({
       'version': '1.0.0', 'build_time': '2025-01-01T00:00:00Z', 'go_version': 'go1.21',
@@ -368,31 +401,32 @@ void main() async {
     resp = await client.delete(Uri.parse('$baseUrl/api/downstreams/ds-1'));
     check('Delete downstream returns 204', resp.statusCode == 204);
 
-    // 10. List aliases
+    // 10. List aliases (grouped format)
     resp = await client.get(Uri.parse('$baseUrl/api/aliases'));
     check('List aliases returns 200', resp.statusCode == 200);
     dl = jsonDecode(resp.body) as List;
     check('Aliases list not empty', dl.isNotEmpty);
-    check('First alias input model', dl[0]['input_model_id'] == 'gpt-4o');
+    var group = dl[0] as Map<String, dynamic>;
+    check('First group inputModelId', group['inputModelId'] == 'gpt-4o');
+    check('Group has options', (group['options'] as List).isNotEmpty);
+    check('First option is active', (group['options'] as List)[0]['isActive'] == true);
 
     // 11. Create alias
     resp = await client.post(Uri.parse('$baseUrl/api/aliases'),
         body: jsonEncode({
-          'input_model_id': 'gpt-4', 'downstream_id': 'ds-1',
-          'output_model_id': 'gpt-4', 'is_active': false,
+          'inputModelId': 'gpt-4', 'downstreamId': 'ds-1',
+          'outputModelId': 'gpt-4', 'isActive': false,
         }),
         headers: {'Content-Type': 'application/json'});
     check('Create alias returns 201', resp.statusCode == 201);
     obj = jsonDecode(resp.body) as Map<String, dynamic>;
-    check('Created alias input model', obj['input_model_id'] == 'gpt-4');
+    check('Created alias inputModelId', obj['inputModelId'] == 'gpt-4');
 
     // 12. Activate alias
-    resp = await client.put(Uri.parse('$baseUrl/api/aliases/al-1/activate'),
-        body: jsonEncode({'id': 'al-1'}),
-        headers: {'Content-Type': 'application/json'});
+    resp = await client.put(Uri.parse('$baseUrl/api/aliases/al-1/activate'));
     check('Activate alias returns 200', resp.statusCode == 200);
     obj = jsonDecode(resp.body) as Map<String, dynamic>;
-    check('Alias is active', obj['is_active'] == true);
+    check('Alias is active', obj['isActive'] == true);
 
     // 13. List rules
     resp = await client.get(Uri.parse('$baseUrl/api/rules'));
@@ -414,12 +448,14 @@ void main() async {
     check('List plugins returns 200', resp.statusCode == 200);
     dl = jsonDecode(resp.body) as List;
     check('Plugins list not empty', dl.isNotEmpty);
+    check('First plugin id', dl[0]['id'] == 'rate_limiter');
 
     // 16. Get config
     resp = await client.get(Uri.parse('$baseUrl/api/config'));
     check('Get config returns 200', resp.statusCode == 200);
     obj = jsonDecode(resp.body) as Map<String, dynamic>;
     check('Config proxy mode', obj['proxy_mode'] == 'auto');
+    check('Config admin_password_set', obj['admin_password_set'] == false);
 
     // 17. Update config
     resp = await client.put(Uri.parse('$baseUrl/api/config'),

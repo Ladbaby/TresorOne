@@ -3,19 +3,26 @@ import 'package:json_annotation/json_annotation.dart';
 part 'runtime_config.g.dart';
 
 /// Runtime configuration of the Tresor daemon.
+/// Matches the server's RuntimeConfigResponse (GET /api/config) and
+/// RuntimeConfig (PUT /api/config).
 @JsonSerializable()
 class RuntimeConfig {
-  final String bindAddr;
-  final String? adminPassword;
-  final String dbPath;
+  @JsonKey(name: 'proxy_mode')
   final String proxyMode;
+  @JsonKey(name: 'proxy_api_keys')
+  final List<String> proxyApiKeys;
+  @JsonKey(name: 'admin_password_set')
+  final bool adminPasswordSet;
+  @JsonKey(name: 'default_tab')
+  final String? defaultTab;
+  @JsonKey(name: 'log_level')
   final String logLevel;
 
   const RuntimeConfig({
-    required this.bindAddr,
-    this.adminPassword,
-    required this.dbPath,
     required this.proxyMode,
+    this.proxyApiKeys = const [],
+    this.adminPasswordSet = false,
+    this.defaultTab,
     required this.logLevel,
   });
 
@@ -25,17 +32,17 @@ class RuntimeConfig {
   Map<String, dynamic> toJson() => _$RuntimeConfigToJson(this);
 
   RuntimeConfig copyWith({
-    String? bindAddr,
-    String? adminPassword,
-    String? dbPath,
     String? proxyMode,
+    List<String>? proxyApiKeys,
+    bool? adminPasswordSet,
+    String? defaultTab,
     String? logLevel,
   }) {
     return RuntimeConfig(
-      bindAddr: bindAddr ?? this.bindAddr,
-      adminPassword: adminPassword ?? this.adminPassword,
-      dbPath: dbPath ?? this.dbPath,
       proxyMode: proxyMode ?? this.proxyMode,
+      proxyApiKeys: proxyApiKeys ?? this.proxyApiKeys,
+      adminPasswordSet: adminPasswordSet ?? this.adminPasswordSet,
+      defaultTab: defaultTab ?? this.defaultTab,
       logLevel: logLevel ?? this.logLevel,
     );
   }

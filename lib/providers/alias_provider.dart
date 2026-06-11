@@ -11,7 +11,7 @@ part 'alias_provider.g.dart';
 @riverpod
 class Aliases extends _$Aliases {
   @override
-  AsyncValue<List<Alias>> build() {
+  AsyncValue<List<AliasGroup>> build() {
     return const AsyncValue.loading();
   }
 
@@ -24,8 +24,8 @@ class Aliases extends _$Aliases {
 
     state = const AsyncValue.loading();
     try {
-      final list = await service.list();
-      state = AsyncValue.data(list);
+      final groups = await service.listGroups();
+      state = AsyncValue.data(groups);
     } catch (e, st) {
       state = AsyncValue.error(e, st);
     }
@@ -73,14 +73,28 @@ class Aliases extends _$Aliases {
     final service = AliasService(client);
 
     try {
-      final activated = await service.activate(id);
+      await service.activate(id);
       // Optimistically update
       final current = state.value;
       if (current != null) {
-        final updated = current.map((a) {
-          if (a.id == id) return a.copyWith(isActive: true);
-          if (a.inputModelId == activated.inputModelId && a.id != id) return a.copyWith(isActive: false);
-          return a;
+        final updated = current.map((group) {
+          final option = group.options.where((a) => a.id == id).toList();
+          if (option.isEmpty) return group;
+
+          final inputModelId = option.first.inputModelId;
+
+          // Deactivate all options in this group
+          final updatedOptions = group.options.map((a) {
+            if (a.id == id) return a.copyWith(isActive: true);
+            if (a.inputModelId == inputModelId) return a.copyWith(isActive: false);
+            return a;
+          }).toList();
+
+          return AliasGroup(
+            inputModelId: group.inputModelId,
+            activeId: id,
+            options: updatedOptions,
+          );
         }).toList();
         state = AsyncValue.data(updated);
       }
@@ -116,29 +130,11 @@ class Aliases extends _$Aliases {
   }
 }
 
-/// Groups aliases by input model ID.
-final aliasGroupsProvider = Provider<List<AliasGroup>>((ref) {
-  final aliases = ref.watch(aliasesProvider);
-  return aliases.when(
-    data: (list) {
-      final groups = <String, AliasGroup>{};
-      for (final alias in list) {
-        groups.putIfAbsent(alias.inputModelId, () => AliasGroup(
-          inputModelId: alias.inputModelId,
-          activeId: null,
-          options: [],
-        ));
-        groups[alias.inputModelId]!.options.add(alias);
-        if (alias.isActive) {
-          groups[alias.inputModelId] = AliasGroup(
-            inputModelId: alias.inputModelId,
-            activeId: alias.id,
-            options: groups[alias.inputModelId]!.options,
-          );
-        }
-      }
-      return groups.values.toList();
-    },
+/// Flatten alias groups into a flat list of aliases for providers that need it.
+final aliasFlatProvider = Provider<List<Alias>>((ref) {
+  final groups = ref.watch(aliasesProvider);
+  return groups.when(
+    data: (list) => list.expand((g) => g.options).toList(),
     loading: () => [],
     error: (_, __) => [],
   );

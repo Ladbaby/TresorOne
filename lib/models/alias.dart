@@ -6,13 +6,21 @@ part 'alias.g.dart';
 @JsonSerializable()
 class Alias {
   final String id;
+  @JsonKey(name: 'input_model_id')
   final String inputModelId;
+  @JsonKey(name: 'downstream_id')
   final String downstreamId;
+  @JsonKey(name: 'downstream_name')
   final String? downstreamName;
+  @JsonKey(name: 'output_model_id')
   final String outputModelId;
+  @JsonKey(name: 'is_active')
   final bool isActive;
+  @JsonKey(name: 'is_regex')
   final bool isRegex;
+  @JsonKey(name: 'group_order')
   final int groupOrder;
+  @JsonKey(name: 'created_at')
   final DateTime createdAt;
 
   const Alias({
@@ -59,7 +67,9 @@ class Alias {
 /// Groups aliases by their input model ID.
 @JsonSerializable()
 class AliasGroup {
+  @JsonKey(name: 'input_model_id')
   final String inputModelId;
+  @JsonKey(name: 'active_id')
   final String? activeId;
   final List<Alias> options;
 

@@ -8,12 +8,12 @@ part of 'plugin.dart';
 
 Plugin _$PluginFromJson(Map<String, dynamic> json) => Plugin(
   id: json['id'] as String,
-  name: json['name'] as String,
   description: json['description'] as String,
+  configSchema: json['config_schema'],
 );
 
 Map<String, dynamic> _$PluginToJson(Plugin instance) => <String, dynamic>{
   'id': instance.id,
-  'name': instance.name,
   'description': instance.description,
+  'config_schema': instance.configSchema,
 };

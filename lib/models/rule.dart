@@ -7,13 +7,21 @@ part 'rule.g.dart';
 class Rule {
   final String id;
   final String name;
+  @JsonKey(name: 'pattern_path')
   final String patternPath;
+  @JsonKey(name: 'pattern_model')
   final String? patternModel;
+  @JsonKey(name: 'match_format')
   final List<String> matchFormat;
+  @JsonKey(name: 'match_downstream_format')
   final List<String> matchDownstreamFormat;
+  @JsonKey(name: 'match_downstreams')
   final List<String> matchDownstreams;
+  @JsonKey(name: 'pipeline_config')
   final String pipelineConfig;
+  @JsonKey(name: 'is_enabled')
   final bool isEnabled;
+  @JsonKey(name: 'created_at')
   final DateTime createdAt;
 
   const Rule({

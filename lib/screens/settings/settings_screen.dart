@@ -372,11 +372,6 @@ class _ServerInfo extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _InfoRow(
-              label: 'Bind Address',
-              value: config.bindAddr,
-            ),
-            const SizedBox(height: 4),
-            _InfoRow(
               label: 'Proxy Mode',
               value: config.proxyMode.toUpperCase(),
             ),
@@ -387,13 +382,8 @@ class _ServerInfo extends ConsumerWidget {
             ),
             const SizedBox(height: 4),
             _InfoRow(
-              label: 'Database Path',
-              value: config.dbPath,
-            ),
-            const SizedBox(height: 4),
-            _InfoRow(
               label: 'Auth Enabled',
-              value: config.adminPassword != null ? 'Yes' : 'No',
+              value: config.adminPasswordSet ? 'Yes' : 'No',
             ),
             const SizedBox(height: 4),
             _InfoRow(

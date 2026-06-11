@@ -27,7 +27,7 @@ void main() {
     test('returns list of downstreams on 200', () async {
       when(() => mockClient.get(any(), headers: any(named: 'headers')))
           .thenAnswer((_) async => http.Response(
-            '[{"id":"ds-1","name":"Anthropic","baseUrl":"https://api.anthropic.com","apiKey":"sk-...123","apiFormats":["anthropic"],"outputModelIds":["claude-sonnet-4-20250514"],"createdAt":"2026-01-01T00:00:00Z"}]',
+            '[{"id":"ds-1","name":"Anthropic","base_url":"https://api.anthropic.com","api_key":"sk-...123","api_formats":["anthropic"],"output_model_ids":["claude-sonnet-4-20250514"],"created_at":"2026-01-01T00:00:00Z"}]',
             200,
           ));
 
@@ -50,7 +50,7 @@ void main() {
     test('creates downstream on 201', () async {
       when(() => mockClient.post(any(), headers: any(named: 'headers'), body: any(named: 'body')))
           .thenAnswer((_) async => http.Response(
-            '{"id":"ds-2","name":"Test","baseUrl":"https://test.com","apiKey":"sk-...abc","apiFormats":["openai"],"outputModelIds":["gpt-4"],"createdAt":"2026-01-01T00:00:00Z"}',
+            '{"id":"ds-2","name":"Test","base_url":"https://test.com","api_key":"sk-...abc","api_formats":["openai"],"output_model_ids":["gpt-4"],"created_at":"2026-01-01T00:00:00Z"}',
             201,
           ));
 

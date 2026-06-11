@@ -29,7 +29,7 @@ class AuthService {
     final response = await _client.get('${Constants.apiAuth}/status');
     if (response.statusCode == 200) {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
-      return json['authEnabled'] as bool;
+      return json['auth_enabled'] as bool;
     }
     throw _parseError(response);
   }

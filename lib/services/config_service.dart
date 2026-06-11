@@ -23,9 +23,10 @@ class ConfigService {
 
   Future<RuntimeConfig> update(RuntimeConfig config) async {
     final body = <String, dynamic>{
-      'bind_addr': config.bindAddr,
-      if (config.adminPassword != null) 'admin_password': config.adminPassword,
       'proxy_mode': config.proxyMode,
+      if (config.proxyApiKeys.isNotEmpty) 'proxy_api_keys': config.proxyApiKeys,
+      'default_tab': config.defaultTab,
+      if (config.logLevel.isNotEmpty) 'log_level': config.logLevel,
     };
     final response = await _client.put(Constants.apiConfig, body: body);
     if (response.statusCode >= 200 && response.statusCode < 300) {

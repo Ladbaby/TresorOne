@@ -9,37 +9,37 @@ part of 'rule.dart';
 Rule _$RuleFromJson(Map<String, dynamic> json) => Rule(
   id: json['id'] as String,
   name: json['name'] as String,
-  patternPath: json['patternPath'] as String,
-  patternModel: json['patternModel'] as String?,
+  patternPath: json['pattern_path'] as String,
+  patternModel: json['pattern_model'] as String?,
   matchFormat:
-      (json['matchFormat'] as List<dynamic>?)
+      (json['match_format'] as List<dynamic>?)
           ?.map((e) => e as String)
           .toList() ??
       const [],
   matchDownstreamFormat:
-      (json['matchDownstreamFormat'] as List<dynamic>?)
+      (json['match_downstream_format'] as List<dynamic>?)
           ?.map((e) => e as String)
           .toList() ??
       const [],
   matchDownstreams:
-      (json['matchDownstreams'] as List<dynamic>?)
+      (json['match_downstreams'] as List<dynamic>?)
           ?.map((e) => e as String)
           .toList() ??
       const [],
-  pipelineConfig: json['pipelineConfig'] as String,
-  isEnabled: json['isEnabled'] as bool,
-  createdAt: DateTime.parse(json['createdAt'] as String),
+  pipelineConfig: json['pipeline_config'] as String,
+  isEnabled: json['is_enabled'] as bool,
+  createdAt: DateTime.parse(json['created_at'] as String),
 );
 
 Map<String, dynamic> _$RuleToJson(Rule instance) => <String, dynamic>{
   'id': instance.id,
   'name': instance.name,
-  'patternPath': instance.patternPath,
-  'patternModel': instance.patternModel,
-  'matchFormat': instance.matchFormat,
-  'matchDownstreamFormat': instance.matchDownstreamFormat,
-  'matchDownstreams': instance.matchDownstreams,
-  'pipelineConfig': instance.pipelineConfig,
-  'isEnabled': instance.isEnabled,
-  'createdAt': instance.createdAt.toIso8601String(),
+  'pattern_path': instance.patternPath,
+  'pattern_model': instance.patternModel,
+  'match_format': instance.matchFormat,
+  'match_downstream_format': instance.matchDownstreamFormat,
+  'match_downstreams': instance.matchDownstreams,
+  'pipeline_config': instance.pipelineConfig,
+  'is_enabled': instance.isEnabled,
+  'created_at': instance.createdAt.toIso8601String(),
 };
