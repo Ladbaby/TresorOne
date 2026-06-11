@@ -16,7 +16,9 @@ class DownstreamService {
     final response = await _client.get(Constants.apiDownstreams);
     if (response.statusCode == 200) {
       final list = jsonDecode(response.body) as List<dynamic>;
-      return list.map((j) => Downstream.fromJson(j as Map<String, dynamic>)).toList();
+      return list
+          .map((j) => Downstream.fromJson(j as Map<String, dynamic>))
+          .toList();
     }
     throw _parseError(response);
   }
@@ -31,7 +33,10 @@ class DownstreamService {
   }
 
   Future<Downstream> create(Downstream downstream) async {
-    final response = await _client.post(Constants.apiDownstreams, body: downstream.toJson());
+    final response = await _client.post(
+      Constants.apiDownstreams,
+      body: downstream.toJson(),
+    );
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
       return Downstream.fromJson(json);
@@ -47,7 +52,10 @@ class DownstreamService {
       'output_model_ids': downstream.outputModelIds,
       if (downstream.apiKey != null) 'api_key': downstream.apiKey,
     };
-    final response = await _client.put('${Constants.apiDownstreams}/${downstream.id}', body: body);
+    final response = await _client.put(
+      '${Constants.apiDownstreams}/${downstream.id}',
+      body: body,
+    );
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
       return Downstream.fromJson(json);

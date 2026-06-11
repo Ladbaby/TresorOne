@@ -59,7 +59,8 @@ class Rule {
       patternPath: patternPath ?? this.patternPath,
       patternModel: patternModel ?? this.patternModel,
       matchFormat: matchFormat ?? this.matchFormat,
-      matchDownstreamFormat: matchDownstreamFormat ?? this.matchDownstreamFormat,
+      matchDownstreamFormat:
+          matchDownstreamFormat ?? this.matchDownstreamFormat,
       matchDownstreams: matchDownstreams ?? this.matchDownstreams,
       pipelineConfig: pipelineConfig ?? this.pipelineConfig,
       isEnabled: isEnabled ?? this.isEnabled,

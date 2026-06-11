@@ -81,20 +81,21 @@ class LogNotifier extends _$LogNotifier {
     final service = LogService(client);
     _sseClient = service.createStream();
 
-    _subscription = _sseClient!.stream.listen(
-      (entry) {
-        final entries = List<LogEntry>.from(state.entries)..add(entry);
-        // Ring buffer
-        if (entries.length > Constants.logBufferSize) {
-          entries.removeAt(0);
-        }
-        if (state.autoScroll) {
-          state = LogState(entries: entries, isStreaming: true, autoScroll: true);
-        } else {
-          state = state.copyWith(entries: entries, newEntryCount: state.newEntryCount + 1);
-        }
-      },
-    );
+    _subscription = _sseClient!.stream.listen((entry) {
+      final entries = List<LogEntry>.from(state.entries)..add(entry);
+      // Ring buffer
+      if (entries.length > Constants.logBufferSize) {
+        entries.removeAt(0);
+      }
+      if (state.autoScroll) {
+        state = LogState(entries: entries, isStreaming: true, autoScroll: true);
+      } else {
+        state = state.copyWith(
+          entries: entries,
+          newEntryCount: state.newEntryCount + 1,
+        );
+      }
+    });
 
     state = state.copyWith(isStreaming: true, newEntryCount: 0);
     await _sseClient!.connect();

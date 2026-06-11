@@ -73,7 +73,7 @@ class _LogViewerState extends ConsumerState<LogViewer> {
         _autoScroll = true;
       });
       ref.read(logNotifierProvider.notifier).toggleAutoScroll();
-          ref.read(logNotifierProvider.notifier).scrollToBottom();
+      ref.read(logNotifierProvider.notifier).scrollToBottom();
     }
   }
 
@@ -104,15 +104,11 @@ class _LogViewerState extends ConsumerState<LogViewer> {
     }
 
     if (_filterStatusMin != null) {
-      filtered = filtered
-          .where((e) => e.status >= _filterStatusMin!)
-          .toList();
+      filtered = filtered.where((e) => e.status >= _filterStatusMin!).toList();
     }
 
     if (_filterStatusMax != null) {
-      filtered = filtered
-          .where((e) => e.status <= _filterStatusMax!)
-          .toList();
+      filtered = filtered.where((e) => e.status <= _filterStatusMax!).toList();
     }
 
     if (_filterModel.isNotEmpty) {
@@ -218,9 +214,7 @@ class _LogViewerState extends ConsumerState<LogViewer> {
             onFilterModelChanged: (v) => setState(() => _filterModel = v),
           ),
           // Log data table
-          Expanded(
-            child: _buildLogContent(logState, filteredEntries),
-          ),
+          Expanded(child: _buildLogContent(logState, filteredEntries)),
         ],
       ),
     );
@@ -305,15 +299,12 @@ class _LogViewerState extends ConsumerState<LogViewer> {
                     DataCell(
                       Text(
                         _formatTime(entry.timestamp),
-                        style: Theme.of(context)
-                            .textTheme
-                            .bodySmall
-                            ?.copyWith(fontFamily: 'monospace'),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          fontFamily: 'monospace',
+                        ),
                       ),
                     ),
-                    DataCell(
-                      _MethodBadge(method: entry.method),
-                    ),
+                    DataCell(_MethodBadge(method: entry.method)),
                     DataCell(
                       Text(
                         entry.path,
@@ -334,9 +325,7 @@ class _LogViewerState extends ConsumerState<LogViewer> {
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ),
-                    DataCell(
-                      _StatusBadge(status: entry.status),
-                    ),
+                    DataCell(_StatusBadge(status: entry.status)),
                     DataCell(
                       Text(
                         _formatDuration(entry.duration),
@@ -350,9 +339,7 @@ class _LogViewerState extends ConsumerState<LogViewer> {
                       entry.error != null
                           ? Text(
                               entry.error!,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodySmall
+                              style: Theme.of(context).textTheme.bodySmall
                                   ?.copyWith(color: Colors.red),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -464,8 +451,10 @@ class _LogFilterBar extends StatelessWidget {
                 hintText: 'Path',
                 border: OutlineInputBorder(),
                 isDense: true,
-                contentPadding:
-                    EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 4,
+                ),
               ),
               onChanged: onFilterPathChanged,
             ),
@@ -479,8 +468,10 @@ class _LogFilterBar extends StatelessWidget {
                 hintText: 'Min',
                 border: OutlineInputBorder(),
                 isDense: true,
-                contentPadding:
-                    EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: 4,
+                  vertical: 4,
+                ),
               ),
               keyboardType: TextInputType.number,
               onChanged: (v) =>
@@ -495,8 +486,10 @@ class _LogFilterBar extends StatelessWidget {
                 hintText: 'Max',
                 border: OutlineInputBorder(),
                 isDense: true,
-                contentPadding:
-                    EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: 4,
+                  vertical: 4,
+                ),
               ),
               keyboardType: TextInputType.number,
               onChanged: (v) =>
@@ -511,8 +504,10 @@ class _LogFilterBar extends StatelessWidget {
                 hintText: 'Model',
                 border: OutlineInputBorder(),
                 isDense: true,
-                contentPadding:
-                    EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 4,
+                ),
               ),
               onChanged: onFilterModelChanged,
             ),
@@ -557,9 +552,10 @@ class _StreamIndicatorState extends State<_StreamIndicator>
       duration: const Duration(milliseconds: 800),
       vsync: this,
     );
-    _fadeAnimation = Tween<double>(begin: 0.4, end: 1.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
-    );
+    _fadeAnimation = Tween<double>(
+      begin: 0.4,
+      end: 1.0,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
     if (widget.isStreaming) _controller.repeat(reverse: true);
   }
 
@@ -604,8 +600,8 @@ class _StreamIndicatorState extends State<_StreamIndicator>
         Text(
           widget.isStreaming ? 'Live' : 'Paused',
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: widget.isStreaming ? tresorAccent : Colors.grey,
-              ),
+            color: widget.isStreaming ? tresorAccent : Colors.grey,
+          ),
         ),
       ],
     );
@@ -644,9 +640,9 @@ class _MethodBadge extends StatelessWidget {
       child: Text(
         method,
         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: _color,
-              fontWeight: FontWeight.bold,
-            ),
+          color: _color,
+          fontWeight: FontWeight.bold,
+        ),
       ),
     );
   }
@@ -663,8 +659,8 @@ class _StatusBadge extends StatelessWidget {
     final color = status >= 500
         ? Colors.red
         : status >= 400
-            ? Colors.amber
-            : Colors.green;
+        ? Colors.amber
+        : Colors.green;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -675,9 +671,9 @@ class _StatusBadge extends StatelessWidget {
       child: Text(
         '$status',
         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: color,
-              fontWeight: FontWeight.bold,
-            ),
+          color: color,
+          fontWeight: FontWeight.bold,
+        ),
       ),
     );
   }
@@ -688,10 +684,7 @@ class _NewEntriesBanner extends StatelessWidget {
   final int count;
   final VoidCallback onScroll;
 
-  const _NewEntriesBanner({
-    required this.count,
-    required this.onScroll,
-  });
+  const _NewEntriesBanner({required this.count, required this.onScroll});
 
   @override
   Widget build(BuildContext context) {
@@ -701,9 +694,7 @@ class _NewEntriesBanner extends StatelessWidget {
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surfaceContainerHighest,
         border: Border(
-          top: BorderSide(
-            color: Theme.of(context).colorScheme.outlineVariant,
-          ),
+          top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
         ),
       ),
       child: Row(

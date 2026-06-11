@@ -13,9 +13,10 @@ class AuthService {
 
   /// Login with admin password, returns JWT token.
   Future<String> login(String password) async {
-    final response = await _client.post('${Constants.apiAuth}/login', body: {
-      'password': password,
-    });
+    final response = await _client.post(
+      '${Constants.apiAuth}/login',
+      body: {'password': password},
+    );
 
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final json = jsonDecode(response.body) as Map<String, dynamic>;

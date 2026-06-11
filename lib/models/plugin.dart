@@ -17,8 +17,7 @@ class Plugin {
     this.configSchema,
   });
 
-  factory Plugin.fromJson(Map<String, dynamic> json) =>
-      _$PluginFromJson(json);
+  factory Plugin.fromJson(Map<String, dynamic> json) => _$PluginFromJson(json);
 
   Map<String, dynamic> toJson() => _$PluginToJson(this);
 }

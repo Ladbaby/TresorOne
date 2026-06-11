@@ -59,9 +59,7 @@ class LocalModeNotifier extends _$LocalModeNotifier {
 
   @override
   LocalModeState build() {
-    return const LocalModeState(
-      hasBinary: false,
-    );
+    return const LocalModeState(hasBinary: false);
   }
 
   LocalModeService _ensureService() {
@@ -144,14 +142,17 @@ class LocalModeNotifier extends _$LocalModeNotifier {
       );
 
       // Auto-connect to the local daemon
-      await ref.read(connectionNotifierProvider.notifier).switchToLocal(
-        port: service.port!,
-        adminPassword: service.adminPassword!,
-      );
+      await ref
+          .read(connectionNotifierProvider.notifier)
+          .switchToLocal(
+            port: service.port!,
+            adminPassword: service.adminPassword!,
+          );
 
       // Update API client base URL
-      ref.read(apiClientProvider).setBaseUrl(
-          ref.read(connectionNotifierProvider).config.baseUrl);
+      ref
+          .read(apiClientProvider)
+          .setBaseUrl(ref.read(connectionNotifierProvider).config.baseUrl);
 
       // Start health monitoring
       _startHealthCheck();
@@ -218,7 +219,8 @@ class LocalModeNotifier extends _$LocalModeNotifier {
       // Check actual health endpoint
       try {
         final healthUrl = Uri.parse(
-            'http://127.0.0.1:${service.port}${Constants.apiHealth}');
+          'http://127.0.0.1:${service.port}${Constants.apiHealth}',
+        );
         final response = await http.get(healthUrl);
         if (response.statusCode != 200) {
           state = LocalModeState(

@@ -47,20 +47,11 @@ class DashboardScreen extends ConsumerWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth > 800) {
-          return _DashboardDesktopLayout(
-            currentIndex: 0,
-            onTabChanged: (_) {},
-          );
+          return _DashboardDesktopLayout(currentIndex: 0, onTabChanged: (_) {});
         } else if (constraints.maxWidth >= 600) {
-          return _DashboardTabletLayout(
-            currentIndex: 0,
-            onTabChanged: (_) {},
-          );
+          return _DashboardTabletLayout(currentIndex: 0, onTabChanged: (_) {});
         } else {
-          return _DashboardMobileLayout(
-            currentIndex: 0,
-            onTabChanged: (_) {},
-          );
+          return _DashboardMobileLayout(currentIndex: 0, onTabChanged: (_) {});
         }
       },
     );
@@ -88,8 +79,8 @@ class _ReconnectBanner extends ConsumerWidget {
             child: Text(
               'Connection lost. Tap to reconnect.',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onErrorContainer,
-                  ),
+                color: Theme.of(context).colorScheme.onErrorContainer,
+              ),
             ),
           ),
         ],
@@ -102,15 +93,15 @@ class _ReconnectBanner extends ConsumerWidget {
               context.pushReplacement('/connect');
             }
           },
-          child: Text('Reconnect',
-              style: TextStyle(color: tresorAccent)),
+          child: Text('Reconnect', style: TextStyle(color: tresorAccent)),
         ),
         TextButton(
           onPressed: () =>
               ScaffoldMessenger.of(context).hideCurrentMaterialBanner(),
-          child: Text('Dismiss',
-              style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurface)),
+          child: Text(
+            'Dismiss',
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+          ),
         ),
       ],
     );
@@ -180,13 +171,12 @@ class _DashboardDesktopLayoutState
                 Container(
                   width: 1,
                   margin: const EdgeInsets.symmetric(vertical: 16),
-                  color: theme.colorScheme.surfaceContainerHighest
-                      .withOpacity(0.3),
+                  color: theme.colorScheme.surfaceContainerHighest.withOpacity(
+                    0.3,
+                  ),
                 ),
                 // Content area
-                Expanded(
-                  child: _buildContentArea(context, ref, _currentIndex),
-                ),
+                Expanded(child: _buildContentArea(context, ref, _currentIndex)),
               ],
             ),
           ),
@@ -263,10 +253,14 @@ class _DashboardDesktopLayoutState
 
                   return Padding(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 4, vertical: 1),
+                      horizontal: 4,
+                      vertical: 1,
+                    ),
                     child: Container(
                       margin: const EdgeInsets.symmetric(
-                          horizontal: 4, vertical: 1),
+                        horizontal: 4,
+                        vertical: 1,
+                      ),
                       decoration: BoxDecoration(
                         color: isSelected
                             ? tresorAccent.withOpacity(0.12)
@@ -317,10 +311,7 @@ class _DashboardDesktopLayoutState
     WidgetRef ref,
     int currentIndex,
   ) {
-    return IndexedStack(
-      index: currentIndex,
-      children: _buildTabContents(ref),
-    );
+    return IndexedStack(index: currentIndex, children: _buildTabContents(ref));
   }
 
   List<Widget> _buildTabContents(WidgetRef ref) {
@@ -388,13 +379,17 @@ class _DashboardDesktopLayoutState
             children: const [
               Padding(
                 padding: EdgeInsets.symmetric(horizontal: 12),
-                child: Text('Remote',
-                    style: TextStyle(fontWeight: FontWeight.w500)),
+                child: Text(
+                  'Remote',
+                  style: TextStyle(fontWeight: FontWeight.w500),
+                ),
               ),
               Padding(
                 padding: EdgeInsets.symmetric(horizontal: 12),
-                child: Text('Local',
-                    style: TextStyle(fontWeight: FontWeight.w500)),
+                child: Text(
+                  'Local',
+                  style: TextStyle(fontWeight: FontWeight.w500),
+                ),
               ),
             ],
           ),
@@ -440,9 +435,7 @@ class _DashboardDesktopLayoutState
       context: context,
       barrierDismissible: false,
       builder: (ctx) {
-        return LocalModeProgressDialog(
-          localModeNotifier: notifier,
-        );
+        return LocalModeProgressDialog(localModeNotifier: notifier);
       },
     );
   }
@@ -534,9 +527,7 @@ class _DashboardTabletLayoutState
                         .withOpacity(0.3),
                   ),
                 ],
-                Expanded(
-                  child: _buildContentArea(context, ref, _currentIndex),
-                ),
+                Expanded(child: _buildContentArea(context, ref, _currentIndex)),
               ],
             ),
           ),
@@ -612,10 +603,14 @@ class _DashboardTabletLayoutState
 
                   return Padding(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 4, vertical: 1),
+                      horizontal: 4,
+                      vertical: 1,
+                    ),
                     child: Container(
                       margin: const EdgeInsets.symmetric(
-                          horizontal: 4, vertical: 1),
+                        horizontal: 4,
+                        vertical: 1,
+                      ),
                       decoration: BoxDecoration(
                         color: isSelected
                             ? tresorAccent.withOpacity(0.12)
@@ -666,10 +661,7 @@ class _DashboardTabletLayoutState
     WidgetRef ref,
     int currentIndex,
   ) {
-    return IndexedStack(
-      index: currentIndex,
-      children: _buildTabContents(ref),
-    );
+    return IndexedStack(index: currentIndex, children: _buildTabContents(ref));
   }
 
   List<Widget> _buildTabContents(WidgetRef ref) {
@@ -727,7 +719,7 @@ class _DashboardTabletLayoutState
             fillColor: tresorAccent.withValues(alpha: 0.1),
             constraints: const BoxConstraints(minWidth: 80, minHeight: 32),
             isSelected: [!isLocalMode, isLocalMode],
-             onPressed: (index) {
+            onPressed: (index) {
               if (index == 0) {
                 _switchToRemote(context, ref);
               } else {
@@ -737,13 +729,17 @@ class _DashboardTabletLayoutState
             children: const [
               Padding(
                 padding: EdgeInsets.symmetric(horizontal: 12),
-                child: Text('Remote',
-                    style: TextStyle(fontWeight: FontWeight.w500)),
+                child: Text(
+                  'Remote',
+                  style: TextStyle(fontWeight: FontWeight.w500),
+                ),
               ),
               Padding(
                 padding: EdgeInsets.symmetric(horizontal: 12),
-                child: Text('Local',
-                    style: TextStyle(fontWeight: FontWeight.w500)),
+                child: Text(
+                  'Local',
+                  style: TextStyle(fontWeight: FontWeight.w500),
+                ),
               ),
             ],
           ),
@@ -789,9 +785,7 @@ class _DashboardTabletLayoutState
       context: context,
       barrierDismissible: false,
       builder: (ctx) {
-        return LocalModeProgressDialog(
-          localModeNotifier: notifier,
-        );
+        return LocalModeProgressDialog(localModeNotifier: notifier);
       },
     );
   }
@@ -862,7 +856,7 @@ class _DashboardMobileLayoutState
             fontWeight: FontWeight.bold,
           ),
         ),
-      actions: [
+        actions: [
           ConnectionIndicator(
             host: connection.config.baseUrl,
             isConnected: connection.isConnected,
@@ -914,10 +908,12 @@ class _DashboardMobileLayoutState
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         destinations: _primaryTabs.map((tab) {
           return NavigationDestination(
-            icon: Icon(tab.icon,
-                color: _primaryTabs.indexOf(tab) == _currentIndex
-                    ? tresorAccent
-                    : null),
+            icon: Icon(
+              tab.icon,
+              color: _primaryTabs.indexOf(tab) == _currentIndex
+                  ? tresorAccent
+                  : null,
+            ),
             label: tab.label,
           );
         }).toList(),
@@ -1011,11 +1007,8 @@ class _DashboardMobileLayoutState
       context: context,
       barrierDismissible: false,
       builder: (ctx) {
-        return LocalModeProgressDialog(
-          localModeNotifier: notifier,
-        );
+        return LocalModeProgressDialog(localModeNotifier: notifier);
       },
     );
   }
 }
-

@@ -1,7 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' show Random;
+import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
+import 'package:gzip/gzip.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
@@ -53,7 +56,9 @@ class LocalModeService {
     }
 
     // Find the correct download URL via GitHub API
-    final assetName = _downloadAssetName(_platformName());
+    final platform = _platformName();
+    final arch = await _unixArch();
+    final assetPattern = '$platform-$arch';
     final apiUrl = Uri.parse('${Constants.githubReleases}/latest');
     final releaseResp = await _client.get(apiUrl);
 
@@ -62,24 +67,30 @@ class LocalModeService {
     }
 
     // Parse the release JSON to find the matching asset
-    final release =
-        jsonDecode(releaseResp.body) as Map<String, dynamic>;
+    final release = jsonDecode(releaseResp.body) as Map<String, dynamic>;
     final assets = release['assets'] as List<dynamic>? ?? [];
     String? downloadUrl;
+    String? assetName;
 
     for (final asset in assets) {
       final name = asset['name'] as String? ?? '';
-      if (name == assetName) {
+      // Asset names follow pattern: tresor-{platform}-{arch}-v{version}.{ext}
+      if (name.contains('tresor-$assetPattern')) {
+        assetName = name;
         downloadUrl = asset['browser_download_url'] as String?;
         break;
       }
     }
 
     if (downloadUrl == null) {
-      throw Exception('Asset "$assetName" not found in latest release');
+      final availableAssets = assets.map((a) => a['name'] as String).toList();
+      throw Exception(
+        'No matching asset found for $assetPattern.\n'
+        'Available: ${availableAssets.join(", ")}',
+      );
     }
 
-    // Stream download with progress tracking
+    // Download the archive
     onProgress(0.01);
     final resp = await _client.get(Uri.parse(downloadUrl));
 
@@ -87,8 +98,8 @@ class LocalModeService {
       throw Exception('Download failed: HTTP ${resp.statusCode}');
     }
 
-    final file = File(targetPath);
-    await file.writeAsBytes(resp.bodyBytes);
+    // Extract the binary from the archive
+    await _extractToPath(resp.bodyBytes, assetName!, targetPath);
 
     // Make executable on Unix
     if (!Platform.isWindows) {
@@ -98,6 +109,47 @@ class LocalModeService {
     _binaryPath = targetPath;
     onProgress(1.0);
     return targetPath;
+  }
+
+  /// Extract a binary from a downloaded archive.
+  Future<void> _extractToPath(
+    List<int> bytes,
+    String assetName,
+    String targetPath,
+  ) async {
+    if (assetName.endsWith('.zip')) {
+      // Windows: ZIP archive
+      final zipDecoder = ZipDecoder();
+      final archive = zipDecoder.decodeBytes(bytes);
+      String? extractedPath;
+
+      // Look for the binary by name
+      for (final file in archive.files) {
+        if (file.isFile && file.name.endsWith('.exe')) {
+          extractedPath = file.name;
+          break;
+        }
+      }
+
+      if (extractedPath == null) {
+        throw Exception(
+          'Binary not found in ZIP archive. Contents: '
+          '${archive.files.where((f) => f.isFile).map((f) => f.name).join(", ")}',
+        );
+      }
+
+      // Write the binary to target path
+      await File(targetPath).writeAsBytes(
+        archive.files.firstWhere((f) => f.name == extractedPath).content,
+      );
+    } else if (assetName.endsWith('.gz')) {
+      // Linux/macOS: GZipped binary
+      final binaryBytes = await GZip().decompress(bytes as Uint8List);
+      await File(targetPath).writeAsBytes(binaryBytes);
+    } else {
+      // Plain binary (no archive)
+      await File(targetPath).writeAsBytes(bytes);
+    }
   }
 
   /// Generate a config YAML and start the daemon.
@@ -123,10 +175,7 @@ log_level: info
     // Spawn process — redirect output to avoid buffering issues
     if (_binaryPath == null) throw Exception('Tresor binary not downloaded');
     _processOutput.clear();
-    _process = await Process.start(
-      _binaryPath!,
-      ['--config', configPath],
-    );
+    _process = await Process.start(_binaryPath!, ['--config', configPath]);
 
     _processRunning = true;
 
@@ -189,7 +238,9 @@ log_level: info
         return port;
       }
     }
-    throw Exception('No available port found in range $startPort-${startPort + 99}');
+    throw Exception(
+      'No available port found in range $startPort-${startPort + 99}',
+    );
   }
 
   Future<void> _waitForHealth() async {
@@ -208,16 +259,17 @@ log_level: info
   }
 
   String _generatePassword() {
-    const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    const chars =
+        'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
     final rng = Random();
     return List.generate(24, (_) => chars[rng.nextInt(chars.length)]).join();
   }
 
   String _platformName() {
-    if (Platform.isWindows) return 'windows-amd64';
-    if (Platform.isMacOS) return 'darwin-${_unixArch()}';
-    if (Platform.isLinux) return 'linux-${_unixArch()}';
-    return 'linux-amd64';
+    if (Platform.isWindows) return 'windows';
+    if (Platform.isMacOS) return 'darwin';
+    if (Platform.isLinux) return 'linux';
+    return 'linux';
   }
 
   /// Detect architecture on Unix systems using uname.
@@ -232,11 +284,5 @@ log_level: info
       // Fallback
       return 'amd64';
     }
-  }
-
-  String _downloadAssetName(String platform) {
-    if (platform.startsWith('windows')) return 'tresor-windows-amd64.exe';
-    if (platform.startsWith('darwin')) return 'tresor-${platform}';
-    return 'tresor-${platform}';
   }
 }

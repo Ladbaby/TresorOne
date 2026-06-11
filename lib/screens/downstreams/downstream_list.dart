@@ -52,10 +52,7 @@ class DownstreamListScreen extends ConsumerWidget {
             );
           }
 
-          return _DownstreamCardList(
-            downstreams: list,
-            theme: theme,
-          );
+          return _DownstreamCardList(downstreams: list, theme: theme);
         },
       ),
       floatingActionButton: FloatingActionButton(
@@ -72,10 +69,7 @@ class _DownstreamCardList extends StatelessWidget {
   final List<Downstream> downstreams;
   final ThemeData theme;
 
-  const _DownstreamCardList({
-    required this.downstreams,
-    required this.theme,
-  });
+  const _DownstreamCardList({required this.downstreams, required this.theme});
 
   @override
   Widget build(BuildContext context) {
@@ -85,10 +79,7 @@ class _DownstreamCardList extends StatelessWidget {
       separatorBuilder: (_, _) => const SizedBox(height: 12),
       itemBuilder: (context, index) {
         final ds = downstreams[index];
-        return _DownstreamCard(
-          downstream: ds,
-          theme: theme,
-        );
+        return _DownstreamCard(downstream: ds, theme: theme);
       },
     );
   }
@@ -99,17 +90,15 @@ class _DownstreamCard extends ConsumerWidget {
   final Downstream downstream;
   final ThemeData theme;
 
-  const _DownstreamCard({
-    required this.downstream,
-    required this.theme,
-  });
+  const _DownstreamCard({required this.downstream, required this.theme});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Card(
       elevation: 1,
       child: InkWell(
-        onTap: () => context.push('/dashboard/downstreams/edit/${downstream.id}'),
+        onTap: () =>
+            context.push('/dashboard/downstreams/edit/${downstream.id}'),
         borderRadius: BorderRadius.circular(12),
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -184,8 +173,9 @@ class _DownstreamCard extends ConsumerWidget {
                       color: tresorAccent,
                     ),
                     tooltip: 'Edit',
-                    onPressed: () =>
-                        context.push('/dashboard/downstreams/edit/${downstream.id}'),
+                    onPressed: () => context.push(
+                      '/dashboard/downstreams/edit/${downstream.id}',
+                    ),
                   ),
                   // Delete
                   IconButton(
@@ -220,7 +210,10 @@ class _DownstreamCard extends ConsumerWidget {
               fontWeight: FontWeight.w600,
             ),
           ),
-          backgroundColor: _formatColor(format, Theme.of(context)).withOpacity(0.1),
+          backgroundColor: _formatColor(
+            format,
+            Theme.of(context),
+          ).withOpacity(0.1),
           visualDensity: const VisualDensity(horizontal: -2, vertical: -3),
           materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
         ),
@@ -261,7 +254,8 @@ class _DownstreamCard extends ConsumerWidget {
             backgroundColor: theme.colorScheme.secondaryContainer,
             actions: [
               TextButton(
-                onPressed: () => ScaffoldMessenger.of(context).hideCurrentMaterialBanner(),
+                onPressed: () =>
+                    ScaffoldMessenger.of(context).hideCurrentMaterialBanner(),
                 child: const Text('Dismiss'),
               ),
             ],

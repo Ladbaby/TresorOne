@@ -86,7 +86,8 @@ class Aliases extends _$Aliases {
           // Deactivate all options in this group
           final updatedOptions = group.options.map((a) {
             if (a.id == id) return a.copyWith(isActive: true);
-            if (a.inputModelId == inputModelId) return a.copyWith(isActive: false);
+            if (a.inputModelId == inputModelId)
+              return a.copyWith(isActive: false);
             return a;
           }).toList();
 

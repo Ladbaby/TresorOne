@@ -19,7 +19,8 @@ class DownstreamFormScreen extends ConsumerStatefulWidget {
   const DownstreamFormScreen({super.key, this.existing});
 
   @override
-  ConsumerState<DownstreamFormScreen> createState() => _DownstreamFormScreenState();
+  ConsumerState<DownstreamFormScreen> createState() =>
+      _DownstreamFormScreenState();
 }
 
 class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
@@ -80,9 +81,7 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
           if (!_isLoading)
             TextButton(
               onPressed: _save,
-              style: TextButton.styleFrom(
-                foregroundColor: tresorAccent,
-              ),
+              style: TextButton.styleFrom(foregroundColor: tresorAccent),
               child: const Text('Save'),
             ),
         ],
@@ -171,7 +170,8 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
                           ? Icons.visibility_outlined
                           : Icons.visibility_off_outlined,
                     ),
-                    onPressed: () => setState(() => _isApiKeyVisible = !_isApiKeyVisible),
+                    onPressed: () =>
+                        setState(() => _isApiKeyVisible = !_isApiKeyVisible),
                     tooltip: _isApiKeyVisible ? 'Hide key' : 'Show key',
                   ),
                 ),
@@ -191,15 +191,20 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
                   final isSelected = _selectedFormats.contains(format);
                   return FilterChip(
                     label: Text(format),
-                    labelStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: isSelected ? Colors.white : theme.colorScheme.onSurface,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    labelStyle: Theme.of(context).textTheme.bodyMedium
+                        ?.copyWith(
+                          color: isSelected
+                              ? Colors.white
+                              : theme.colorScheme.onSurface,
+                          fontWeight: FontWeight.w600,
+                        ),
                     selected: isSelected,
                     selectedColor: tresorAccent,
                     backgroundColor: theme.colorScheme.surface,
                     side: BorderSide(
-                      color: isSelected ? tresorAccent : theme.colorScheme.outline,
+                      color: isSelected
+                          ? tresorAccent
+                          : theme.colorScheme.outline,
                     ),
                     onSelected: (selected) {
                       setState(() {
@@ -306,9 +311,9 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
     if (id.isEmpty) return;
     if (_modelIds.contains(id)) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Model ID already added')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Model ID already added')));
       }
       return;
     }

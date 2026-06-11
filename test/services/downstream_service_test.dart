@@ -19,17 +19,23 @@ void main() {
     registerFallbackValue(<String, String>{});
     registerFallbackValue(<String, dynamic>{});
     mockClient = MockHttpClient();
-    apiClient = ApiClient(client: mockClient, baseUrl: 'http://127.0.0.1:11510');
+    apiClient = ApiClient(
+      client: mockClient,
+      baseUrl: 'http://127.0.0.1:11510',
+    );
     service = DownstreamService(apiClient);
   });
 
   group('DownstreamService.list', () {
     test('returns list of downstreams on 200', () async {
-      when(() => mockClient.get(any(), headers: any(named: 'headers')))
-          .thenAnswer((_) async => http.Response(
-            '[{"id":"ds-1","name":"Anthropic","base_url":"https://api.anthropic.com","api_key":"sk-...123","api_formats":["anthropic"],"output_model_ids":["claude-sonnet-4-20250514"],"created_at":"2026-01-01T00:00:00Z"}]',
-            200,
-          ));
+      when(
+        () => mockClient.get(any(), headers: any(named: 'headers')),
+      ).thenAnswer(
+        (_) async => http.Response(
+          '[{"id":"ds-1","name":"Anthropic","base_url":"https://api.anthropic.com","api_key":"sk-...123","api_formats":["anthropic"],"output_model_ids":["claude-sonnet-4-20250514"],"created_at":"2026-01-01T00:00:00Z"}]',
+          200,
+        ),
+      );
 
       final result = await service.list();
 
@@ -39,8 +45,9 @@ void main() {
     });
 
     test('throws on non-200', () async {
-      when(() => mockClient.get(any(), headers: any(named: 'headers')))
-          .thenAnswer((_) async => http.Response('Not found', 404));
+      when(
+        () => mockClient.get(any(), headers: any(named: 'headers')),
+      ).thenAnswer((_) async => http.Response('Not found', 404));
 
       expect(() => service.list(), throwsException);
     });
@@ -48,11 +55,18 @@ void main() {
 
   group('DownstreamService.create', () {
     test('creates downstream on 201', () async {
-      when(() => mockClient.post(any(), headers: any(named: 'headers'), body: any(named: 'body')))
-          .thenAnswer((_) async => http.Response(
-            '{"id":"ds-2","name":"Test","base_url":"https://test.com","api_key":"sk-...abc","api_formats":["openai"],"output_model_ids":["gpt-4"],"created_at":"2026-01-01T00:00:00Z"}',
-            201,
-          ));
+      when(
+        () => mockClient.post(
+          any(),
+          headers: any(named: 'headers'),
+          body: any(named: 'body'),
+        ),
+      ).thenAnswer(
+        (_) async => http.Response(
+          '{"id":"ds-2","name":"Test","base_url":"https://test.com","api_key":"sk-...abc","api_formats":["openai"],"output_model_ids":["gpt-4"],"created_at":"2026-01-01T00:00:00Z"}',
+          201,
+        ),
+      );
 
       final newDs = Downstream(
         id: 'ds-2',
@@ -71,16 +85,20 @@ void main() {
 
   group('DownstreamService.delete', () {
     test('succeeds on 200', () async {
-      when(() => mockClient.delete(any(), headers: any(named: 'headers')))
-          .thenAnswer((_) async => http.Response('', 200));
+      when(
+        () => mockClient.delete(any(), headers: any(named: 'headers')),
+      ).thenAnswer((_) async => http.Response('', 200));
 
       await service.delete('ds-1');
-      verify(() => mockClient.delete(any(), headers: any(named: 'headers'))).called(1);
+      verify(
+        () => mockClient.delete(any(), headers: any(named: 'headers')),
+      ).called(1);
     });
 
     test('throws on non-200/204', () async {
-      when(() => mockClient.delete(any(), headers: any(named: 'headers')))
-          .thenAnswer((_) async => http.Response('Not found', 404));
+      when(
+        () => mockClient.delete(any(), headers: any(named: 'headers')),
+      ).thenAnswer((_) async => http.Response('Not found', 404));
 
       expect(() => service.delete('ds-1'), throwsException);
     });

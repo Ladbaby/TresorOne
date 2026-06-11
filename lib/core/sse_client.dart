@@ -13,15 +13,14 @@ class SseClient {
   final ApiClient _client;
   final String? _token;
 
-  StreamController<LogEntry> _controller = StreamController<LogEntry>.broadcast();
+  StreamController<LogEntry> _controller =
+      StreamController<LogEntry>.broadcast();
   Timer? _reconnectTimer;
   bool _running = false;
 
-  SseClient({
-    required ApiClient client,
-    String? token,
-  })  : _client = client,
-        _token = token ?? client.token;
+  SseClient({required ApiClient client, String? token})
+    : _client = client,
+      _token = token ?? client.token;
 
   Stream<LogEntry> get stream => _controller.stream;
 
@@ -35,22 +34,28 @@ class SseClient {
   void _connectWithBackoff([Duration backoff = Constants.sseMinBackoff]) {
     _reconnectTimer?.cancel();
 
-    _client.get(
-      Constants.apiLogStream,
-      queryParameters: {'token': _token ?? ''},
-    ).then((response) {
-      if (response.statusCode == 200) {
-        _parseStream(response);
-      } else {
-        if (_running) {
-          _reconnectTimer = Timer(backoff, () => _connectWithBackoff(_nextBackoff(backoff)));
-        }
-      }
-    }).catchError((e) {
-      if (_running) {
-        _reconnectTimer = Timer(backoff, () => _connectWithBackoff(_nextBackoff(backoff)));
-      }
-    });
+    _client
+        .get(Constants.apiLogStream, queryParameters: {'token': _token ?? ''})
+        .then((response) {
+          if (response.statusCode == 200) {
+            _parseStream(response);
+          } else {
+            if (_running) {
+              _reconnectTimer = Timer(
+                backoff,
+                () => _connectWithBackoff(_nextBackoff(backoff)),
+              );
+            }
+          }
+        })
+        .catchError((e) {
+          if (_running) {
+            _reconnectTimer = Timer(
+              backoff,
+              () => _connectWithBackoff(_nextBackoff(backoff)),
+            );
+          }
+        });
   }
 
   Duration _nextBackoff(Duration current) {
@@ -74,7 +79,8 @@ class SseClient {
           // End of frame
           if (dataBuffer.isNotEmpty && event != null) {
             try {
-              final json = jsonDecode(dataBuffer.toString()) as Map<String, dynamic>;
+              final json =
+                  jsonDecode(dataBuffer.toString()) as Map<String, dynamic>;
               if (!_controller.isClosed) {
                 _controller.add(LogEntry.fromJson(json));
               }
