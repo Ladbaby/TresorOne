@@ -1,0 +1,138 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project Overview
+
+TresorOne is a cross-platform Flutter desktop client (Windows, macOS, Linux, iOS, Android) for remotely managing the **Tresor LLM gateway**, a single-binary Go daemon. The app provides CRUD interfaces for downstreams (LLM provider endpoints), aliases (model routing rules), rules (request transformation pipelines), plugins (middleware catalog), settings, and real-time logs.
+
+**Two operation modes:**
+- **Remote**: Connect to any Tresor daemon by host:port + admin password (JWT auth)
+- **Local**: Download the Tresor binary from GitHub Releases, auto-generate config, spawn as a child process, and auto-connect
+
+## Commands
+
+| Task | Command |
+|------|---------|
+| Get dependencies | `flutter pub get` |
+| Format | `dart format .` |
+| Lint | `dart analyze --fatal-warnings` |
+| Run all tests | `flutter test test/` |
+| Run a single test | `flutter test test/path/to/test.dart` |
+| Run e2e smoke test | `dart test/e2e_smoke_test.dart` |
+| Generate code | `dart run build_runner build` |
+| Build Windows | `flutter build windows --release` |
+| Build macOS | `flutter build macos --release` |
+| Build Linux | `flutter build linux --release` |
+| Run app | `flutter run -d windows` (or `macos`, `linux`) |
+
+CI (`.github/workflows/ci.yaml`) runs format check, analyzer, `flutter test test/`, and e2e smoke on push/PR to `main`. Uses Flutter 3.35.2 stable.
+
+## Architecture
+
+### Layered structure
+
+```
+lib/
+├── main.dart                # Entry point, initializes providers on startup
+├── app.dart                 # MaterialApp.router, go_router config, auth redirect
+├── core/
+│   ├── constants.dart       # API paths, timeouts, backoff intervals
+│   ├── http_client.dart     # ApiClient: HTTP wrapper with auth headers & 401 retry
+│   ├── sse_client.dart      # SSE parser for real-time log streaming
+│   └── theme.dart           # Light/dark Material themes
+├── models/                  # Immutable data classes (@JsonSerializable)
+│   ├── downstream.dart      # LLM provider endpoint
+│   ├── alias.dart           # Model routing rule
+│   ├── rule.dart            # Request transformation pipeline
+│   ├── plugin.dart          # Pipeline middleware plugin
+│   ├── log_entry.dart       # Log record
+│   ├── runtime_config.dart  # Daemon runtime config
+│   └── connection_config.dart # Connection settings (host, port, mode)
+├── services/                # Stateless business logic (wrap ApiClient)
+│   ├── auth_service.dart    # Login, refresh, auth status
+│   ├── downstream_service.dart
+│   ├── alias_service.dart
+│   ├── rule_service.dart
+│   ├── config_service.dart
+│   ├── log_service.dart
+│   ├── plugin_service.dart
+│   └── local_mode_service.dart # Binary download, config gen, process lifecycle
+├── providers/               # Riverpod providers (@riverpod, AsyncNotifier)
+│   ├── api_client_provider.dart
+│   ├── connection_provider.dart # Connection state, JWT refresh, health checks
+│   ├── local_mode_provider.dart # Local mode lifecycle
+│   ├── downstream_provider.dart
+│   ├── alias_provider.dart
+│   ├── rule_provider.dart
+│   ├── plugin_provider.dart
+│   ├── config_provider.dart
+│   └── log_provider.dart
+├── screens/                 # Top-level pages
+│   ├── connect_screen.dart  # Connection form (remote/local mode selector)
+│   ├── dashboard_screen.dart # Tab-based dashboard shell
+│   ├── dashboard_home.dart  # Dashboard home (summary stats)
+│   ├── downstreams/         # Downstream list + form
+│   ├── aliases/             # Alias list + form
+│   ├── rules/               # Rule list + form
+│   ├── plugins/             # Plugin list (read-only)
+│   ├── logs/                # Log viewer (SSE stream)
+│   ├── settings/            # Settings screen
+│   └── about/               # About screen
+└── widgets/                 # Shared UI components
+    ├── connection_indicator.dart
+    ├── status_badge.dart
+    ├── confirm_dialog.dart
+    ├── empty_state.dart
+    ├── error_snackbar.dart
+    └── local_mode_progress_dialog.dart
+```
+
+### State management
+
+**Riverpod** with code generation (`@riverpod` annotations). Resource providers extend `AsyncNotifier` and expose `refresh()`, `create()`, `update()`, `delete()` methods. Connection state is managed by `ConnectionNotifier` (plain `Notifier`) with JWT auto-refresh and periodic health checks.
+
+### Routing
+
+**go_router** with `StatefulShellRoute.indexedStack` for tab-based dashboard navigation. Auth redirect guard: unauthenticated users are redirected to `/connect`. Protected routes require either `ConnectionState.isConnected` or `LocalModeState.isRunning`.
+
+### Code generation
+
+- `json_serializable` generates `.g.dart` files for model JSON serialization
+- `riverpod_generator` generates `.g.dart` files for provider definitions
+- Run `dart run build_runner build` after adding/modelling models or providers
+
+### Key infrastructure
+
+- **ApiClient**: Wraps `http` package. Configurable base URL, auth header injection, 10s request timeout, 401 auto-refresh callback.
+- **SseClient**: Parses Server-Sent Events for real-time log streaming. Exponential backoff reconnection (1s–30s). Note: uses polling via `http` package since it doesn't support streaming responses natively.
+- **LocalModeService**: Platform detection, binary download from GitHub Releases, YAML config generation, daemon process lifecycle (start/stop with graceful shutdown via SIGTERM), health monitoring.
+
+## Test structure
+
+- **Unit tests** (`test/services/`): Mock HTTP client with `mocktail`, verify correct API calls
+- **Provider tests** (`test/providers/`): Test provider logic, connection state transitions
+- **Widget tests** (`test/widgets/`, `test/screens/`): Test UI components in isolation
+- **Model tests** (`test/models/`): JSON round-trip serialization for all models
+- **Integration test** (`test/integration/`): Mock HTTP server testing all service APIs
+- **E2E smoke test** (`test/e2e_smoke_test.dart`): Standalone Dart script (46 assertions). Run with `dart` directly, not `flutter test`.
+
+Test JSON responses use **snake_case** keys to match `.g.dart` deserializers. Total: ~98 tests.
+
+## Notable dependencies
+
+- `flutter_riverpod` / `riverpod_annotation` — State management with code generation
+- `go_router` — Declarative routing with auth guards
+- `http` — REST API client
+- `shared_preferences` — Persistent storage (config, tokens, theme)
+- `json_annotation` / `json_serializable` — JSON serialization
+- `flutter_slidable` — Swipe actions on mobile
+- `mocktail` — Test mocking
+
+## Agent skills
+
+The `.agents/skills/` directory contains 10 Flutter-specific skill definitions (SKILL.md files) for common tasks: adding widget tests, integration tests, widget previews, JSON serialization, routing, localization, responsive layouts, fixing layout issues, using the `http` package, and applying architecture best practices.
+
+## PLAN.md
+
+[PLAN.md](PLAN.md) is a ~730-line project plan documenting all 10 implementation phases, API endpoint mappings, data model schemas, UI specifications, and testing strategy. Refer to it for detailed context on feature requirements and implementation status.
