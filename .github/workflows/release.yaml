@@ -151,7 +151,8 @@ jobs:
 
       - name: Push tag
         run: git push origin ${{ github.event.inputs.version }}
-        env: GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
 
       - name: Download artifacts
         uses: actions/download-artifact@v4
