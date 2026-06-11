@@ -97,20 +97,21 @@ class ConnectionNotifier extends _$ConnectionNotifier {
     }
   }
 
-  /// Connect to a remote Tresor daemon.
+  /// Connect to a remote Tresor daemon by endpoint URL.
+  /// Endpoint must be a full URL (e.g. "http://10.0.0.1:8080").
   Future<void> connectRemote({
-    required String host,
-    required int port,
-    bool useTls = false,
+    required String endpoint,
     String? adminPassword,
   }) async {
+    final uri = Uri.parse(endpoint);
     state = ConnectionState.disconnected(
       config: ConnectionConfig(
-        host: host,
-        port: port,
-        useTls: useTls,
+        host: uri.host,
+        port: uri.port,
+        useTls: uri.scheme == 'https',
         adminPassword: adminPassword,
         isLocalMode: false,
+        endpoint: endpoint,
       ),
     );
     _stopJwtRefresh();
@@ -183,6 +184,7 @@ class ConnectionNotifier extends _$ConnectionNotifier {
         useTls: state.config.useTls,
         adminPassword: state.config.adminPassword,
         isLocalMode: false,
+        endpoint: state.config.endpoint,
       ),
     );
     await _persist();

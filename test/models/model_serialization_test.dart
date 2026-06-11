@@ -119,6 +119,7 @@ void main() {
         useTls: false,
         adminPassword: 'secret',
         isLocalMode: false,
+        endpoint: 'http://127.0.0.1:11510',
       );
 
       final json = original.toJson();
@@ -126,6 +127,7 @@ void main() {
 
       expect(copied.host, original.host);
       expect(copied.port, original.port);
+      expect(copied.endpoint, original.endpoint);
       expect(copied.baseUrl, 'http://127.0.0.1:11510');
     });
 

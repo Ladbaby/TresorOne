@@ -13,6 +13,7 @@ ConnectionConfig _$ConnectionConfigFromJson(Map<String, dynamic> json) =>
       useTls: json['useTls'] as bool? ?? false,
       adminPassword: json['adminPassword'] as String?,
       isLocalMode: json['isLocalMode'] as bool? ?? false,
+      endpoint: json['endpoint'] as String?,
     );
 
 Map<String, dynamic> _$ConnectionConfigToJson(ConnectionConfig instance) =>
@@ -22,4 +23,5 @@ Map<String, dynamic> _$ConnectionConfigToJson(ConnectionConfig instance) =>
       'useTls': instance.useTls,
       'adminPassword': instance.adminPassword,
       'isLocalMode': instance.isLocalMode,
+      'endpoint': instance.endpoint,
     };
