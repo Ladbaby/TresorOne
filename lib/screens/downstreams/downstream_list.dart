@@ -109,7 +109,7 @@ class _DownstreamCard extends ConsumerWidget {
       elevation: 1,
       child: InkWell(
         onTap: () =>
-            context.push('/downstreams/${downstream.id}'),
+            context.push('/downstreams/${downstream.id}', extra: downstream),
         borderRadius: BorderRadius.circular(12),
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -186,6 +186,7 @@ class _DownstreamCard extends ConsumerWidget {
                     tooltip: 'Edit',
                     onPressed: () => context.push(
                       '/downstreams/${downstream.id}',
+                      extra: downstream,
                     ),
                   ),
                   // Delete

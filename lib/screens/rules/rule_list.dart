@@ -158,6 +158,7 @@ class _RuleList extends ConsumerWidget {
                             tooltip: 'Edit',
                             onPressed: () => context.push(
                               '/rules/${rule.id}',
+                              extra: rule,
                             ),
                             visualDensity: VisualDensity.compact,
                           ),
@@ -265,7 +266,7 @@ class _RuleCard extends ConsumerWidget {
     return Card(
       elevation: 1,
       child: InkWell(
-        onTap: () => context.push('/rules/${rule.id}'),
+        onTap: () => context.push('/rules/${rule.id}', extra: rule),
         borderRadius: BorderRadius.circular(12),
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -386,7 +387,7 @@ class _RuleCard extends ConsumerWidget {
                       ).textTheme.bodySmall?.copyWith(color: tresorAccent),
                     ),
                     onPressed: () =>
-                        context.push('/rules/${rule.id}'),
+                        context.push('/rules/${rule.id}', extra: rule),
                   ),
                   const SizedBox(width: 8),
                   TextButton.icon(

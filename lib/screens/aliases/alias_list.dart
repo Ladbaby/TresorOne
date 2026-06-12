@@ -200,7 +200,7 @@ class _AliasOptionTile extends ConsumerWidget {
           // Edit action
           SlidableAction(
             onPressed: (_) =>
-                context.push('/aliases/${alias.id}'),
+                context.push('/aliases/${alias.id}', extra: alias),
             backgroundColor: tresorAccent,
             foregroundColor: Colors.white,
             icon: Icons.edit_outlined,
@@ -292,7 +292,7 @@ class _AliasOptionTile extends ConsumerWidget {
                 IconButton(
                   icon: const Icon(Icons.edit_outlined, size: 20),
                   onPressed: () =>
-                      context.push('/aliases/${alias.id}'),
+                      context.push('/aliases/${alias.id}', extra: alias),
                   tooltip: 'Edit',
                   visualDensity: VisualDensity.compact,
                 ),
