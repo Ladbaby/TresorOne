@@ -16,7 +16,6 @@ class ConnectionIndicator extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
-      mainAxisSize: MainAxisSize.min,
       children: [
         Container(
           width: 8,
@@ -27,10 +26,14 @@ class ConnectionIndicator extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 6),
-        Text(
-          host ?? 'disconnected',
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: isConnected ? tresorAccent : Colors.red,
+        Flexible(
+          child: Text(
+            host ?? 'disconnected',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: isConnected ? tresorAccent : Colors.red,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
         ),
       ],
