@@ -132,7 +132,3 @@ Test JSON responses use **snake_case** keys to match `.g.dart` deserializers. To
 ## Agent skills
 
 The `.agents/skills/` directory contains 10 Flutter-specific skill definitions (SKILL.md files) for common tasks: adding widget tests, integration tests, widget previews, JSON serialization, routing, localization, responsive layouts, fixing layout issues, using the `http` package, and applying architecture best practices.
-
-## PLAN.md
-
-[PLAN.md](PLAN.md) is a ~730-line project plan documenting all 10 implementation phases, API endpoint mappings, data model schemas, UI specifications, and testing strategy. Refer to it for detailed context on feature requirements and implementation status.
