@@ -129,6 +129,27 @@ Test JSON responses use **snake_case** keys to match `.g.dart` deserializers. To
 - `flutter_slidable` — Swipe actions on mobile
 - `mocktail` — Test mocking
 
+## Debugging
+
+### Getting runtime logs from a built exe
+
+Release binaries don't show `print()` output on the console. To capture runtime diagnostics, run the app in debug mode and pipe the output:
+
+```bash
+flutter run -d windows --debug 2>&1 | head -200
+```
+
+This builds a debug binary, launches the app, and captures the first 200 lines of console output (including `print()` statements, Flutter framework warnings, and Dart VM messages). The app continues running after `head` exits.
+
+**Common diagnostic patterns to add temporarily:**
+- Provider `build()` methods: `print('[ProviderName] build called')` — detects ProviderScope recreation
+- Layout widget `build()`: counter + conditional `print()` — tracks rebuild frequency
+- `ConnectionNotifier.stateChanged()`: logs state transitions
+
+### Widget tree stability
+
+`TresorApp` is a `StatelessWidget` (NOT `ConsumerWidget`) — `MaterialApp.router` must never be recreated. Theme changes are handled by a `Consumer` wrapping `MaterialApp.router` in a `Theme` widget. `DashboardScreen` is a `StatefulWidget` with `static final GlobalKey` on each layout widget to preserve `State` across any widget recreation.
+
 ## Agent skills
 
 The `.agents/skills/` directory contains 10 Flutter-specific skill definitions (SKILL.md files) for common tasks: adding widget tests, integration tests, widget previews, JSON serialization, routing, localization, responsive layouts, fixing layout issues, using the `http` package, and applying architecture best practices.
