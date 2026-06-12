@@ -21,6 +21,11 @@ class LogEntry {
   @JsonKey(name: 'rule_ids')
   final List<String> ruleIds;
   final int status;
+  @JsonKey(
+    name: 'duration',
+    fromJson: _durationFromJson,
+    toJson: _durationToJson,
+  )
   final double duration;
   final String? error;
 
@@ -44,4 +49,21 @@ class LogEntry {
       _$LogEntryFromJson(json);
 
   Map<String, dynamic> toJson() => _$LogEntryToJson(this);
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is LogEntry &&
+        other.id == id &&
+        other.timestamp == timestamp;
+  }
+
+  @override
+  int get hashCode => Object.hash(id, timestamp);
 }
+
+/// Convert raw duration from milliseconds (API) to seconds (model).
+double _durationFromJson(dynamic json) => (json as num).toDouble() / 1000.0;
+
+/// Convert duration from seconds (model) to milliseconds (API).
+double _durationToJson(double value) => value * 1000.0;

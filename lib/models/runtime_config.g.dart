@@ -16,7 +16,7 @@ RuntimeConfig _$RuntimeConfigFromJson(Map<String, dynamic> json) =>
           const [],
       adminPasswordSet: json['admin_password_set'] as bool? ?? false,
       defaultTab: json['default_tab'] as String?,
-      logLevel: json['log_level'] as String,
+      logLevel: json['log_level'] as String?,
     );
 
 Map<String, dynamic> _$RuntimeConfigToJson(RuntimeConfig instance) =>

@@ -20,4 +20,15 @@ class Plugin {
   factory Plugin.fromJson(Map<String, dynamic> json) => _$PluginFromJson(json);
 
   Map<String, dynamic> toJson() => _$PluginToJson(this);
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is Plugin &&
+        other.id == id &&
+        other.description == description;
+  }
+
+  @override
+  int get hashCode => Object.hash(id, description);
 }

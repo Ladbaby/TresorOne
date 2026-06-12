@@ -33,6 +33,20 @@ class Downstream {
 
   Map<String, dynamic> toJson() => _$DownstreamToJson(this);
 
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is Downstream &&
+        other.id == id &&
+        other.name == name &&
+        other.baseUrl == baseUrl &&
+        other.apiKey == apiKey &&
+        other.createdAt == createdAt;
+  }
+
+  @override
+  int get hashCode => Object.hash(id, name, baseUrl);
+
   Downstream copyWith({
     String? id,
     String? name,

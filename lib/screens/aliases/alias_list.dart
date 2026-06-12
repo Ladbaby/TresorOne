@@ -23,8 +23,9 @@ class AliasListScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final groupsAsync = ref.watch(aliasesProvider);
 
-    // Refresh on load
-    ref.read(aliasesProvider.notifier).refresh();
+    // Refresh only when data has not been loaded yet
+    if (groupsAsync is! AsyncData)
+      ref.read(aliasesProvider.notifier).refresh();
 
     return Scaffold(
       appBar: AppBar(
@@ -190,7 +191,7 @@ class _AliasOptionTile extends ConsumerWidget {
           // Edit action
           SlidableAction(
             onPressed: (_) =>
-                context.push('/dashboard/aliases/edit/${alias.id}'),
+                context.push('/dashboard/aliases/${alias.id}'),
             backgroundColor: tresorAccent,
             foregroundColor: Colors.white,
             icon: Icons.edit_outlined,
@@ -282,7 +283,7 @@ class _AliasOptionTile extends ConsumerWidget {
                 IconButton(
                   icon: const Icon(Icons.edit_outlined, size: 20),
                   onPressed: () =>
-                      context.push('/dashboard/aliases/edit/${alias.id}'),
+                      context.push('/dashboard/aliases/${alias.id}'),
                   tooltip: 'Edit',
                   visualDensity: VisualDensity.compact,
                 ),

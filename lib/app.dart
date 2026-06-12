@@ -3,12 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'core/theme.dart';
+import 'models/alias.dart';
 import 'models/downstream.dart';
 import 'models/rule.dart';
 import 'providers/connection_provider.dart';
 import 'providers/local_mode_provider.dart';
 import 'providers/theme_provider.dart';
 import 'screens/about/about_screen.dart';
+import 'screens/aliases/alias_form.dart';
 import 'screens/aliases/alias_list.dart';
 import 'screens/connect_screen.dart';
 import 'screens/dashboard_home.dart';
@@ -116,6 +118,35 @@ final GoRouter appRouter = GoRouter(
                 child: const AliasListScreen(),
                 key: state.pageKey,
               ),
+              routes: [
+                GoRoute(
+                  path: 'new',
+                  pageBuilder: (context, state) => NoTransitionPage(
+                    child: const AliasFormScreen(),
+                    key: state.pageKey,
+                  ),
+                ),
+                GoRoute(
+                  path: ':id',
+                  pageBuilder: (context, state) => NoTransitionPage(
+                    child: AliasFormScreen(
+                      existing:
+                          state.extra as Alias? ??
+                          Alias(
+                            id: state.pathParameters['id']!,
+                            inputModelId: '',
+                            downstreamId: '',
+                            outputModelId: '',
+                            isActive: false,
+                            isRegex: false,
+                            groupOrder: 0,
+                            createdAt: DateTime.now(),
+                          ),
+                    ),
+                    key: state.pageKey,
+                  ),
+                ),
+              ],
             ),
           ],
         ),

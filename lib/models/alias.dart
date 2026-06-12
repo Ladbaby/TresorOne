@@ -62,6 +62,24 @@ class Alias {
       createdAt: createdAt ?? this.createdAt,
     );
   }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is Alias &&
+        other.id == id &&
+        other.inputModelId == inputModelId &&
+        other.downstreamId == downstreamId &&
+        other.downstreamName == downstreamName &&
+        other.outputModelId == outputModelId &&
+        other.isActive == isActive &&
+        other.isRegex == isRegex &&
+        other.groupOrder == groupOrder &&
+        other.createdAt == createdAt;
+  }
+
+  @override
+  int get hashCode => Object.hash(id, inputModelId, outputModelId);
 }
 
 /// Groups aliases by their input model ID.

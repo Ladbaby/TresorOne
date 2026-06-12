@@ -18,8 +18,10 @@ class PluginListScreen extends ConsumerWidget {
     final theme = Theme.of(context);
     final pluginsAsync = ref.watch(pluginsProvider);
 
-    // Refresh on load
-    ref.read(pluginsProvider.notifier).refresh();
+    // Refresh only when data has not been loaded yet
+    if (pluginsAsync is! AsyncData) {
+      ref.read(pluginsProvider.notifier).refresh();
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -52,9 +54,17 @@ class PluginListScreen extends ConsumerWidget {
             padding: const EdgeInsets.all(16),
             itemCount: plugins.length,
             separatorBuilder: (index, _) => const SizedBox(height: 12),
+            findItemIndexCallback: (id) {
+              final key = id as ValueKey<String>;
+              return plugins.indexWhere((p) => p.id == key.value);
+            },
             itemBuilder: (context, index) {
               final plugin = plugins[index];
-              return _PluginCard(plugin: plugin, theme: theme);
+              return _PluginCard(
+                key: ValueKey(plugin.id),
+                plugin: plugin,
+                theme: theme,
+              );
             },
           );
         },
@@ -68,7 +78,7 @@ class _PluginCard extends StatelessWidget {
   final Plugin plugin;
   final ThemeData theme;
 
-  const _PluginCard({required this.plugin, required this.theme});
+  const _PluginCard({super.key, required this.plugin, required this.theme});
 
   @override
   Widget build(BuildContext context) {

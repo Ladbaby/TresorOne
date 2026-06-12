@@ -8,7 +8,7 @@ import 'api_client_provider.dart';
 
 part 'alias_provider.g.dart';
 
-@riverpod
+@Riverpod(keepAlive: true)
 class Aliases extends _$Aliases {
   @override
   AsyncValue<List<AliasGroup>> build() {

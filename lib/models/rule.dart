@@ -67,4 +67,19 @@ class Rule {
       createdAt: createdAt ?? this.createdAt,
     );
   }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is Rule &&
+        other.id == id &&
+        other.name == name &&
+        other.patternPath == patternPath &&
+        other.patternModel == patternModel &&
+        other.isEnabled == isEnabled &&
+        other.createdAt == createdAt;
+  }
+
+  @override
+  int get hashCode => Object.hash(id, name, patternPath);
 }

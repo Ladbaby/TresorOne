@@ -19,14 +19,14 @@ TresorOne is a cross-platform Flutter desktop client (Windows, macOS, Linux, iOS
 | Lint | `dart analyze --fatal-warnings` |
 | Run all tests | `flutter test test/` |
 | Run a single test | `flutter test test/path/to/test.dart` |
-| Run e2e smoke test | `dart test/e2e_smoke_test.dart` |
+| Run integration test | `dart test/integration/real_daemon_integration_test.dart` |
 | Generate code | `dart run build_runner build` |
 | Build Windows | `flutter build windows --release` |
 | Build macOS | `flutter build macos --release` |
 | Build Linux | `flutter build linux --release` |
 | Run app | `flutter run -d windows` (or `macos`, `linux`) |
 
-CI (`.github/workflows/ci.yaml`) runs format check, analyzer, `flutter test test/`, and e2e smoke on push/PR to `main`. Uses Flutter 3.44.1 stable.
+CI (`.github/workflows/ci.yaml`) runs format check, analyzer, `flutter test test/`, and real daemon integration test on push/PR to `main`. Uses Flutter 3.44.1 stable.
 
 ## Architecture
 
@@ -115,9 +115,9 @@ lib/
 - **Widget tests** (`test/widgets/`, `test/screens/`): Test UI components in isolation
 - **Model tests** (`test/models/`): JSON round-trip serialization for all models
 - **Integration test** (`test/integration/`): Mock HTTP server testing all service APIs
-- **E2E smoke test** (`test/e2e_smoke_test.dart`): Standalone Dart script (46 assertions). Run with `dart` directly, not `flutter test`.
+- **Real daemon integration test** (`test/integration/real_daemon_integration_test.dart`): Downloads actual Tresor binary, starts daemon, tests all service APIs (57 assertions). Auto-skips when binary unavailable.
 
-Test JSON responses use **snake_case** keys to match `.g.dart` deserializers. Total: ~98 tests.
+Test JSON responses use **snake_case** keys to match `.g.dart` deserializers. Total: ~48 tests.
 
 ## Notable dependencies
 

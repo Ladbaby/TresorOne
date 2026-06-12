@@ -19,19 +19,23 @@ class Constants {
   static const String apiVersion = '/api/version';
 
   /// SSE reconnect backoff
-  static const Duration sseMinBackoff = Duration(seconds: 1);
+  static const Duration sseMinBackoff = Duration(seconds: 15);
   static const Duration sseMaxBackoff = Duration(seconds: 30);
 
   /// Log viewer ring buffer size
   static const int logBufferSize = 1000;
 
   /// Health check interval when idle
-  static const Duration healthCheckInterval = Duration(seconds: 30);
+  static const Duration healthCheckInterval = Duration(seconds: 60);
 
   /// Default API timeout
   static const Duration apiTimeout = Duration(seconds: 10);
 
-  /// Tresor GitHub releases
+  /// Tresor GitHub releases API (for fetching release metadata via REST API)
+  static const String githubReleasesApi =
+      'https://api.github.com/repos/Ladbaby/Tresor/releases';
+
+  /// Tresor GitHub releases web URL (for display in UI, e.g. About screen)
   static const String githubReleases =
       'https://github.com/Ladbaby/Tresor/releases';
 }

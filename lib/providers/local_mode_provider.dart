@@ -1,10 +1,7 @@
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:http/http.dart' as http;
 
-import '../core/constants.dart';
 import '../services/local_mode_service.dart';
 import 'api_client_provider.dart';
 import 'connection_provider.dart';
@@ -55,7 +52,6 @@ class LocalModeState {
 @riverpod
 class LocalModeNotifier extends _$LocalModeNotifier {
   LocalModeService? _service;
-  Timer? _healthCheckTimer;
 
   @override
   LocalModeState build() {
@@ -154,8 +150,7 @@ class LocalModeNotifier extends _$LocalModeNotifier {
           .read(apiClientProvider)
           .setBaseUrl(ref.read(connectionNotifierProvider).config.baseUrl);
 
-      // Start health monitoring
-      _startHealthCheck();
+      // Health check is handled by ConnectionNotifier; don't duplicate it
     } catch (e) {
       state = LocalModeState(
         isDownloading: false,
@@ -173,9 +168,6 @@ class LocalModeNotifier extends _$LocalModeNotifier {
 
   /// Stop the local daemon.
   Future<void> stop() async {
-    _healthCheckTimer?.cancel();
-    _healthCheckTimer = null;
-
     final service = _ensureService();
     try {
       await service.stop();
@@ -200,55 +192,7 @@ class LocalModeNotifier extends _$LocalModeNotifier {
     }
   }
 
-  void _startHealthCheck() {
-    _healthCheckTimer?.cancel();
-    _healthCheckTimer = Timer.periodic(const Duration(seconds: 30), (_) async {
-      final service = _ensureService();
-      if (!service.isRunning) {
-        state = LocalModeState(
-          isRunning: false,
-          isStarting: false,
-          isDownloading: false,
-          downloadProgress: state.downloadProgress,
-          hasBinary: state.hasBinary,
-          error: 'Daemon stopped unexpectedly',
-        );
-        _healthCheckTimer?.cancel();
-        return;
-      }
-      // Check actual health endpoint
-      try {
-        final healthUrl = Uri.parse(
-          'http://127.0.0.1:${service.port}${Constants.apiHealth}',
-        );
-        final response = await http.get(healthUrl);
-        if (response.statusCode != 200) {
-          state = LocalModeState(
-            isRunning: false,
-            isStarting: false,
-            isDownloading: false,
-            downloadProgress: state.downloadProgress,
-            hasBinary: state.hasBinary,
-            error: 'Daemon unresponsive (HTTP ${response.statusCode})',
-          );
-          _healthCheckTimer?.cancel();
-        }
-      } catch (e) {
-        state = LocalModeState(
-          isRunning: false,
-          isStarting: false,
-          isDownloading: false,
-          downloadProgress: state.downloadProgress,
-          hasBinary: state.hasBinary,
-          error: 'Daemon unreachable: $e',
-        );
-        _healthCheckTimer?.cancel();
-      }
-    });
-  }
-
   void dispose() {
-    _healthCheckTimer?.cancel();
     // Don't kill the daemon on dispose — only on explicit stop or mode switch
   }
 }
