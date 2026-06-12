@@ -20,7 +20,7 @@ LogEntry _$LogEntryFromJson(Map<String, dynamic> json) => LogEntry(
       (json['rule_ids'] as List<dynamic>?)?.map((e) => e as String).toList() ??
       const [],
   status: (json['status'] as num).toInt(),
-  duration: (json['duration'] as num).toDouble(),
+  duration: _durationFromJson(json['duration']),
   error: json['error'] as String?,
 );
 
@@ -36,6 +36,6 @@ Map<String, dynamic> _$LogEntryToJson(LogEntry instance) => <String, dynamic>{
   'alias_group': instance.aliasGroup,
   'rule_ids': instance.ruleIds,
   'status': instance.status,
-  'duration': instance.duration,
+  'duration': _durationToJson(instance.duration),
   'error': instance.error,
 };

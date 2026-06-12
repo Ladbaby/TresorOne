@@ -66,7 +66,14 @@ class ConnectionNotifier extends _$ConnectionNotifier {
     );
   }
 
-  /// Load persisted connection config from SharedPreferences.
+  /// Helper: update the cached API client token, silently skipping if unavailable.
+  void _updateApiClientToken(String token) {
+    try {
+      ref.read(apiClientProvider).setToken(token);
+    } catch (_) {
+      // apiClientProvider not available in test context
+    }
+  }
   Future<void> loadPersisted() async {
     final prefs = await SharedPreferences.getInstance();
     final configJson = prefs.getString(_configKey);
@@ -82,6 +89,8 @@ class ConnectionNotifier extends _$ConnectionNotifier {
       if (token != null) {
         _startJwtRefresh();
         _startHealthCheck();
+        // Update the cached API client token
+        _updateApiClientToken(token);
       }
     }
   }
@@ -124,6 +133,8 @@ class ConnectionNotifier extends _$ConnectionNotifier {
     await _persist();
     _startJwtRefresh();
     _startHealthCheck();
+    // Update the cached API client token
+    _updateApiClientToken(token);
   }
 
   /// Refresh token via the auth service.
@@ -134,6 +145,8 @@ class ConnectionNotifier extends _$ConnectionNotifier {
       state = state.copyWith(token: newToken);
       await _persist();
       _startJwtRefresh();
+      // Update the cached API client token
+      _updateApiClientToken(newToken);
     } catch (_) {
       // Refresh failed — disconnect
       await disconnect();
@@ -170,6 +183,8 @@ class ConnectionNotifier extends _$ConnectionNotifier {
     );
     await _persist();
     _startHealthCheck();
+    // Update the cached API client token and base URL
+    _updateApiClientToken(adminPassword);
     // No JWT refresh timer for local mode (no JWT tokens)
   }
 
@@ -207,6 +222,8 @@ class ConnectionNotifier extends _$ConnectionNotifier {
         final token = await AuthService(client).refreshToken();
         state = state.copyWith(token: token);
         await _persist();
+        // Update the cached API client token
+        _updateApiClientToken(token);
         // Restart timer for the new token
         _startJwtRefresh();
       } catch (_) {

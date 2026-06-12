@@ -41,7 +41,7 @@ class LogState {
   }
 }
 
-@riverpod
+@Riverpod(keepAlive: true)
 class LogNotifier extends _$LogNotifier {
   SseClient? _sseClient;
   StreamSubscription<LogEntry>? _subscription;

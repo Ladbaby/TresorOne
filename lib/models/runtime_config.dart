@@ -16,14 +16,14 @@ class RuntimeConfig {
   @JsonKey(name: 'default_tab')
   final String? defaultTab;
   @JsonKey(name: 'log_level')
-  final String logLevel;
+  final String? logLevel;
 
   const RuntimeConfig({
     required this.proxyMode,
     this.proxyApiKeys = const [],
     this.adminPasswordSet = false,
     this.defaultTab,
-    required this.logLevel,
+    this.logLevel,
   });
 
   factory RuntimeConfig.fromJson(Map<String, dynamic> json) =>

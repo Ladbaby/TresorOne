@@ -7,15 +7,12 @@ part of 'config_provider.dart';
 // **************************************************************************
 
 String _$runtimeConfigNotifierHash() =>
-    r'92cdb782fbc3d0f90a8767e695dd2bdc71d041c1';
+    r'db43ff64d98ac751f4a9d8b8da9ec70a796df9e8';
 
 /// See also [RuntimeConfigNotifier].
 @ProviderFor(RuntimeConfigNotifier)
 final runtimeConfigNotifierProvider =
-    AutoDisposeNotifierProvider<
-      RuntimeConfigNotifier,
-      AsyncValue<RuntimeConfig>
-    >.internal(
+    NotifierProvider<RuntimeConfigNotifier, AsyncValue<RuntimeConfig>>.internal(
       RuntimeConfigNotifier.new,
       name: r'runtimeConfigNotifierProvider',
       debugGetCreateSourceHash: const bool.fromEnvironment('dart.vm.product')
@@ -25,7 +22,6 @@ final runtimeConfigNotifierProvider =
       allTransitiveDependencies: null,
     );
 
-typedef _$RuntimeConfigNotifier =
-    AutoDisposeNotifier<AsyncValue<RuntimeConfig>>;
+typedef _$RuntimeConfigNotifier = Notifier<AsyncValue<RuntimeConfig>>;
 // ignore_for_file: type=lint
 // ignore_for_file: subtype_of_sealed_class, invalid_use_of_internal_member, invalid_use_of_visible_for_testing_member, deprecated_member_use_from_same_package

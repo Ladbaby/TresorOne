@@ -8,7 +8,7 @@ import 'api_client_provider.dart';
 
 part 'config_provider.g.dart';
 
-@riverpod
+@Riverpod(keepAlive: true)
 class RuntimeConfigNotifier extends _$RuntimeConfigNotifier {
   @override
   AsyncValue<RuntimeConfig> build() {
@@ -53,6 +53,8 @@ class RuntimeConfigNotifier extends _$RuntimeConfigNotifier {
       if (current != null) {
         state = AsyncValue.data(current.copyWith(logLevel: newLevel));
       }
+      // Refresh full config to ensure consistency
+      await refresh();
     } catch (e, st) {
       state = AsyncValue.error(e, st);
     }

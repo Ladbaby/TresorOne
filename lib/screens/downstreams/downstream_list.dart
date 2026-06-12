@@ -21,8 +21,9 @@ class DownstreamListScreen extends ConsumerWidget {
     final theme = Theme.of(context);
     final downstreamsAsync = ref.watch(downstreamsProvider);
 
-    // Refresh the list on load
-    ref.read(downstreamsProvider.notifier).refresh();
+    // Refresh only when data has not been loaded yet
+    if (downstreamsAsync is! AsyncData)
+      ref.read(downstreamsProvider.notifier).refresh();
 
     return Scaffold(
       appBar: AppBar(
@@ -98,7 +99,7 @@ class _DownstreamCard extends ConsumerWidget {
       elevation: 1,
       child: InkWell(
         onTap: () =>
-            context.push('/dashboard/downstreams/edit/${downstream.id}'),
+            context.push('/dashboard/downstreams/${downstream.id}'),
         borderRadius: BorderRadius.circular(12),
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -174,7 +175,7 @@ class _DownstreamCard extends ConsumerWidget {
                     ),
                     tooltip: 'Edit',
                     onPressed: () => context.push(
-                      '/dashboard/downstreams/edit/${downstream.id}',
+                      '/dashboard/downstreams/${downstream.id}',
                     ),
                   ),
                   // Delete

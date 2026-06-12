@@ -28,8 +28,9 @@ class SettingsScreen extends ConsumerWidget {
     final configAsync = ref.watch(runtimeConfigNotifierProvider);
     final isRemoteMode = !connection.config.isLocalMode;
 
-    // Ensure config is loaded on entry
-    ref.read(runtimeConfigNotifierProvider.notifier).refresh();
+    // Ensure config is loaded on entry (only when not yet loaded)
+    if (configAsync is! AsyncData)
+      ref.read(runtimeConfigNotifierProvider.notifier).refresh();
 
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
@@ -368,7 +369,7 @@ class _ServerInfo extends ConsumerWidget {
               value: config.proxyMode.toUpperCase(),
             ),
             const SizedBox(height: 4),
-            _InfoRow(label: 'Log Level', value: config.logLevel.toUpperCase()),
+            _InfoRow(label: 'Log Level', value: (config.logLevel ?? 'info').toUpperCase()),
             const SizedBox(height: 4),
             _InfoRow(
               label: 'Auth Enabled',

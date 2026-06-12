@@ -59,7 +59,7 @@ class LocalModeService {
     final platform = _platformName();
     final arch = await _unixArch();
     final assetPattern = '$platform-$arch';
-    final apiUrl = Uri.parse('${Constants.githubReleases}/latest');
+    final apiUrl = Uri.parse('${Constants.githubReleasesApi}/latest');
     final releaseResp = await _client.get(apiUrl);
 
     if (releaseResp.statusCode != 200) {
@@ -172,10 +172,10 @@ proxy_mode: auto
 log_level: info
 ''');
 
-    // Spawn process — redirect output to avoid buffering issues
+    // Spawn process (tresor run --config) — redirect output to avoid buffering issues
     if (_binaryPath == null) throw Exception('Tresor binary not downloaded');
     _processOutput.clear();
-    _process = await Process.start(_binaryPath!, ['--config', configPath]);
+    _process = await Process.start(_binaryPath!, ['run', '--config', configPath]);
 
     _processRunning = true;
 

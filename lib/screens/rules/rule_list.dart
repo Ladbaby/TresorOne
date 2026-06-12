@@ -23,8 +23,9 @@ class RuleListScreen extends ConsumerWidget {
     final theme = Theme.of(context);
     final rulesAsync = ref.watch(rulesProvider);
 
-    // Refresh on load
-    ref.read(rulesProvider.notifier).refresh();
+    // Refresh only when data has not been loaded yet
+    if (rulesAsync is! AsyncData)
+      ref.read(rulesProvider.notifier).refresh();
 
     return Scaffold(
       appBar: AppBar(
@@ -148,7 +149,7 @@ class _RuleList extends ConsumerWidget {
                             ),
                             tooltip: 'Edit',
                             onPressed: () => context.push(
-                              '/dashboard/rules/edit/${rule.id}',
+                              '/dashboard/rules/${rule.id}',
                             ),
                             visualDensity: VisualDensity.compact,
                           ),
@@ -256,7 +257,7 @@ class _RuleCard extends ConsumerWidget {
     return Card(
       elevation: 1,
       child: InkWell(
-        onTap: () => context.push('/dashboard/rules/edit/${rule.id}'),
+        onTap: () => context.push('/dashboard/rules/${rule.id}'),
         borderRadius: BorderRadius.circular(12),
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -377,7 +378,7 @@ class _RuleCard extends ConsumerWidget {
                       ).textTheme.bodySmall?.copyWith(color: tresorAccent),
                     ),
                     onPressed: () =>
-                        context.push('/dashboard/rules/edit/${rule.id}'),
+                        context.push('/dashboard/rules/${rule.id}'),
                   ),
                   const SizedBox(width: 8),
                   TextButton.icon(

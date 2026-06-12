@@ -8,7 +8,7 @@ import 'api_client_provider.dart';
 
 part 'rule_provider.g.dart';
 
-@riverpod
+@Riverpod(keepAlive: true)
 class Rules extends _$Rules {
   @override
   AsyncValue<List<Rule>> build() {

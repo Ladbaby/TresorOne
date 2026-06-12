@@ -26,7 +26,7 @@ class ConfigService {
       'proxy_mode': config.proxyMode,
       if (config.proxyApiKeys.isNotEmpty) 'proxy_api_keys': config.proxyApiKeys,
       'default_tab': config.defaultTab,
-      if (config.logLevel.isNotEmpty) 'log_level': config.logLevel,
+      if (config.logLevel != null) 'log_level': config.logLevel,
     };
     final response = await _client.put(Constants.apiConfig, body: body);
     if (response.statusCode >= 200 && response.statusCode < 300) {

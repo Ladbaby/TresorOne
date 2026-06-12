@@ -125,8 +125,9 @@ aliases:
 
     print('Starting Tresor daemon on port $port...');
 
-    // Start the daemon
+    // Start the daemon (tresor run --config)
     process = await Process.start(binaryPath, [
+      'run',
       '--config',
       configPath,
     ], mode: ProcessStartMode.normal);
@@ -612,7 +613,7 @@ Future<String?> _downloadTresorBinary(String tempDir) async {
     final assetPattern = '$platform-$arch';
 
     // Fetch latest release to find the matching asset
-    final apiUrl = Uri.parse('${Constants.githubReleases}/latest');
+    final apiUrl = Uri.parse('${Constants.githubReleasesApi}/latest');
     final releaseResp = await client.get(apiUrl);
 
     if (releaseResp.statusCode != 200) {

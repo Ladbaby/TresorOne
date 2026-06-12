@@ -8,7 +8,7 @@ import 'api_client_provider.dart';
 
 part 'downstream_provider.g.dart';
 
-@riverpod
+@Riverpod(keepAlive: true)
 class Downstreams extends _$Downstreams {
   @override
   AsyncValue<List<Downstream>> build() {

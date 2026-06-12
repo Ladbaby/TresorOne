@@ -8,7 +8,7 @@ import 'api_client_provider.dart';
 
 part 'plugin_provider.g.dart';
 
-@riverpod
+@Riverpod(keepAlive: true)
 class Plugins extends _$Plugins {
   @override
   AsyncValue<List<Plugin>> build() {
