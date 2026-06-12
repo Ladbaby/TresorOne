@@ -70,8 +70,7 @@ jobs:
       - name: Package
         run: |
           cd build/macos/Build/Products/Release
-          tar -czf ../../../tresor-one-macos.tar.gz *.app
-          mv ../../../tresor-one-macos.tar.gz ../../../../
+          tar -czf "$GITHUB_WORKSPACE/tresor-one-macos.tar.gz" *.app
 
       - uses: actions/upload-artifact@v4
         with:
@@ -107,8 +106,7 @@ jobs:
       - name: Package
         run: |
           cd build/linux/x64/release/bundle
-          tar -czf ../../../../tresor-one-linux-x64.tar.gz .
-          mv ../../../../tresor-one-linux-x64.tar.gz ../../../../
+          tar -czf "$GITHUB_WORKSPACE/tresor-one-linux-x64.tar.gz" .
 
       - uses: actions/upload-artifact@v4
         with:
