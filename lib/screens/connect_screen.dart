@@ -3,10 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/theme.dart';
+import '../models/remote_config.dart';
 import '../providers/api_client_provider.dart';
 import '../providers/connection_provider.dart';
 import '../providers/local_mode_provider.dart';
+import '../providers/remote_connection_history_provider.dart';
 import '../services/auth_service.dart';
+import '../widgets/confirm_dialog.dart';
 import '../widgets/local_mode_progress_dialog.dart';
 
 /// Phase 1 — Connection & Authentication screen.
@@ -33,6 +36,15 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
 
   bool _isLoading = false;
   String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    // Load known remotes on first build
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(remoteConnectionHistoryProvider.notifier).load();
+    });
+  }
 
   @override
   void dispose() {
@@ -237,13 +249,14 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
     );
   }
 
-  /// Advanced mode: remote connection form
+  /// Advanced mode: known remotes list + remote connection form
   Widget _buildAdvancedMode(ThemeData theme) {
     return Card(
       elevation: 0,
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Icon(
               Icons.cloud_outlined,
@@ -257,6 +270,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
                 fontWeight: FontWeight.bold,
                 color: tresorAccent,
               ),
+              textAlign: TextAlign.center,
             ),
             const SizedBox(height: 8),
             Text(
@@ -266,7 +280,23 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
               ),
               textAlign: TextAlign.center,
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
+
+            // Known remotes list (if any)
+            _buildKnownRemotes(theme),
+
+            // Divider between known remotes and form
+            Consumer(
+              builder: (context, ref, _) {
+                final history = ref.watch(remoteConnectionHistoryProvider);
+                final remotes = history.value ?? [];
+                if (remotes.isEmpty) return const SizedBox.shrink();
+                return const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 12),
+                  child: Divider(),
+                );
+              },
+            ),
 
             // Endpoint field
             TextFormField(
@@ -330,67 +360,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
               onPressed: _isLoading
                   ? null
                   : () async {
-                      final endpointText =
-                          _endpointController.text.trim();
-                      // Validate
-                      if (endpointText.isEmpty ||
-                          (!endpointText.startsWith('http://') &&
-                              !endpointText.startsWith('https://'))) {
-                        setState(() {
-                          _errorMessage =
-                              'Enter a valid endpoint (e.g. http://host:port)';
-                        });
-                        return;
-                      }
-
-                      final password = _passwordController.text.trim();
-
-                      setState(() {
-                        _isLoading = true;
-                        _errorMessage = null;
-                      });
-
-                      try {
-                        // Update connection config
-                        await ref
-                            .read(
-                              connectionNotifierProvider.notifier,
-                            )
-                            .connectRemote(
-                              endpoint: endpointText,
-                              adminPassword:
-                                  password.isEmpty ? null : password,
-                            );
-
-                        // Update API client base URL
-                        final conn =
-                            ref.read(connectionNotifierProvider);
-                        final client = ref.read(apiClientProvider);
-                        client.setBaseUrl(conn.config.baseUrl);
-
-                        // Attempt login if password provided
-                        if (password.isNotEmpty) {
-                          final authService = AuthService(client);
-                          final token = await authService.login(password);
-                          await ref
-                              .read(
-                                connectionNotifierProvider.notifier,
-                              )
-                              .setToken(token);
-                        }
-
-                        setState(() => _isLoading = false);
-
-                        // Navigate to dashboard
-                        if (mounted) {
-                          context.go('/home');
-                        }
-                      } catch (e) {
-                        setState(() {
-                          _isLoading = false;
-                          _errorMessage = e.toString();
-                        });
-                      }
+                      await _connectRemote();
                     },
               child: _isLoading
                   ? const Row(
@@ -411,6 +381,227 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  /// Scrollable list of known remotes.
+  Widget _buildKnownRemotes(ThemeData theme) {
+    return Consumer(
+      builder: (context, ref, _) {
+        final history = ref.watch(remoteConnectionHistoryProvider);
+        return history.when(
+          data: (remotes) {
+            if (remotes.isEmpty) return const SizedBox.shrink();
+
+            return SizedBox(
+              height: 140,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.vertical,
+                child: IntrinsicHeight(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: remotes
+                        .map(
+                          (remote) =>
+                              _KnownRemoteTile(remote: remote, theme: theme),
+                        )
+                        .toList(),
+                  ),
+                ),
+              ),
+            );
+          },
+          loading: () => const SizedBox.shrink(),
+          error: (e, st) => const SizedBox.shrink(),
+        );
+      },
+    );
+  }
+
+  /// Connect to a remote Tresor daemon from the form fields.
+  Future<void> _connectRemote() async {
+    final endpointText = _endpointController.text.trim();
+    // Validate
+    if (endpointText.isEmpty ||
+        (!endpointText.startsWith('http://') &&
+            !endpointText.startsWith('https://'))) {
+      setState(() {
+        _errorMessage = 'Enter a valid endpoint (e.g. http://host:port)';
+      });
+      return;
+    }
+
+    final password = _passwordController.text.trim();
+
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      // Update connection config
+      await ref
+          .read(connectionNotifierProvider.notifier)
+          .connectRemote(
+            endpoint: endpointText,
+            adminPassword: password.isEmpty ? null : password,
+          );
+
+      // Update API client base URL
+      final conn = ref.read(connectionNotifierProvider);
+      final client = ref.read(apiClientProvider);
+      client.setBaseUrl(conn.config.baseUrl);
+
+      // Attempt login if password provided
+      if (password.isNotEmpty) {
+        final authService = AuthService(client);
+        final token = await authService.login(password);
+        await ref
+            .read(connectionNotifierProvider.notifier)
+            .setToken(token);
+      }
+
+      // Save to known remotes on successful connection
+      final remote = RemoteConfig(
+        endpoint: endpointText,
+        adminPassword: password.isEmpty ? null : password,
+      );
+      await ref
+          .read(remoteConnectionHistoryProvider.notifier)
+          .addOrUpdate(remote);
+
+      setState(() => _isLoading = false);
+
+      // Navigate to dashboard
+      if (mounted) {
+        context.go('/home');
+      }
+    } catch (e) {
+      setState(() {
+        _isLoading = false;
+        _errorMessage = e.toString();
+      });
+    }
+  }
+
+  /// Quick-connect to a stored remote (fills form and connects).
+  Future<void> _connectToRemote(RemoteConfig remote) async {
+    // Fill form fields
+    setState(() {
+      _endpointController.text = remote.endpoint;
+      _passwordController.text = remote.adminPassword ?? '';
+      _errorMessage = null;
+    });
+
+    // Use stored password for connection
+    final password = remote.adminPassword;
+
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      // Update connection config
+      await ref
+          .read(connectionNotifierProvider.notifier)
+          .connectRemote(
+            endpoint: remote.endpoint,
+            adminPassword: password,
+          );
+
+      // Update API client base URL
+      final conn = ref.read(connectionNotifierProvider);
+      final client = ref.read(apiClientProvider);
+      client.setBaseUrl(conn.config.baseUrl);
+
+      // Attempt login if password provided
+      if (password != null && password.isNotEmpty) {
+        final authService = AuthService(client);
+        final token = await authService.login(password);
+        await ref
+            .read(connectionNotifierProvider.notifier)
+            .setToken(token);
+      }
+
+      // Update last_connected timestamp
+      await ref
+          .read(remoteConnectionHistoryProvider.notifier)
+          .addOrUpdate(remote);
+
+      setState(() => _isLoading = false);
+
+      // Navigate to dashboard
+      if (mounted) {
+        context.go('/home');
+      }
+    } catch (e) {
+      setState(() {
+        _isLoading = false;
+        _errorMessage = e.toString();
+      });
+    }
+  }
+}
+
+/// List tile for a known remote connection.
+class _KnownRemoteTile extends ConsumerWidget {
+  final RemoteConfig remote;
+  final ThemeData theme;
+
+  const _KnownRemoteTile({required this.remote, required this.theme});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ListTile(
+      leading: Icon(
+        Icons.cloud_outlined,
+        size: 24,
+        color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+      ),
+      title: Text(
+        remote.displayName,
+        style: theme.textTheme.bodyMedium?.copyWith(
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+      subtitle: Text(
+        remote.endpoint,
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+        ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      onTap: () async {
+        final state = context.findAncestorStateOfType<ConnectScreenState>();
+        if (state != null) {
+          // Brief loading indicator on the tile
+          await state._connectToRemote(remote);
+        }
+      },
+      trailing: IconButton(
+        icon: Icon(
+          Icons.delete_outline,
+          size: 20,
+          color: theme.colorScheme.error.withValues(alpha: 0.7),
+        ),
+        tooltip: 'Remove',
+        onPressed: () async {
+          final confirmed = await showConfirmDialog(
+            context: context,
+            title: 'Remove Remote',
+            message: 'Remove "${remote.displayName}" from known remotes?',
+            confirmText: 'Remove',
+            destructive: true,
+          );
+          if (confirmed) {
+            ref
+                .read(remoteConnectionHistoryProvider.notifier)
+                .remove(remote.endpoint);
+          }
+        },
       ),
     );
   }
