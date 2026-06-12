@@ -308,6 +308,9 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
                 prefixIcon: Icon(Icons.language_outlined),
               ),
               keyboardType: TextInputType.url,
+              onFieldSubmitted: (_) async {
+                await _connectRemote();
+              },
               validator: (v) {
                 if (v == null || v.trim().isEmpty) {
                   return 'Endpoint is required';
@@ -332,7 +335,12 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
             const SizedBox(height: 12),
 
             // Password field
-            _PasswordField(controller: _passwordController),
+            _PasswordField(
+              controller: _passwordController,
+              onFieldSubmitted: (_) async {
+                await _connectRemote();
+              },
+            ),
             const SizedBox(height: 8),
 
             // Error message
@@ -610,8 +618,12 @@ class _KnownRemoteTile extends ConsumerWidget {
 /// Password text field with visibility toggle.
 class _PasswordField extends StatefulWidget {
   final TextEditingController controller;
+  final ValueChanged<String>? onFieldSubmitted;
 
-  const _PasswordField({required this.controller});
+  const _PasswordField({
+    required this.controller,
+    this.onFieldSubmitted,
+  });
 
   @override
   State<_PasswordField> createState() => _PasswordFieldState();
@@ -641,6 +653,7 @@ class _PasswordFieldState extends State<_PasswordField> {
         ),
       ),
       keyboardType: TextInputType.visiblePassword,
+      onFieldSubmitted: widget.onFieldSubmitted,
     );
   }
 }

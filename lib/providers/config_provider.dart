@@ -16,7 +16,7 @@ class RuntimeConfigNotifier extends _$RuntimeConfigNotifier {
   }
 
   Future<void> refresh() async {
-    final connection = ref.watch(connectionNotifierProvider);
+    final connection = ref.read(connectionNotifierProvider);
     if (!connection.isConnected) return;
 
     final client = ref.read(apiClientProvider);
@@ -53,8 +53,11 @@ class RuntimeConfigNotifier extends _$RuntimeConfigNotifier {
       if (current != null) {
         state = AsyncValue.data(current.copyWith(logLevel: newLevel));
       }
-      // Refresh full config to ensure consistency
-      await refresh();
+      // Verify by reading back from the dedicated log level endpoint
+      final verifiedLevel = await service.getLogLevel();
+      if (current != null) {
+        state = AsyncValue.data(current.copyWith(logLevel: verifiedLevel));
+      }
     } catch (e, st) {
       state = AsyncValue.error(e, st);
     }

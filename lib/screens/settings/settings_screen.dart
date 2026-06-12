@@ -9,28 +9,28 @@ import '../../providers/connection_provider.dart' hide ConnectionState;
 import '../../providers/theme_provider.dart';
 import '../../widgets/connection_indicator.dart';
 
-/// Helper: returns true when a FutureBuilder snapshot is in the loading phase.
-/// Uses [dart_async.ConnectionState.loading] which is the async ConnectionState
-/// enum, distinct from the project's [ConnectionState] class.
-bool _isFutureLoading(AsyncSnapshot<dynamic> snapshot) {
-  // ConnectionState.loading has index 1 in dart:async's ConnectionState enum
-  return snapshot.connectionState.index == 1;
-}
-
 /// Settings screen with proxy mode, log level, admin password, default tab,
 /// server info, and theme toggle sections.
-class SettingsScreen extends ConsumerWidget {
+class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(
+        () => ref.read(runtimeConfigNotifierProvider.notifier).refresh());
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final connection = ref.watch(connectionNotifierProvider);
     final configAsync = ref.watch(runtimeConfigNotifierProvider);
     final isRemoteMode = !connection.config.isLocalMode;
-
-    // Ensure config is loaded on entry (only when not yet loaded)
-    if (configAsync is! AsyncData)
-      ref.read(runtimeConfigNotifierProvider.notifier).refresh();
 
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
@@ -277,9 +277,14 @@ class _AdminPasswordField extends ConsumerWidget {
 }
 
 /// Default tab dropdown — local preference stored in SharedPreferences.
-class _DefaultTabDropdown extends ConsumerWidget {
+class _DefaultTabDropdown extends StatefulWidget {
   const _DefaultTabDropdown();
 
+  @override
+  State<_DefaultTabDropdown> createState() => _DefaultTabDropdownState();
+}
+
+class _DefaultTabDropdownState extends State<_DefaultTabDropdown> {
   static const String _prefsKey = 'default_tab';
 
   static const _tabs = [
@@ -291,44 +296,56 @@ class _DefaultTabDropdown extends ConsumerWidget {
     'Settings',
   ];
 
+  String? _currentTab;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return FutureBuilder<String?>(
-      future: SharedPreferences.getInstance().then(
-        (prefs) => prefs.getString(_prefsKey),
+  void initState() {
+    super.initState();
+    _loadTab();
+  }
+
+  Future<void> _loadTab() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (mounted) {
+      setState(() {
+        _currentTab = prefs.getString(_prefsKey) ?? 'Downstreams';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_currentTab == null) {
+      return const CircularProgressIndicator();
+    }
+
+    return DropdownButtonHideUnderline(
+      child: DropdownButton<String>(
+        value: _currentTab,
+        isDense: true,
+        isExpanded: true,
+        items: _tabs.map((tab) {
+          return DropdownMenuItem(value: tab, child: Text(tab));
+        }).toList(),
+        onChanged: (value) async {
+          if (value != null) {
+            final ctx = context;
+            final prefs = await SharedPreferences.getInstance();
+            await prefs.setString(_prefsKey, value);
+
+            if (!mounted) return;
+            setState(() {
+              _currentTab = value;
+            });
+            ScaffoldMessenger.of(ctx).showSnackBar(
+              SnackBar(
+                content: Text('Default tab set to $value'),
+                duration: const Duration(seconds: 2),
+              ),
+            );
+          }
+        },
       ),
-      builder: (context, snapshot) {
-        if (_isFutureLoading(snapshot)) {
-          return const CircularProgressIndicator();
-        }
-
-        final currentTab = snapshot.data ?? 'Downstreams';
-
-        return DropdownButtonHideUnderline(
-          child: DropdownButton<String>(
-            value: currentTab,
-            isDense: true,
-            isExpanded: true,
-            items: _tabs.map((tab) {
-              return DropdownMenuItem(value: tab, child: Text(tab));
-            }).toList(),
-            onChanged: (value) async {
-              if (value != null) {
-                final prefs = await SharedPreferences.getInstance();
-                await prefs.setString(_prefsKey, value);
-
-                if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('Default tab set to $value'),
-                    duration: const Duration(seconds: 2),
-                  ),
-                );
-              }
-            },
-          ),
-        );
-      },
     );
   }
 }

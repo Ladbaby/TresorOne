@@ -16,16 +16,24 @@ import '../../widgets/empty_state.dart';
 /// highlighted with a filled radio button and accent-colored background.
 /// Tapping an inactive option hot-switches to it.
 /// Groups can be reordered by dragging the drag handle.
-class AliasListScreen extends ConsumerWidget {
+class AliasListScreen extends ConsumerStatefulWidget {
   const AliasListScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final groupsAsync = ref.watch(aliasesProvider);
+  ConsumerState<AliasListScreen> createState() => _AliasListScreenState();
+}
 
-    // Refresh only when data has not been loaded yet
-    if (groupsAsync is! AsyncData)
-      ref.read(aliasesProvider.notifier).refresh();
+class _AliasListScreenState extends ConsumerState<AliasListScreen> {
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(
+        () => ref.read(aliasesProvider.notifier).refresh());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final groupsAsync = ref.watch(aliasesProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -58,7 +66,7 @@ class AliasListScreen extends ConsumerWidget {
         },
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () => context.push('/dashboard/aliases/new'),
+        onPressed: () => context.push('/aliases/new'),
         tooltip: 'Add alias group',
         child: const Icon(Icons.add),
       ),
@@ -72,16 +80,19 @@ class AliasListScreen extends ConsumerWidget {
   ) {
     return ReorderableListView(
       padding: const EdgeInsets.only(bottom: 80),
-      onReorder: (int oldIndex, int newIndex) {
+      buildDefaultDragHandles: false,
+      onReorderItem: (int oldIndex, int newIndex) {
         final ids = groups.map((g) => g.inputModelId).toList();
         final item = ids.removeAt(oldIndex);
-        // Adjust newIndex after removal
-        final adjustedIndex = newIndex > oldIndex ? newIndex - 1 : newIndex;
-        ids.insert(adjustedIndex, item);
+        ids.insert(newIndex, item);
         ref.read(aliasesProvider.notifier).reorderGroups(ids);
       },
-      children: groups.map((group) {
-        return _AliasGroupCard(key: ValueKey(group.inputModelId), group: group);
+      children: groups.asMap().entries.map((entry) {
+        return _AliasGroupCard(
+          key: ValueKey(entry.value.inputModelId),
+          group: entry.value,
+          groupIndex: entry.key,
+        );
       }).toList(),
     );
   }
@@ -90,32 +101,30 @@ class AliasListScreen extends ConsumerWidget {
 /// A single group card: section header + alias options.
 class _AliasGroupCard extends ConsumerWidget {
   final AliasGroup group;
+  final int groupIndex;
 
-  const _AliasGroupCard({super.key, required this.group});
+  const _AliasGroupCard({super.key, required this.group, required this.groupIndex});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Section header with drag handle
+        // Section header with drag handle on headline
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
           child: Row(
             children: [
-              // Drag handle
-              Icon(
-                Icons.drag_indicator,
-                size: 20,
-                color: Theme.of(context).colorScheme.onSurface.withOpacity(0.4),
-              ),
-              const SizedBox(width: 8),
+              // Draggable headline area
               Expanded(
-                child: Text(
-                  group.inputModelId,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: tresorAccent,
-                    fontWeight: FontWeight.bold,
+                child: ReorderableDragStartListener(
+                  index: groupIndex,
+                  child: Text(
+                    group.inputModelId,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: tresorAccent,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ),
@@ -124,7 +133,7 @@ class _AliasGroupCard extends ConsumerWidget {
                 icon: const Icon(Icons.add_circle_outline, size: 18),
                 label: const Text('Add'),
                 onPressed: () {
-                  context.push('/dashboard/aliases/new');
+                  context.push('/aliases/new');
                 },
                 style: TextButton.styleFrom(foregroundColor: tresorAccent),
               ),
@@ -191,7 +200,7 @@ class _AliasOptionTile extends ConsumerWidget {
           // Edit action
           SlidableAction(
             onPressed: (_) =>
-                context.push('/dashboard/aliases/${alias.id}'),
+                context.push('/aliases/${alias.id}'),
             backgroundColor: tresorAccent,
             foregroundColor: Colors.white,
             icon: Icons.edit_outlined,
@@ -283,7 +292,7 @@ class _AliasOptionTile extends ConsumerWidget {
                 IconButton(
                   icon: const Icon(Icons.edit_outlined, size: 20),
                   onPressed: () =>
-                      context.push('/dashboard/aliases/${alias.id}'),
+                      context.push('/aliases/${alias.id}'),
                   tooltip: 'Edit',
                   visualDensity: VisualDensity.compact,
                 ),

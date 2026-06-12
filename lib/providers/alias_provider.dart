@@ -16,7 +16,7 @@ class Aliases extends _$Aliases {
   }
 
   Future<void> refresh() async {
-    final connection = ref.watch(connectionNotifierProvider);
+    final connection = ref.read(connectionNotifierProvider);
     if (!connection.isConnected) return;
 
     final client = ref.read(apiClientProvider);

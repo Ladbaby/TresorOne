@@ -53,25 +53,25 @@ class LogNotifier extends _$LogNotifier {
 
   /// Fetch recent logs.
   Future<void> fetchRecent({int limit = 100}) async {
-    final connection = ref.watch(connectionNotifierProvider);
+    final connection = ref.read(connectionNotifierProvider);
     if (!connection.isConnected) return;
 
-    state = const LogState(isStreaming: true);
     final client = ref.read(apiClientProvider);
     final service = LogService(client);
 
     try {
       final entries = await service.getRecent(limit: limit);
-      state = LogState(entries: entries, isStreaming: false);
+      // Only update entries, preserve streaming state
+      state = state.copyWith(entries: entries);
     } catch (e) {
-      state = LogState(entries: [], isStreaming: false);
-      // Show error via snackbar in UI
+      // Only update entries on error, preserve streaming state
+      state = state.copyWith(entries: []);
     }
   }
 
   /// Start SSE stream.
   Future<void> startStream() async {
-    final connection = ref.watch(connectionNotifierProvider);
+    final connection = ref.read(connectionNotifierProvider);
     if (!connection.isConnected) return;
 
     // Stop existing stream
