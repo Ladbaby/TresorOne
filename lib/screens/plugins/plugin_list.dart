@@ -10,18 +10,25 @@ import '../../widgets/empty_state.dart';
 ///
 /// Displays plugin ID, name, and description. No create/edit/delete actions
 /// since plugins are managed by the server.
-class PluginListScreen extends ConsumerWidget {
+class PluginListScreen extends ConsumerStatefulWidget {
   const PluginListScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<PluginListScreen> createState() => _PluginListScreenState();
+}
+
+class _PluginListScreenState extends ConsumerState<PluginListScreen> {
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(
+        () => ref.read(pluginsProvider.notifier).refresh());
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final pluginsAsync = ref.watch(pluginsProvider);
-
-    // Refresh only when data has not been loaded yet
-    if (pluginsAsync is! AsyncData) {
-      ref.read(pluginsProvider.notifier).refresh();
-    }
 
     return Scaffold(
       appBar: AppBar(

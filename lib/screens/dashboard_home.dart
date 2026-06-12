@@ -16,27 +16,36 @@ import '../../widgets/empty_state.dart';
 ///
 /// Displays system health metrics, quick action buttons,
 /// and recent log entries at a glance.
-class DashboardHome extends ConsumerWidget {
+class DashboardHome extends ConsumerStatefulWidget {
   const DashboardHome({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DashboardHome> createState() => _DashboardHomeState();
+}
+
+class _DashboardHomeState extends ConsumerState<DashboardHome> {
+  @override
+  void initState() {
+    super.initState();
+    // Trigger initial data load once, not on every rebuild.
+    // This avoids the infinite loop caused by calling refresh() in build()
+    // (refresh() sets state to AsyncLoading which triggers rebuild).
+    Future.microtask(() {
+      ref.read(downstreamsProvider.notifier).refresh();
+      ref.read(aliasesProvider.notifier).refresh();
+      ref.read(rulesProvider.notifier).refresh();
+      ref.read(pluginsProvider.notifier).refresh();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final connection = ref.watch(connectionNotifierProvider);
     final downstreams = ref.watch(downstreamsProvider);
     final aliases = ref.watch(aliasesProvider);
     final rules = ref.watch(rulesProvider);
     final plugins = ref.watch(pluginsProvider);
     final logState = ref.watch(logNotifierProvider);
-
-    // Load data on first visit (guarded: only when providers are not yet loaded)
-    if (downstreams is! AsyncData)
-      ref.read(downstreamsProvider.notifier).refresh();
-    if (aliases is! AsyncData)
-      ref.read(aliasesProvider.notifier).refresh();
-    if (rules is! AsyncData)
-      ref.read(rulesProvider.notifier).refresh();
-    if (plugins is! AsyncData)
-      ref.read(pluginsProvider.notifier).refresh();
 
     // Compute metrics from data
     int totalDownstreams = 0;
@@ -257,7 +266,7 @@ class DashboardHome extends ConsumerWidget {
             label: 'Add Downstream',
             icon: Icons.add_circle_outline,
             color: Colors.blue,
-            onTap: () => context.push('/dashboard/downstreams/new'),
+            onTap: () => context.push('/downstreams/new'),
           ),
         ),
         const SizedBox(width: 12),
@@ -266,7 +275,7 @@ class DashboardHome extends ConsumerWidget {
             label: 'Add Alias',
             icon: Icons.add_circle_outline,
             color: Colors.purple,
-            onTap: () => context.push('/dashboard/aliases/new'),
+            onTap: () => context.push('/aliases/new'),
           ),
         ),
         const SizedBox(width: 12),
@@ -275,7 +284,7 @@ class DashboardHome extends ConsumerWidget {
             label: 'Add Rule',
             icon: Icons.add_circle_outline,
             color: Colors.orange,
-            onTap: () => context.push('/dashboard/rules/new'),
+            onTap: () => context.push('/rules/new'),
           ),
         ),
       ],

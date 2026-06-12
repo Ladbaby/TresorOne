@@ -13,17 +13,27 @@ import '../../widgets/error_snackbar.dart';
 ///
 /// Displays all configured downstream LLM providers in a card-based layout.
 /// Supports create, edit, and delete operations.
-class DownstreamListScreen extends ConsumerWidget {
+class DownstreamListScreen extends ConsumerStatefulWidget {
   const DownstreamListScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DownstreamListScreen> createState() =>
+      _DownstreamListScreenState();
+}
+
+class _DownstreamListScreenState extends ConsumerState<DownstreamListScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // Load once, not on every build, to avoid infinite refresh loops
+    Future.microtask(
+        () => ref.read(downstreamsProvider.notifier).refresh());
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final downstreamsAsync = ref.watch(downstreamsProvider);
-
-    // Refresh only when data has not been loaded yet
-    if (downstreamsAsync is! AsyncData)
-      ref.read(downstreamsProvider.notifier).refresh();
 
     return Scaffold(
       appBar: AppBar(
@@ -57,7 +67,7 @@ class DownstreamListScreen extends ConsumerWidget {
         },
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () => context.push('/dashboard/downstreams/new'),
+        onPressed: () => context.push('/downstreams/new'),
         tooltip: 'Add downstream',
         child: const Icon(Icons.add),
       ),
@@ -99,7 +109,7 @@ class _DownstreamCard extends ConsumerWidget {
       elevation: 1,
       child: InkWell(
         onTap: () =>
-            context.push('/dashboard/downstreams/${downstream.id}'),
+            context.push('/downstreams/${downstream.id}'),
         borderRadius: BorderRadius.circular(12),
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -175,7 +185,7 @@ class _DownstreamCard extends ConsumerWidget {
                     ),
                     tooltip: 'Edit',
                     onPressed: () => context.push(
-                      '/dashboard/downstreams/${downstream.id}',
+                      '/downstreams/${downstream.id}',
                     ),
                   ),
                   // Delete

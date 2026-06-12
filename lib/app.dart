@@ -27,28 +27,32 @@ import 'screens/settings/settings_screen.dart';
 final GoRouter appRouter = GoRouter(
   initialLocation: '/connect',
   redirect: (context, state) {
-    // Check if already on the target page to avoid redirect loop
-    if (state.uri.path == '/connect' ||
-        state.uri.path == '/dashboard' ||
-        state.uri.path == '/home') {
+    final path = state.uri.path;
+
+    // For home, always stay (no provider reads needed)
+    if (path == '/home') return null;
+
+    // For connect, check if we should redirect to home
+    if (path == '/connect') {
+      final ref = ProviderScope.containerOf(context);
+      final connState = ref.read(connectionNotifierProvider);
+      final localState = ref.read(localModeNotifierProvider);
+      if (connState.isConnected || localState.isRunning) {
+        return '/home';
+      }
       return null;
     }
 
+    // All other paths: check access
     final ref = ProviderScope.containerOf(context);
     final connState = ref.read(connectionNotifierProvider);
     final localState = ref.read(localModeNotifierProvider);
 
-    // Connected to remote OR local daemon is running — allow access
     if (connState.isConnected || localState.isRunning) {
       return null;
     }
 
-    // If not connected and trying to access a protected route, go to connect
-    if (state.uri.path != '/connect') {
-      return '/connect';
-    }
-
-    return null;
+    return '/connect';
   },
   routes: [
     GoRoute(
@@ -58,7 +62,7 @@ final GoRouter appRouter = GoRouter(
     ),
     StatefulShellRoute.indexedStack(
       builder: (context, state, navigationShell) {
-        return const DashboardScreen();
+        return DashboardScreen(navigationShell: navigationShell);
       },
       branches: [
         StatefulShellBranch(
@@ -242,20 +246,49 @@ final GoRouter appRouter = GoRouter(
 );
 
 /// Root widget: auth gate + mode selector
-class TresorApp extends ConsumerWidget {
+///
+/// StatelessWidget (NOT ConsumerWidget) — MaterialApp.router must never be
+/// recreated. If TresorApp were a ConsumerWidget watching themeModeProvider,
+/// every theme change would recreate MaterialApp.router, which destroys the
+/// entire Navigator subtree (all route widgets, all ProviderScope descendants,
+/// all navigationShell Navigators).
+///
+/// Theme changes are handled by a Consumer wrapping MaterialApp.router with
+/// a Theme widget, so MaterialApp.router is created once and stays stable.
+class TresorApp extends StatelessWidget {
   const TresorApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final themeMode = ref.watch(themeModeProvider);
+  Widget build(BuildContext context) {
+    return Consumer(
+      builder: (context, ref, _) {
+        final themeMode = ref.watch(themeModeProvider);
 
-    return MaterialApp.router(
-      routerConfig: appRouter,
-      debugShowCheckedModeBanner: false,
-      title: 'TresorOne',
-      theme: lightTheme,
-      darkTheme: darkTheme,
-      themeMode: themeMode,
+        // Resolve the active theme data based on themeMode.
+        // For system mode, detect platform brightness at build time.
+        ThemeData activeTheme;
+        if (themeMode == ThemeMode.dark) {
+          activeTheme = darkTheme;
+        } else if (themeMode == ThemeMode.light) {
+          activeTheme = lightTheme;
+        } else {
+          activeTheme = WidgetsBinding.instance.platformDispatcher
+                  .platformBrightness == Brightness.dark
+              ? darkTheme
+              : lightTheme;
+        }
+
+        // Apply theme via Theme widget wrapper so MaterialApp.router
+        // never needs to be recreated when themeMode changes.
+        return Theme(
+          data: activeTheme,
+          child: MaterialApp.router(
+            routerConfig: appRouter,
+            debugShowCheckedModeBanner: false,
+            title: 'TresorOne',
+          ),
+        );
+      },
     );
   }
 }

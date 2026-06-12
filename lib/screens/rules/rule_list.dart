@@ -15,17 +15,25 @@ import '../../widgets/status_badge.dart';
 /// Displays all routing/transformation rules in a DataTable (wide) or card list
 /// (narrow). Supports inline enable/disable toggle, delete with confirmation,
 /// and tap-to-edit.
-class RuleListScreen extends ConsumerWidget {
+class RuleListScreen extends ConsumerStatefulWidget {
   const RuleListScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<RuleListScreen> createState() => _RuleListScreenState();
+}
+
+class _RuleListScreenState extends ConsumerState<RuleListScreen> {
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(
+        () => ref.read(rulesProvider.notifier).refresh());
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final rulesAsync = ref.watch(rulesProvider);
-
-    // Refresh only when data has not been loaded yet
-    if (rulesAsync is! AsyncData)
-      ref.read(rulesProvider.notifier).refresh();
 
     return Scaffold(
       appBar: AppBar(
@@ -59,7 +67,7 @@ class RuleListScreen extends ConsumerWidget {
         },
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () => context.push('/dashboard/rules/new'),
+        onPressed: () => context.push('/rules/new'),
         tooltip: 'Add rule',
         child: const Icon(Icons.add),
       ),
@@ -149,7 +157,7 @@ class _RuleList extends ConsumerWidget {
                             ),
                             tooltip: 'Edit',
                             onPressed: () => context.push(
-                              '/dashboard/rules/${rule.id}',
+                              '/rules/${rule.id}',
                             ),
                             visualDensity: VisualDensity.compact,
                           ),
@@ -257,7 +265,7 @@ class _RuleCard extends ConsumerWidget {
     return Card(
       elevation: 1,
       child: InkWell(
-        onTap: () => context.push('/dashboard/rules/${rule.id}'),
+        onTap: () => context.push('/rules/${rule.id}'),
         borderRadius: BorderRadius.circular(12),
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -378,7 +386,7 @@ class _RuleCard extends ConsumerWidget {
                       ).textTheme.bodySmall?.copyWith(color: tresorAccent),
                     ),
                     onPressed: () =>
-                        context.push('/dashboard/rules/${rule.id}'),
+                        context.push('/rules/${rule.id}'),
                   ),
                   const SizedBox(width: 8),
                   TextButton.icon(

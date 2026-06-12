@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'app.dart';
 import 'providers/connection_provider.dart';
 import 'providers/local_mode_provider.dart';
+import 'providers/remote_connection_history_provider.dart';
 import 'providers/theme_provider.dart';
 
 void main() {
@@ -11,6 +12,10 @@ void main() {
 }
 
 /// Application widget that initializes providers on startup.
+///
+/// Loads persisted state (connection, theme, known remotes, local binary)
+/// after the first frame so the router redirect can re-evaluate once state
+/// is restored.
 class AppInitializer extends ConsumerWidget {
   final Widget child;
 
@@ -18,12 +23,48 @@ class AppInitializer extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // Load persisted connection config
-    ref.read(connectionNotifierProvider.notifier).loadPersisted();
-    // Load persisted theme preference
-    ref.read(themeModeProvider.notifier).loadPersisted();
-    // Check if local binary exists
-    ref.read(localModeNotifierProvider.notifier).checkBinary();
+    // Defer async initialization to after the first frame to avoid
+    // "modifying a provider during build" errors in Riverpod.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      // Load persisted connection config
+      await ref.read(connectionNotifierProvider.notifier).loadPersisted();
+
+      // Load persisted theme preference
+      ref.read(themeModeProvider.notifier).loadPersisted();
+
+      // Load known remotes
+      ref.read(remoteConnectionHistoryProvider.notifier).load();
+
+      // Check if local binary exists
+      ref.read(localModeNotifierProvider.notifier).checkBinary();
+
+      // If a connection was restored, navigate to the dashboard.
+      // This handles the case where go_router's redirect fired before
+      // loadPersisted completed, landing on /connect.
+      final conn = ref.read(connectionNotifierProvider);
+      final localState = ref.read(localModeNotifierProvider);
+
+      if (conn.isConnected) {
+        // Remote connection restored — go to dashboard
+        appRouter.go('/home');
+        return;
+      }
+
+      // Local mode: if binary exists and daemon is running, navigate
+      if (localState.isRunning) {
+        appRouter.go('/home');
+        return;
+      }
+
+      // Local mode: if binary exists but daemon is not running, auto-start
+      if (localState.hasBinary && conn.config.isLocalMode) {
+        await ref.read(localModeNotifierProvider.notifier).start();
+        if (context.mounted) {
+          appRouter.go('/home');
+        }
+      }
+    });
+
     return child;
   }
 }
