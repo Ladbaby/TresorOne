@@ -9,7 +9,7 @@ on:
       platforms:
         description: 'Platforms to build (comma-separated)'
         required: true
-        default: 'windows'
+        default: 'windows,macos,linux'
         type: choice
         options:
           - windows
