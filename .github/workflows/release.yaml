@@ -70,7 +70,7 @@ jobs:
       - name: Package
         run: |
           cd build/macos/Build/Products/Release
-          tar -czf ../../../tresor-one-macos.tar.gz TresorOne.app
+          tar -czf ../../../tresor-one-macos.tar.gz *.app
           mv ../../../tresor-one-macos.tar.gz ../../../../
 
       - uses: actions/upload-artifact@v4
@@ -93,6 +93,12 @@ jobs:
           channel: 'stable'
           cache: true
           cache-key: flutter-linux-3.44.1
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build \
+            pkg-config libgtk-3-dev liblz4-dev
 
       - run: flutter pub get
       - run: flutter build linux --release
