@@ -50,19 +50,19 @@ fi
   # ── Features ──────────────────────────────────────────────────────
   echo "## :rocket: What's Changed"
   echo ""
-  git log --pretty="* %h %s by @%an" --grep="^feat" -i "$LOG_RANGE" | sort -f | uniq
+  git log --pretty="* [%h](${REPO}/commit/%H) %s by @%an" --grep="^feat" -i "$LOG_RANGE" | sort -f | uniq
   echo ""
 
   # ── Bug fixes ─────────────────────────────────────────────────────
   echo "## :bug: Bug Fixes"
   echo ""
-  git log --pretty="* %h %s by @%an" --grep="^fix" -i "$LOG_RANGE" | sort -f | uniq
+  git log --pretty="* [%h](${REPO}/commit/%H) %s by @%an" --grep="^fix" -i "$LOG_RANGE" | sort -f | uniq
   echo ""
 
   # ── Maintenance ───────────────────────────────────────────────────
   echo "## :wrench: Maintenance"
   echo ""
-  git log --pretty="* %h %s by @%an" --grep="^ci\|^chore\|^docs\|^refactor\|^test" -i "$LOG_RANGE" | sort -f | uniq
+  git log --pretty="* [%h](${REPO}/commit/%H) %s by @%an" --grep="^ci\|^chore\|^docs\|^refactor\|^test" -i "$LOG_RANGE" | sort -f | uniq
   echo ""
 
   # ── Footer ─────────────────────────────────────────────────────────
