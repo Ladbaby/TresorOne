@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -118,6 +120,97 @@ void main() {
 
       expect(state.isConnected, isFalse);
       expect(state.token, isNull);
+    });
+
+    test('loadPersisted with remote config verifies connection', () async {
+      // Persist a remote connection config with a token
+      final config = ConnectionConfig.remote(
+        endpoint: 'http://127.0.0.1:11510',
+        adminPassword: 'test-pass',
+      );
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        'connection_config',
+        jsonEncode(config.toJson()),
+      );
+      await prefs.setString('auth_token', 'stale-token');
+
+      // loadPersisted should verify the connection.
+      // Since no daemon is running on 11510, verification should fail.
+      await container
+          .read(connectionNotifierProvider.notifier)
+          .loadPersisted();
+
+      final state = container.read(connectionNotifierProvider);
+
+      // Should be disconnected because verification failed
+      expect(state.isConnected, isFalse);
+      // The stale token should be cleaned up
+      expect(state.token, isNull);
+      // Config should be preserved
+      expect(state.config.host, '127.0.0.1');
+      expect(state.config.port, 11510);
+    });
+
+    test('loadPersisted with local mode skips verification', () async {
+      // Persist a local mode config with a token
+      final config = ConnectionConfig(
+        host: '127.0.0.1',
+        port: 11511,
+        isLocalMode: true,
+        adminPassword: 'local-pass',
+      );
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        'connection_config',
+        jsonEncode(config.toJson()),
+      );
+      await prefs.setString('auth_token', 'local-pass');
+
+      await container
+          .read(connectionNotifierProvider.notifier)
+          .loadPersisted();
+
+      final state = container.read(connectionNotifierProvider);
+
+      // Local mode should not verify - just restore the token
+      expect(state.isConnected, isTrue);
+      expect(state.token, 'local-pass');
+      expect(state.config.isLocalMode, isTrue);
+    });
+
+    test('loadPersisted with remote config and missing token tries login', () async {
+      // Persist a remote config with adminPassword but no token
+      // (simulates a previous session where disconnect() removed the token)
+      final config = ConnectionConfig(
+        host: '127.0.0.1',
+        port: 11510,
+        isLocalMode: false,
+        adminPassword: 'test-pass',
+        endpoint: 'http://127.0.0.1:11510',
+      );
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        'connection_config',
+        jsonEncode(config.toJson()),
+      );
+      // No token persisted - simulates token being cleared by disconnect()
+
+      await container
+          .read(connectionNotifierProvider.notifier)
+          .loadPersisted();
+
+      final state = container.read(connectionNotifierProvider);
+
+      // Should be disconnected because:
+      // 1. No persisted token
+      // 2. Login attempt fails (no daemon running)
+      // 3. Verification fails
+      expect(state.isConnected, isFalse);
+      expect(state.token, isNull);
+      // Config should be preserved for later reconnection
+      expect(state.config.host, '127.0.0.1');
+      expect(state.config.endpoint, 'http://127.0.0.1:11510');
     });
   });
 }

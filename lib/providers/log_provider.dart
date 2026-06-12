@@ -45,10 +45,19 @@ class LogState {
 class LogNotifier extends _$LogNotifier {
   SseClient? _sseClient;
   StreamSubscription<LogEntry>? _subscription;
+  bool _isStreaming = false;
 
   @override
   LogState build() {
-    return const LogState();
+    final connection = ref.watch(connectionNotifierProvider);
+    // If disconnected and the SSE stream is still active, shut it down.
+    // This reacts to disconnect from any source (health check, 401, manual).
+    // Uses instance field instead of state to avoid uninitialized state error.
+    if (!connection.isConnected && _isStreaming) {
+      dispose();
+      _isStreaming = false;
+    }
+    return LogState(isStreaming: _isStreaming);
   }
 
   /// Fetch recent logs.
@@ -97,6 +106,7 @@ class LogNotifier extends _$LogNotifier {
       }
     });
 
+    _isStreaming = true;
     state = state.copyWith(isStreaming: true, newEntryCount: 0);
     await _sseClient!.connect();
   }
@@ -107,6 +117,7 @@ class LogNotifier extends _$LogNotifier {
     _subscription = null;
     _sseClient?.disconnect();
     _sseClient = null;
+    _isStreaming = false;
     state = state.copyWith(isStreaming: false);
   }
 
@@ -114,7 +125,7 @@ class LogNotifier extends _$LogNotifier {
   void clearBuffer() {
     state = LogState(
       entries: const [],
-      isStreaming: state.isStreaming,
+      isStreaming: _isStreaming,
       newEntryCount: 0,
       autoScroll: state.autoScroll,
     );

@@ -30,7 +30,10 @@ class _DashboardHomeState extends ConsumerState<DashboardHome> {
     // Trigger initial data load once, not on every rebuild.
     // This avoids the infinite loop caused by calling refresh() in build()
     // (refresh() sets state to AsyncLoading which triggers rebuild).
+    // Skip if the connection is not active (e.g., stale persisted token).
     Future.microtask(() {
+      final connection = ref.read(connectionNotifierProvider);
+      if (!connection.isConnected) return;
       ref.read(downstreamsProvider.notifier).refresh();
       ref.read(aliasesProvider.notifier).refresh();
       ref.read(rulesProvider.notifier).refresh();
