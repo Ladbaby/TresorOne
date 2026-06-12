@@ -10,6 +10,7 @@ import '../core/constants.dart';
 import '../models/connection_config.dart';
 import '../services/auth_service.dart';
 import 'api_client_provider.dart';
+import 'log_provider.dart';
 
 part 'connection_provider.g.dart';
 
@@ -51,13 +52,14 @@ class ConnectionState {
   }
 }
 
-@riverpod
+@Riverpod(keepAlive: true)
 class ConnectionNotifier extends _$ConnectionNotifier {
   static const String _configKey = 'connection_config';
   static const String _tokenKey = 'auth_token';
 
   Timer? _jwtRefreshTimer;
   Timer? _healthCheckTimer;
+  Completer<void>? _refreshLock;
 
   @override
   ConnectionState build() {
@@ -81,17 +83,100 @@ class ConnectionNotifier extends _$ConnectionNotifier {
 
     if (configJson != null) {
       final json = jsonDecode(configJson) as Map<String, dynamic>;
-      state = ConnectionState(
-        config: ConnectionConfig.fromJson(json),
-        token: token,
-        isConnected: token != null,
-      );
-      if (token != null) {
+      final config = ConnectionConfig.fromJson(json);
+
+      // For local mode, skip verification - the local daemon lifecycle
+      // is managed by LocalModeNotifier, which handles health checks.
+      if (config.isLocalMode) {
+        state = ConnectionState(
+          config: config,
+          token: token,
+          isConnected: token != null,
+        );
+        if (token != null) {
+          _startHealthCheck();
+          _updateApiClientToken(token);
+        }
+        return;
+      }
+
+      // Remote mode: verify the connection is still alive before
+      // starting background timers. This avoids running health checks
+      // and JWT refresh timers for a stale/offline connection.
+
+      // If the persisted token is missing (e.g., cleared by a previous
+      // disconnect), try to obtain a fresh one using the stored password.
+      String? activeToken = token;
+      if (activeToken == null && config.adminPassword != null) {
+        try {
+          final loginClient = http.Client();
+          try {
+            final response = await loginClient
+                .post(
+                  Uri.parse('${config.baseUrl}${Constants.apiAuth}/login'),
+                  headers: {
+                    'Content-Type': 'application/json; charset=UTF-8',
+                    'Accept': 'application/json',
+                  },
+                  body: jsonEncode({'password': config.adminPassword!}),
+                )
+                .timeout(Constants.startupVerifyTimeout);
+            if (response.statusCode >= 200 && response.statusCode < 300) {
+              final json = jsonDecode(response.body) as Map<String, dynamic>;
+              activeToken = json['token'] as String;
+            }
+          } finally {
+            loginClient.close();
+          }
+        } catch (_) {
+          // Login failed - daemon unreachable or wrong password
+        }
+      }
+
+      final verified = activeToken != null && await _verifyConnection(config, activeToken);
+      if (verified) {
+        state = ConnectionState(
+          config: config,
+          token: activeToken,
+          isConnected: true,
+        );
         _startJwtRefresh();
         _startHealthCheck();
-        // Update the cached API client token
-        _updateApiClientToken(token);
+        _updateApiClientToken(activeToken);
+        // Persist the freshly obtained token
+        await prefs.setString(_tokenKey, activeToken);
+      } else {
+        // Token is stale or daemon is unreachable - disconnect
+        state = ConnectionState.disconnected(config: config);
+        // Clean up the stale persisted token
+        await prefs.remove(_tokenKey);
       }
+    }
+  }
+
+  /// Check if a remote daemon is reachable before committing to a connection.
+  /// Verifies both that the daemon is running and that the persisted token
+  /// is still valid by hitting the auth status endpoint.
+  Future<bool> _verifyConnection(ConnectionConfig config, String token) async {
+    try {
+      // First check: is the daemon reachable at all?
+      final healthResponse = await http
+          .get(
+            Uri.parse('${config.baseUrl}${Constants.apiHealth}'),
+          )
+          .timeout(Constants.startupVerifyTimeout);
+      if (healthResponse.statusCode != 200) return false;
+
+      // Second check: is the persisted token still valid?
+      final authResponse = await http
+          .get(
+            Uri.parse('${config.baseUrl}${Constants.apiAuth}/status'),
+            headers: {'Authorization': 'Bearer $token'},
+          )
+          .timeout(Constants.startupVerifyTimeout);
+      return authResponse.statusCode == 200;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -138,7 +223,16 @@ class ConnectionNotifier extends _$ConnectionNotifier {
   }
 
   /// Refresh token via the auth service.
+  /// Uses a lock so only one refresh runs at a time (prevents 401 storms).
   Future<void> refreshToken() async {
+    // Coalesce: if a refresh is already in progress, wait for it instead
+    // of spawning a duplicate request.
+    if (_refreshLock != null) {
+      await _refreshLock!.future;
+      return;
+    }
+
+    _refreshLock = Completer<void>();
     try {
       final client = ref.read(apiClientProvider);
       final newToken = await AuthService(client).refreshToken();
@@ -150,6 +244,9 @@ class ConnectionNotifier extends _$ConnectionNotifier {
     } catch (_) {
       // Refresh failed — disconnect
       await disconnect();
+    } finally {
+      _refreshLock!.complete();
+      _refreshLock = null;
     }
   }
 
@@ -157,6 +254,12 @@ class ConnectionNotifier extends _$ConnectionNotifier {
   Future<void> disconnect() async {
     _stopJwtRefresh();
     _stopHealthCheck();
+    // Stop SSE stream so it doesn't keep polling after disconnect
+    try {
+      await ref.read(logNotifierProvider.notifier).stopStream();
+    } catch (_) {
+      // logNotifierProvider may not be available in test context
+    }
     state = ConnectionState.disconnected(config: state.config);
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_tokenKey);
@@ -217,6 +320,8 @@ class ConnectionNotifier extends _$ConnectionNotifier {
         _stopJwtRefresh();
         return;
       }
+      // Coalesce: if a refresh is already in progress, skip this tick
+      if (_refreshLock != null) return;
       try {
         final client = ref.read(apiClientProvider);
         final token = await AuthService(client).refreshToken();
@@ -271,5 +376,7 @@ class ConnectionNotifier extends _$ConnectionNotifier {
   void dispose() {
     _stopJwtRefresh();
     _stopHealthCheck();
+    _refreshLock?.completeError(Exception('Disposed'));
+    _refreshLock = null;
   }
 }

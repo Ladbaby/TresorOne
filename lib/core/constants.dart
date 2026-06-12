@@ -28,6 +28,9 @@ class Constants {
   /// Health check interval when idle
   static const Duration healthCheckInterval = Duration(seconds: 60);
 
+  /// Startup connection verification timeout
+  static const Duration startupVerifyTimeout = Duration(seconds: 3);
+
   /// Default API timeout
   static const Duration apiTimeout = Duration(seconds: 10);
 

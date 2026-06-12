@@ -18,6 +18,10 @@ ApiClient apiClient(ApiClientRef ref) {
     timeout: Constants.apiTimeout,
   );
 
+  // Close the underlying HTTP client when this provider is rebuilt or
+  // disposed, preventing socket leaks when connection state changes.
+  ref.onDispose(() => client.dispose());
+
   // Wire 401 handler: attempt token refresh via connection provider
   client.onAuthError = () async {
     final notifier = ref.read(connectionNotifierProvider.notifier);

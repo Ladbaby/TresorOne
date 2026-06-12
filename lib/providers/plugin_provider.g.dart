@@ -6,7 +6,7 @@ part of 'plugin_provider.dart';
 // RiverpodGenerator
 // **************************************************************************
 
-String _$pluginsHash() => r'3dec6d7d09b086bc3b7850d689d0eefd822434bc';
+String _$pluginsHash() => r'cfdfcb358c29253970c196d2501b46a46e4b0bd0';
 
 /// See also [Plugins].
 @ProviderFor(Plugins)

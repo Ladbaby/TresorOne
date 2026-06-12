@@ -34,6 +34,9 @@ class ApiClient {
   /// Set request timeout
   void setTimeout(Duration timeout) => _timeout = timeout;
 
+  /// Close the underlying HTTP client to free resources.
+  void dispose() => _client.close();
+
   /// Build a full URI from a relative path
   Uri _uri(String path, {Map<String, String>? queryParameters}) =>
       Uri.parse('$_baseUrl$path').replace(queryParameters: queryParameters);
