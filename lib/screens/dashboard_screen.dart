@@ -59,10 +59,7 @@ class DashboardScreen extends StatefulWidget {
   static final _tabletKey = GlobalKey();
   static final _mobileKey = GlobalKey();
 
-  DashboardScreen({
-    required this.navigationShell,
-    super.key,
-  });
+  DashboardScreen({required this.navigationShell, super.key});
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -93,6 +90,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 }
+
 /// Lightweight reconnect banner.
 class _ReconnectBanner extends ConsumerWidget {
   const _ReconnectBanner();
@@ -189,8 +187,9 @@ Widget _buildSidebar(
                         tab.icon,
                         color: isSelected
                             ? tresorAccent
-                            : theme.colorScheme.onSurface
-                                .withValues(alpha: 0.6),
+                            : theme.colorScheme.onSurface.withValues(
+                                alpha: 0.6,
+                              ),
                         size: 22,
                       ),
                       title: Text(
@@ -357,10 +356,7 @@ Widget _buildMobileModeToggle(
 class _DashboardDesktopLayout extends ConsumerStatefulWidget {
   final StatefulNavigationShell? navigationShell;
 
-  _DashboardDesktopLayout({
-    required this.navigationShell,
-    super.key,
-  });
+  _DashboardDesktopLayout({required this.navigationShell, super.key});
 
   @override
   ConsumerState<_DashboardDesktopLayout> createState() =>
@@ -383,14 +379,19 @@ class _DashboardDesktopLayoutState
             child: Row(
               children: [
                 _buildSidebar(
-                  context, ref, connection, localMode,
-                  widget.navigationShell!.currentIndex, widget.navigationShell,
+                  context,
+                  ref,
+                  connection,
+                  localMode,
+                  widget.navigationShell!.currentIndex,
+                  widget.navigationShell,
                 ),
                 Container(
                   width: 1,
                   margin: const EdgeInsets.symmetric(vertical: 16),
-                  color: theme.colorScheme.surfaceContainerHighest
-                      .withValues(alpha: 0.3),
+                  color: theme.colorScheme.surfaceContainerHighest.withValues(
+                    alpha: 0.3,
+                  ),
                 ),
                 if (widget.navigationShell != null)
                   Expanded(child: widget.navigationShell!),
@@ -407,10 +408,7 @@ class _DashboardDesktopLayoutState
 class _DashboardTabletLayout extends ConsumerStatefulWidget {
   final StatefulNavigationShell? navigationShell;
 
-  _DashboardTabletLayout({
-    required this.navigationShell,
-    super.key,
-  });
+  _DashboardTabletLayout({required this.navigationShell, super.key});
 
   @override
   ConsumerState<_DashboardTabletLayout> createState() =>
@@ -458,14 +456,19 @@ class _DashboardTabletLayoutState
               children: [
                 if (_sidebarOpen) ...[
                   _buildSidebar(
-                    context, ref, connection, localMode,
-                    currentIndex, widget.navigationShell,
+                    context,
+                    ref,
+                    connection,
+                    localMode,
+                    currentIndex,
+                    widget.navigationShell,
                   ),
                   Container(
                     width: 1,
                     margin: const EdgeInsets.symmetric(vertical: 16),
-                    color: theme.colorScheme.surfaceContainerHighest
-                        .withValues(alpha: 0.3),
+                    color: theme.colorScheme.surfaceContainerHighest.withValues(
+                      alpha: 0.3,
+                    ),
                   ),
                 ],
                 if (widget.navigationShell != null)
@@ -483,10 +486,7 @@ class _DashboardTabletLayoutState
 class _DashboardMobileLayout extends ConsumerStatefulWidget {
   final StatefulNavigationShell? navigationShell;
 
-  _DashboardMobileLayout({
-    required this.navigationShell,
-    super.key,
-  });
+  _DashboardMobileLayout({required this.navigationShell, super.key});
 
   @override
   ConsumerState<_DashboardMobileLayout> createState() =>

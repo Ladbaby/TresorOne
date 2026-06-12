@@ -53,9 +53,7 @@ class LogEntry {
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
-    return other is LogEntry &&
-        other.id == id &&
-        other.timestamp == timestamp;
+    return other is LogEntry && other.id == id && other.timestamp == timestamp;
   }
 
   @override

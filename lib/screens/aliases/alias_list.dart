@@ -27,8 +27,7 @@ class _AliasListScreenState extends ConsumerState<AliasListScreen> {
   @override
   void initState() {
     super.initState();
-    Future.microtask(
-        () => ref.read(aliasesProvider.notifier).refresh());
+    Future.microtask(() => ref.read(aliasesProvider.notifier).refresh());
   }
 
   @override
@@ -103,7 +102,11 @@ class _AliasGroupCard extends ConsumerWidget {
   final AliasGroup group;
   final int groupIndex;
 
-  const _AliasGroupCard({super.key, required this.group, required this.groupIndex});
+  const _AliasGroupCard({
+    super.key,
+    required this.group,
+    required this.groupIndex,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

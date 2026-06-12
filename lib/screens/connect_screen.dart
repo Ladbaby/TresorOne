@@ -82,9 +82,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
                   Text(
                     'LLM Gateway Admin',
                     style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurface.withValues(
-                        alpha: 0.6,
-                      ),
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
                     ),
                     textAlign: TextAlign.center,
                   ),
@@ -151,11 +149,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
         padding: const EdgeInsets.all(20),
         child: Column(
           children: [
-            Icon(
-              Icons.download_rounded,
-              size: 48,
-              color: tresorAccent,
-            ),
+            Icon(Icons.download_rounded, size: 48, color: tresorAccent),
             const SizedBox(height: 12),
             Text(
               'Local Mode',
@@ -233,9 +227,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
                         SizedBox(
                           width: 18,
                           height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                          ),
+                          child: CircularProgressIndicator(strokeWidth: 2),
                         ),
                         const SizedBox(width: 8),
                         const Text('Setting up…'),
@@ -258,11 +250,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Icon(
-              Icons.cloud_outlined,
-              size: 48,
-              color: tresorAccent,
-            ),
+            Icon(Icons.cloud_outlined, size: 48, color: tresorAccent),
             const SizedBox(height: 12),
             Text(
               'Remote Connection',
@@ -377,9 +365,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
                         SizedBox(
                           width: 18,
                           height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                          ),
+                          child: CircularProgressIndicator(strokeWidth: 2),
                         ),
                         SizedBox(width: 8),
                         Text('Connecting…'),
@@ -465,9 +451,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
       if (password.isNotEmpty) {
         final authService = AuthService(client);
         final token = await authService.login(password);
-        await ref
-            .read(connectionNotifierProvider.notifier)
-            .setToken(token);
+        await ref.read(connectionNotifierProvider.notifier).setToken(token);
       }
 
       // Save to known remotes on successful connection
@@ -514,10 +498,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
       // Update connection config
       await ref
           .read(connectionNotifierProvider.notifier)
-          .connectRemote(
-            endpoint: remote.endpoint,
-            adminPassword: password,
-          );
+          .connectRemote(endpoint: remote.endpoint, adminPassword: password);
 
       // Update API client base URL
       final conn = ref.read(connectionNotifierProvider);
@@ -528,9 +509,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
       if (password != null && password.isNotEmpty) {
         final authService = AuthService(client);
         final token = await authService.login(password);
-        await ref
-            .read(connectionNotifierProvider.notifier)
-            .setToken(token);
+        await ref.read(connectionNotifierProvider.notifier).setToken(token);
       }
 
       // Update last_connected timestamp
@@ -620,10 +599,7 @@ class _PasswordField extends StatefulWidget {
   final TextEditingController controller;
   final ValueChanged<String>? onFieldSubmitted;
 
-  const _PasswordField({
-    required this.controller,
-    this.onFieldSubmitted,
-  });
+  const _PasswordField({required this.controller, this.onFieldSubmitted});
 
   @override
   State<_PasswordField> createState() => _PasswordFieldState();

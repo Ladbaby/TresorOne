@@ -175,7 +175,11 @@ log_level: info
     // Spawn process (tresor run --config) — redirect output to avoid buffering issues
     if (_binaryPath == null) throw Exception('Tresor binary not downloaded');
     _processOutput.clear();
-    _process = await Process.start(_binaryPath!, ['run', '--config', configPath]);
+    _process = await Process.start(_binaryPath!, [
+      'run',
+      '--config',
+      configPath,
+    ]);
 
     _processRunning = true;
 

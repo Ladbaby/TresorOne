@@ -21,8 +21,7 @@ class _PluginListScreenState extends ConsumerState<PluginListScreen> {
   @override
   void initState() {
     super.initState();
-    Future.microtask(
-        () => ref.read(pluginsProvider.notifier).refresh());
+    Future.microtask(() => ref.read(pluginsProvider.notifier).refresh());
   }
 
   @override

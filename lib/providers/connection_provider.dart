@@ -76,6 +76,7 @@ class ConnectionNotifier extends _$ConnectionNotifier {
       // apiClientProvider not available in test context
     }
   }
+
   Future<void> loadPersisted() async {
     final prefs = await SharedPreferences.getInstance();
     final configJson = prefs.getString(_configKey);
@@ -133,7 +134,8 @@ class ConnectionNotifier extends _$ConnectionNotifier {
         }
       }
 
-      final verified = activeToken != null && await _verifyConnection(config, activeToken);
+      final verified =
+          activeToken != null && await _verifyConnection(config, activeToken);
       if (verified) {
         state = ConnectionState(
           config: config,
@@ -161,9 +163,7 @@ class ConnectionNotifier extends _$ConnectionNotifier {
     try {
       // First check: is the daemon reachable at all?
       final healthResponse = await http
-          .get(
-            Uri.parse('${config.baseUrl}${Constants.apiHealth}'),
-          )
+          .get(Uri.parse('${config.baseUrl}${Constants.apiHealth}'))
           .timeout(Constants.startupVerifyTimeout);
       if (healthResponse.statusCode != 200) return false;
 

@@ -28,9 +28,11 @@ class RemoteConnectionHistory extends _$RemoteConnectionHistory {
       final prefs = await SharedPreferences.getInstance();
       final jsonList = prefs.getStringList(_prefsKey) ?? [];
       final remotes = jsonList
-          .map((jsonStr) => RemoteConfig.fromJson(
-                jsonDecode(jsonStr) as Map<String, dynamic>,
-              ))
+          .map(
+            (jsonStr) => RemoteConfig.fromJson(
+              jsonDecode(jsonStr) as Map<String, dynamic>,
+            ),
+          )
           .toList();
       state = AsyncValue.data(remotes);
     } catch (e, st) {
@@ -54,7 +56,9 @@ class RemoteConnectionHistory extends _$RemoteConnectionHistory {
   /// New remotes are prepended. Excess entries beyond [_maxRemotes] are dropped.
   Future<void> addOrUpdate(RemoteConfig remote) async {
     final current = state.value ?? [];
-    final existingIndex = current.indexWhere((r) => r.endpoint == remote.endpoint);
+    final existingIndex = current.indexWhere(
+      (r) => r.endpoint == remote.endpoint,
+    );
 
     List<RemoteConfig> updated;
     if (existingIndex >= 0) {
@@ -71,10 +75,7 @@ class RemoteConnectionHistory extends _$RemoteConnectionHistory {
     } else {
       // Brand new remote
       updated = List<RemoteConfig>.from(current);
-      updated.insert(
-        0,
-        remote.copyWith(lastConnectedAt: DateTime.now()),
-      );
+      updated.insert(0, remote.copyWith(lastConnectedAt: DateTime.now()));
     }
 
     // Trim to max

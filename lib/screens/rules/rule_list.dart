@@ -26,8 +26,7 @@ class _RuleListScreenState extends ConsumerState<RuleListScreen> {
   @override
   void initState() {
     super.initState();
-    Future.microtask(
-        () => ref.read(rulesProvider.notifier).refresh());
+    Future.microtask(() => ref.read(rulesProvider.notifier).refresh());
   }
 
   @override
@@ -156,10 +155,8 @@ class _RuleList extends ConsumerWidget {
                               color: tresorAccent,
                             ),
                             tooltip: 'Edit',
-                            onPressed: () => context.push(
-                              '/rules/${rule.id}',
-                              extra: rule,
-                            ),
+                            onPressed: () =>
+                                context.push('/rules/${rule.id}', extra: rule),
                             visualDensity: VisualDensity.compact,
                           ),
                           IconButton(

@@ -23,7 +23,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   void initState() {
     super.initState();
     Future.microtask(
-        () => ref.read(runtimeConfigNotifierProvider.notifier).refresh());
+      () => ref.read(runtimeConfigNotifierProvider.notifier).refresh(),
+    );
   }
 
   @override
@@ -386,7 +387,10 @@ class _ServerInfo extends ConsumerWidget {
               value: config.proxyMode.toUpperCase(),
             ),
             const SizedBox(height: 4),
-            _InfoRow(label: 'Log Level', value: (config.logLevel ?? 'info').toUpperCase()),
+            _InfoRow(
+              label: 'Log Level',
+              value: (config.logLevel ?? 'info').toUpperCase(),
+            ),
             const SizedBox(height: 4),
             _InfoRow(
               label: 'Auth Enabled',

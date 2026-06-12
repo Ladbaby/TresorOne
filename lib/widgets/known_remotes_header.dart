@@ -17,11 +17,7 @@ class KnownRemotesHeader extends ConsumerWidget {
   final double? iconSize;
   final EdgeInsets? padding;
 
-  KnownRemotesHeader({
-    super.key,
-    this.iconSize,
-    this.padding,
-  });
+  KnownRemotesHeader({super.key, this.iconSize, this.padding});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -94,8 +90,9 @@ class KnownRemotesHeader extends ConsumerWidget {
         final currentEndpoint =
             connection.config.endpoint ?? connection.config.baseUrl;
 
-        final otherRemotes =
-            remotes.where((r) => r.endpoint != currentEndpoint).toList();
+        final otherRemotes = remotes
+            .where((r) => r.endpoint != currentEndpoint)
+            .toList();
 
         if (otherRemotes.isEmpty) {
           // No other remotes to switch to — show a simple info dialog
@@ -134,8 +131,7 @@ class KnownRemotesHeader extends ConsumerWidget {
       },
     );
   }
-
- }
+}
 
 /// Dialog listing known remotes for quick switching.
 class _RemotesDialog extends StatelessWidget {
@@ -182,16 +178,18 @@ class _RemotesDialog extends StatelessWidget {
             const Divider(height: 1),
             const SizedBox(height: 4),
             // Other remotes (tappable)
-            ...otherRemotes.map((remote) => Padding(
-                  key: ValueKey(remote.endpoint),
-                  padding: const EdgeInsets.symmetric(vertical: 2),
-                  child: _RemoteListTile(
-                    remote: remote,
-                    isCurrent: false,
-                    theme: theme,
-                    onTap: () => _handleRemoteTap(context, ref, remote),
-                  ),
-                )),
+            ...otherRemotes.map(
+              (remote) => Padding(
+                key: ValueKey(remote.endpoint),
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: _RemoteListTile(
+                  remote: remote,
+                  isCurrent: false,
+                  theme: theme,
+                  onTap: () => _handleRemoteTap(context, ref, remote),
+                ),
+              ),
+            ),
           ],
         ),
       ),
@@ -292,9 +290,7 @@ class _RemoteListTile extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: isCurrent
-              ? tresorAccent.withValues(alpha: 0.1)
-              : null,
+          color: isCurrent ? tresorAccent.withValues(alpha: 0.1) : null,
           borderRadius: BorderRadius.circular(8),
         ),
         child: Row(
@@ -326,8 +322,7 @@ class _RemoteListTile extends StatelessWidget {
                   Text(
                     remote.endpoint,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurface
-                          .withValues(alpha: 0.5),
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

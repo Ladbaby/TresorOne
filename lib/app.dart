@@ -272,8 +272,9 @@ class TresorApp extends StatelessWidget {
         } else if (themeMode == ThemeMode.light) {
           activeTheme = lightTheme;
         } else {
-          activeTheme = WidgetsBinding.instance.platformDispatcher
-                  .platformBrightness == Brightness.dark
+          activeTheme =
+              WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+                  Brightness.dark
               ? darkTheme
               : lightTheme;
         }
