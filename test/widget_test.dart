@@ -8,9 +8,9 @@ import 'package:tresor_one/main.dart';
 
 void main() {
   testWidgets('app launches smoke test', (WidgetTester tester) async {
-    await tester.pumpWidget(const ProviderScope(
-      child: AppInitializer(child: TresorApp()),
-    ));
+    await tester.pumpWidget(
+      const ProviderScope(child: AppInitializer(child: TresorApp())),
+    );
 
     // Verify that the app shows the Tresor One branding.
     expect(find.text('Tresor One'), findsOneWidget);

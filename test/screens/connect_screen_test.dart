@@ -39,7 +39,9 @@ void main() {
       expect(find.text('Connect'), findsOneWidget);
     });
 
-    testWidgets('switching back to default shows local mode card', (tester) async {
+    testWidgets('switching back to default shows local mode card', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         const ProviderScope(child: MaterialApp(home: ConnectScreen())),
       );
@@ -77,10 +79,7 @@ void main() {
       await tester.pump();
 
       // Clear endpoint field
-      final endpointField = find.widgetWithText(
-        TextFormField,
-        'Endpoint',
-      );
+      final endpointField = find.widgetWithText(TextFormField, 'Endpoint');
       await tester.enterText(endpointField, '');
       await tester.pump();
 
@@ -102,10 +101,7 @@ void main() {
       await tester.pump();
 
       // Enter endpoint without protocol
-      final endpointField = find.widgetWithText(
-        TextFormField,
-        'Endpoint',
-      );
+      final endpointField = find.widgetWithText(TextFormField, 'Endpoint');
       await tester.enterText(endpointField, 'myserver:8080');
       await tester.pump();
 
@@ -126,14 +122,8 @@ void main() {
       await tester.pump();
 
       // Enter valid endpoint
-      final endpointField = find.widgetWithText(
-        TextFormField,
-        'Endpoint',
-      );
-      await tester.enterText(
-        endpointField,
-        'http://192.168.1.1:11510',
-      );
+      final endpointField = find.widgetWithText(TextFormField, 'Endpoint');
+      await tester.enterText(endpointField, 'http://192.168.1.1:11510');
       await tester.pump();
 
       // The error message should not appear
@@ -151,14 +141,8 @@ void main() {
       await tester.pump();
 
       // Enter valid HTTPS endpoint
-      final endpointField = find.widgetWithText(
-        TextFormField,
-        'Endpoint',
-      );
-      await tester.enterText(
-        endpointField,
-        'https://my-server.com:443',
-      );
+      final endpointField = find.widgetWithText(TextFormField, 'Endpoint');
+      await tester.enterText(endpointField, 'https://my-server.com:443');
       await tester.pump();
 
       expect(

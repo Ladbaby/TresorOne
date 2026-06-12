@@ -26,8 +26,7 @@ class _DownstreamListScreenState extends ConsumerState<DownstreamListScreen> {
   void initState() {
     super.initState();
     // Load once, not on every build, to avoid infinite refresh loops
-    Future.microtask(
-        () => ref.read(downstreamsProvider.notifier).refresh());
+    Future.microtask(() => ref.read(downstreamsProvider.notifier).refresh());
   }
 
   @override

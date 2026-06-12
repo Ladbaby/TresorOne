@@ -33,9 +33,7 @@ void main() {
     test('connectRemote updates config and clears token', () {
       container
           .read(connectionNotifierProvider.notifier)
-          .connectRemote(
-            endpoint: 'https://192.168.1.1:8080',
-          );
+          .connectRemote(endpoint: 'https://192.168.1.1:8080');
 
       final state = container.read(connectionNotifierProvider);
 
@@ -65,9 +63,7 @@ void main() {
 
     test('ConnectionConfig.baseUrl builds correct URL', () {
       // With endpoint set, baseUrl uses endpoint directly
-      final config = ConnectionConfig.remote(
-        endpoint: 'https://10.0.0.1:8080',
-      );
+      final config = ConnectionConfig.remote(endpoint: 'https://10.0.0.1:8080');
 
       expect(config.baseUrl, 'https://10.0.0.1:8080');
       expect(config.host, '10.0.0.1');
@@ -129,17 +125,12 @@ void main() {
         adminPassword: 'test-pass',
       );
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-        'connection_config',
-        jsonEncode(config.toJson()),
-      );
+      await prefs.setString('connection_config', jsonEncode(config.toJson()));
       await prefs.setString('auth_token', 'stale-token');
 
       // loadPersisted should verify the connection.
       // Since no daemon is running on 11510, verification should fail.
-      await container
-          .read(connectionNotifierProvider.notifier)
-          .loadPersisted();
+      await container.read(connectionNotifierProvider.notifier).loadPersisted();
 
       final state = container.read(connectionNotifierProvider);
 
@@ -161,15 +152,10 @@ void main() {
         adminPassword: 'local-pass',
       );
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-        'connection_config',
-        jsonEncode(config.toJson()),
-      );
+      await prefs.setString('connection_config', jsonEncode(config.toJson()));
       await prefs.setString('auth_token', 'local-pass');
 
-      await container
-          .read(connectionNotifierProvider.notifier)
-          .loadPersisted();
+      await container.read(connectionNotifierProvider.notifier).loadPersisted();
 
       final state = container.read(connectionNotifierProvider);
 
@@ -179,38 +165,38 @@ void main() {
       expect(state.config.isLocalMode, isTrue);
     });
 
-    test('loadPersisted with remote config and missing token tries login', () async {
-      // Persist a remote config with adminPassword but no token
-      // (simulates a previous session where disconnect() removed the token)
-      final config = ConnectionConfig(
-        host: '127.0.0.1',
-        port: 11510,
-        isLocalMode: false,
-        adminPassword: 'test-pass',
-        endpoint: 'http://127.0.0.1:11510',
-      );
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-        'connection_config',
-        jsonEncode(config.toJson()),
-      );
-      // No token persisted - simulates token being cleared by disconnect()
+    test(
+      'loadPersisted with remote config and missing token tries login',
+      () async {
+        // Persist a remote config with adminPassword but no token
+        // (simulates a previous session where disconnect() removed the token)
+        final config = ConnectionConfig(
+          host: '127.0.0.1',
+          port: 11510,
+          isLocalMode: false,
+          adminPassword: 'test-pass',
+          endpoint: 'http://127.0.0.1:11510',
+        );
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('connection_config', jsonEncode(config.toJson()));
+        // No token persisted - simulates token being cleared by disconnect()
 
-      await container
-          .read(connectionNotifierProvider.notifier)
-          .loadPersisted();
+        await container
+            .read(connectionNotifierProvider.notifier)
+            .loadPersisted();
 
-      final state = container.read(connectionNotifierProvider);
+        final state = container.read(connectionNotifierProvider);
 
-      // Should be disconnected because:
-      // 1. No persisted token
-      // 2. Login attempt fails (no daemon running)
-      // 3. Verification fails
-      expect(state.isConnected, isFalse);
-      expect(state.token, isNull);
-      // Config should be preserved for later reconnection
-      expect(state.config.host, '127.0.0.1');
-      expect(state.config.endpoint, 'http://127.0.0.1:11510');
-    });
+        // Should be disconnected because:
+        // 1. No persisted token
+        // 2. Login attempt fails (no daemon running)
+        // 3. Verification fails
+        expect(state.isConnected, isFalse);
+        expect(state.token, isNull);
+        // Config should be preserved for later reconnection
+        expect(state.config.host, '127.0.0.1');
+        expect(state.config.endpoint, 'http://127.0.0.1:11510');
+      },
+    );
   });
 }
