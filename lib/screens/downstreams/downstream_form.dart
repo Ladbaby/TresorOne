@@ -41,7 +41,7 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
   final List<String> _modelIds = [];
 
   // Known API format options
-  static const _formatOptions = ['openai', 'anthropic'];
+  static const _formatOptions = ['openai', 'anthropic', 'openai_responses'];
 
   @override
   void initState() {

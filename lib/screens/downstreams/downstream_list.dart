@@ -235,9 +235,10 @@ class _DownstreamCard extends ConsumerWidget {
   Color _formatColor(String format, ThemeData theme) {
     switch (format.toLowerCase()) {
       case 'openai':
-        return const Color(0xFF06C755);
+      case 'openai_responses':
+        return const Color(0xFF000000);
       case 'anthropic':
-        return const Color(0xFF9146FF);
+        return const Color(0xFFd97757);
       default:
         return theme.colorScheme.primary;
     }
