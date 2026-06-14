@@ -52,6 +52,7 @@ class LocalModeState {
 @riverpod
 class LocalModeNotifier extends _$LocalModeNotifier {
   LocalModeService? _service;
+  bool _stopping = false;
 
   @override
   LocalModeState build() {
@@ -166,10 +167,42 @@ class LocalModeNotifier extends _$LocalModeNotifier {
     }
   }
 
+  /// Stop the local daemon process only (does not disconnect the connection).
+  /// Used by the dashboard mode toggle so it can set the new remote config
+  /// directly without an intermediate disconnected state.
+  Future<void> stopDaemon() async {
+    if (_stopping) return;
+    _stopping = true;
+    try {
+      final service = _ensureService();
+      await service.stop();
+      state = LocalModeState(
+        isRunning: false,
+        isStarting: false,
+        isDownloading: false,
+        downloadProgress: state.downloadProgress,
+        hasBinary: state.hasBinary,
+      );
+    } catch (e) {
+      state = LocalModeState(
+        isRunning: false,
+        isStarting: false,
+        isDownloading: false,
+        downloadProgress: state.downloadProgress,
+        hasBinary: state.hasBinary,
+        error: e.toString(),
+      );
+    } finally {
+      _stopping = false;
+    }
+  }
+
   /// Stop the local daemon.
   Future<void> stop() async {
-    final service = _ensureService();
+    if (_stopping) return;
+    _stopping = true;
     try {
+      final service = _ensureService();
       await service.stop();
       state = LocalModeState(
         isRunning: false,
@@ -189,6 +222,8 @@ class LocalModeNotifier extends _$LocalModeNotifier {
         hasBinary: state.hasBinary,
         error: e.toString(),
       );
+    } finally {
+      _stopping = false;
     }
   }
 

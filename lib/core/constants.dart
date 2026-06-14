@@ -41,4 +41,8 @@ class Constants {
   /// Tresor GitHub releases web URL (for display in UI, e.g. About screen)
   static const String githubReleases =
       'https://github.com/Ladbaby/Tresor/releases';
+
+  /// Tresor example config URL (downloaded for local mode setup)
+  static const String tresorConfigExample =
+      'https://raw.githubusercontent.com/Ladbaby/Tresor/main/config.example.yaml';
 }
