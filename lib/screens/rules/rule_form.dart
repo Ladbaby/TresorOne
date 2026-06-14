@@ -62,7 +62,13 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
   late final List<PipelineStep> _steps;
 
   // Common format options
-  static const _formatOptions = ['openai', 'anthropic', 'ollama', 'lmstudio'];
+  static const _formatOptions = [
+    'openai',
+    'anthropic',
+    'openai_responses',
+    'ollama',
+    'lmstudio',
+  ];
 
   @override
   void initState() {
