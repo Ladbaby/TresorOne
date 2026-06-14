@@ -22,18 +22,18 @@ class AboutScreen extends ConsumerWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // App icon / logo placeholder
+              // App logo
               Container(
                 width: 80,
                 height: 80,
                 decoration: BoxDecoration(
-                  color: tresorAccent.withOpacity(0.12),
+                  color: tresorAccent.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(20),
                 ),
-                child: Icon(
-                  Icons.security_outlined,
-                  size: 48,
-                  color: tresorAccent,
+                child: Image.asset(
+                  'assets/images/logo_TresorOne.png',
+                  width: 48,
+                  height: 48,
                 ),
               ),
               const SizedBox(height: 24),

@@ -1,14 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:window_manager/window_manager.dart';
 
 import 'app.dart';
 import 'providers/connection_provider.dart';
 import 'providers/local_mode_provider.dart';
 import 'providers/remote_connection_history_provider.dart';
 import 'providers/theme_provider.dart';
+import 'widgets/system_tray_widget.dart';
 
-void main() {
-  runApp(const ProviderScope(child: AppInitializer(child: TresorApp())));
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await windowManager.ensureInitialized();
+  await windowManager.setPreventClose(true);
+
+  runApp(
+    const ProviderScope(
+      child: SystemTrayWidget(child: AppInitializer(child: TresorApp())),
+    ),
+  );
 }
 
 /// Application widget that initializes providers on startup.
