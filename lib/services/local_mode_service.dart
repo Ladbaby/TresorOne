@@ -6,7 +6,6 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:gzip/gzip.dart';
 import 'package:http/http.dart' as http;
-import 'package:path_provider/path_provider.dart';
 
 import '../core/constants.dart';
 
@@ -16,7 +15,29 @@ class LocalModeService {
 
   LocalModeService(this._client);
 
-  String? _binaryPath;
+  /// Tresor installation directory: TresorOne executable dir / Tresor/
+  String? _tresorDir;
+  String? get tresorDir => _tresorDir;
+
+  /// Returns the Tresor directory path, creating it if needed.
+  Future<String> _ensureTresorDir() async {
+    if (_tresorDir != null) return _tresorDir!;
+    _tresorDir = '${_appDir.path}/Tresor';
+    final dir = Directory(_tresorDir!);
+    if (!await dir.exists()) {
+      await dir.create(recursive: true);
+    }
+    return _tresorDir!;
+  }
+
+  /// Returns the directory containing the TresorOne executable.
+  Directory get _appDir => Directory(Platform.resolvedExecutable).parent;
+
+  String? get _binaryPath {
+    final dir = _tresorDir ?? '';
+    return Platform.isWindows ? '$dir/tresor.exe' : '$dir/tresor';
+  }
+
   Process? _process;
   bool _processRunning = false;
   int? _port;
@@ -34,20 +55,17 @@ class LocalModeService {
 
   /// Check if the binary has been downloaded.
   Future<bool> checkBinaryExists() async {
-    final dir = await getApplicationDocumentsDirectory();
-    final binaryName = Platform.isWindows ? 'tresor.exe' : 'tresor';
-    return File('${dir.path}/$binaryName').exists();
+    return File(_binaryPath!).exists();
   }
 
   /// Download the Tresor binary for the current platform.
   Future<String> download({required double Function(double) onProgress}) async {
-    final dir = await getApplicationDocumentsDirectory();
+    final tresorDir = await _ensureTresorDir();
     final binaryName = Platform.isWindows ? 'tresor.exe' : 'tresor';
-    final targetPath = '${dir.path}/$binaryName';
+    final targetPath = '$tresorDir/$binaryName';
 
     // Skip if already downloaded
     if (await File(targetPath).exists()) {
-      _binaryPath = targetPath;
       if (!Platform.isWindows) {
         await Process.run('chmod', ['+x', targetPath]);
       }
@@ -57,7 +75,7 @@ class LocalModeService {
 
     // Find the correct download URL via GitHub API
     final platform = _platformName();
-    final arch = await _unixArch();
+    final arch = Platform.isWindows ? 'amd64' : await _unixArch();
     final assetPattern = '$platform-$arch';
     final apiUrl = Uri.parse('${Constants.githubReleasesApi}/latest');
     final releaseResp = await _client.get(apiUrl);
@@ -106,7 +124,6 @@ class LocalModeService {
       await Process.run('chmod', ['+x', targetPath]);
     }
 
-    _binaryPath = targetPath;
     onProgress(1.0);
     return targetPath;
   }
@@ -152,28 +169,57 @@ class LocalModeService {
     }
   }
 
+  /// Download the example config from GitHub.
+  Future<String> _downloadConfig() async {
+    final resp = await _client.get(Uri.parse(Constants.tresorConfigExample));
+    if (resp.statusCode != 200) {
+      throw Exception('Failed to download config: HTTP ${resp.statusCode}');
+    }
+    return resp.body;
+  }
+
   /// Generate a config YAML and start the daemon.
   Future<void> start() async {
     if (isRunning) return;
 
-    final dir = await getApplicationDocumentsDirectory();
+    final tresorDir = await _ensureTresorDir();
 
     // Find an available port
     _port = await _findAvailablePort(11510);
     _adminPassword = _generatePassword();
 
+    final configPath = '$tresorDir/tresor_local.yaml';
+
+    // Only download config from GitHub if it doesn't already exist locally.
+    // If it exists, reuse it — only substitute dynamic values.
+    String configContent;
+    if (await File(configPath).exists()) {
+      configContent = await File(configPath).readAsString();
+    } else {
+      configContent = await _downloadConfig();
+    }
+    // Substitute the bind address, admin password, and db path
+    configContent = configContent
+        .replaceAllMapped(
+          RegExp(r'^(bind_addr\s*:\s*\S+)', multiLine: true),
+          (m) => 'bind_addr: 127.0.0.1:$_port',
+        )
+        .replaceAllMapped(
+          RegExp(r'^(admin_password\s*:\s*\S+)', multiLine: true),
+          (m) => 'admin_password: $_adminPassword',
+        )
+        .replaceAllMapped(
+          RegExp(r'^(db_path\s*:\s*\S+)', multiLine: true),
+          (m) => 'db_path: $tresorDir/tresor_local.db',
+        );
+
     // Write config
-    final configPath = '${dir.path}/tresor_local.yaml';
-    await File(configPath).writeAsString('''
-bind_addr: 127.0.0.1:$_port
-admin_password: $_adminPassword
-db_path: ${dir.path}/tresor_local.db
-proxy_mode: auto
-log_level: info
-''');
+    await File(configPath).writeAsString(configContent);
 
     // Spawn process (tresor run --config) — redirect output to avoid buffering issues
-    if (_binaryPath == null) throw Exception('Tresor binary not downloaded');
+    if (!await File(_binaryPath!).exists()) {
+      throw Exception('Tresor binary not downloaded');
+    }
     _processOutput.clear();
     _process = await Process.start(_binaryPath!, [
       'run',
@@ -199,34 +245,39 @@ log_level: info
 
   /// Stop the daemon gracefully.
   Future<void> stop() async {
-    if (_process == null) return;
-
-    if (Platform.isWindows) {
-      await Process.run('taskkill', ['/PID', '${_process!.pid}']);
-    } else {
-      _process!.kill(ProcessSignal.sigterm);
+    if (_process == null) {
+      _processRunning = false;
+      return;
     }
 
-    // Wait up to 5s for graceful shutdown
+    if (Platform.isWindows) {
+      // taskkill /F is synchronous — Process.run waits for it to complete.
+      // After it returns, the process is guaranteed to be dead.
+      await Process.run('taskkill', ['/F', '/PID', '${_process!.pid}']);
+      _processRunning = false;
+      _process = null;
+      return;
+    }
+
+    // Unix: send SIGTERM for graceful shutdown
+    _process!.kill(ProcessSignal.sigterm);
+
+    // Wait up to 5s for process to exit
     for (var i = 0; i < 50; i++) {
       await Future.delayed(const Duration(milliseconds: 100));
       try {
-        final exitCode = await _process!.exitCode;
-        if (exitCode < 0) {
-          _processRunning = false;
-          return;
-        }
+        await _process!.exitCode;
+        // Future resolved → process has exited
+        _processRunning = false;
+        _process = null;
+        return;
       } catch (_) {
         // Still running
       }
     }
 
-    // Force kill
-    if (Platform.isWindows) {
-      await Process.run('taskkill', ['/F', '/PID', '${_process!.pid}']);
-    } else {
-      _process!.kill(ProcessSignal.sigkill);
-    }
+    // Force kill if graceful shutdown timed out
+    _process!.kill(ProcessSignal.sigkill);
     _processRunning = false;
     _process = null;
   }

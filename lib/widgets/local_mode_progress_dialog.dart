@@ -23,9 +23,9 @@ class LocalModeProgressDialog extends ConsumerWidget {
     // Deferred via [Future.microtask] to avoid "modifying a provider while
     // the widget tree was building" errors.
     if (!state.isDownloading &&
-        state.downloadProgress < 1.0 &&
         state.error == null &&
-        !state.isStarting) {
+        !state.isStarting &&
+        !state.isRunning) {
       Future.microtask(() {
         if (state.hasBinary) {
           localModeNotifier.start();
