@@ -11,6 +11,11 @@ import '../models/connection_config.dart';
 import '../services/auth_service.dart';
 import 'api_client_provider.dart';
 import 'log_provider.dart';
+import 'downstream_provider.dart';
+import 'alias_provider.dart';
+import 'rule_provider.dart';
+import 'plugin_provider.dart';
+import 'config_provider.dart';
 
 part 'connection_provider.g.dart';
 
@@ -77,6 +82,37 @@ class ConnectionNotifier extends _$ConnectionNotifier {
     }
   }
 
+  /// Refresh all data providers after a connection is established.
+  ///
+  /// Data providers are [Riverpod(keepAlive: true)] with [build] returning
+  /// [AsyncValue.loading]. Their [refresh] methods check [isConnected]
+  /// before fetching. Calling refresh here ensures data starts loading
+  /// immediately after login, even if no screen is actively watching the
+  /// provider yet.
+  ///
+  /// Deferred via [Future.microtask] to avoid "modifying a provider while
+  /// the widget tree was building" errors when called from [loadPersisted]
+  /// (runs inside postFrameCallback).
+  void _refreshDataProviders() {
+    Future.microtask(() {
+      try {
+        ref.read(downstreamsProvider.notifier).refresh();
+      } catch (_) {}
+      try {
+        ref.read(aliasesProvider.notifier).refresh();
+      } catch (_) {}
+      try {
+        ref.read(rulesProvider.notifier).refresh();
+      } catch (_) {}
+      try {
+        ref.read(pluginsProvider.notifier).refresh();
+      } catch (_) {}
+      try {
+        ref.read(runtimeConfigNotifierProvider.notifier).refresh();
+      } catch (_) {}
+    });
+  }
+
   Future<void> loadPersisted() async {
     final prefs = await SharedPreferences.getInstance();
     final configJson = prefs.getString(_configKey);
@@ -97,6 +133,7 @@ class ConnectionNotifier extends _$ConnectionNotifier {
         if (token != null) {
           _startHealthCheck();
           _updateApiClientToken(token);
+          _refreshDataProviders();
         }
         return;
       }
@@ -145,12 +182,19 @@ class ConnectionNotifier extends _$ConnectionNotifier {
         _startJwtRefresh();
         _startHealthCheck();
         _updateApiClientToken(activeToken);
+        // Refresh data providers now that connection is established
+        _refreshDataProviders();
         // Persist the freshly obtained token
         await prefs.setString(_tokenKey, activeToken);
       } else {
-        // Token is stale or daemon is unreachable - disconnect
-        state = ConnectionState.disconnected(config: config);
-        // Clean up the stale persisted token
+        // Token is stale or daemon is unreachable — reset to default
+        // disconnected state and clear the persisted config so we don't
+        // re-attempt verification of the same dead connection on every
+        // app restart. The user can reconnect via the connect screen.
+        state = ConnectionState.disconnected(
+          config: const ConnectionConfig(host: '127.0.0.1', port: 11510),
+        );
+        await prefs.remove(_configKey);
         await prefs.remove(_tokenKey);
       }
     }
@@ -220,6 +264,8 @@ class ConnectionNotifier extends _$ConnectionNotifier {
     _startHealthCheck();
     // Update the cached API client token
     _updateApiClientToken(token);
+    // Refresh data providers now that connection is established
+    _refreshDataProviders();
   }
 
   /// Refresh token via the auth service.
@@ -288,21 +334,22 @@ class ConnectionNotifier extends _$ConnectionNotifier {
     _startHealthCheck();
     // Update the cached API client token and base URL
     _updateApiClientToken(adminPassword);
+    // Refresh data providers now that local connection is established
+    _refreshDataProviders();
     // No JWT refresh timer for local mode (no JWT tokens)
   }
 
-  /// Switch back to remote mode config.
+  /// Switch back to a clean remote-mode default config.
+  /// Does NOT copy the current (local) config, which would create a garbage
+  /// config pointing to 127.0.0.1:11510 with the local admin password.
   Future<void> switchToRemote() async {
     _stopJwtRefresh();
     _stopHealthCheck();
     state = ConnectionState.disconnected(
-      config: ConnectionConfig(
-        host: state.config.host,
-        port: state.config.port,
-        useTls: state.config.useTls,
-        adminPassword: state.config.adminPassword,
+      config: const ConnectionConfig(
+        host: '127.0.0.1',
+        port: 11510,
         isLocalMode: false,
-        endpoint: state.config.endpoint,
       ),
     );
     await _persist();

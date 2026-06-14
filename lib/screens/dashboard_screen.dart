@@ -291,8 +291,8 @@ Future<void> _switchToRemote(BuildContext context, WidgetRef ref) async {
   );
   if (!confirmed) return;
 
-  ref.read(localModeNotifierProvider.notifier).stop();
-  ref.read(connectionNotifierProvider.notifier).switchToRemote();
+  await ref.read(localModeNotifierProvider.notifier).stop();
+  await ref.read(connectionNotifierProvider.notifier).switchToRemote();
   if (context.mounted) {
     context.go('/connect');
   }

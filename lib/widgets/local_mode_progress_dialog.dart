@@ -19,17 +19,20 @@ class LocalModeProgressDialog extends ConsumerWidget {
     final state = ref.watch(localModeNotifierProvider);
     final theme = Theme.of(context);
 
-    // Trigger download if not already downloading or done
+    // Trigger download/start if not already in progress or done.
+    // Deferred via [Future.microtask] to avoid "modifying a provider while
+    // the widget tree was building" errors.
     if (!state.isDownloading &&
         state.downloadProgress < 1.0 &&
         state.error == null &&
         !state.isStarting) {
-      if (state.hasBinary) {
-        // Binary exists — skip download, go straight to start
-        localModeNotifier.start();
-      } else {
-        localModeNotifier.download();
-      }
+      Future.microtask(() {
+        if (state.hasBinary) {
+          localModeNotifier.start();
+        } else {
+          localModeNotifier.download();
+        }
+      });
     }
 
     return PopScope(
