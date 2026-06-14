@@ -2,9 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -54,16 +52,15 @@ class _SystemTrayWidgetState extends ConsumerState<SystemTrayWidget>
   // ── Tray initialization ──────────────────────────────────────────
 
   Future<void> _initTray() async {
-    // tray_manager.setIcon requires a file path — extract asset to temp dir
+    // Pass asset path directly — tray_manager resolves it internally by
+    // prepending <exe_dir>/data/flutter_assets/. Windows uses .ico, other
+    // platforms use .png.
     try {
-      final iconData = await rootBundle.load(
-        'assets/images/logo_TresorOne.png',
-      );
-      final tempDir = await getTemporaryDirectory();
-      final iconFile = File('${tempDir.path}/tresor_tray_icon.png');
-      await iconFile.writeAsBytes(iconData.buffer.asUint8List());
+      final iconPath = Platform.isWindows
+          ? 'assets/images/logo_TresorOne.ico'
+          : 'assets/images/logo_TresorOne.png';
 
-      await trayManager.setIcon(iconFile.path);
+      await trayManager.setIcon(iconPath);
       await trayManager.setToolTip('TresorOne');
 
       await trayManager.setContextMenu(
