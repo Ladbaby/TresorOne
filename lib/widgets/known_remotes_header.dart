@@ -37,10 +37,10 @@ class KnownRemotesHeader extends ConsumerWidget {
               color: tresorAccent.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(8),
             ),
-            child: Icon(
-              Icons.security_outlined,
-              size: iconSize ?? 20,
-              color: tresorAccent,
+            child: Image.asset(
+              'assets/images/logo_TresorOne.png',
+              width: iconSize ?? 20,
+              height: iconSize ?? 20,
             ),
           ),
           const SizedBox(width: 10),
