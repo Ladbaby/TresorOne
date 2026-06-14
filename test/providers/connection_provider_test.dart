@@ -138,9 +138,10 @@ void main() {
       expect(state.isConnected, isFalse);
       // The stale token should be cleaned up
       expect(state.token, isNull);
-      // Config should be preserved
+      // Config is reset to default after verification failure
       expect(state.config.host, '127.0.0.1');
       expect(state.config.port, 11510);
+      expect(state.config.endpoint, isNull);
     });
 
     test('loadPersisted with local mode skips verification', () async {
@@ -191,11 +192,12 @@ void main() {
         // 1. No persisted token
         // 2. Login attempt fails (no daemon running)
         // 3. Verification fails
+        // 4. Config is reset to default to avoid re-attempting dead connection
         expect(state.isConnected, isFalse);
         expect(state.token, isNull);
-        // Config should be preserved for later reconnection
+        // Config is reset to default after verification failure
         expect(state.config.host, '127.0.0.1');
-        expect(state.config.endpoint, 'http://127.0.0.1:11510');
+        expect(state.config.endpoint, isNull);
       },
     );
   });
