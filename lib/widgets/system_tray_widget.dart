@@ -57,7 +57,7 @@ class _SystemTrayWidgetState extends ConsumerState<SystemTrayWidget>
     // platforms use .png.
     try {
       final iconPath = Platform.isWindows
-          ? 'assets/images/logo_TresorOne.ico'
+          ? 'assets/images/logo_small_TresorOne.ico'
           : 'assets/images/logo_TresorOne.png';
 
       await trayManager.setIcon(iconPath);

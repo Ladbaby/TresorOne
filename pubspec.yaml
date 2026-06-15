@@ -51,6 +51,7 @@ flutter:
   assets:
     - assets/images/logo_TresorOne.png
     - assets/images/logo_TresorOne.ico
+    - assets/images/logo_small_TresorOne.ico
 
   # To add assets to your application, add an assets section, like this:
   # assets:
