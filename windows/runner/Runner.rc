@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "com.tresor" "\0"
-            VALUE "FileDescription", "tresor_one" "\0"
+            VALUE "FileDescription", "TresorOne" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "tresor_one" "\0"
+            VALUE "InternalName", "TresorOne" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.tresor. All rights reserved." "\0"
-            VALUE "OriginalFilename", "tresor_one.exe" "\0"
-            VALUE "ProductName", "tresor_one" "\0"
+            VALUE "OriginalFilename", "TresorOne.exe" "\0"
+            VALUE "ProductName", "TresorOne" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END
