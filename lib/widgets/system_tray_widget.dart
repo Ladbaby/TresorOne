@@ -58,7 +58,7 @@ class _SystemTrayWidgetState extends ConsumerState<SystemTrayWidget>
     try {
       final iconPath = Platform.isWindows
           ? 'assets/images/logo_small_TresorOne.ico'
-          : 'assets/images/logo_TresorOne.png';
+          : 'assets/images/logo_small_TresorOne.png';
 
       await trayManager.setIcon(iconPath);
       await trayManager.setToolTip('TresorOne');
