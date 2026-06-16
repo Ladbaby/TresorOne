@@ -64,6 +64,7 @@ class ConnectionNotifier extends _$ConnectionNotifier {
   Timer? _jwtRefreshTimer;
   Timer? _healthCheckTimer;
   Completer<void>? _refreshLock;
+  bool _isReconnecting = false;
 
   @override
   ConnectionState build() {
@@ -328,6 +329,71 @@ class ConnectionNotifier extends _$ConnectionNotifier {
     }
   }
 
+  /// Attempt to re-authenticate using the stored admin password.
+  /// Returns true if re-login succeeded.
+  Future<bool> _tryReLogin() async {
+    final password = state.config.adminPassword;
+    if (password == null || password.isEmpty) return false;
+
+    final loginClient = http.Client();
+    try {
+      final response = await loginClient
+          .post(
+            Uri.parse('${state.config.baseUrl}${Constants.apiAuth}/login'),
+            headers: {
+              'Content-Type': 'application/json; charset=UTF-8',
+              'Accept': 'application/json',
+            },
+            body: jsonEncode({'password': password}),
+          )
+          .timeout(Constants.apiTimeout);
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        final json = jsonDecode(response.body) as Map<String, dynamic>;
+        final newToken = json['token'] as String;
+        state = state.copyWith(token: newToken, isConnected: true);
+        await _persist();
+        _startJwtRefresh();
+        _startHealthCheck();
+        _updateApiClientToken(newToken);
+        _refreshDataProviders();
+        return true;
+      }
+    } catch (_) {
+      // Re-login failed
+    } finally {
+      loginClient.close();
+    }
+    return false;
+  }
+
+  /// Called when a health check fails. Attempts to re-authenticate before
+  /// falling back to a full disconnect.
+  Future<void> _handleHealthCheckFailure() async {
+    if (_isReconnecting) return;
+    _isReconnecting = true;
+    try {
+      final recovered = await _tryReLogin();
+      if (!recovered) {
+        await disconnect();
+      }
+    } finally {
+      _isReconnecting = false;
+    }
+  }
+
+  /// Public entry point for the reconnect banner. Attempts to re-establish
+  /// the connection using stored credentials without leaving the dashboard.
+  /// Returns true if reconnection succeeded.
+  Future<bool> tryReconnect() async {
+    if (_isReconnecting) return false;
+    _isReconnecting = true;
+    try {
+      return await _tryReLogin();
+    } finally {
+      _isReconnecting = false;
+    }
+  }
+
   /// Disconnect and clear token.
   Future<void> disconnect() async {
     _stopJwtRefresh();
@@ -430,17 +496,16 @@ class ConnectionNotifier extends _$ConnectionNotifier {
         _stopHealthCheck();
         return;
       }
+      if (_isReconnecting) return;
       try {
-        final response = await http.get(
-          Uri.parse('${state.config.baseUrl}${Constants.apiHealth}'),
-        );
+        final response = await http
+            .get(Uri.parse('${state.config.baseUrl}${Constants.apiHealth}'))
+            .timeout(Constants.apiTimeout);
         if (response.statusCode != 200) {
-          // Server unreachable — disconnect
-          await disconnect();
+          await _handleHealthCheckFailure();
         }
       } catch (_) {
-        // Network error — disconnect
-        await disconnect();
+        await _handleHealthCheckFailure();
       }
     });
   }
