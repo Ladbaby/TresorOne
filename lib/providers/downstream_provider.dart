@@ -12,6 +12,11 @@ part 'downstream_provider.g.dart';
 class Downstreams extends _$Downstreams {
   @override
   AsyncValue<List<Downstream>> build() {
+    // Auto-refresh on first build so data loads even if the provider was
+    // disposed and recreated. keepAlive: true prevents auto-dispose, but
+    // build runs on first access. The catchError handles test environments
+    // where the ProviderContainer may be disposed before the microtask fires.
+    Future.microtask(() => refresh().catchError((_) {}));
     return const AsyncValue.loading();
   }
 

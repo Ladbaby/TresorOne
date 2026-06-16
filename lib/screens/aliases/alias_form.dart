@@ -34,6 +34,8 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
   @override
   void initState() {
     super.initState();
+    // Ensure downstreams are loaded for the dropdown
+    Future.microtask(() => ref.read(downstreamsProvider.notifier).refresh());
     if (widget.existing != null) {
       final a = widget.existing!;
       _inputModelController.text = a.inputModelId;
