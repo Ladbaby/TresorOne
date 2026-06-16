@@ -7,7 +7,7 @@ part of 'connection_provider.dart';
 // **************************************************************************
 
 String _$connectionNotifierHash() =>
-    r'e6b0c58c4d9756deca66568a24727827691c6a0c';
+    r'51dfc88704059f0376f7f39caea847653e293546';
 
 /// See also [ConnectionNotifier].
 @ProviderFor(ConnectionNotifier)

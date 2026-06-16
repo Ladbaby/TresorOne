@@ -8,7 +8,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/constants.dart';
 import '../models/connection_config.dart';
-import '../services/auth_service.dart';
 import 'api_client_provider.dart';
 import 'log_provider.dart';
 import 'downstream_provider.dart';
@@ -280,19 +279,52 @@ class ConnectionNotifier extends _$ConnectionNotifier {
 
     _refreshLock = Completer<void>();
     try {
-      final client = ref.read(apiClientProvider);
-      final newToken = await AuthService(client).refreshToken();
-      state = state.copyWith(token: newToken);
-      await _persist();
-      _startJwtRefresh();
-      // Update the cached API client token
-      _updateApiClientToken(newToken);
+      final newToken = await _doRefreshToken();
+      if (newToken != null) {
+        state = state.copyWith(token: newToken);
+        await _persist();
+        _startJwtRefresh();
+        _updateApiClientToken(newToken);
+      } else {
+        await disconnect();
+      }
     } catch (_) {
       // Refresh failed — disconnect
       await disconnect();
     } finally {
       _refreshLock!.complete();
       _refreshLock = null;
+    }
+  }
+
+  /// Call the auth refresh endpoint with a direct HTTP client.
+  ///
+  /// Uses a plain [http.Client] instead of [ApiClient] to avoid recursive
+  /// [onAuthError] calls: [ApiClient.onAuthError] calls [refreshToken], so
+  /// the refresh request itself must not go through [ApiClient] or it would
+  /// deadlock when the endpoint returns 401 (fully expired JWT).
+  Future<String?> _doRefreshToken() async {
+    final loginClient = http.Client();
+    try {
+      final baseUrl = state.config.baseUrl;
+      final response = await loginClient
+          .post(
+            Uri.parse('$baseUrl${Constants.apiAuth}/refresh'),
+            headers: {
+              'Content-Type': 'application/json; charset=UTF-8',
+              'Accept': 'application/json',
+              if (state.token != null)
+                'Authorization': 'Bearer ${state.token}',
+            },
+          )
+          .timeout(Constants.apiTimeout);
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        final json = jsonDecode(response.body) as Map<String, dynamic>;
+        return json['token'] as String;
+      }
+      return null;
+    } finally {
+      loginClient.close();
     }
   }
 
@@ -370,14 +402,17 @@ class ConnectionNotifier extends _$ConnectionNotifier {
       // Coalesce: if a refresh is already in progress, skip this tick
       if (_refreshLock != null) return;
       try {
-        final client = ref.read(apiClientProvider);
-        final token = await AuthService(client).refreshToken();
-        state = state.copyWith(token: token);
-        await _persist();
-        // Update the cached API client token
-        _updateApiClientToken(token);
-        // Restart timer for the new token
-        _startJwtRefresh();
+        final token = await _doRefreshToken();
+        if (token != null) {
+          state = state.copyWith(token: token);
+          await _persist();
+          // Update the cached API client token
+          _updateApiClientToken(token);
+          // Restart timer for the new token
+          _startJwtRefresh();
+        } else {
+          await disconnect();
+        }
       } catch (_) {
         // If refresh fails, disconnect — user needs to re-auth
         await disconnect();

@@ -52,50 +52,72 @@ class ApiClient {
     return headers;
   }
 
+  /// Execute an HTTP request with automatic 401 retry.
+  ///
+  /// When a 401 response is received, [onAuthError] fires to refresh the auth
+  /// token. If the token was successfully updated, the request is retried once
+  /// with the new token. This prevents every API call from failing after a JWT
+  /// expiry even after a successful refresh.
+  Future<http.Response> _execute(
+    Future<http.Response> Function() request, {
+    required bool allowRetry,
+  }) async {
+    final oldToken = _token;
+    var response = await request().timeout(
+      _timeout ?? const Duration(seconds: 10),
+    );
+    if (response.statusCode == 401 && allowRetry) {
+      await onAuthError();
+      // Retry only if the token actually changed (refresh succeeded).
+      if (_token != null && _token != oldToken) {
+        response = await request().timeout(
+          _timeout ?? const Duration(seconds: 10),
+        );
+      }
+    }
+    return response;
+  }
+
   Future<http.Response> get(
     String path, {
     Map<String, String>? queryParameters,
-  }) async {
-    final response = await _client
-        .get(_uri(path, queryParameters: queryParameters), headers: _headers())
-        .timeout(_timeout ?? const Duration(seconds: 10));
-    if (response.statusCode == 401) await onAuthError();
-    return response;
-  }
+  }) =>
+      _execute(
+        () => _client.get(
+          _uri(path, queryParameters: queryParameters),
+          headers: _headers(),
+        ),
+        allowRetry: true,
+      );
 
   Future<http.Response> post(
     String path, {
     Map<String, dynamic>? body,
     Map<String, String>? queryParameters,
-  }) async {
-    final response = await _client
-        .post(
+  }) =>
+      _execute(
+        () => _client.post(
           _uri(path, queryParameters: queryParameters),
           headers: _headers(),
           body: body != null ? jsonEncode(body) : null,
-        )
-        .timeout(_timeout ?? const Duration(seconds: 10));
-    if (response.statusCode == 401) await onAuthError();
-    return response;
-  }
+        ),
+        allowRetry: true,
+      );
 
-  Future<http.Response> put(String path, {Map<String, dynamic>? body}) async {
-    final response = await _client
-        .put(
+  Future<http.Response> put(
+    String path, {
+    Map<String, dynamic>? body,
+  }) =>
+      _execute(
+        () => _client.put(
           _uri(path),
           headers: _headers(),
           body: body != null ? jsonEncode(body) : null,
-        )
-        .timeout(_timeout ?? const Duration(seconds: 10));
-    if (response.statusCode == 401) await onAuthError();
-    return response;
-  }
+        ),
+        allowRetry: true,
+      );
 
-  Future<http.Response> delete(String path) async {
-    final response = await _client
-        .delete(_uri(path), headers: _headers())
-        .timeout(_timeout ?? const Duration(seconds: 10));
-    if (response.statusCode == 401) await onAuthError();
-    return response;
-  }
+  Future<http.Response> delete(String path) =>
+      _execute(() => _client.delete(_uri(path), headers: _headers()),
+          allowRetry: true);
 }
