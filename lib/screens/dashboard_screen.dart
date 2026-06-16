@@ -124,9 +124,11 @@ class _ReconnectBanner extends ConsumerWidget {
       ),
       actions: [
         TextButton(
-          onPressed: () {
-            ref.read(connectionNotifierProvider.notifier).disconnect();
-            if (context.mounted) {
+          onPressed: () async {
+            final success = await ref
+                .read(connectionNotifierProvider.notifier)
+                .tryReconnect();
+            if (!success && context.mounted) {
               context.pushReplacement('/connect');
             }
           },
