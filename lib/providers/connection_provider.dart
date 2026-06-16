@@ -278,7 +278,8 @@ class ConnectionNotifier extends _$ConnectionNotifier {
       return;
     }
 
-    _refreshLock = Completer<void>();
+    final lock = Completer<void>();
+    _refreshLock = lock;
     try {
       final newToken = await _doRefreshToken();
       if (newToken != null) {
@@ -286,14 +287,18 @@ class ConnectionNotifier extends _$ConnectionNotifier {
         await _persist();
         _startJwtRefresh();
         _updateApiClientToken(newToken);
-      } else {
-        await disconnect();
+        return;
       }
     } catch (_) {
-      // Refresh failed — disconnect
-      await disconnect();
+      // Refresh rejected — token likely fully expired
+    }
+    // Refresh failed — try re-login before giving up
+    try {
+      if (!await _tryReLogin()) {
+        await disconnect();
+      }
     } finally {
-      _refreshLock!.complete();
+      lock.complete();
       _refreshLock = null;
     }
   }
@@ -372,12 +377,16 @@ class ConnectionNotifier extends _$ConnectionNotifier {
     if (_isReconnecting) return;
     _isReconnecting = true;
     try {
-      final recovered = await _tryReLogin();
-      if (!recovered) {
-        await disconnect();
-      }
+      await _tryReLoginOrDisconnect();
     } finally {
       _isReconnecting = false;
+    }
+  }
+
+  /// Try re-login, falling back to disconnect if it fails.
+  Future<void> _tryReLoginOrDisconnect() async {
+    if (!await _tryReLogin()) {
+      await disconnect();
     }
   }
 
@@ -457,10 +466,11 @@ class ConnectionNotifier extends _$ConnectionNotifier {
   String get baseUrl => state.config.baseUrl;
 
   /// Start a timer that refreshes the JWT token before it expires.
-  /// JWTs typically last 24h; we refresh at half-life.
+  /// Refresh every 2 minutes to keep the token alive even with short
+  /// server-side expiry windows (e.g. 5-minute tokens).
   void _startJwtRefresh() {
     _stopJwtRefresh();
-    _jwtRefreshTimer = Timer.periodic(const Duration(hours: 12), (_) async {
+    _jwtRefreshTimer = Timer.periodic(const Duration(minutes: 2), (_) async {
       if (!state.isConnected) {
         _stopJwtRefresh();
         return;
@@ -472,16 +482,13 @@ class ConnectionNotifier extends _$ConnectionNotifier {
         if (token != null) {
           state = state.copyWith(token: token);
           await _persist();
-          // Update the cached API client token
           _updateApiClientToken(token);
-          // Restart timer for the new token
           _startJwtRefresh();
         } else {
-          await disconnect();
+          await _tryReLoginOrDisconnect();
         }
       } catch (_) {
-        // If refresh fails, disconnect — user needs to re-auth
-        await disconnect();
+        await _tryReLoginOrDisconnect();
       }
     });
   }
