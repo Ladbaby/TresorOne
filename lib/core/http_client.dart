@@ -81,33 +81,28 @@ class ApiClient {
   Future<http.Response> get(
     String path, {
     Map<String, String>? queryParameters,
-  }) =>
-      _execute(
-        () => _client.get(
-          _uri(path, queryParameters: queryParameters),
-          headers: _headers(),
-        ),
-        allowRetry: true,
-      );
+  }) => _execute(
+    () => _client.get(
+      _uri(path, queryParameters: queryParameters),
+      headers: _headers(),
+    ),
+    allowRetry: true,
+  );
 
   Future<http.Response> post(
     String path, {
     Map<String, dynamic>? body,
     Map<String, String>? queryParameters,
-  }) =>
-      _execute(
-        () => _client.post(
-          _uri(path, queryParameters: queryParameters),
-          headers: _headers(),
-          body: body != null ? jsonEncode(body) : null,
-        ),
-        allowRetry: true,
-      );
+  }) => _execute(
+    () => _client.post(
+      _uri(path, queryParameters: queryParameters),
+      headers: _headers(),
+      body: body != null ? jsonEncode(body) : null,
+    ),
+    allowRetry: true,
+  );
 
-  Future<http.Response> put(
-    String path, {
-    Map<String, dynamic>? body,
-  }) =>
+  Future<http.Response> put(String path, {Map<String, dynamic>? body}) =>
       _execute(
         () => _client.put(
           _uri(path),
@@ -117,7 +112,8 @@ class ApiClient {
         allowRetry: true,
       );
 
-  Future<http.Response> delete(String path) =>
-      _execute(() => _client.delete(_uri(path), headers: _headers()),
-          allowRetry: true);
+  Future<http.Response> delete(String path) => _execute(
+    () => _client.delete(_uri(path), headers: _headers()),
+    allowRetry: true,
+  );
 }

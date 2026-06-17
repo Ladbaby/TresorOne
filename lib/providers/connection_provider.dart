@@ -319,8 +319,7 @@ class ConnectionNotifier extends _$ConnectionNotifier {
             headers: {
               'Content-Type': 'application/json; charset=UTF-8',
               'Accept': 'application/json',
-              if (state.token != null)
-                'Authorization': 'Bearer ${state.token}',
+              if (state.token != null) 'Authorization': 'Bearer ${state.token}',
             },
           )
           .timeout(Constants.apiTimeout);
