@@ -145,7 +145,8 @@ aliases:
       baseUrl: 'http://127.0.0.1:$port',
     );
 
-    // Login to get a JWT token
+    // Login — Tresor v0.4.4+ returns {"ok": true} + sets session cookie.
+    // The password itself is used as Bearer token (backwards-compat mode).
     final authService = AuthService(apiClient);
     final token = await authService.login(adminPassword);
     apiClient.setToken(token);
@@ -180,17 +181,13 @@ aliases:
     {
       final service = AuthService(apiClient);
 
-      // Login
+      // Login — v0.4.4+ returns the password as Bearer token
       final token = await service.login(adminPassword);
-      check('Login returns token', token.isNotEmpty);
+      check('Login returns password as token', token == adminPassword);
 
       // Auth status
       final authEnabled = await service.checkAuthStatus();
       check('Auth enabled (password set)', authEnabled == true);
-
-      // Refresh
-      final newToken = await service.refreshToken();
-      check('Refresh returns new token', newToken.isNotEmpty);
 
       // Wrong password
       try {

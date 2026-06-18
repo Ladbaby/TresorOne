@@ -24,18 +24,20 @@ void main() {
   });
 
   group('AuthService.login', () {
-    test('returns token on success', () async {
+    test('returns password as token on success (cookie-based auth)', () async {
       when(
         () => mockClient.post(
           any(),
           headers: any(named: 'headers'),
           body: any(named: 'body'),
         ),
-      ).thenAnswer((_) async => http.Response('{"token":"jwt-abc-123"}', 200));
+      ).thenAnswer((_) async => http.Response('{"ok":true}', 200));
 
       final token = await service.login('admin');
 
-      expect(token, 'jwt-abc-123');
+      // Tresor v0.4.4+ returns {"ok":true} + sets cookie. The password
+      // itself is returned to be used as Bearer token (backwards compat).
+      expect(token, 'admin');
       verify(
         () => mockClient.post(
           any(),
@@ -77,17 +79,6 @@ void main() {
 
       final result = await service.checkAuthStatus();
       expect(result, false);
-    });
-  });
-
-  group('AuthService.refreshToken', () {
-    test('returns new token on success', () async {
-      when(
-        () => mockClient.post(any(), headers: any(named: 'headers')),
-      ).thenAnswer((_) async => http.Response('{"token":"jwt-new-456"}', 200));
-
-      final token = await service.refreshToken();
-      expect(token, 'jwt-new-456');
     });
   });
 }

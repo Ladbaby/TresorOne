@@ -22,10 +22,12 @@ ApiClient apiClient(ApiClientRef ref) {
   // disposed, preventing socket leaks when connection state changes.
   ref.onDispose(() => client.dispose());
 
-  // Wire 401 handler: attempt token refresh via connection provider
+  // Wire 401 handler: disconnect — Tresor v0.4.4+ uses cookie-based
+  // session auth with no token refresh. A 401 means the session is
+  // invalid or the password changed, so re-auth is required.
   client.onAuthError = () async {
     final notifier = ref.read(connectionNotifierProvider.notifier);
-    await notifier.refreshToken();
+    await notifier.disconnect();
   };
 
   return client;

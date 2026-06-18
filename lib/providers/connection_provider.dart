@@ -61,9 +61,7 @@ class ConnectionNotifier extends _$ConnectionNotifier {
   static const String _configKey = 'connection_config';
   static const String _tokenKey = 'auth_token';
 
-  Timer? _jwtRefreshTimer;
   Timer? _healthCheckTimer;
-  Completer<void>? _refreshLock;
   bool _isReconnecting = false;
 
   @override
@@ -139,8 +137,7 @@ class ConnectionNotifier extends _$ConnectionNotifier {
       }
 
       // Remote mode: verify the connection is still alive before
-      // starting background timers. This avoids running health checks
-      // and JWT refresh timers for a stale/offline connection.
+      // starting background timers for a stale/offline connection.
 
       // If the persisted token is missing (e.g., cleared by a previous
       // disconnect), try to obtain a fresh one using the stored password.
@@ -160,8 +157,9 @@ class ConnectionNotifier extends _$ConnectionNotifier {
                 )
                 .timeout(Constants.startupVerifyTimeout);
             if (response.statusCode >= 200 && response.statusCode < 300) {
-              final json = jsonDecode(response.body) as Map<String, dynamic>;
-              activeToken = json['token'] as String;
+              // Tresor v0.4.4+ returns {"ok": true}. Use the password
+              // itself as the Bearer token (backwards-compat mode).
+              activeToken = config.adminPassword;
             }
           } finally {
             loginClient.close();
@@ -179,7 +177,6 @@ class ConnectionNotifier extends _$ConnectionNotifier {
           token: activeToken,
           isConnected: true,
         );
-        _startJwtRefresh();
         _startHealthCheck();
         _updateApiClientToken(activeToken);
         // Refresh data providers now that connection is established
@@ -252,7 +249,6 @@ class ConnectionNotifier extends _$ConnectionNotifier {
         endpoint: endpoint,
       ),
     );
-    _stopJwtRefresh();
     _stopHealthCheck();
   }
 
@@ -260,7 +256,6 @@ class ConnectionNotifier extends _$ConnectionNotifier {
   Future<void> setToken(String token) async {
     state = state.copyWith(token: token, isConnected: true);
     await _persist();
-    _startJwtRefresh();
     _startHealthCheck();
     // Update the cached API client token
     _updateApiClientToken(token);
@@ -268,143 +263,8 @@ class ConnectionNotifier extends _$ConnectionNotifier {
     _refreshDataProviders();
   }
 
-  /// Refresh token via the auth service.
-  /// Uses a lock so only one refresh runs at a time (prevents 401 storms).
-  Future<void> refreshToken() async {
-    // Coalesce: if a refresh is already in progress, wait for it instead
-    // of spawning a duplicate request.
-    if (_refreshLock != null) {
-      await _refreshLock!.future;
-      return;
-    }
-
-    final lock = Completer<void>();
-    _refreshLock = lock;
-    try {
-      final newToken = await _doRefreshToken();
-      if (newToken != null) {
-        state = state.copyWith(token: newToken);
-        await _persist();
-        _startJwtRefresh();
-        _updateApiClientToken(newToken);
-        return;
-      }
-    } catch (_) {
-      // Refresh rejected — token likely fully expired
-    }
-    // Refresh failed — try re-login before giving up
-    try {
-      if (!await _tryReLogin()) {
-        await disconnect();
-      }
-    } finally {
-      lock.complete();
-      _refreshLock = null;
-    }
-  }
-
-  /// Call the auth refresh endpoint with a direct HTTP client.
-  ///
-  /// Uses a plain [http.Client] instead of [ApiClient] to avoid recursive
-  /// [onAuthError] calls: [ApiClient.onAuthError] calls [refreshToken], so
-  /// the refresh request itself must not go through [ApiClient] or it would
-  /// deadlock when the endpoint returns 401 (fully expired JWT).
-  Future<String?> _doRefreshToken() async {
-    final loginClient = http.Client();
-    try {
-      final baseUrl = state.config.baseUrl;
-      final response = await loginClient
-          .post(
-            Uri.parse('$baseUrl${Constants.apiAuth}/refresh'),
-            headers: {
-              'Content-Type': 'application/json; charset=UTF-8',
-              'Accept': 'application/json',
-              if (state.token != null) 'Authorization': 'Bearer ${state.token}',
-            },
-          )
-          .timeout(Constants.apiTimeout);
-      if (response.statusCode >= 200 && response.statusCode < 300) {
-        final json = jsonDecode(response.body) as Map<String, dynamic>;
-        return json['token'] as String;
-      }
-      return null;
-    } finally {
-      loginClient.close();
-    }
-  }
-
-  /// Attempt to re-authenticate using the stored admin password.
-  /// Returns true if re-login succeeded.
-  Future<bool> _tryReLogin() async {
-    final password = state.config.adminPassword;
-    if (password == null || password.isEmpty) return false;
-
-    final loginClient = http.Client();
-    try {
-      final response = await loginClient
-          .post(
-            Uri.parse('${state.config.baseUrl}${Constants.apiAuth}/login'),
-            headers: {
-              'Content-Type': 'application/json; charset=UTF-8',
-              'Accept': 'application/json',
-            },
-            body: jsonEncode({'password': password}),
-          )
-          .timeout(Constants.apiTimeout);
-      if (response.statusCode >= 200 && response.statusCode < 300) {
-        final json = jsonDecode(response.body) as Map<String, dynamic>;
-        final newToken = json['token'] as String;
-        state = state.copyWith(token: newToken, isConnected: true);
-        await _persist();
-        _startJwtRefresh();
-        _startHealthCheck();
-        _updateApiClientToken(newToken);
-        _refreshDataProviders();
-        return true;
-      }
-    } catch (_) {
-      // Re-login failed
-    } finally {
-      loginClient.close();
-    }
-    return false;
-  }
-
-  /// Called when a health check fails. Attempts to re-authenticate before
-  /// falling back to a full disconnect.
-  Future<void> _handleHealthCheckFailure() async {
-    if (_isReconnecting) return;
-    _isReconnecting = true;
-    try {
-      await _tryReLoginOrDisconnect();
-    } finally {
-      _isReconnecting = false;
-    }
-  }
-
-  /// Try re-login, falling back to disconnect if it fails.
-  Future<void> _tryReLoginOrDisconnect() async {
-    if (!await _tryReLogin()) {
-      await disconnect();
-    }
-  }
-
-  /// Public entry point for the reconnect banner. Attempts to re-establish
-  /// the connection using stored credentials without leaving the dashboard.
-  /// Returns true if reconnection succeeded.
-  Future<bool> tryReconnect() async {
-    if (_isReconnecting) return false;
-    _isReconnecting = true;
-    try {
-      return await _tryReLogin();
-    } finally {
-      _isReconnecting = false;
-    }
-  }
-
   /// Disconnect and clear token.
   Future<void> disconnect() async {
-    _stopJwtRefresh();
     _stopHealthCheck();
     // Stop SSE stream so it doesn't keep polling after disconnect
     try {
@@ -422,7 +282,6 @@ class ConnectionNotifier extends _$ConnectionNotifier {
     required int port,
     required String adminPassword,
   }) async {
-    _stopJwtRefresh();
     _stopHealthCheck();
     // Local mode uses the generated password as the auth token
     state = ConnectionState(
@@ -442,14 +301,12 @@ class ConnectionNotifier extends _$ConnectionNotifier {
     _updateApiClientToken(adminPassword);
     // Refresh data providers now that local connection is established
     _refreshDataProviders();
-    // No JWT refresh timer for local mode (no JWT tokens)
   }
 
   /// Switch back to a clean remote-mode default config.
   /// Does NOT copy the current (local) config, which would create a garbage
   /// config pointing to 127.0.0.1:11510 with the local admin password.
   Future<void> switchToRemote() async {
-    _stopJwtRefresh();
     _stopHealthCheck();
     state = ConnectionState.disconnected(
       config: const ConnectionConfig(
@@ -463,34 +320,6 @@ class ConnectionNotifier extends _$ConnectionNotifier {
 
   /// Update the base URL for the API client.
   String get baseUrl => state.config.baseUrl;
-
-  /// Start a timer that refreshes the JWT token before it expires.
-  /// Refresh every 2 minutes to keep the token alive even with short
-  /// server-side expiry windows (e.g. 5-minute tokens).
-  void _startJwtRefresh() {
-    _stopJwtRefresh();
-    _jwtRefreshTimer = Timer.periodic(const Duration(minutes: 2), (_) async {
-      if (!state.isConnected) {
-        _stopJwtRefresh();
-        return;
-      }
-      // Coalesce: if a refresh is already in progress, skip this tick
-      if (_refreshLock != null) return;
-      try {
-        final token = await _doRefreshToken();
-        if (token != null) {
-          state = state.copyWith(token: token);
-          await _persist();
-          _updateApiClientToken(token);
-          _startJwtRefresh();
-        } else {
-          await _tryReLoginOrDisconnect();
-        }
-      } catch (_) {
-        await _tryReLoginOrDisconnect();
-      }
-    });
-  }
 
   /// Start periodic health checks to detect connection loss.
   void _startHealthCheck() {
@@ -516,20 +345,78 @@ class ConnectionNotifier extends _$ConnectionNotifier {
     });
   }
 
-  void _stopJwtRefresh() {
-    _jwtRefreshTimer?.cancel();
-    _jwtRefreshTimer = null;
-  }
-
   void _stopHealthCheck() {
     _healthCheckTimer?.cancel();
     _healthCheckTimer = null;
   }
 
+  /// Called when a health check fails. Attempts to re-authenticate before
+  /// falling back to a full disconnect. Uses a re-entrancy guard because
+  /// [disconnect] also calls [disconnect] on data providers, which can
+  /// trigger the health check's error path again.
+  Future<void> _handleHealthCheckFailure() async {
+    if (_isReconnecting) return;
+    _isReconnecting = true;
+    try {
+      if (!await _tryReLogin()) {
+        await disconnect();
+      }
+    } finally {
+      _isReconnecting = false;
+    }
+  }
+
+  /// Public entry point for the reconnect banner. Attempts to re-establish
+  /// the connection using stored credentials without leaving the dashboard.
+  /// Returns true if reconnection succeeded.
+  Future<bool> tryReconnect() async {
+    if (_isReconnecting) return false;
+    _isReconnecting = true;
+    try {
+      return await _tryReLogin();
+    } finally {
+      _isReconnecting = false;
+    }
+  }
+
+  /// Re-authenticate using the stored admin password.
+  ///
+  /// Tresor v0.4.4+ uses cookie-based auth; the password itself is used as
+  /// the Bearer token (backwards-compat mode). Returns true if re-login and
+  /// token verification succeeded.
+  Future<bool> _tryReLogin() async {
+    final password = state.config.adminPassword;
+    if (password == null || password.isEmpty) return false;
+
+    final loginClient = http.Client();
+    try {
+      final response = await loginClient
+          .post(
+            Uri.parse('${state.config.baseUrl}${Constants.apiAuth}/login'),
+            headers: {
+              'Content-Type': 'application/json; charset=UTF-8',
+              'Accept': 'application/json',
+            },
+            body: jsonEncode({'password': password}),
+          )
+          .timeout(Constants.apiTimeout);
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        state = state.copyWith(token: password, isConnected: true);
+        await _persist();
+        _startHealthCheck();
+        _updateApiClientToken(password);
+        _refreshDataProviders();
+        return true;
+      }
+    } catch (_) {
+      // Re-login failed
+    } finally {
+      loginClient.close();
+    }
+    return false;
+  }
+
   void dispose() {
-    _stopJwtRefresh();
     _stopHealthCheck();
-    _refreshLock?.completeError(Exception('Disposed'));
-    _refreshLock = null;
   }
 }
