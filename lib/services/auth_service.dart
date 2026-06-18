@@ -11,7 +11,12 @@ class AuthService {
 
   AuthService(this._client);
 
-  /// Login with admin password, returns JWT token.
+  /// Login with admin password.
+  ///
+  /// Tresor v0.4.4+ returns `{"ok": true}` and sets a session cookie. The
+  /// admin password is returned for use as a Bearer token on subsequent
+  /// requests — the Tresor auth middleware accepts the raw password as a
+  /// Bearer token (backwards-compat mode).
   Future<String> login(String password) async {
     final response = await _client.post(
       '${Constants.apiAuth}/login',
@@ -19,8 +24,7 @@ class AuthService {
     );
 
     if (response.statusCode >= 200 && response.statusCode < 300) {
-      final json = jsonDecode(response.body) as Map<String, dynamic>;
-      return json['token'] as String;
+      return password; // use password itself as Bearer token
     }
     throw _parseError(response);
   }
@@ -31,16 +35,6 @@ class AuthService {
     if (response.statusCode == 200) {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
       return json['auth_enabled'] as bool;
-    }
-    throw _parseError(response);
-  }
-
-  /// Refresh an expired JWT token.
-  Future<String> refreshToken() async {
-    final response = await _client.post('${Constants.apiAuth}/refresh');
-    if (response.statusCode >= 200 && response.statusCode < 300) {
-      final json = jsonDecode(response.body) as Map<String, dynamic>;
-      return json['token'] as String;
     }
     throw _parseError(response);
   }
