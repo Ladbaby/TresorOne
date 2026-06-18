@@ -36,16 +36,43 @@ jobs:
       - run: flutter pub get
       - run: flutter build windows --release
 
-      # Package into a zip for the release
-      - name: Package
+      # Install Inno Setup for building the installer
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress
+
+      # Package portable zip
+      - name: Package portable zip
         shell: pwsh
         run: |
-          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath tresor-one-windows-x64.zip
+          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath TresorOne-windows-x64-portable.zip
+
+      # Build setup installer
+      - name: Render ISS template and build setup
+        shell: pwsh
+        run: |
+          $version = "${{ github.event.inputs.version }}" -replace '^v', ''
+          $template = Get-Content windows/packaging/exe/setup.iss -Raw
+          $template = $template.Replace('{{APP_ID}}', '{{B3A7D2E1-F849-4C8A-8F4C-5A1C2D3E4F5G}}')
+          $template = $template.Replace('{{APP_VERSION}}', $version)
+          $template = $template.Replace('{{DISPLAY_NAME}}', 'TresorOne')
+          $template = $template.Replace('{{PUBLISHER}}', 'com.tresor')
+          $template = $template.Replace('{{PUBLISHER_URL}}', 'https://github.com/Ladbaby/TresorOne')
+          $template = $template.Replace('{{OUTPUT_DIR}}', "$env:GITHUB_WORKSPACE")
+          $template = $template.Replace('{{OUTPUT_BASENAME}}', 'TresorOne-windows-x64-setup')
+          $template = $template.Replace('{{SETUP_ICON}}', 'windows/runner/resources/app_icon.ico')
+          $template = $template.Replace('{{SOURCE_DIR}}', 'build/windows/x64/runner/Release')
+          $rendered = Join-Path $env:TEMP "rendered_setup.iss"
+          Set-Content -Path $rendered -Value $template
+          Write-Host "Rendered ISS template:"
+          Get-Content $rendered
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" $rendered
 
       - uses: actions/upload-artifact@v4
         with:
           name: dist-windows
-          path: tresor-one-windows-x64.zip
+          path: |
+            TresorOne-windows-x64-portable.zip
+            TresorOne-windows-x64-setup.exe
           retention-days: 7
 
   # ── Build macOS ───────────────────────────────────────────────────
@@ -70,12 +97,12 @@ jobs:
       - name: Package
         run: |
           cd build/macos/Build/Products/Release
-          tar -czf "$GITHUB_WORKSPACE/tresor-one-macos.tar.gz" *.app
+          tar -czf "$GITHUB_WORKSPACE/TresorOne-macos-universal.tar.gz" *.app
 
       - uses: actions/upload-artifact@v4
         with:
           name: dist-macos
-          path: tresor-one-macos.tar.gz
+          path: TresorOne-macos-universal.tar.gz
           retention-days: 7
 
   # ── Build Linux ───────────────────────────────────────────────────
@@ -107,12 +134,12 @@ jobs:
       - name: Package
         run: |
           cd build/linux/x64/release/bundle
-          tar -czf "$GITHUB_WORKSPACE/tresor-one-linux-x64.tar.gz" .
+          tar -czf "$GITHUB_WORKSPACE/TresorOne-linux-x64.tar.gz" .
 
       - uses: actions/upload-artifact@v4
         with:
           name: dist-linux
-          path: tresor-one-linux-x64.tar.gz
+          path: TresorOne-linux-x64.tar.gz
           retention-days: 7
 
   # ── Publish GitHub Release ────────────────────────────────────────

@@ -1,0 +1,5 @@
+app_id: {{B3A7D2E1-F849-4C8A-8F4C-5A1C2D3E4F5G}}
+display_name: TresorOne
+publisher: com.tresor
+publisher_url: https://github.com/Ladbaby/TresorOne
+setup_icon: ..\..\windows\runner\resources\app_icon.ico
