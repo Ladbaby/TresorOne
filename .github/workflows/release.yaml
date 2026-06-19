@@ -59,9 +59,11 @@ jobs:
           $template = $template.Replace('{{PUBLISHER_URL}}', 'https://github.com/Ladbaby/TresorOne')
           $template = $template.Replace('{{OUTPUT_DIR}}', "$env:GITHUB_WORKSPACE")
           $template = $template.Replace('{{OUTPUT_BASENAME}}', 'TresorOne-windows-x64-setup')
-          $template = $template.Replace('{{SETUP_ICON}}', 'windows/runner/resources/app_icon.ico')
-          $template = $template.Replace('{{SOURCE_DIR}}', 'build/windows/x64/runner/Release')
-          $rendered = Join-Path $env:TEMP "rendered_setup.iss"
+          $iconAbs = (Resolve-Path windows/runner/resources/app_icon.ico).Path
+          $template = $template.Replace('{{SETUP_ICON}}', $iconAbs)
+          $srcAbs = (Resolve-Path build/windows/x64/runner/Release).Path
+          $template = $template.Replace('{{SOURCE_DIR}}', $srcAbs)
+          $rendered = Join-Path $env:GITHUB_WORKSPACE "rendered_setup.iss"
           Set-Content -Path $rendered -Value $template
           Write-Host "Rendered ISS template:"
           Get-Content $rendered
