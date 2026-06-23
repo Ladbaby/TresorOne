@@ -1,7 +1,5 @@
 import 'dart:convert';
 
-import 'package:http/http.dart' as http;
-
 import '../core/constants.dart';
 import '../core/http_client.dart';
 import '../models/downstream.dart';
@@ -20,7 +18,7 @@ class DownstreamService {
           .map((j) => Downstream.fromJson(j as Map<String, dynamic>))
           .toList();
     }
-    throw _parseError(response);
+    throw ApiClient.parseError(response, prefix: 'Downstream');
   }
 
   Future<Downstream> get(String id) async {
@@ -29,7 +27,7 @@ class DownstreamService {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
       return Downstream.fromJson(json);
     }
-    throw _parseError(response);
+    throw ApiClient.parseError(response, prefix: 'Downstream');
   }
 
   Future<Downstream> create(Downstream downstream) async {
@@ -41,7 +39,7 @@ class DownstreamService {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
       return Downstream.fromJson(json);
     }
-    throw _parseError(response);
+    throw ApiClient.parseError(response, prefix: 'Downstream');
   }
 
   Future<Downstream> update(Downstream downstream) async {
@@ -60,26 +58,13 @@ class DownstreamService {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
       return Downstream.fromJson(json);
     }
-    throw _parseError(response);
+    throw ApiClient.parseError(response, prefix: 'Downstream');
   }
 
   Future<void> delete(String id) async {
     final response = await _client.delete('${Constants.apiDownstreams}/$id');
     if (response.statusCode != 200 && response.statusCode != 204) {
-      throw _parseError(response);
+      throw ApiClient.parseError(response, prefix: 'Downstream');
     }
-  }
-
-  Exception _parseError(http.Response response) {
-    String message = 'HTTP ${response.statusCode}';
-    if (response.body.isNotEmpty) {
-      try {
-        final json = jsonDecode(response.body) as Map<String, dynamic>;
-        message = json['error'] ?? response.reasonPhrase ?? message;
-      } catch (_) {
-        message = response.reasonPhrase ?? message;
-      }
-    }
-    return Exception('Downstream error: $message');
   }
 }

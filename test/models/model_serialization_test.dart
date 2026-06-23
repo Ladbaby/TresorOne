@@ -89,6 +89,8 @@ void main() {
         status: 200,
         duration: 1234.5,
         error: null,
+        level: 'info',
+        message: 'Request processed',
       );
 
       final json = original.toJson();
@@ -97,6 +99,8 @@ void main() {
       expect(copied.id, original.id);
       expect(copied.method, original.method);
       expect(copied.status, original.status);
+      expect(copied.level, original.level);
+      expect(copied.message, original.message);
     });
 
     test('Plugin serializes and deserializes correctly', () {

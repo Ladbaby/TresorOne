@@ -1,7 +1,5 @@
 import 'dart:convert';
 
-import 'package:http/http.dart' as http;
-
 import '../core/constants.dart';
 import '../core/http_client.dart';
 import '../core/sse_client.dart';
@@ -25,24 +23,11 @@ class LogService {
           .map((j) => LogEntry.fromJson(j as Map<String, dynamic>))
           .toList();
     }
-    throw _parseError(response);
+    throw ApiClient.parseError(response, prefix: 'Log');
   }
 
   /// Create an SSE client for live log streaming.
   SseClient createStream() {
     return SseClient(client: _client);
-  }
-
-  Exception _parseError(http.Response response) {
-    String message = 'HTTP ${response.statusCode}';
-    if (response.body.isNotEmpty) {
-      try {
-        final json = jsonDecode(response.body) as Map<String, dynamic>;
-        message = json['error'] ?? response.reasonPhrase ?? message;
-      } catch (_) {
-        message = response.reasonPhrase ?? message;
-      }
-    }
-    return Exception('Log error: $message');
   }
 }

@@ -28,6 +28,10 @@ class LogEntry {
   )
   final double duration;
   final String? error;
+  @JsonKey(name: 'level', includeIfNull: false)
+  final String? level;
+  @JsonKey(name: 'message', includeIfNull: false)
+  final String? message;
 
   const LogEntry({
     required this.id,
@@ -43,6 +47,8 @@ class LogEntry {
     required this.status,
     required this.duration,
     this.error,
+    this.level,
+    this.message,
   });
 
   factory LogEntry.fromJson(Map<String, dynamic> json) =>

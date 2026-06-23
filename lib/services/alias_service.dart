@@ -1,7 +1,5 @@
 import 'dart:convert';
 
-import 'package:http/http.dart' as http;
-
 import '../core/constants.dart';
 import '../core/http_client.dart';
 import '../models/alias.dart';
@@ -21,7 +19,7 @@ class AliasService {
           .map((j) => AliasGroup.fromJson(j as Map<String, dynamic>))
           .toList();
     }
-    throw _parseError(response);
+    throw ApiClient.parseError(response, prefix: 'Alias');
   }
 
   Future<Alias> get(String id) async {
@@ -30,7 +28,7 @@ class AliasService {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
       return Alias.fromJson(json);
     }
-    throw _parseError(response);
+    throw ApiClient.parseError(response, prefix: 'Alias');
   }
 
   Future<Alias> create(Alias alias) async {
@@ -42,7 +40,7 @@ class AliasService {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
       return Alias.fromJson(json);
     }
-    throw _parseError(response);
+    throw ApiClient.parseError(response, prefix: 'Alias');
   }
 
   Future<Alias> update(Alias alias) async {
@@ -60,13 +58,13 @@ class AliasService {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
       return Alias.fromJson(json);
     }
-    throw _parseError(response);
+    throw ApiClient.parseError(response, prefix: 'Alias');
   }
 
   Future<void> delete(String id) async {
     final response = await _client.delete('${Constants.apiAliases}/$id');
     if (response.statusCode != 200 && response.statusCode != 204) {
-      throw _parseError(response);
+      throw ApiClient.parseError(response, prefix: 'Alias');
     }
   }
 
@@ -80,7 +78,7 @@ class AliasService {
       }
       throw Exception('Activate returned no body');
     }
-    throw _parseError(response);
+    throw ApiClient.parseError(response, prefix: 'Alias');
   }
 
   /// Reorder groups by providing a list of input model IDs in desired order.
@@ -90,7 +88,7 @@ class AliasService {
       body: {'order': order},
     );
     if (response.statusCode != 200 && response.statusCode != 204) {
-      throw _parseError(response);
+      throw ApiClient.parseError(response, prefix: 'Alias');
     }
   }
 
@@ -100,20 +98,7 @@ class AliasService {
       '${Constants.apiAliases}/group/$inputModelId',
     );
     if (response.statusCode != 200 && response.statusCode != 204) {
-      throw _parseError(response);
+      throw ApiClient.parseError(response, prefix: 'Alias');
     }
-  }
-
-  Exception _parseError(http.Response response) {
-    String message = 'HTTP ${response.statusCode}';
-    if (response.body.isNotEmpty) {
-      try {
-        final json = jsonDecode(response.body) as Map<String, dynamic>;
-        message = json['error'] ?? response.reasonPhrase ?? message;
-      } catch (_) {
-        message = response.reasonPhrase ?? message;
-      }
-    }
-    return Exception('Alias error: $message');
   }
 }
