@@ -121,7 +121,6 @@ class KnownRemotesHeader extends ConsumerWidget {
           builder: (ctx) => _RemotesDialog(
             currentEndpoint: currentEndpoint,
             otherRemotes: otherRemotes,
-            ref: ref,
           ),
         );
       },
@@ -134,19 +133,17 @@ class KnownRemotesHeader extends ConsumerWidget {
 }
 
 /// Dialog listing known remotes for quick switching.
-class _RemotesDialog extends StatelessWidget {
+class _RemotesDialog extends ConsumerWidget {
   final String currentEndpoint;
   final List<RemoteConfig> otherRemotes;
-  final WidgetRef ref;
 
   const _RemotesDialog({
     required this.currentEndpoint,
     required this.otherRemotes,
-    required this.ref,
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
 
     return AlertDialog(
@@ -215,10 +212,10 @@ class _RemotesDialog extends StatelessWidget {
     Navigator.of(context).pop();
 
     // Perform the switch
-    await _doSwitch(ref, context, remote);
+    _doSwitch(ref, context, remote);
   }
 
-  Future<void> _doSwitch(
+  void _doSwitch(
     WidgetRef ref,
     BuildContext context,
     RemoteConfig remote,

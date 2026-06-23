@@ -7,6 +7,8 @@ import '../../providers/connection_provider.dart';
 import '../../providers/log_provider.dart';
 import '../../widgets/connection_indicator.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/http_status_badge.dart';
+import '../../widgets/method_badge.dart';
 
 /// Log viewer screen with live SSE stream, filter bar, color-coded rows,
 /// and auto-scroll toggle.
@@ -62,8 +64,9 @@ class _LogViewerState extends ConsumerState<LogViewer> {
       setState(() {
         _autoScroll = false;
       });
-      // Update provider so new entries are counted instead of scrolled
-      ref.read(logNotifierProvider.notifier).toggleAutoScroll();
+      // Use setAutoScroll (idempotent) instead of toggleAutoScroll to prevent
+      // repeated toggles during a single scroll gesture
+      ref.read(logNotifierProvider.notifier).setAutoScroll(false);
     }
 
     // If user scrolls to bottom, re-enable auto-scroll
@@ -72,7 +75,7 @@ class _LogViewerState extends ConsumerState<LogViewer> {
       setState(() {
         _autoScroll = true;
       });
-      ref.read(logNotifierProvider.notifier).toggleAutoScroll();
+      ref.read(logNotifierProvider.notifier).setAutoScroll(true);
       ref.read(logNotifierProvider.notifier).scrollToBottom();
     }
   }
@@ -304,7 +307,7 @@ class _LogViewerState extends ConsumerState<LogViewer> {
                         ),
                       ),
                     ),
-                    DataCell(_MethodBadge(method: entry.method)),
+                    DataCell(MethodBadge(method: entry.method)),
                     DataCell(
                       Text(
                         entry.path,
@@ -325,7 +328,7 @@ class _LogViewerState extends ConsumerState<LogViewer> {
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ),
-                    DataCell(_StatusBadge(status: entry.status)),
+                    DataCell(HttpStatusBadge(status: entry.status)),
                     DataCell(
                       Text(
                         _formatDuration(entry.duration),
@@ -604,77 +607,6 @@ class _StreamIndicatorState extends State<_StreamIndicator>
           ),
         ),
       ],
-    );
-  }
-}
-
-/// Method badge with color coding.
-class _MethodBadge extends StatelessWidget {
-  final String method;
-
-  const _MethodBadge({required this.method});
-
-  Color get _color {
-    switch (method.toUpperCase()) {
-      case 'GET':
-        return Colors.green;
-      case 'POST':
-        return Colors.blue;
-      case 'PUT':
-        return Colors.orange;
-      case 'DELETE':
-        return Colors.red;
-      default:
-        return Colors.grey;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: _color.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Text(
-        method,
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: _color,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
-    );
-  }
-}
-
-/// Status badge with color coding.
-class _StatusBadge extends StatelessWidget {
-  final int status;
-
-  const _StatusBadge({required this.status});
-
-  @override
-  Widget build(BuildContext context) {
-    final color = status >= 500
-        ? Colors.red
-        : status >= 400
-        ? Colors.amber
-        : Colors.green;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Text(
-        '$status',
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: color,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
     );
   }
 }

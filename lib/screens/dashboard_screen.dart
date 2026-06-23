@@ -4,11 +4,9 @@ import 'package:go_router/go_router.dart';
 
 import '../core/theme.dart';
 import '../models/remote_config.dart';
-import '../providers/api_client_provider.dart';
 import '../providers/connection_provider.dart';
 import '../providers/local_mode_provider.dart';
 import '../providers/remote_connection_history_provider.dart';
-import '../services/auth_service.dart';
 import '../widgets/connection_indicator.dart';
 import '../widgets/known_remotes_header.dart';
 import '../widgets/confirm_dialog.dart';
@@ -568,28 +566,10 @@ class _RemoteConnectDialogState extends ConsumerState<_RemoteConnectDialog> {
     try {
       await ref
           .read(connectionNotifierProvider.notifier)
-          .connectRemote(
+          .connectAndLogin(
             endpoint: endpointText,
             adminPassword: password.isEmpty ? null : password,
           );
-
-      final conn = ref.read(connectionNotifierProvider);
-      final client = ref.read(apiClientProvider);
-      client.setBaseUrl(conn.config.baseUrl);
-
-      if (password.isNotEmpty) {
-        final authService = AuthService(client);
-        final token = await authService.login(password);
-        await ref.read(connectionNotifierProvider.notifier).setToken(token);
-      }
-
-      final remote = RemoteConfig(
-        endpoint: endpointText,
-        adminPassword: password.isEmpty ? null : password,
-      );
-      await ref
-          .read(remoteConnectionHistoryProvider.notifier)
-          .addOrUpdate(remote);
 
       setState(() => _isLoading = false);
 
@@ -617,21 +597,7 @@ class _RemoteConnectDialogState extends ConsumerState<_RemoteConnectDialog> {
     try {
       await ref
           .read(connectionNotifierProvider.notifier)
-          .connectRemote(endpoint: remote.endpoint, adminPassword: password);
-
-      final conn = ref.read(connectionNotifierProvider);
-      final client = ref.read(apiClientProvider);
-      client.setBaseUrl(conn.config.baseUrl);
-
-      if (password != null && password.isNotEmpty) {
-        final authService = AuthService(client);
-        final token = await authService.login(password);
-        await ref.read(connectionNotifierProvider.notifier).setToken(token);
-      }
-
-      await ref
-          .read(remoteConnectionHistoryProvider.notifier)
-          .addOrUpdate(remote);
+          .connectAndLogin(endpoint: remote.endpoint, adminPassword: password);
 
       setState(() => _isLoading = false);
 
@@ -943,12 +909,7 @@ class _DashboardMobileLayout extends ConsumerStatefulWidget {
 
 class _DashboardMobileLayoutState
     extends ConsumerState<_DashboardMobileLayout> {
-  int _currentIndex = 0;
-
   void _onTabChanged(int index) {
-    setState(() {
-      _currentIndex = index;
-    });
     widget.navigationShell?.goBranch(index);
   }
 
@@ -957,7 +918,8 @@ class _DashboardMobileLayoutState
     final theme = Theme.of(context);
     final connection = ref.watch(connectionNotifierProvider);
     final localMode = ref.watch(localModeNotifierProvider);
-    final activeTab = _mobilePrimaryTabs[_currentIndex];
+    final currentIndex = widget.navigationShell!.currentIndex;
+    final activeTab = _mobilePrimaryTabs[currentIndex];
 
     return Scaffold(
       appBar: AppBar(
@@ -1005,7 +967,7 @@ class _DashboardMobileLayoutState
         ],
       ),
       bottomNavigationBar: NavigationBar(
-        selectedIndex: _currentIndex,
+        selectedIndex: currentIndex,
         onDestinationSelected: _onTabChanged,
         indicatorColor: tresorAccent.withValues(alpha: 0.15),
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
@@ -1013,7 +975,7 @@ class _DashboardMobileLayoutState
           return NavigationDestination(
             icon: Icon(
               tab.icon,
-              color: _mobilePrimaryTabs.indexOf(tab) == _currentIndex
+              color: _mobilePrimaryTabs.indexOf(tab) == currentIndex
                   ? tresorAccent
                   : null,
             ),

@@ -11,6 +11,8 @@ import '../../providers/rule_provider.dart';
 import '../../providers/plugin_provider.dart';
 import '../../providers/log_provider.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/http_status_badge.dart';
+import '../../widgets/method_badge.dart';
 
 /// Dashboard home overview screen.
 ///
@@ -406,7 +408,7 @@ class _DashboardHomeState extends ConsumerState<DashboardHome> {
                               ?.copyWith(fontFamily: 'Consolas'),
                         ),
                         const SizedBox(width: 12),
-                        _MethodBadge(method: entry.method),
+                        MethodBadge(method: entry.method),
                       ],
                     ),
                   ),
@@ -422,7 +424,7 @@ class _DashboardHomeState extends ConsumerState<DashboardHome> {
                   const SizedBox(width: 8),
                   SizedBox(
                     width: 60,
-                    child: _StatusBadge(status: entry.status),
+                    child: HttpStatusBadge(status: entry.status),
                   ),
                   const SizedBox(width: 8),
                   SizedBox(
@@ -530,77 +532,6 @@ class _QuickActionTile extends StatelessWidget {
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Method badge with color coding.
-class _MethodBadge extends StatelessWidget {
-  final String method;
-
-  const _MethodBadge({required this.method});
-
-  Color get _color {
-    switch (method.toUpperCase()) {
-      case 'GET':
-        return Colors.green;
-      case 'POST':
-        return Colors.blue;
-      case 'PUT':
-        return Colors.orange;
-      case 'DELETE':
-        return Colors.red;
-      default:
-        return Colors.grey;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: _color.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Text(
-        method,
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: _color,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
-    );
-  }
-}
-
-/// Status badge with color coding.
-class _StatusBadge extends StatelessWidget {
-  final int status;
-
-  const _StatusBadge({required this.status});
-
-  @override
-  Widget build(BuildContext context) {
-    final color = status >= 500
-        ? Colors.red
-        : status >= 400
-        ? Colors.amber
-        : Colors.green;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Text(
-        '$status',
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: color,
-          fontWeight: FontWeight.bold,
         ),
       ),
     );
