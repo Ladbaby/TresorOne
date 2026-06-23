@@ -7,7 +7,12 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/constants.dart';
+import '../core/http_client.dart';
+import '../core/secure_storage.dart';
 import '../models/connection_config.dart';
+import '../models/remote_config.dart';
+import '../services/auth_service.dart';
+import '../services/config_service.dart';
 import 'api_client_provider.dart';
 import 'log_provider.dart';
 import 'downstream_provider.dart';
@@ -15,6 +20,7 @@ import 'alias_provider.dart';
 import 'rule_provider.dart';
 import 'plugin_provider.dart';
 import 'config_provider.dart';
+import 'remote_connection_history_provider.dart';
 
 part 'connection_provider.g.dart';
 
@@ -63,12 +69,51 @@ class ConnectionNotifier extends _$ConnectionNotifier {
 
   Timer? _healthCheckTimer;
   bool _isReconnecting = false;
+  final _secureStorage = SecureStorage();
+
+  /// Get the secure storage key for the current config's admin password.
+  String? get _secureStorageKey {
+    if (state.config.isLocalMode) return null;
+    return state.config.endpoint;
+  }
+
+  /// Read admin password from secure storage for the given key.
+  Future<String?> _readPassword(String key) async {
+    try {
+      return _secureStorage.read(key);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Write admin password to secure storage.
+  Future<void> _writePassword(String key, String password) async {
+    try {
+      await _secureStorage.write(key, password);
+    } catch (_) {}
+  }
+
+  /// Delete admin password from secure storage.
+  Future<void> _deletePassword(String key) async {
+    try {
+      await _secureStorage.delete(key);
+    } catch (_) {}
+  }
 
   @override
   ConnectionState build() {
     return ConnectionState.disconnected(
       config: const ConnectionConfig(host: '127.0.0.1', port: 11510),
     );
+  }
+
+  /// Helper: update the cached API client base URL, silently skipping if unavailable.
+  void _updateApiClientBaseUrl(String url) {
+    try {
+      ref.read(apiClientProvider).setBaseUrl(url);
+    } catch (_) {
+      // apiClientProvider not available in test context
+    }
   }
 
   /// Helper: update the cached API client token, silently skipping if unavailable.
@@ -114,85 +159,94 @@ class ConnectionNotifier extends _$ConnectionNotifier {
   Future<void> loadPersisted() async {
     final prefs = await SharedPreferences.getInstance();
     final configJson = prefs.getString(_configKey);
-    final token = prefs.getString(_tokenKey);
+    final legacyToken = prefs.getString(_tokenKey);
 
     if (configJson != null) {
       final json = jsonDecode(configJson) as Map<String, dynamic>;
-      final config = ConnectionConfig.fromJson(json);
+      var config = ConnectionConfig.fromJson(json);
+
+      // Legacy migration: if old JSON contained admin_password, move it
+      // to secure storage so future loads use the secure path.
+      final legacyPassword = json['admin_password'] as String?;
+      if (legacyPassword != null && !config.isLocalMode) {
+        await _writePassword(config.baseUrl, legacyPassword);
+        await prefs.remove(_tokenKey);
+        // Re-persist config without admin_password
+        await prefs.setString(
+          _configKey,
+          jsonEncode(config.toJsonForStorage()),
+        );
+      }
 
       // For local mode, skip verification - the local daemon lifecycle
       // is managed by LocalModeNotifier, which handles health checks.
       if (config.isLocalMode) {
+        // Local mode: password is in the config JSON or legacy token
+        final password = config.adminPassword ?? legacyToken;
         state = ConnectionState(
           config: config,
-          token: token,
-          isConnected: token != null,
+          token: password,
+          isConnected: password != null,
         );
-        if (token != null) {
+        if (password != null) {
           _startHealthCheck();
-          _updateApiClientToken(token);
+          _updateApiClientBaseUrl(config.baseUrl);
+          _updateApiClientToken(password);
           _refreshDataProviders();
         }
         return;
       }
 
-      // Remote mode: verify the connection is still alive before
-      // starting background timers for a stale/offline connection.
+      // Remote mode: get password from secure storage, with fallbacks
+      String? password = config.adminPassword;
 
-      // If the persisted token is missing (e.g., cleared by a previous
-      // disconnect), try to obtain a fresh one using the stored password.
-      String? activeToken = token;
-      if (activeToken == null && config.adminPassword != null) {
-        try {
-          final loginClient = http.Client();
-          try {
-            final response = await loginClient
-                .post(
-                  Uri.parse('${config.baseUrl}${Constants.apiAuth}/login'),
-                  headers: {
-                    'Content-Type': 'application/json; charset=UTF-8',
-                    'Accept': 'application/json',
-                  },
-                  body: jsonEncode({'password': config.adminPassword!}),
-                )
-                .timeout(Constants.startupVerifyTimeout);
-            if (response.statusCode >= 200 && response.statusCode < 300) {
-              // Tresor v0.4.4+ returns {"ok": true}. Use the password
-              // itself as the Bearer token (backwards-compat mode).
-              activeToken = config.adminPassword;
-            }
-          } finally {
-            loginClient.close();
-          }
-        } catch (_) {
-          // Login failed - daemon unreachable or wrong password
-        }
+      // If not in config JSON, try secure storage
+      if (password == null) {
+        password = await _readPassword(config.baseUrl);
+      }
+
+      // If still not found, try legacy token (Tresor uses password as token)
+      if (password == null && legacyToken != null) {
+        password = legacyToken;
+        // Migrate legacy token to secure storage
+        await _writePassword(config.baseUrl, password);
+        // Clean up legacy plain-text token from prefs
+        await prefs.remove(_tokenKey);
+      }
+
+      // Update config with the password from secure storage
+      if (password != null && config.adminPassword == null) {
+        config = config.copyWith(adminPassword: password);
       }
 
       final verified =
-          activeToken != null && await _verifyConnection(config, activeToken);
+          password != null && await _verifyConnection(config, password);
       if (verified) {
+        // Update the cached API client with remote base URL and token
+        _updateApiClientBaseUrl(config.baseUrl);
+        _updateApiClientToken(password);
         state = ConnectionState(
           config: config,
-          token: activeToken,
+          token: password,
           isConnected: true,
         );
         _startHealthCheck();
-        _updateApiClientToken(activeToken);
-        // Refresh data providers now that connection is established
         _refreshDataProviders();
-        // Persist the freshly obtained token
-        await prefs.setString(_tokenKey, activeToken);
+        // Clean up legacy token if it was used
+        if (legacyToken != null) {
+          await prefs.remove(_tokenKey);
+        }
       } else {
-        // Token is stale or daemon is unreachable — reset to default
-        // disconnected state and clear the persisted config so we don't
-        // re-attempt verification of the same dead connection on every
-        // app restart. The user can reconnect via the connect screen.
+        // Token is stale or daemon is unreachable - reset to default
+        // disconnected state and clear persisted data.
         state = ConnectionState.disconnected(
           config: const ConnectionConfig(host: '127.0.0.1', port: 11510),
         );
         await prefs.remove(_configKey);
         await prefs.remove(_tokenKey);
+        if (config.endpoint != null) {
+          await _deletePassword(config.endpoint!);
+        }
       }
     }
   }
@@ -200,6 +254,8 @@ class ConnectionNotifier extends _$ConnectionNotifier {
   /// Check if a remote daemon is reachable before committing to a connection.
   /// Verifies both that the daemon is running and that the persisted token
   /// is still valid by hitting the auth status endpoint.
+  /// For non-TLS endpoints, skips auth verification to avoid sending token
+  /// over plain HTTP.
   Future<bool> _verifyConnection(ConnectionConfig config, String token) async {
     try {
       // First check: is the daemon reachable at all?
@@ -209,26 +265,44 @@ class ConnectionNotifier extends _$ConnectionNotifier {
       if (healthResponse.statusCode != 200) return false;
 
       // Second check: is the persisted token still valid?
-      final authResponse = await http
-          .get(
-            Uri.parse('${config.baseUrl}${Constants.apiAuth}/status'),
-            headers: {'Authorization': 'Bearer $token'},
-          )
-          .timeout(Constants.startupVerifyTimeout);
-      return authResponse.statusCode == 200;
+      // Skip for non-TLS endpoints to avoid sending token over plain HTTP.
+      if (!config.useTls) return true;
+
+      final apiClient = ApiClient(
+        client: http.Client(),
+        baseUrl: config.baseUrl,
+        token: token,
+        timeout: Constants.startupVerifyTimeout,
+      );
+      try {
+        final authService = AuthService(apiClient);
+        await authService.checkAuthStatus();
+        return true;
+      } catch (_) {
+        return false;
+      } finally {
+        apiClient.dispose();
+      }
     } catch (_) {
       return false;
     }
   }
 
-  /// Save current config to SharedPreferences.
+  /// Save current config to SharedPreferences (without password for remote).
+  /// Admin password for remote mode is stored via secure storage.
+  /// Local mode password remains in config JSON (auto-generated, low risk).
   Future<void> _persist() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_configKey, jsonEncode(state.config.toJson()));
-    if (state.token != null) {
-      await prefs.setString(_tokenKey, state.token!);
-    } else {
-      await prefs.remove(_tokenKey);
+    // For remote mode, exclude password from JSON (stored in secure storage)
+    // For local mode, include password in JSON (auto-generated, low risk)
+    final json = state.config.isLocalMode
+        ? state.config.toJson()
+        : state.config.toJsonForStorage();
+    await prefs.setString(_configKey, jsonEncode(json));
+
+    // Store admin password in secure storage for remote mode
+    if (!state.config.isLocalMode && state.config.adminPassword != null) {
+      await _writePassword(state.config.baseUrl, state.config.adminPassword!);
     }
   }
 
@@ -238,18 +312,68 @@ class ConnectionNotifier extends _$ConnectionNotifier {
     required String endpoint,
     String? adminPassword,
   }) async {
-    final uri = Uri.parse(endpoint);
-    state = ConnectionState.disconnected(
-      config: ConnectionConfig(
-        host: uri.host,
-        port: uri.port,
-        useTls: uri.scheme == 'https',
-        adminPassword: adminPassword,
-        isLocalMode: false,
-        endpoint: endpoint,
-      ),
+    final config = ConnectionConfig.remote(
+      endpoint: endpoint,
+      adminPassword: adminPassword,
     );
+    state = ConnectionState.disconnected(config: config);
     _stopHealthCheck();
+  }
+
+  /// Full remote connection flow: set config, login, save to history.
+  /// Combines [connectRemote], API client setup, [AuthService.login],
+  /// [setToken], and remote history update into a single call.
+  Future<void> connectAndLogin({
+    required String endpoint,
+    String? adminPassword,
+  }) async {
+    // Step 1: Set connection config
+    await connectRemote(endpoint: endpoint, adminPassword: adminPassword);
+
+    // Step 2: Update API client base URL and clear stale token
+    final conn = state;
+    _updateApiClientBaseUrl(conn.config.baseUrl);
+    try {
+      ref.read(apiClientProvider).setToken(null);
+    } catch (_) {
+      // apiClientProvider not available in test context
+    }
+
+    // Step 2.5: If no password provided, try reading from secure storage
+    var password = adminPassword;
+    if (password == null || password.isEmpty) {
+      password = await _readPassword(endpoint);
+      if (password != null) {
+        state = state.copyWith(
+          config: state.config.copyWith(adminPassword: password),
+        );
+      }
+    }
+
+    // Step 3: Attempt login if password available
+    if (password != null && password.isNotEmpty) {
+      final client = ref.read(apiClientProvider);
+      final authService = AuthService(client);
+      try {
+        final token = await authService.login(password);
+        // Login was performed with the shared ApiClient, so the token
+        // is already set on the client. Update connection state directly.
+        state = state.copyWith(token: token, isConnected: true);
+        await _persist();
+        _startHealthCheck();
+        _refreshDataProviders();
+        // Write password to secure storage
+        await _writePassword(endpoint, password);
+      } catch (e) {
+        rethrow;
+      }
+    }
+
+    // Step 4: Save to known remotes (with the password actually used)
+    final remote = RemoteConfig(endpoint: endpoint, adminPassword: password);
+    await ref
+        .read(remoteConnectionHistoryProvider.notifier)
+        .addOrUpdate(remote);
   }
 
   /// Set the auth token (after successful login).
@@ -263,18 +387,32 @@ class ConnectionNotifier extends _$ConnectionNotifier {
     _refreshDataProviders();
   }
 
-  /// Disconnect and clear token.
+  /// Disconnect and clear token and cookies.
+  /// Does NOT delete the admin password from secure storage — the user may
+  /// want to reconnect to the same remote later. Password is only deleted
+  /// when a known remote is explicitly removed from history.
   Future<void> disconnect() async {
     _stopHealthCheck();
+    // Clear the cached API client token
+    try {
+      ref.read(apiClientProvider).setToken(null);
+    } catch (_) {}
+    // Clear cookies so the next connect starts with a clean session.
+    try {
+      await ref.read(apiClientProvider).clearCookies();
+    } catch (_) {}
     // Stop SSE stream so it doesn't keep polling after disconnect
     try {
       await ref.read(logNotifierProvider.notifier).stopStream();
     } catch (_) {
       // logNotifierProvider may not be available in test context
     }
+    // Clean up legacy plain-text token
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_tokenKey);
+    } catch (_) {}
     state = ConnectionState.disconnected(config: state.config);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_tokenKey);
   }
 
   /// Switch to local mode config and connect.
@@ -297,7 +435,8 @@ class ConnectionNotifier extends _$ConnectionNotifier {
     );
     await _persist();
     _startHealthCheck();
-    // Update the cached API client token and base URL
+    // Update the cached API client with base URL and token
+    _updateApiClientBaseUrl(state.config.baseUrl);
     _updateApiClientToken(adminPassword);
     // Refresh data providers now that local connection is established
     _refreshDataProviders();
@@ -308,6 +447,10 @@ class ConnectionNotifier extends _$ConnectionNotifier {
   /// config pointing to 127.0.0.1:11510 with the local admin password.
   Future<void> switchToRemote() async {
     _stopHealthCheck();
+    // Remove old remote password from secure storage before switching
+    if (!state.config.isLocalMode && state.config.endpoint != null) {
+      await _deletePassword(state.config.endpoint!);
+    }
     state = ConnectionState.disconnected(
       config: const ConnectionConfig(
         host: '127.0.0.1',
@@ -379,6 +522,42 @@ class ConnectionNotifier extends _$ConnectionNotifier {
     }
   }
 
+  /// Change the admin password on the server and re-authenticate.
+  /// Updates the server-side password via ConfigService, then logs in
+  /// with the new password so the session remains active.
+  Future<void> changeAdminPassword(String newPassword) async {
+    // Step 1: Change the server-side password
+    final client = ref.read(apiClientProvider);
+    final configService = ConfigService(client);
+    await configService.changeAdminPassword(newPassword);
+
+    // Step 2: Re-authenticate with the new password
+    // Clear the old token on ApiClient first to avoid triggering 401 retry
+    // (which would call disconnect() and disrupt the flow).
+    client.setToken(null);
+    final authService = AuthService(client);
+    final token = await authService.login(newPassword);
+    // Re-set the ApiClient token for subsequent requests
+    client.setToken(token);
+
+    // Step 3: Update local state - new token + updated config
+    final updatedConfig = state.config.copyWith(adminPassword: newPassword);
+    state = ConnectionState(
+      config: updatedConfig,
+      token: token,
+      isConnected: true,
+    );
+    // Update password in secure storage
+    final key = _secureStorageKey;
+    if (key != null) {
+      await _writePassword(key, newPassword);
+    }
+    await _persist();
+    _startHealthCheck();
+    _updateApiClientToken(token);
+    _refreshDataProviders();
+  }
+
   /// Re-authenticate using the stored admin password.
   ///
   /// Tresor v0.4.4+ uses cookie-based auth; the password itself is used as
@@ -388,30 +567,26 @@ class ConnectionNotifier extends _$ConnectionNotifier {
     final password = state.config.adminPassword;
     if (password == null || password.isEmpty) return false;
 
-    final loginClient = http.Client();
+    // Use AuthService with the configured ApiClient for proper timeout,
+    // TLS, and error handling instead of bare http.Client().
+    AuthService? authService;
     try {
-      final response = await loginClient
-          .post(
-            Uri.parse('${state.config.baseUrl}${Constants.apiAuth}/login'),
-            headers: {
-              'Content-Type': 'application/json; charset=UTF-8',
-              'Accept': 'application/json',
-            },
-            body: jsonEncode({'password': password}),
-          )
-          .timeout(Constants.apiTimeout);
-      if (response.statusCode >= 200 && response.statusCode < 300) {
-        state = state.copyWith(token: password, isConnected: true);
-        await _persist();
-        _startHealthCheck();
-        _updateApiClientToken(password);
-        _refreshDataProviders();
-        return true;
-      }
+      authService = AuthService(ref.read(apiClientProvider));
+    } catch (_) {
+      // apiClientProvider not available in test context
+      return false;
+    }
+
+    try {
+      final token = await authService.login(password);
+      state = state.copyWith(token: token, isConnected: true);
+      await _persist();
+      _startHealthCheck();
+      _updateApiClientToken(token);
+      _refreshDataProviders();
+      return true;
     } catch (_) {
       // Re-login failed
-    } finally {
-      loginClient.close();
     }
     return false;
   }

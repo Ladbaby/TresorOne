@@ -1,3 +1,4 @@
+import 'package:cookie_jar/cookie_jar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -10,12 +11,16 @@ part 'api_client_provider.g.dart';
 
 @Riverpod(keepAlive: true)
 ApiClient apiClient(ApiClientRef ref) {
-  final connection = ref.watch(connectionNotifierProvider);
+  // In-memory cookie jar. Lives for the app's lifetime so the session
+  // cookie from /api/auth/login is replayed on subsequent requests. Cleared
+  // explicitly in ConnectionNotifier.disconnect() to avoid leaking cookies
+  // across endpoints.
+  final cookieJar = CookieJar();
   final client = ApiClient(
     client: http.Client(),
-    baseUrl: connection.config.baseUrl,
-    token: connection.token,
+    baseUrl: 'http://127.0.0.1:11510',
     timeout: Constants.apiTimeout,
+    cookieJar: cookieJar,
   );
 
   // Close the underlying HTTP client when this provider is rebuilt or
