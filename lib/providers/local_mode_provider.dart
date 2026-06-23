@@ -3,7 +3,6 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:http/http.dart' as http;
 
 import '../services/local_mode_service.dart';
-import 'api_client_provider.dart';
 import 'connection_provider.dart';
 
 part 'local_mode_provider.g.dart';
@@ -145,11 +144,6 @@ class LocalModeNotifier extends _$LocalModeNotifier {
             port: service.port!,
             adminPassword: service.adminPassword!,
           );
-
-      // Update API client base URL
-      ref
-          .read(apiClientProvider)
-          .setBaseUrl(ref.read(connectionNotifierProvider).config.baseUrl);
 
       // Health check is handled by ConnectionNotifier; don't duplicate it
     } catch (e) {
