@@ -68,9 +68,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
               const SizedBox(height: 16),
             ],
-            // Default Tab section (local preference)
+            // Default Tab section (local preference — not synced with server)
             _SettingsSection(
-              title: 'Default Tab',
+              title: 'Default Tab (local preference)',
               child: const _DefaultTabDropdown(),
             ),
             const SizedBox(height: 16),
@@ -80,8 +80,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               child: _ServerInfo(configAsync: configAsync),
             ),
             const SizedBox(height: 16),
-            // Theme section (local preference)
-            _SettingsSection(title: 'Theme', child: const _ThemeSelector()),
+            // Theme section (local preference — not synced with server)
+            _SettingsSection(
+              title: 'Theme (local preference)',
+              child: const _ThemeSelector(),
+            ),
             const SizedBox(height: 32),
           ],
         ),
@@ -215,19 +218,36 @@ class _LogLevelDropdown extends ConsumerWidget {
 
 /// Admin password field with masked input and change button.
 /// For remote mode: changes the remote daemon's admin password.
-class _AdminPasswordField extends ConsumerWidget {
+class _AdminPasswordField extends ConsumerStatefulWidget {
   const _AdminPasswordField();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final connection = ref.watch(connectionNotifierProvider);
-    final controller = TextEditingController(text: '');
+  ConsumerState<_AdminPasswordField> createState() =>
+      _AdminPasswordFieldState();
+}
 
+class _AdminPasswordFieldState extends ConsumerState<_AdminPasswordField> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: '');
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return Row(
       children: [
         Expanded(
           child: TextField(
-            controller: controller,
+            controller: _controller,
             obscureText: true,
             decoration: const InputDecoration(
               hintText: 'Enter new password',
@@ -239,7 +259,7 @@ class _AdminPasswordField extends ConsumerWidget {
         const SizedBox(width: 12),
         FilledButton(
           onPressed: () async {
-            final newPass = controller.text.trim();
+            final newPass = _controller.text.trim();
             if (newPass.isEmpty) {
               if (!context.mounted) return;
               ScaffoldMessenger.of(context).showSnackBar(
@@ -251,24 +271,20 @@ class _AdminPasswordField extends ConsumerWidget {
               return;
             }
 
-            final updatedConfig = connection.config.copyWith(
-              adminPassword: newPass,
-            );
-
             await ref
                 .read(connectionNotifierProvider.notifier)
-                .connectRemote(
-                  endpoint: updatedConfig.baseUrl,
-                  adminPassword: newPass,
-                );
+                .changeAdminPassword(newPass);
 
             if (!context.mounted) return;
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
-                content: Text('Password updated. Re-authentication required.'),
+                content: Text('Password updated successfully'),
                 duration: Duration(seconds: 3),
               ),
             );
+
+            // Clear the field after successful change
+            _controller.clear();
           },
           child: const Text('Change'),
         ),

@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/theme.dart';
+
+import '../../widgets/section_header.dart';
 import '../../models/downstream.dart';
 import '../../providers/downstream_provider.dart';
 
@@ -179,7 +181,7 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
               const SizedBox(height: 24),
 
               // API Formats — multi-select chips
-              _SectionHeader(
+              SectionHeader(
                 title: 'API Formats',
                 subtitle: 'Select one or more compatible API formats',
               ),
@@ -221,7 +223,7 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
               const SizedBox(height: 24),
 
               // Output Model IDs — chips with add/remove
-              _SectionHeader(
+              SectionHeader(
                 title: 'Output Model IDs',
                 subtitle: 'Models exposed by this downstream',
               ),
@@ -373,38 +375,5 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
-  }
-}
-
-/// Section header with title and optional subtitle.
-class _SectionHeader extends StatelessWidget {
-  final String title;
-  final String? subtitle;
-
-  const _SectionHeader({required this.title, this.subtitle});
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: Theme.of(context).textTheme.titleSmall?.copyWith(
-            fontWeight: FontWeight.bold,
-            color: tresorAccent,
-          ),
-        ),
-        if (subtitle != null) ...[
-          const SizedBox(height: 2),
-          Text(
-            subtitle!,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurface.withOpacity(0.6),
-            ),
-          ),
-        ],
-      ],
-    );
   }
 }

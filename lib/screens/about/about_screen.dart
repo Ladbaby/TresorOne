@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants.dart';
 import '../../core/theme.dart';
@@ -207,9 +208,10 @@ class AboutScreen extends ConsumerWidget {
   Widget _linkRow(BuildContext context, String label, String url) {
     final theme = Theme.of(context);
     return InkWell(
-      onTap: () {
-        // Note: url_launcher would be needed to actually open the URL
-        // For now this is a placeholder
+      onTap: () async {
+        if (await canLaunchUrl(Uri.parse(url))) {
+          await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+        }
       },
       child: Row(
         children: [

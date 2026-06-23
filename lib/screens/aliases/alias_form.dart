@@ -7,6 +7,7 @@ import '../../models/alias.dart';
 import '../../providers/alias_provider.dart';
 import '../../providers/downstream_provider.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/section_header.dart';
 
 /// Phase 3 — Alias Create/Edit screen.
 ///
@@ -95,7 +96,7 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                 children: [
                   // Input Model ID (read-only when editing)
                   if (!isNew) ...[
-                    _SectionHeader(
+                    SectionHeader(
                       title: 'Input Model',
                       subtitle: 'Cannot be changed after creation',
                     ),
@@ -117,7 +118,7 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                   ],
 
                   // Downstream dropdown
-                  _SectionHeader(title: 'Downstream'),
+                  SectionHeader(title: 'Downstream'),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
                     initialValue: _selectedDownstreamId,
@@ -159,7 +160,7 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                   const SizedBox(height: 24),
 
                   // Output Model ID
-                  _SectionHeader(
+                  SectionHeader(
                     title: 'Output Model ID',
                     subtitle: 'The model ID used when calling this downstream',
                   ),
@@ -182,7 +183,7 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                   const SizedBox(height: 24),
 
                   // Regex toggle
-                  _SectionHeader(
+                  SectionHeader(
                     title: 'Regex Matching',
                     subtitle: 'Use regular expression pattern matching',
                   ),
@@ -314,41 +315,6 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
-  }
-}
-
-/// Section header with title and optional subtitle.
-class _SectionHeader extends StatelessWidget {
-  final String title;
-  final String? subtitle;
-
-  const _SectionHeader({required this.title, this.subtitle});
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: Theme.of(context).textTheme.titleSmall?.copyWith(
-            fontWeight: FontWeight.bold,
-            color: tresorAccent,
-          ),
-        ),
-        if (subtitle != null) ...[
-          const SizedBox(height: 2),
-          Text(
-            subtitle!,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Theme.of(
-                context,
-              ).colorScheme.onSurface.withValues(alpha: 0.6),
-            ),
-          ),
-        ],
-      ],
-    );
   }
 }
 

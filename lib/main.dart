@@ -12,7 +12,11 @@ import 'widgets/system_tray_widget.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await windowManager.ensureInitialized();
-  await windowManager.setPreventClose(true);
+  try {
+    await windowManager.setPreventClose(true);
+  } catch (e) {
+    debugPrint('[main] setPreventClose failed: $e');
+  }
 
   runApp(
     const ProviderScope(

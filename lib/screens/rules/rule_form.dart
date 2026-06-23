@@ -11,6 +11,7 @@ import '../../providers/downstream_provider.dart';
 import '../../providers/plugin_provider.dart';
 import '../../providers/rule_provider.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/section_header.dart';
 
 /// Phase 4 — Rule Create/Edit screen.
 ///
@@ -149,7 +150,7 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // --- Basic Configuration ---
-            _SectionHeader(title: 'Basic Configuration'),
+            SectionHeader(title: 'Basic Configuration'),
             const SizedBox(height: 16),
 
             // Name
@@ -206,7 +207,7 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
             const SizedBox(height: 32),
 
             // --- Match Format ---
-            _SectionHeader(
+            SectionHeader(
               title: 'Match Format',
               subtitle: 'Match requests from these API formats',
             ),
@@ -227,7 +228,7 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
             const SizedBox(height: 32),
 
             // --- Match Downstream Format ---
-            _SectionHeader(
+            SectionHeader(
               title: 'Match Downstream Format',
               subtitle: 'Route to downstreams with these API formats',
             ),
@@ -248,7 +249,7 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
             const SizedBox(height: 32),
 
             // --- Match Downstreams ---
-            _SectionHeader(
+            SectionHeader(
               title: 'Match Downstreams',
               subtitle: 'Leave empty to match all downstreams',
             ),
@@ -269,7 +270,7 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
             const SizedBox(height: 32),
 
             // --- Pipeline Configuration ---
-            _SectionHeader(
+            SectionHeader(
               title: 'Pipeline Configuration',
               subtitle:
                   'Define the processing pipeline. Each step uses a plugin with optional JSON config.',
@@ -405,13 +406,14 @@ List<PipelineStep> _parsePipelineConfig(String? config) {
         jsonConfig: map['config'] != null ? jsonEncode(map['config']) : '{}',
       );
     }).toList();
-  } catch (_) {
+  } catch (e) {
+    debugPrint('Failed to parse pipeline config: $e');
     return [];
   }
 }
 
 String _serializePipelineConfig(List<PipelineStep> steps) {
-  if (steps.isEmpty) return '';
+  if (steps.isEmpty) return '[]';
   final list = steps.map((s) {
     final stepMap = <String, dynamic>{'plugin_id': s.pluginId};
     try {
@@ -425,41 +427,6 @@ String _serializePipelineConfig(List<PipelineStep> steps) {
 }
 
 // --- Reusable widgets ---
-
-/// Section header with title and optional subtitle.
-class _SectionHeader extends StatelessWidget {
-  final String title;
-  final String? subtitle;
-
-  const _SectionHeader({required this.title, this.subtitle});
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: Theme.of(context).textTheme.titleSmall?.copyWith(
-            fontWeight: FontWeight.bold,
-            color: tresorAccent,
-          ),
-        ),
-        if (subtitle != null) ...[
-          const SizedBox(height: 2),
-          Text(
-            subtitle!,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Theme.of(
-                context,
-              ).colorScheme.onSurface.withValues(alpha: 0.6),
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-}
 
 /// Multi-select chips widget.
 class _MultiSelectChips extends StatelessWidget {
@@ -573,7 +540,7 @@ class _PipelineConfigEditorState extends State<_PipelineConfigEditor> {
           final index = entry.key;
           final step = entry.value;
           return _PipelineStepCard(
-            key: ValueKey('$index-${step.pluginId}-${step.jsonConfig}'),
+            key: ValueKey('$index-${step.pluginId}'),
             index: index,
             step: step,
             plugins: widget.plugins,
