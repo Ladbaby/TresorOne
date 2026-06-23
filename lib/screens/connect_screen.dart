@@ -4,11 +4,9 @@ import 'package:go_router/go_router.dart';
 
 import '../core/theme.dart';
 import '../models/remote_config.dart';
-import '../providers/api_client_provider.dart';
 import '../providers/connection_provider.dart';
 import '../providers/local_mode_provider.dart';
 import '../providers/remote_connection_history_provider.dart';
-import '../services/auth_service.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/local_mode_progress_dialog.dart';
 
@@ -33,6 +31,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
     text: 'http://127.0.0.1:11510',
   );
   final _passwordController = TextEditingController();
+  final _passwordFocusNode = FocusNode();
 
   bool _isLoading = false;
   String? _errorMessage;
@@ -50,6 +49,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
   void dispose() {
     _endpointController.dispose();
     _passwordController.dispose();
+    _passwordFocusNode.dispose();
     super.dispose();
   }
 
@@ -325,6 +325,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
             // Password field
             _PasswordField(
               controller: _passwordController,
+              focusNode: _passwordFocusNode,
               onFieldSubmitted: (_) async {
                 await _connectRemote();
               },
@@ -434,40 +435,20 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
     });
 
     try {
-      // Update connection config
       await ref
           .read(connectionNotifierProvider.notifier)
-          .connectRemote(
+          .connectAndLogin(
             endpoint: endpointText,
             adminPassword: password.isEmpty ? null : password,
           );
 
-      // Update API client base URL
-      final conn = ref.read(connectionNotifierProvider);
-      final client = ref.read(apiClientProvider);
-      client.setBaseUrl(conn.config.baseUrl);
-
-      // Attempt login if password provided
-      if (password.isNotEmpty) {
-        final authService = AuthService(client);
-        final token = await authService.login(password);
-        await ref.read(connectionNotifierProvider.notifier).setToken(token);
-      }
-
-      // Save to known remotes on successful connection
-      final remote = RemoteConfig(
-        endpoint: endpointText,
-        adminPassword: password.isEmpty ? null : password,
-      );
-      await ref
-          .read(remoteConnectionHistoryProvider.notifier)
-          .addOrUpdate(remote);
-
       setState(() => _isLoading = false);
 
-      // Navigate to dashboard
-      if (mounted) {
+      // Only navigate if connection actually succeeded
+      if (mounted && ref.read(connectionNotifierProvider).isConnected) {
         context.go('/home');
+      } else {
+        _errorMessage = 'Connection failed. Please check your credentials.';
       }
     } catch (e) {
       setState(() {
@@ -486,8 +467,20 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
       _errorMessage = null;
     });
 
-    // Use stored password for connection
+    // If the stored password is unavailable (e.g. secure storage corruption
+    // on Windows from a DPAPI key change), don't attempt to connect with no
+    // credentials — prompt the user to re-enter the password instead.
     final password = remote.adminPassword;
+    if (password == null || password.isEmpty) {
+      setState(() {
+        _errorMessage =
+            'Saved password unavailable. Please re-enter and click Connect.';
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _passwordFocusNode.requestFocus();
+      });
+      return;
+    }
 
     setState(() {
       _isLoading = true;
@@ -495,33 +488,17 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
     });
 
     try {
-      // Update connection config
       await ref
           .read(connectionNotifierProvider.notifier)
-          .connectRemote(endpoint: remote.endpoint, adminPassword: password);
-
-      // Update API client base URL
-      final conn = ref.read(connectionNotifierProvider);
-      final client = ref.read(apiClientProvider);
-      client.setBaseUrl(conn.config.baseUrl);
-
-      // Attempt login if password provided
-      if (password != null && password.isNotEmpty) {
-        final authService = AuthService(client);
-        final token = await authService.login(password);
-        await ref.read(connectionNotifierProvider.notifier).setToken(token);
-      }
-
-      // Update last_connected timestamp
-      await ref
-          .read(remoteConnectionHistoryProvider.notifier)
-          .addOrUpdate(remote);
+          .connectAndLogin(endpoint: remote.endpoint, adminPassword: password);
 
       setState(() => _isLoading = false);
 
-      // Navigate to dashboard
-      if (mounted) {
+      // Only navigate if connection actually succeeded
+      if (mounted && ref.read(connectionNotifierProvider).isConnected) {
         context.go('/home');
+      } else {
+        _errorMessage = 'Connection failed. Please check your credentials.';
       }
     } catch (e) {
       setState(() {
@@ -597,9 +574,14 @@ class _KnownRemoteTile extends ConsumerWidget {
 /// Password text field with visibility toggle.
 class _PasswordField extends StatefulWidget {
   final TextEditingController controller;
+  final FocusNode? focusNode;
   final ValueChanged<String>? onFieldSubmitted;
 
-  const _PasswordField({required this.controller, this.onFieldSubmitted});
+  const _PasswordField({
+    required this.controller,
+    this.focusNode,
+    this.onFieldSubmitted,
+  });
 
   @override
   State<_PasswordField> createState() => _PasswordFieldState();
@@ -612,6 +594,7 @@ class _PasswordFieldState extends State<_PasswordField> {
   Widget build(BuildContext context) {
     return TextFormField(
       controller: widget.controller,
+      focusNode: widget.focusNode,
       obscureText: _obscured,
       decoration: InputDecoration(
         labelText: 'Password',
