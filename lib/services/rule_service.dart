@@ -1,7 +1,5 @@
 import 'dart:convert';
 
-import 'package:http/http.dart' as http;
-
 import '../core/constants.dart';
 import '../core/http_client.dart';
 import '../models/rule.dart';
@@ -18,7 +16,7 @@ class RuleService {
       final list = jsonDecode(response.body) as List<dynamic>;
       return list.map((j) => Rule.fromJson(j as Map<String, dynamic>)).toList();
     }
-    throw _parseError(response);
+    throw ApiClient.parseError(response, prefix: 'Rule');
   }
 
   Future<Rule> get(String id) async {
@@ -27,7 +25,7 @@ class RuleService {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
       return Rule.fromJson(json);
     }
-    throw _parseError(response);
+    throw ApiClient.parseError(response, prefix: 'Rule');
   }
 
   Future<Rule> create(Rule rule) async {
@@ -39,7 +37,7 @@ class RuleService {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
       return Rule.fromJson(json);
     }
-    throw _parseError(response);
+    throw ApiClient.parseError(response, prefix: 'Rule');
   }
 
   Future<Rule> update(Rule rule) async {
@@ -61,13 +59,13 @@ class RuleService {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
       return Rule.fromJson(json);
     }
-    throw _parseError(response);
+    throw ApiClient.parseError(response, prefix: 'Rule');
   }
 
   Future<void> delete(String id) async {
     final response = await _client.delete('${Constants.apiRules}/$id');
     if (response.statusCode != 200 && response.statusCode != 204) {
-      throw _parseError(response);
+      throw ApiClient.parseError(response, prefix: 'Rule');
     }
   }
 
@@ -81,19 +79,6 @@ class RuleService {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
       return Rule.fromJson(json);
     }
-    throw _parseError(response);
-  }
-
-  Exception _parseError(http.Response response) {
-    String message = 'HTTP ${response.statusCode}';
-    if (response.body.isNotEmpty) {
-      try {
-        final json = jsonDecode(response.body) as Map<String, dynamic>;
-        message = json['error'] ?? response.reasonPhrase ?? message;
-      } catch (_) {
-        message = response.reasonPhrase ?? message;
-      }
-    }
-    return Exception('Rule error: $message');
+    throw ApiClient.parseError(response, prefix: 'Rule');
   }
 }

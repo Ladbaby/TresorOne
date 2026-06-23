@@ -44,6 +44,9 @@ class LocalModeService {
   String? _adminPassword;
   final List<int> _processOutput = [];
 
+  /// Cap on captured process output (bytes).
+  static const _maxOutputBytes = 10000;
+
   bool get isRunning => _processRunning;
   String? get binaryPath => _binaryPath;
   int? get port => _port;
@@ -229,9 +232,19 @@ class LocalModeService {
 
     _processRunning = true;
 
-    // Capture process output for crash debugging
-    _process!.stdout.listen((data) => _processOutput.addAll(data));
-    _process!.stderr.listen((data) => _processOutput.addAll(data));
+    // Capture process output for crash debugging (capped to prevent memory leak)
+    _process!.stdout.listen((data) {
+      _processOutput.addAll(data);
+      if (_processOutput.length > _maxOutputBytes) {
+        _processOutput.removeRange(0, _processOutput.length - _maxOutputBytes);
+      }
+    });
+    _process!.stderr.listen((data) {
+      _processOutput.addAll(data);
+      if (_processOutput.length > _maxOutputBytes) {
+        _processOutput.removeRange(0, _processOutput.length - _maxOutputBytes);
+      }
+    });
 
     // Wait for health check
     await _waitForHealth();
@@ -316,7 +329,7 @@ class LocalModeService {
   String _generatePassword() {
     const chars =
         'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-    final rng = Random();
+    final rng = Random.secure();
     return List.generate(24, (_) => chars[rng.nextInt(chars.length)]).join();
   }
 

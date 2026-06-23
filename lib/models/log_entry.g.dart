@@ -22,6 +22,8 @@ LogEntry _$LogEntryFromJson(Map<String, dynamic> json) => LogEntry(
   status: (json['status'] as num).toInt(),
   duration: _durationFromJson(json['duration']),
   error: json['error'] as String?,
+  level: json['level'] as String?,
+  message: json['message'] as String?,
 );
 
 Map<String, dynamic> _$LogEntryToJson(LogEntry instance) => <String, dynamic>{
@@ -38,4 +40,6 @@ Map<String, dynamic> _$LogEntryToJson(LogEntry instance) => <String, dynamic>{
   'status': instance.status,
   'duration': _durationToJson(instance.duration),
   'error': instance.error,
+  if (instance.level case final value?) 'level': value,
+  if (instance.message case final value?) 'message': value,
 };

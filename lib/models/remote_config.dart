@@ -12,6 +12,7 @@ class RemoteConfig {
   final String endpoint;
 
   /// Admin password for this remote.
+  @JsonKey(name: 'admin_password', includeIfNull: false)
   final String? adminPassword;
 
   /// Human-readable label (derived from endpoint host if not set).
@@ -34,17 +35,27 @@ class RemoteConfig {
 
   Map<String, dynamic> toJson() => _$RemoteConfigToJson(this);
 
+  /// Serialize for local storage, excluding [adminPassword].
+  /// The password is stored separately via secure storage.
+  Map<String, dynamic> toJsonForStorage() {
+    final json = toJson();
+    json.remove('admin_password');
+    return json;
+  }
+
   /// Display name: use [label] if set, otherwise the endpoint host.
   String get displayName => label ?? Uri.parse(endpoint).host;
 
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
-    return other is RemoteConfig && other.endpoint == endpoint;
+    return other is RemoteConfig &&
+        other.endpoint == endpoint &&
+        other.adminPassword == adminPassword;
   }
 
   @override
-  int get hashCode => endpoint.hashCode;
+  int get hashCode => endpoint.hashCode ^ adminPassword.hashCode;
 
   RemoteConfig copyWith({
     String? endpoint,

@@ -13,12 +13,13 @@ class ConnectionConfig {
   final String host;
   final int port;
   final bool useTls;
+  @JsonKey(name: 'admin_password', includeIfNull: false)
   final String? adminPassword;
   final bool isLocalMode;
 
   /// Full endpoint URL (e.g. "https://my-server:11510").
   /// When present, [host], [port], and [useTls] are derived from it.
-  @JsonKey(name: 'endpoint', includeIfNull: true)
+  @JsonKey(name: 'endpoint', includeIfNull: false)
   final String? endpoint;
 
   const ConnectionConfig({
@@ -36,9 +37,19 @@ class ConnectionConfig {
     String? adminPassword,
   }) {
     final uri = Uri.parse(endpoint);
+    if (uri.host.isEmpty) {
+      throw FormatException('Invalid endpoint: $endpoint');
+    }
+    if (!['http', 'https'].contains(uri.scheme)) {
+      throw FormatException('Unsupported scheme: $uri.scheme');
+    }
+    int port = uri.port;
+    if (port == 0) {
+      port = uri.scheme == 'https' ? 443 : 80;
+    }
     return ConnectionConfig(
       host: uri.host,
-      port: uri.port,
+      port: port,
       useTls: uri.scheme == 'https',
       adminPassword: adminPassword,
       isLocalMode: false,
@@ -50,6 +61,14 @@ class ConnectionConfig {
       _$ConnectionConfigFromJson(json);
 
   Map<String, dynamic> toJson() => _$ConnectionConfigToJson(this);
+
+  /// Serialize for local storage, excluding [adminPassword].
+  /// The password is stored separately via secure storage.
+  Map<String, dynamic> toJsonForStorage() {
+    final json = toJson();
+    json.remove('admin_password');
+    return json;
+  }
 
   /// The full base URL for the API client.
   /// Uses [endpoint] directly when available; otherwise composes from parts.

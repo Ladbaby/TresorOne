@@ -1,7 +1,5 @@
 import 'dart:convert';
 
-import 'package:http/http.dart' as http;
-
 import '../core/constants.dart';
 import '../core/http_client.dart';
 import '../models/runtime_config.dart';
@@ -18,7 +16,7 @@ class ConfigService {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
       return RuntimeConfig.fromJson(json);
     }
-    throw _parseError(response);
+    throw ApiClient.parseError(response, prefix: 'Config');
   }
 
   Future<RuntimeConfig> update(RuntimeConfig config) async {
@@ -32,7 +30,7 @@ class ConfigService {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
       return RuntimeConfig.fromJson(json);
     }
-    throw _parseError(response);
+    throw ApiClient.parseError(response, prefix: 'Config');
   }
 
   Future<String> getLogLevel() async {
@@ -41,7 +39,7 @@ class ConfigService {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
       return json['level'] as String;
     }
-    throw _parseError(response);
+    throw ApiClient.parseError(response, prefix: 'Config');
   }
 
   Future<String> setLogLevel(String level) async {
@@ -53,19 +51,19 @@ class ConfigService {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
       return json['level'] as String;
     }
-    throw _parseError(response);
+    throw ApiClient.parseError(response, prefix: 'Config');
   }
 
-  Exception _parseError(http.Response response) {
-    String message = 'HTTP ${response.statusCode}';
-    if (response.body.isNotEmpty) {
-      try {
-        final json = jsonDecode(response.body) as Map<String, dynamic>;
-        message = json['error'] ?? response.reasonPhrase ?? message;
-      } catch (_) {
-        message = response.reasonPhrase ?? message;
-      }
+  /// Change the admin password via PUT /api/config.
+  Future<RuntimeConfig> changeAdminPassword(String password) async {
+    final response = await _client.put(
+      Constants.apiConfig,
+      body: {'admin_password': password},
+    );
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      return RuntimeConfig.fromJson(json);
     }
-    return Exception('Config error: $message');
+    throw ApiClient.parseError(response, prefix: 'Config');
   }
 }

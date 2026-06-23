@@ -1,7 +1,5 @@
 import 'dart:convert';
 
-import 'package:http/http.dart' as http;
-
 import '../core/constants.dart';
 import '../core/http_client.dart';
 
@@ -26,7 +24,7 @@ class AuthService {
     if (response.statusCode >= 200 && response.statusCode < 300) {
       return password; // use password itself as Bearer token
     }
-    throw _parseError(response);
+    throw ApiClient.parseError(response, prefix: 'Auth');
   }
 
   /// Check whether auth is enabled on the server.
@@ -36,19 +34,6 @@ class AuthService {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
       return json['auth_enabled'] as bool;
     }
-    throw _parseError(response);
-  }
-
-  Exception _parseError(http.Response response) {
-    String message = 'HTTP ${response.statusCode}';
-    if (response.body.isNotEmpty) {
-      try {
-        final json = jsonDecode(response.body) as Map<String, dynamic>;
-        message = json['error'] ?? response.reasonPhrase ?? message;
-      } catch (_) {
-        message = response.reasonPhrase ?? message;
-      }
-    }
-    return Exception('Auth error: $message');
+    throw ApiClient.parseError(response, prefix: 'Auth');
   }
 }
