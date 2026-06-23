@@ -46,6 +46,7 @@ class LogNotifier extends _$LogNotifier {
   SseClient? _sseClient;
   StreamSubscription<LogEntry>? _subscription;
   bool _isStreaming = false;
+  bool _disposed = false;
 
   @override
   LogState build() {
@@ -91,6 +92,7 @@ class LogNotifier extends _$LogNotifier {
     _sseClient = service.createStream();
 
     _subscription = _sseClient!.stream.listen((entry) {
+      if (_disposed) return;
       final entries = List<LogEntry>.from(state.entries)..add(entry);
       // Ring buffer
       if (entries.length > Constants.logBufferSize) {
@@ -113,11 +115,12 @@ class LogNotifier extends _$LogNotifier {
 
   /// Stop SSE stream.
   Future<void> stopStream() async {
-    await _subscription?.cancel();
-    _subscription = null;
     _sseClient?.disconnect();
     _sseClient = null;
+    await _subscription?.cancel();
+    _subscription = null;
     _isStreaming = false;
+    _disposed = false;
     state = state.copyWith(isStreaming: false);
   }
 
@@ -144,11 +147,21 @@ class LogNotifier extends _$LogNotifier {
     }
   }
 
+  /// Set auto-scroll to a specific value (idempotent).
+  void setAutoScroll(bool value) {
+    state = state.copyWith(autoScroll: value);
+    if (value) {
+      state = state.copyWith(newEntryCount: 0);
+    }
+  }
+
   void dispose() {
-    // StopStream is async but dispose is sync - just cancel subscription
-    _subscription?.cancel();
-    _subscription = null;
+    // Stop the SSE client first to halt the source of events,
+    // then cancel the subscription to prevent late writes to disposed state.
+    _disposed = true;
     _sseClient?.disconnect();
     _sseClient = null;
+    _subscription?.cancel();
+    _subscription = null;
   }
 }

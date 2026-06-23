@@ -1,26 +1,26 @@
 import 'dart:async';
 import 'dart:convert';
-
-import 'package:http/http.dart' as http;
+import 'dart:io' show HttpClient, HttpClientResponse;
+import 'dart:math' show Random;
 
 import '../core/constants.dart';
 import '../core/http_client.dart';
 import '../models/log_entry.dart';
 
 /// SSE parser for Tresor's log stream endpoint.
-/// Uses the `http` package to open a long-lived GET connection.
+/// Uses dart:io HttpClient for true streaming (persistent connection).
 class SseClient {
   final ApiClient _client;
-  final String? _token;
 
   StreamController<LogEntry> _controller =
       StreamController<LogEntry>.broadcast();
   Timer? _reconnectTimer;
   bool _running = false;
+  HttpClient? _httpClient;
+  StreamSubscription<String>? _textSubscription;
+  String _pendingLine = '';
 
-  SseClient({required ApiClient client, String? token})
-    : _client = client,
-      _token = token ?? client.token;
+  SseClient({required this._client});
 
   Stream<LogEntry> get stream => _controller.stream;
 
@@ -33,22 +33,28 @@ class SseClient {
 
   void _connectWithBackoff([Duration backoff = Constants.sseMinBackoff]) {
     _reconnectTimer?.cancel();
+    _textSubscription?.cancel();
+    _pendingLine = '';
 
-    _client
-        .get(Constants.apiLogStream, queryParameters: {'token': _token ?? ''})
-        .then((response) {
-          if (response.statusCode == 200) {
-            _parseStream(response);
-          } else {
-            if (_running) {
-              _reconnectTimer = Timer(
-                backoff,
-                () => _connectWithBackoff(_nextBackoff(backoff)),
-              );
-            }
+    final httpClient = HttpClient();
+    _httpClient = httpClient;
+
+    httpClient
+        .getUrl(Uri.parse('${_client.baseUrl}${Constants.apiLogStream}'))
+        .then((request) async {
+          if (_client.token != null) {
+            request.headers.set('Authorization', 'Bearer ${_client.token}');
           }
+          request.headers.set('Accept', 'text/event-stream');
+          request.headers.set('Cache-Control', 'no-cache');
+          request.headers.set('Connection', 'keep-alive');
+
+          final response = await request.flush();
+          await _parseStream(response);
         })
         .catchError((e) {
+          _httpClient?.close();
+          _httpClient = null;
           if (_running) {
             _reconnectTimer = Timer(
               backoff,
@@ -59,56 +65,92 @@ class SseClient {
   }
 
   Duration _nextBackoff(Duration current) {
-    var next = Duration(milliseconds: current.inMilliseconds * 3);
+    var next = Duration(
+      milliseconds: current.inMilliseconds * 2 + Random().nextInt(1000),
+    );
     if (next < Constants.sseMinBackoff) next = Constants.sseMinBackoff;
     if (next > Constants.sseMaxBackoff) next = Constants.sseMaxBackoff;
     return next;
   }
 
-  /// Parse SSE frames from the HTTP response stream.
-  void _parseStream(http.Response response) {
-    try {
-      // SSE frames are delimited by empty lines.
-      final body = response.body;
-      final lines = body.split('\n');
-      String? event;
-      final StringBuffer dataBuffer = StringBuffer();
-
-      for (final line in lines) {
-        if (line.isEmpty) {
-          // End of frame
-          if (dataBuffer.isNotEmpty && event != null) {
-            try {
-              final json =
-                  jsonDecode(dataBuffer.toString()) as Map<String, dynamic>;
-              if (!_controller.isClosed) {
-                _controller.add(LogEntry.fromJson(json));
-              }
-            } catch (_) {
-              // Skip unparseable frames
-            }
-            dataBuffer.clear();
-            event = null;
-          }
-        } else if (line.startsWith('event:')) {
-          event = line.substring(6).trim();
-        } else if (line.startsWith('data:')) {
-          dataBuffer.write(line.substring(5).trim());
-        }
+  /// Parse SSE frames from the streaming HTTP response.
+  Future<void> _parseStream(HttpClientResponse response) async {
+    if (response.statusCode != 200) {
+      _httpClient?.close();
+      _httpClient = null;
+      if (_running) {
+        _reconnectTimer = Timer(Constants.sseMinBackoff, () {
+          _connectWithBackoff();
+        });
       }
-    } catch (_) {
-      // Connection error — will reconnect
+      return;
     }
 
-    // Keep listening for more data
-    if (_running && !_controller.isClosed) {
-      // The http package doesn't support streaming responses well,
-      // so we poll with a long timeout. For a production app, use
-      // http.ByteStream or a dedicated SSE package.
-      _reconnectTimer = Timer(Constants.sseMinBackoff, () {
-        if (_running) _connectWithBackoff();
-      });
-    }
+    final StringBuffer dataBuffer = StringBuffer();
+    String? event;
+
+    _textSubscription = response
+        .transform(utf8.decoder)
+        .listen(
+          (chunk) {
+            if (_controller.isClosed) return;
+
+            // Prepend leftover text from previous chunk to handle split lines
+            final text = _pendingLine + chunk;
+            _pendingLine = '';
+
+            final parts = text.split('\n');
+            // If the last element is non-empty, it's an incomplete line
+            if (parts.last.isNotEmpty) {
+              _pendingLine = parts.removeLast();
+            }
+
+            for (final line in parts) {
+              if (line.isEmpty) {
+                if (dataBuffer.isNotEmpty && event != null) {
+                  try {
+                    final json =
+                        jsonDecode(dataBuffer.toString())
+                            as Map<String, dynamic>;
+                    if (!_controller.isClosed) {
+                      _controller.add(LogEntry.fromJson(json));
+                    }
+                  } catch (_) {
+                    // Skip unparseable frames
+                  }
+                  dataBuffer.clear();
+                  event = null;
+                }
+              } else if (line.startsWith('event:')) {
+                event = line.substring(6).trim();
+              } else if (line.startsWith('data:')) {
+                dataBuffer.write(line.substring(5).trim());
+              }
+            }
+          },
+          onDone: () {
+            _textSubscription = null;
+            _pendingLine = '';
+            _httpClient?.close();
+            _httpClient = null;
+            if (_running && !_controller.isClosed) {
+              _reconnectTimer = Timer(Constants.sseMinBackoff, () {
+                _connectWithBackoff();
+              });
+            }
+          },
+          onError: (e) {
+            _textSubscription = null;
+            _pendingLine = '';
+            _httpClient?.close();
+            _httpClient = null;
+            if (_running) {
+              _reconnectTimer = Timer(Constants.sseMinBackoff, () {
+                _connectWithBackoff();
+              });
+            }
+          },
+        );
   }
 
   /// Disconnect and clean up resources.
@@ -116,6 +158,11 @@ class SseClient {
     _running = false;
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
+    _textSubscription?.cancel();
+    _textSubscription = null;
+    _pendingLine = '';
+    _httpClient?.close();
+    _httpClient = null;
     _controller.close();
     _controller = StreamController<LogEntry>.broadcast();
   }
