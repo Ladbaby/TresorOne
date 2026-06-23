@@ -19,14 +19,14 @@ TresorOne is a cross-platform Flutter desktop client (Windows, macOS, Linux, iOS
 | Lint | `dart analyze --fatal-warnings` |
 | Run all tests | `flutter test test/` |
 | Run a single test | `flutter test test/path/to/test.dart` |
-| Run integration test | `dart test/integration/real_daemon_integration_test.dart` |
+| Run real daemon integration test | `dart scripts/real_daemon_integration_test.dart` |
 | Generate code | `dart run build_runner build` |
 | Build Windows | `flutter build windows --release` |
 | Build macOS | `flutter build macos --release` |
 | Build Linux | `flutter build linux --release` |
 | Run app | `flutter run -d windows` (or `macos`, `linux`) |
 
-CI (`.github/workflows/ci.yaml`) runs format check, analyzer, `flutter test test/`, and real daemon integration test on push/PR to `main`. Uses Flutter 3.44.1 stable.
+CI (`.github/workflows/ci.yaml`) runs format check, analyzer, `flutter test test/` (unit, widget, mock integration), and real daemon integration test (`dart scripts/real_daemon_integration_test.dart`) on push/PR to `main`. Uses Flutter 3.44.1 stable.
 
 ## Architecture
 
@@ -82,6 +82,9 @@ lib/
 └── widgets/                 # Shared UI components
     ├── connection_indicator.dart
     ├── status_badge.dart
+    ├── section_header.dart
+    ├── method_badge.dart
+    ├── http_status_badge.dart
     ├── confirm_dialog.dart
     ├── empty_state.dart
     ├── error_snackbar.dart
@@ -115,9 +118,9 @@ lib/
 - **Widget tests** (`test/widgets/`, `test/screens/`): Test UI components in isolation
 - **Model tests** (`test/models/`): JSON round-trip serialization for all models
 - **Integration test** (`test/integration/`): Mock HTTP server testing all service APIs
-- **Real daemon integration test** (`test/integration/real_daemon_integration_test.dart`): Downloads actual Tresor binary, starts daemon, tests all service APIs (57 assertions). Auto-skips when binary unavailable.
+- **Real daemon integration test** (`scripts/real_daemon_integration_test.dart`): Downloads actual Tresor binary, starts daemon, tests all service APIs (57 assertions). Auto-skips when binary unavailable. Runs via `dart` directly, excluded from `flutter test test/`.
 
-Test JSON responses use **snake_case** keys to match `.g.dart` deserializers. Total: ~48 tests.
+Test JSON responses use **snake_case** keys to match `.g.dart` deserializers. Total: ~50 tests.
 
 ## Notable dependencies
 
@@ -127,6 +130,7 @@ Test JSON responses use **snake_case** keys to match `.g.dart` deserializers. To
 - `shared_preferences` — Persistent storage (config, tokens, theme)
 - `json_annotation` / `json_serializable` — JSON serialization
 - `flutter_slidable` — Swipe actions on mobile
+- `url_launcher` — Open URLs in system browser
 - `mocktail` — Test mocking
 
 ## Debugging
