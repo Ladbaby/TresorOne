@@ -62,4 +62,17 @@ class RuntimeConfigNotifier extends _$RuntimeConfigNotifier {
       state = AsyncValue.error(e, st);
     }
   }
+
+  Future<void> changeAdminPassword(String password) async {
+    final client = ref.read(apiClientProvider);
+    final service = ConfigService(client);
+
+    state = const AsyncValue.loading();
+    try {
+      final updated = await service.changeAdminPassword(password);
+      state = AsyncValue.data(updated);
+    } catch (e, st) {
+      state = AsyncValue.error(e, st);
+    }
+  }
 }
