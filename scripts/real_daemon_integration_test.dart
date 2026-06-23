@@ -7,10 +7,7 @@
 /// If the binary cannot be downloaded, the test is skipped.
 ///
 /// Run from the project root:
-///   dart test/integration/real_daemon_integration_test.dart
-///
-/// Or via flutter test:
-///   flutter test test/
+///   dart scripts/real_daemon_integration_test.dart
 
 import 'dart:async';
 import 'dart:convert';
