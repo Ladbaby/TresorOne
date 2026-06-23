@@ -7,7 +7,7 @@ part of 'remote_connection_history_provider.dart';
 // **************************************************************************
 
 String _$remoteConnectionHistoryHash() =>
-    r'566deb3e09a414360bcd8f629fd6cb8bdbd3bc1a';
+    r'eb0f643ebb97975d4914edd2b5f4a32fea3ab5ee';
 
 /// Manages the list of known remote connections stored locally.
 ///
