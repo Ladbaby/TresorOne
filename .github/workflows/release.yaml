@@ -34,7 +34,7 @@ jobs:
           cache-key: flutter-win-3.44.1
 
       - run: flutter pub get
-      - run: flutter build windows --release
+      - run: flutter build windows --release --dart-define=APP_VERSION=${{ github.event.inputs.version }}
 
       # Install Inno Setup for building the installer
       - name: Install Inno Setup
@@ -93,7 +93,7 @@ jobs:
           cache-key: flutter-macos-3.44.1
 
       - run: flutter pub get
-      - run: flutter build macos --release
+      - run: flutter build macos --release --dart-define=APP_VERSION=${{ github.event.inputs.version }}
 
       # Package the .app bundle into a .tar.gz
       - name: Package
@@ -130,7 +130,7 @@ jobs:
             libayatana-appindicator3-dev libsecret-1-dev
 
       - run: flutter pub get
-      - run: flutter build linux --release
+      - run: flutter build linux --release --dart-define=APP_VERSION=${{ github.event.inputs.version }}
 
       # Package into a tar.gz
       - name: Package
