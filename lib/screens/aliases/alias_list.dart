@@ -131,12 +131,16 @@ class _AliasGroupCard extends ConsumerWidget {
                   ),
                 ),
               ),
-              // Add option button
+              // Add option button — adds a new downstream model to
+              // this existing alias group (the input model id is
+              // pre-filled in the form via the `inputModel` query
+              // parameter).
               TextButton.icon(
                 icon: const Icon(Icons.add_circle_outline, size: 18),
                 label: const Text('Add'),
                 onPressed: () {
-                  context.push('/aliases/new');
+                  final encoded = Uri.encodeQueryComponent(group.inputModelId);
+                  context.push('/aliases/new?inputModel=$encoded');
                 },
                 style: TextButton.styleFrom(foregroundColor: tresorAccent),
               ),
