@@ -125,10 +125,21 @@ final GoRouter appRouter = GoRouter(
               routes: [
                 GoRoute(
                   path: 'new',
-                  pageBuilder: (context, state) => NoTransitionPage(
-                    child: const AliasFormScreen(),
-                    key: state.pageKey,
-                  ),
+                  pageBuilder: (context, state) {
+                    // If ?inputModel=<id> is present, the form is in
+                    // "add to existing group" mode: the input model id
+                    // is pre-filled and locked.
+                    final prefilled = state.uri.queryParameters['inputModel'];
+                    return NoTransitionPage(
+                      child: AliasFormScreen(
+                        prefilledInputModelId:
+                            (prefilled != null && prefilled.isNotEmpty)
+                            ? prefilled
+                            : null,
+                      ),
+                      key: state.pageKey,
+                    );
+                  },
                 ),
                 GoRoute(
                   path: ':id',
