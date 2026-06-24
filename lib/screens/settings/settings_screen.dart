@@ -1,9 +1,13 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/http_client.dart';
 import '../../core/theme.dart';
 import '../../models/runtime_config.dart';
+import '../../providers/api_client_provider.dart';
 import '../../providers/config_provider.dart';
 import '../../providers/connection_provider.dart' hide ConnectionState;
 import '../../providers/theme_provider.dart';
@@ -31,7 +35,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget build(BuildContext context) {
     final connection = ref.watch(connectionNotifierProvider);
     final configAsync = ref.watch(runtimeConfigNotifierProvider);
-    final isRemoteMode = !connection.config.isLocalMode;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
@@ -54,20 +57,30 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               child: _ProxyModeDropdown(configAsync: configAsync),
             ),
             const SizedBox(height: 16),
+            // Proxy Authentication (API keys) section
+            _SettingsSection(
+              title: 'Proxy Authentication',
+              subtitle:
+                  'API keys that clients must send (Authorization: Bearer or x-api-key). '
+                  'Leave empty to allow all traffic.',
+              child: _ProxyApiKeysField(configAsync: configAsync),
+            ),
+            const SizedBox(height: 16),
             // Log Level section
             _SettingsSection(
               title: 'Log Level',
               child: _LogLevelDropdown(configAsync: configAsync),
             ),
             const SizedBox(height: 16),
-            // Admin Password section (remote mode only)
-            if (isRemoteMode) ...[
-              _SettingsSection(
-                title: 'Admin Password',
-                child: const _AdminPasswordField(),
-              ),
-              const SizedBox(height: 16),
-            ],
+            // Admin Password section
+            _SettingsSection(
+              title: 'Admin Password',
+              subtitle: connection.isConnected
+                  ? 'Set or clear the admin password used to log in to this daemon.'
+                  : 'Connect to a daemon to change the admin password.',
+              child: _AdminPasswordField(configAsync: configAsync),
+            ),
+            const SizedBox(height: 16),
             // Default Tab section (local preference — not synced with server)
             _SettingsSection(
               title: 'Default Tab (local preference)',
@@ -96,9 +109,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 /// Section wrapper with a header and content area.
 class _SettingsSection extends StatelessWidget {
   final String title;
+  final String? subtitle;
   final Widget child;
 
-  const _SettingsSection({required this.title, required this.child});
+  const _SettingsSection({
+    required this.title,
+    this.subtitle,
+    required this.child,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -115,6 +133,17 @@ class _SettingsSection extends StatelessWidget {
                 fontWeight: FontWeight.bold,
               ),
             ),
+            if (subtitle != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                subtitle!,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.onSurface.withValues(alpha: 0.6),
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             child,
           ],
@@ -216,10 +245,224 @@ class _LogLevelDropdown extends ConsumerWidget {
   }
 }
 
-/// Admin password field with masked input and change button.
-/// For remote mode: changes the remote daemon's admin password.
+/// Proxy API keys editor. Each key is a row with a text field and a
+/// remove button. Add a new empty row with the "Add API Key" button.
+/// Saving replaces the full list on the server via PUT /api/config.
+class _ProxyApiKeysField extends ConsumerStatefulWidget {
+  final AsyncValue<RuntimeConfig> configAsync;
+
+  const _ProxyApiKeysField({required this.configAsync});
+
+  @override
+  ConsumerState<_ProxyApiKeysField> createState() => _ProxyApiKeysFieldState();
+}
+
+class _ProxyApiKeysFieldState extends ConsumerState<_ProxyApiKeysField> {
+  /// Local working copy of the keys list. The server is the source of
+  /// truth on initial load; subsequent edits mutate this list and are
+  /// persisted on Save.
+  List<String> _keys = const [];
+  final Map<int, TextEditingController> _controllers = {};
+  bool _initialized = false;
+  bool _isSaving = false;
+
+  void _ensureInitialized(List<String> serverKeys) {
+    if (_initialized) return;
+    _keys = List.of(serverKeys);
+    _initialized = true;
+  }
+
+  /// Lazily create (or recreate after a row swap) the controller for a
+  /// given row index, so that text-field state survives unrelated
+  /// rebuilds.
+  TextEditingController _controllerFor(int i) {
+    final existing = _controllers[i];
+    if (existing != null && existing.text == _keys[i]) return existing;
+    final c = TextEditingController(text: _keys[i]);
+    _controllers[i] = c;
+    return c;
+  }
+
+  @override
+  void dispose() {
+    for (final c in _controllers.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (!ref.read(connectionNotifierProvider).isConnected) return;
+    // Drop blank rows silently — they don't represent valid keys.
+    final cleaned = _keys
+        .map((k) => k.trim())
+        .where((k) => k.isNotEmpty)
+        .toList();
+    if (cleaned.length != _keys.where((k) => k.trim().isNotEmpty).length) {
+      setState(() => _keys = cleaned);
+    }
+
+    setState(() => _isSaving = true);
+    try {
+      // PUT the full list — server replaces wholesale. We bypass
+      // ConfigService.update() because it omits empty proxy_api_keys
+      // arrays; we want to send the exact list the user provided.
+      await _putProxyKeys(cleaned);
+      if (!mounted) return;
+      setState(() => _keys = List.of(cleaned));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Proxy API keys saved'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+      // Refresh the parent runtime config so the Server Info section
+      // (and any other consumers) see the new state.
+      await ref.read(runtimeConfigNotifierProvider.notifier).refresh();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to save proxy keys: $e'),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  /// PUT proxy_api_keys to /api/config. Bypasses ConfigService.update()
+  /// because that helper skips empty `proxy_api_keys` arrays.
+  Future<RuntimeConfig> _putProxyKeys(List<String> keys) async {
+    final client = ref.read(apiClientProvider);
+    final response = await client.put(
+      '/api/config',
+      body: {'proxy_api_keys': keys},
+    );
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      return RuntimeConfig.fromJson(json);
+    }
+    throw ApiClient.parseError(response, prefix: 'Config');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isConnected = ref.watch(connectionNotifierProvider).isConnected;
+
+    return widget.configAsync.when(
+      loading: () => const Padding(
+        padding: EdgeInsets.symmetric(vertical: 8),
+        child: Center(child: CircularProgressIndicator()),
+      ),
+      error: (e, _) => Text(
+        'Error: $e',
+        style: theme.textTheme.bodyMedium?.copyWith(color: Colors.red),
+      ),
+      data: (config) {
+        _ensureInitialized(config.proxyApiKeys);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_keys.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Text(
+                  'No API keys configured — all traffic is allowed.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                    fontStyle: FontStyle.italic,
+                  ),
+                ),
+              )
+            else
+              ...List.generate(_keys.length, (i) {
+                final controller = _controllerFor(i);
+                return Padding(
+                  key: ValueKey('proxy-key-$i'),
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: controller,
+                          // Proxy API keys are long opaque strings
+                          // (e.g. "sk-…"). Masking makes them impossible
+                          // to edit; the web UI shows them in plain text.
+                          enabled: isConnected && !_isSaving,
+                          decoration: const InputDecoration(
+                            hintText: 'API key',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                          onChanged: (v) => _keys[i] = v,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      IconButton(
+                        icon: const Icon(Icons.close, size: 20),
+                        tooltip: 'Remove key',
+                        onPressed: (isConnected && !_isSaving)
+                            ? () => setState(() {
+                                _keys.removeAt(i);
+                                // After remove, all controllers at
+                                // indices >= i are stale (their text
+                                // now maps to a different row). Drop
+                                // them so _controllerFor rebuilds.
+                                for (final k
+                                    in _controllers.keys
+                                        .where((k) => k >= i)
+                                        .toList()) {
+                                  _controllers.remove(k)?.dispose();
+                                }
+                              })
+                            : null,
+                      ),
+                    ],
+                  ),
+                );
+              }),
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                TextButton.icon(
+                  onPressed: (isConnected && !_isSaving)
+                      ? () => setState(() => _keys.add(''))
+                      : null,
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Add API Key'),
+                ),
+                const Spacer(),
+                FilledButton(
+                  onPressed: (isConnected && !_isSaving) ? _save : null,
+                  style: FilledButton.styleFrom(backgroundColor: tresorAccent),
+                  child: _isSaving
+                      ? const SizedBox(
+                          height: 16,
+                          width: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('Save'),
+                ),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Admin password field with masked input, confirm field, and change/clear.
 class _AdminPasswordField extends ConsumerStatefulWidget {
-  const _AdminPasswordField();
+  final AsyncValue<RuntimeConfig> configAsync;
+
+  const _AdminPasswordField({required this.configAsync});
 
   @override
   ConsumerState<_AdminPasswordField> createState() =>
@@ -227,67 +470,154 @@ class _AdminPasswordField extends ConsumerStatefulWidget {
 }
 
 class _AdminPasswordFieldState extends ConsumerState<_AdminPasswordField> {
-  late final TextEditingController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController(text: '');
-  }
+  final _passwordController = TextEditingController();
+  final _confirmController = TextEditingController();
+  bool _clearRequested = false;
+  bool _isSaving = false;
 
   @override
   void dispose() {
-    _controller.dispose();
+    _passwordController.dispose();
+    _confirmController.dispose();
     super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (!ref.read(connectionNotifierProvider).isConnected) return;
+
+    final clear = _clearRequested;
+    final newPassword = _passwordController.text.trim();
+
+    if (!clear) {
+      if (newPassword.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Password cannot be empty'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+        return;
+      }
+      if (newPassword != _confirmController.text.trim()) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Passwords do not match'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+        return;
+      }
+    }
+
+    setState(() => _isSaving = true);
+    try {
+      if (clear) {
+        // Clear by sending an empty password — the server treats this as
+        // "unset the password". Use changeAdminPassword with an empty
+        // string; the provider's re-auth flow handles the case where
+        // the daemon no longer requires auth.
+        await ref
+            .read(connectionNotifierProvider.notifier)
+            .changeAdminPassword('');
+      } else {
+        await ref
+            .read(connectionNotifierProvider.notifier)
+            .changeAdminPassword(newPassword);
+      }
+      if (!mounted) return;
+      _passwordController.clear();
+      _confirmController.clear();
+      setState(() => _clearRequested = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            clear ? 'Password cleared' : 'Password updated successfully',
+          ),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to update password: $e'),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    final config = widget.configAsync.value;
+    final isPasswordSet = config?.adminPasswordSet ?? false;
+    final isConnected = ref.watch(connectionNotifierProvider).isConnected;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(
-          child: TextField(
-            controller: _controller,
-            obscureText: true,
-            decoration: const InputDecoration(
-              hintText: 'Enter new password',
-              border: OutlineInputBorder(),
-              isDense: true,
-            ),
-          ),
-        ),
-        const SizedBox(width: 12),
-        FilledButton(
-          onPressed: () async {
-            final newPass = _controller.text.trim();
-            if (newPass.isEmpty) {
-              if (!context.mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Password cannot be empty'),
-                  duration: Duration(seconds: 2),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _passwordController,
+                obscureText: true,
+                enabled: isConnected && !_isSaving,
+                decoration: const InputDecoration(
+                  hintText: 'New password',
+                  border: OutlineInputBorder(),
+                  isDense: true,
                 ),
-              );
-              return;
-            }
-
-            await ref
-                .read(connectionNotifierProvider.notifier)
-                .changeAdminPassword(newPass);
-
-            if (!context.mounted) return;
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Password updated successfully'),
-                duration: Duration(seconds: 3),
               ),
-            );
-
-            // Clear the field after successful change
-            _controller.clear();
-          },
-          child: const Text('Change'),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: TextField(
+                controller: _confirmController,
+                obscureText: true,
+                enabled: isConnected && !_isSaving,
+                decoration: const InputDecoration(
+                  hintText: 'Confirm password',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            FilledButton(
+              onPressed: (_isSaving || !isConnected) ? null : _save,
+              style: FilledButton.styleFrom(backgroundColor: tresorAccent),
+              child: _isSaving
+                  ? const SizedBox(
+                      height: 16,
+                      width: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text('Change'),
+            ),
+          ],
         ),
+        if (isPasswordSet) ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Checkbox(
+                value: _clearRequested,
+                onChanged: _isSaving
+                    ? null
+                    : (v) => setState(() => _clearRequested = v ?? false),
+              ),
+              const Expanded(
+                child: Text('Clear password (allow login without password)'),
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }
