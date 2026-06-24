@@ -40,6 +40,10 @@ class _DashboardHomeState extends ConsumerState<DashboardHome> {
       ref.read(aliasesProvider.notifier).refresh();
       ref.read(rulesProvider.notifier).refresh();
       ref.read(pluginsProvider.notifier).refresh();
+      // Populate recent logs so Request Metrics and Recent Logs are
+      // computed on app startup. Do NOT start the SSE stream here — the
+      // Logs tab owns that lifecycle to avoid double subscriptions.
+      ref.read(logNotifierProvider.notifier).fetchRecent(limit: 1000);
     });
   }
 
