@@ -204,16 +204,11 @@ class _AliasOptionTile extends ConsumerWidget {
       endActionPane: ActionPane(
         motion: const ScrollMotion(),
         children: [
-          // Edit action
-          SlidableAction(
-            onPressed: (_) =>
-                context.push('/aliases/${alias.id}', extra: alias),
-            backgroundColor: tresorAccent,
-            foregroundColor: Colors.white,
-            icon: Icons.edit_outlined,
-            label: 'Edit',
-          ),
-          // Delete action
+          // Delete action — the only option per the new design.
+          // (Edit has been removed: alias options within a group are
+          // managed via the Add button on the group header, and the
+          // downstream/output-model can be re-set by deleting and
+          // re-adding.)
           SlidableAction(
             onPressed: (_) async {
               final confirmed = await showConfirmDialog(
@@ -296,13 +291,6 @@ class _AliasOptionTile extends ConsumerWidget {
                     ),
                   ),
                 const SizedBox(width: 4),
-                IconButton(
-                  icon: const Icon(Icons.edit_outlined, size: 20),
-                  onPressed: () =>
-                      context.push('/aliases/${alias.id}', extra: alias),
-                  tooltip: 'Edit',
-                  visualDensity: VisualDensity.compact,
-                ),
                 IconButton(
                   icon: const Icon(
                     Icons.delete_outline,

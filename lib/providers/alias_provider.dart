@@ -78,33 +78,28 @@ class Aliases extends _$Aliases {
     final service = AliasService(client);
 
     try {
-      await service.activate(id);
-      // Optimistically update
+      final activated = await service.activate(id);
+      // Replace the matching alias in its group with the server's
+      // canonical response. This keeps the scroll position intact
+      // (unlike calling `refresh()`, which would briefly transition
+      // through `AsyncValue.loading` and lose the list's scroll
+      // offset on re-render).
       final current = state.value;
       if (current != null) {
+        final inputModelId = activated.inputModelId;
         final updated = current.map((group) {
-          final option = group.options.where((a) => a.id == id).toList();
-          if (option.isEmpty) return group;
-
-          final inputModelId = option.first.inputModelId;
-
-          // Deactivate all options in this group
-          final updatedOptions = group.options.map((a) {
-            if (a.id == id) return a.copyWith(isActive: true);
-            if (a.inputModelId == inputModelId)
-              return a.copyWith(isActive: false);
-            return a;
-          }).toList();
-
+          if (group.inputModelId != inputModelId) return group;
+          final updatedOptions = group.options
+              .map((a) => a.copyWith(isActive: a.id == activated.id))
+              .toList();
           return AliasGroup(
             inputModelId: group.inputModelId,
-            activeId: id,
+            activeId: activated.id,
             options: updatedOptions,
           );
         }).toList();
         state = AsyncValue.data(updated);
       }
-      await refresh();
     } catch (e, st) {
       state = AsyncValue.error(e, st);
     }
