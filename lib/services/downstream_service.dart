@@ -67,4 +67,38 @@ class DownstreamService {
       throw ApiClient.parseError(response, prefix: 'Downstream');
     }
   }
+
+  /// Fetch model IDs from the downstream provider for a saved downstream.
+  /// The server probes the provider's /models endpoints and adds the
+  /// discovered IDs to the downstream's `output_model_ids`. Returns the
+  /// updated downstream.
+  Future<Downstream> fetchModels(String id) async {
+    final response = await _client.post(
+      '${Constants.apiDownstreams}/$id/fetch-models',
+    );
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      return Downstream.fromJson(json);
+    }
+    throw ApiClient.parseError(response, prefix: 'Downstream');
+  }
+
+  /// Fetch model IDs from a provider using raw credentials. Used by the
+  /// "new downstream" form to discover models before the downstream is saved.
+  /// Returns the list of discovered model IDs.
+  Future<List<String>> fetchModelsForNew({
+    required String baseUrl,
+    required String apiKey,
+  }) async {
+    final response = await _client.post(
+      Constants.apiFetchModels,
+      body: {'base_url': baseUrl, 'api_key': apiKey},
+    );
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      final ids = (json['model_ids'] as List<dynamic>?) ?? const [];
+      return ids.cast<String>();
+    }
+    throw ApiClient.parseError(response, prefix: 'Downstream');
+  }
 }

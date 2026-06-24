@@ -3,17 +3,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/constants.dart';
 import '../../core/theme.dart';
 
 import '../../widgets/section_header.dart';
 import '../../models/downstream.dart';
+import '../../providers/api_client_provider.dart';
 import '../../providers/downstream_provider.dart';
+import '../../services/downstream_service.dart';
 
 /// Phase 2 — Downstream Create/Edit screen.
 ///
 /// Form for creating or editing a downstream LLM provider configuration.
-/// Supports ID generation, URL validation, API format selection, and model ID
-/// management via chips.
+/// Supports URL validation, API format selection, and model ID management
+/// via chips. The downstream ID is auto-generated and never shown to the
+/// user. A "Fetch from provider" button discovers available model IDs by
+/// calling the provider's /models endpoint via the Tresor daemon.
 class DownstreamFormScreen extends ConsumerStatefulWidget {
   /// The downstream to edit, or null for a new downstream.
   final Downstream? existing;
@@ -27,13 +32,21 @@ class DownstreamFormScreen extends ConsumerStatefulWidget {
 
 class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _idController = TextEditingController();
   final _nameController = TextEditingController();
   final _baseUrlController = TextEditingController();
   final _apiKeyController = TextEditingController();
   final _modelIdController = TextEditingController();
 
+  /// The auto-generated ID. Never shown in the UI.
+  String _id = const Uuid().v4();
+
+  /// True while the API key in the controller is the server-masked
+  /// placeholder ("***") rather than something the user typed. We must
+  /// not send "***" back to the server on update.
+  bool _apiKeyIsMasked = false;
+
   bool _isLoading = false;
+  bool _isFetchingModels = false;
   bool _isApiKeyVisible = false;
 
   /// Selected API formats
@@ -50,20 +63,28 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
     super.initState();
     if (widget.existing != null) {
       final ds = widget.existing!;
-      _idController.text = ds.id;
+      _id = ds.id;
       _nameController.text = ds.name;
       _baseUrlController.text = ds.baseUrl;
-      _apiKeyController.text = ds.apiKey ?? '';
+      final loadedKey = ds.apiKey ?? '';
+      // The server masks existing keys with the sentinel — treat that as
+      // a placeholder so we don't echo it back on save.
+      if (loadedKey == Constants.maskedApiKey) {
+        _apiKeyController.text = '';
+        _apiKeyIsMasked = true;
+      } else {
+        _apiKeyController.text = loadedKey;
+        _apiKeyIsMasked = false;
+      }
       _selectedFormats.addAll(ds.apiFormats);
       _modelIds.addAll(ds.outputModelIds);
     } else {
-      _idController.text = const Uuid().v4();
+      _id = const Uuid().v4();
     }
   }
 
   @override
   void dispose() {
-    _idController.dispose();
     _nameController.dispose();
     _baseUrlController.dispose();
     _apiKeyController.dispose();
@@ -95,24 +116,6 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // ID field
-              TextFormField(
-                controller: _idController,
-                decoration: const InputDecoration(
-                  labelText: 'ID',
-                  border: OutlineInputBorder(),
-                  prefixIcon: Icon(Icons.fingerprint),
-                  helperText: 'Auto-generated UUID; editable',
-                ),
-                validator: (v) {
-                  if (v == null || v.trim().isEmpty) {
-                    return 'ID is required';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 16),
-
               // Name
               TextFormField(
                 controller: _nameController,
@@ -161,11 +164,23 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
               TextFormField(
                 controller: _apiKeyController,
                 obscureText: !_isApiKeyVisible,
+                onChanged: (_) {
+                  if (_apiKeyIsMasked) {
+                    _apiKeyIsMasked = false;
+                  }
+                },
                 decoration: InputDecoration(
                   labelText: 'API Key',
                   border: const OutlineInputBorder(),
                   prefixIcon: const Icon(Icons.key_outlined),
-                  hintText: 'Optional',
+                  hintText: isNew
+                      ? 'Optional'
+                      : (_apiKeyIsMasked
+                            ? 'Enter a new key to replace the existing one'
+                            : 'Optional'),
+                  helperText: !isNew && _apiKeyIsMasked
+                      ? 'The current key is hidden by the server. Leave blank to keep it.'
+                      : null,
                   suffixIcon: IconButton(
                     icon: Icon(
                       _isApiKeyVisible
@@ -222,7 +237,7 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
               ),
               const SizedBox(height: 24),
 
-              // Output Model IDs — chips with add/remove
+              // Output Model IDs — chips with add/remove + fetch button
               SectionHeader(
                 title: 'Output Model IDs',
                 subtitle: 'Models exposed by this downstream',
@@ -268,6 +283,29 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
                     child: const Text('Add'),
                   ),
                 ],
+              ),
+              const SizedBox(height: 12),
+              // Fetch models from the provider's /models endpoint.
+              // The button probes the upstream once and merges the result
+              // into the chips above. Disabled while no API key is set.
+              OutlinedButton.icon(
+                onPressed: _isFetchingModels ? null : _fetchFromProvider,
+                icon: _isFetchingModels
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.cloud_download_outlined, size: 18),
+                label: Text(
+                  _isFetchingModels
+                      ? 'Fetching models…'
+                      : 'Fetch from provider',
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: tresorAccent,
+                  side: BorderSide(color: tresorAccent.withValues(alpha: 0.5)),
+                ),
               ),
               const SizedBox(height: 32),
 
@@ -326,25 +364,107 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
     _modelIdController.clear();
   }
 
+  /// Probe the upstream provider for available model IDs and merge them
+  /// into the chips. For saved downstreams we call the server endpoint
+  /// that probes the provider using the stored credentials; for new
+  /// downstreams we pass the in-form credentials instead.
+  Future<void> _fetchFromProvider() async {
+    final baseUrl = _baseUrlController.text.trim();
+    if (baseUrl.isEmpty || Uri.tryParse(baseUrl)?.hasScheme != true) {
+      _showError('Enter a valid Base URL first');
+      return;
+    }
+    final isNew = widget.existing == null;
+    final apiKey = _apiKeyController.text.trim();
+
+    // For new downstreams we must send credentials in the request body,
+    // so an API key is required. For saved downstreams the server holds
+    // the key and we use the dedicated endpoint, so the form key is
+    // irrelevant here.
+    if (isNew && apiKey.isEmpty) {
+      _showError('Enter an API key first');
+      return;
+    }
+
+    setState(() => _isFetchingModels = true);
+    try {
+      final client = ref.read(apiClientProvider);
+      final service = DownstreamService(client);
+      final List<String> discovered;
+      if (isNew) {
+        discovered = await service.fetchModelsForNew(
+          baseUrl: baseUrl,
+          apiKey: apiKey,
+        );
+      } else {
+        final updated = await service.fetchModels(widget.existing!.id);
+        // The server masks the key with the sentinel on response; we
+        // mirror that into local state so a follow-up save doesn't
+        // echo the placeholder back.
+        _apiKeyIsMasked = (updated.apiKey == Constants.maskedApiKey);
+        discovered = updated.outputModelIds
+            .where((id) => !_modelIds.contains(id))
+            .toList();
+      }
+
+      if (discovered.isEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('No new models found')));
+        }
+      } else {
+        setState(() => _modelIds.addAll(discovered));
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Added ${discovered.length} model(s)'),
+              backgroundColor: tresorAccent,
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      _showError('Fetch failed: $e');
+    } finally {
+      if (mounted) setState(() => _isFetchingModels = false);
+    }
+  }
+
+  void _showError(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: Theme.of(context).colorScheme.error,
+      ),
+    );
+  }
+
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
 
     setState(() => _isLoading = true);
 
+    final isNew = widget.existing == null;
+    final apiKeyText = _apiKeyController.text.trim();
+
+    // If the user didn't change the masked key, don't send it back —
+    // the server would otherwise overwrite the real key with "***".
+    final apiKey = (apiKeyText.isEmpty && _apiKeyIsMasked) ? null : apiKeyText;
+
     final downstream = Downstream(
-      id: _idController.text.trim(),
+      id: _id,
       name: _nameController.text.trim(),
       baseUrl: _baseUrlController.text.trim(),
-      apiKey: _apiKeyController.text.trim().isEmpty
-          ? null
-          : _apiKeyController.text.trim(),
+      apiKey: (apiKey == null || apiKey.isEmpty) ? null : apiKey,
       apiFormats: _selectedFormats.toList(),
       outputModelIds: List.unmodifiable(_modelIds),
       createdAt: widget.existing?.createdAt ?? DateTime.now(),
     );
 
     try {
-      if (widget.existing == null) {
+      if (isNew) {
         await ref.read(downstreamsProvider.notifier).create(downstream);
       } else {
         await ref.read(downstreamsProvider.notifier).update(downstream);
@@ -354,7 +474,7 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              widget.existing == null
+              isNew
                   ? '"${downstream.name}" created'
                   : '"${downstream.name}" updated',
             ),
@@ -364,14 +484,7 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
         context.pop();
       }
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Save failed: $e'),
-            backgroundColor: Theme.of(context).colorScheme.error,
-          ),
-        );
-      }
+      _showError('Save failed: $e');
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }

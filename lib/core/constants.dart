@@ -18,6 +18,15 @@ class Constants {
   static const String apiHealth = '/api/health';
   static const String apiVersion = '/api/version';
 
+  /// Fetch model IDs from a provider using raw credentials.
+  /// Used by the new-downstream form before the downstream is saved.
+  static const String apiFetchModels = '/api/fetch-models';
+
+  /// Sentinel value the Tresor server uses to mask an existing API key
+  /// on GET. The client must not echo this string back to the server
+  /// on update or the real key will be overwritten with "***".
+  static const String maskedApiKey = '***';
+
   /// SSE reconnect backoff
   static const Duration sseMinBackoff = Duration(seconds: 15);
   static const Duration sseMaxBackoff = Duration(seconds: 30);
