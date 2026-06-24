@@ -18,7 +18,6 @@ import 'screens/dashboard_screen.dart';
 import 'screens/downstreams/downstream_form.dart';
 import 'screens/downstreams/downstream_list.dart';
 import 'screens/logs/log_viewer.dart';
-import 'screens/plugins/plugin_list.dart';
 import 'screens/rules/rule_form.dart';
 import 'screens/rules/rule_list.dart';
 import 'screens/settings/settings_screen.dart';
@@ -206,9 +205,9 @@ final GoRouter appRouter = GoRouter(
         StatefulShellBranch(
           routes: [
             GoRoute(
-              path: '/plugins',
+              path: '/settings',
               pageBuilder: (context, state) => NoTransitionPage(
-                child: const PluginListScreen(),
+                child: const SettingsScreen(),
                 key: state.pageKey,
               ),
             ),
@@ -220,17 +219,6 @@ final GoRouter appRouter = GoRouter(
               path: '/logs',
               pageBuilder: (context, state) => NoTransitionPage(
                 child: const LogViewer(),
-                key: state.pageKey,
-              ),
-            ),
-          ],
-        ),
-        StatefulShellBranch(
-          routes: [
-            GoRoute(
-              path: '/settings',
-              pageBuilder: (context, state) => NoTransitionPage(
-                child: const SettingsScreen(),
                 key: state.pageKey,
               ),
             ),
