@@ -3,18 +3,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme.dart';
+import '../../models/plugin.dart';
 import '../../models/rule.dart';
+import '../../providers/plugin_provider.dart';
 import '../../providers/rule_provider.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/error_snackbar.dart';
 import '../../widgets/status_badge.dart';
 
-/// Phase 4 — Rules List screen.
+/// Phase 4 — Rules screen.
 ///
-/// Displays all routing/transformation rules in a DataTable (wide) or card list
-/// (narrow). Supports inline enable/disable toggle, delete with confirmation,
-/// and tap-to-edit.
+/// Displays routing/transformation rules and the catalog of available
+/// plugins. Rules are listed first (the primary content); the plugin
+/// catalog is appended below as a read-only reference (plugins are
+/// managed by the server).
 class RuleListScreen extends ConsumerStatefulWidget {
   const RuleListScreen({super.key});
 
@@ -26,13 +29,17 @@ class _RuleListScreenState extends ConsumerState<RuleListScreen> {
   @override
   void initState() {
     super.initState();
-    Future.microtask(() => ref.read(rulesProvider.notifier).refresh());
+    Future.microtask(() {
+      ref.read(rulesProvider.notifier).refresh();
+      ref.read(pluginsProvider.notifier).refresh();
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final rulesAsync = ref.watch(rulesProvider);
+    final pluginsAsync = ref.watch(pluginsProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -41,29 +48,90 @@ class _RuleListScreenState extends ConsumerState<RuleListScreen> {
           IconButton(
             icon: const Icon(Icons.refresh),
             tooltip: 'Refresh',
-            onPressed: () => ref.read(rulesProvider.notifier).refresh(),
+            onPressed: () {
+              ref.read(rulesProvider.notifier).refresh();
+              ref.read(pluginsProvider.notifier).refresh();
+            },
           ),
         ],
       ),
-      body: rulesAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, st) => EmptyState(
-          title: 'Error loading rules',
-          message: '$e',
-          icon: Icons.error_outline,
-        ),
-        data: (rules) {
-          if (rules.isEmpty) {
-            return const EmptyState(
-              title: 'No rules yet',
-              message:
-                  'Create your first rule to define request routing and transformation pipelines.',
-              icon: Icons.rule_folder_outlined,
-            );
-          }
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 80),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Rules section
+            rulesAsync.when(
+              loading: () => const Padding(
+                padding: EdgeInsets.symmetric(vertical: 32),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+              error: (e, st) => EmptyState(
+                title: 'Error loading rules',
+                message: '$e',
+                icon: Icons.error_outline,
+              ),
+              data: (rules) {
+                if (rules.isEmpty) {
+                  return const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 24),
+                    child: EmptyState(
+                      title: 'No rules yet',
+                      message:
+                          'Create your first rule to define request routing and transformation pipelines.',
+                      icon: Icons.rule_folder_outlined,
+                    ),
+                  );
+                }
+                return _RulesBody(rules: rules, theme: theme);
+              },
+            ),
 
-          return _RuleList(rules: rules, theme: theme);
-        },
+            // Divider between sections
+            const SizedBox(height: 16),
+            const Divider(),
+            const SizedBox(height: 16),
+
+            // Plugins section
+            _SectionHeaderRow(
+              icon: Icons.extension_outlined,
+              title: 'Available Plugins',
+              subtitle: 'Middleware plugins registered by the server',
+            ),
+            const SizedBox(height: 12),
+            pluginsAsync.when(
+              loading: () => const Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+              error: (e, st) => EmptyState(
+                title: 'Error loading plugins',
+                message: '$e',
+                icon: Icons.error_outline,
+              ),
+              data: (plugins) {
+                if (plugins.isEmpty) {
+                  return const EmptyState(
+                    title: 'No plugins available',
+                    message:
+                        'No plugins are currently installed or registered.',
+                    icon: Icons.extension_outlined,
+                  );
+                }
+                return Column(
+                  children: plugins
+                      .map(
+                        (p) => Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: _PluginCard(plugin: p),
+                        ),
+                      )
+                      .toList(),
+                );
+              },
+            ),
+          ],
+        ),
       ),
       floatingActionButton: FloatingActionButton(
         onPressed: () => context.push('/rules/new'),
@@ -74,119 +142,125 @@ class _RuleListScreenState extends ConsumerState<RuleListScreen> {
   }
 }
 
-/// Responsive list: DataTable on wide screens, card list on narrow.
-class _RuleList extends ConsumerWidget {
+/// Rules list — DataTable on wide screens, card list on narrow.
+class _RulesBody extends StatelessWidget {
   final List<Rule> rules;
   final ThemeData theme;
 
-  const _RuleList({required this.rules, required this.theme});
+  const _RulesBody({required this.rules, required this.theme});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth < 600) {
-          return _RuleCardList(rules: rules, theme: theme);
+          return Column(
+            children: rules
+                .map(
+                  (r) => Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: _RuleCard(rule: r, theme: theme),
+                  ),
+                )
+                .toList(),
+          );
         }
-
+        // Wide: horizontal-scrolling DataTable.
         return SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minWidth: constraints.maxWidth),
-            child: DataTable(
-              headingRowColor: WidgetStateProperty.resolveWith((states) {
-                return tresorAccent.withValues(alpha: 0.08);
-              }),
-              horizontalMargin: 16,
-              columnSpacing: 16,
-              columns: const [
-                DataColumn(label: Text('Name')),
-                DataColumn(label: Text('Path')),
-                DataColumn(label: Text('Model')),
-                DataColumn(label: Text('Downstreams')),
-                DataColumn(label: Text('Enabled')),
-                DataColumn(label: Text('Actions')),
-              ],
-              rows: rules.map((rule) {
-                return DataRow(
-                  key: ValueKey(rule.id),
-                  color: WidgetStateProperty.resolveWith((states) {
-                    if (states.contains(WidgetState.hovered)) {
-                      return tresorAccent.withValues(alpha: 0.05);
-                    }
-                    return null;
-                  }),
-                  cells: [
-                    DataCell(
-                      Text(
-                        rule.name,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
+          child: DataTable(
+            headingRowColor: WidgetStateProperty.resolveWith((states) {
+              return tresorAccent.withValues(alpha: 0.08);
+            }),
+            horizontalMargin: 16,
+            columnSpacing: 16,
+            columns: const [
+              DataColumn(label: Text('Name')),
+              DataColumn(label: Text('Path')),
+              DataColumn(label: Text('Model')),
+              DataColumn(label: Text('Downstreams')),
+              DataColumn(label: Text('Enabled')),
+              DataColumn(label: Text('Actions')),
+            ],
+            rows: rules
+                .map(
+                  (rule) => DataRow(
+                    key: ValueKey(rule.id),
+                    color: WidgetStateProperty.resolveWith((states) {
+                      if (states.contains(WidgetState.hovered)) {
+                        return tresorAccent.withValues(alpha: 0.05);
+                      }
+                      return null;
+                    }),
+                    cells: [
+                      DataCell(
+                        Text(
+                          rule.name,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
-                    ),
-                    DataCell(
-                      Text(
-                        rule.patternPath,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontFamily: 'Consolas',
+                      DataCell(
+                        Text(
+                          rule.patternPath,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontFamily: 'Consolas',
+                          ),
                         ),
                       ),
-                    ),
-                    DataCell(Text(rule.patternModel ?? '—')),
-                    DataCell(
-                      Text(
-                        rule.matchDownstreams.isEmpty
-                            ? 'All'
-                            : rule.matchDownstreams.join(', '),
+                      DataCell(Text(rule.patternModel ?? '—')),
+                      DataCell(
+                        Text(
+                          rule.matchDownstreams.isEmpty
+                              ? 'All'
+                              : rule.matchDownstreams.join(', '),
+                        ),
                       ),
-                    ),
-                    DataCell(
-                      _InlineToggle(enabled: rule.isEnabled, ruleId: rule.id),
-                    ),
-                    DataCell(
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            icon: Icon(
-                              Icons.edit_outlined,
-                              size: 20,
-                              color: tresorAccent,
-                            ),
-                            tooltip: 'Edit',
-                            onPressed: () =>
-                                context.push('/rules/${rule.id}', extra: rule),
-                            visualDensity: VisualDensity.compact,
-                          ),
-                          IconButton(
-                            icon: Icon(
-                              Icons.delete_outline,
-                              size: 20,
-                              color: theme.colorScheme.error,
-                            ),
-                            tooltip: 'Delete',
-                            onPressed: () => _handleDelete(context, ref, rule),
-                            visualDensity: VisualDensity.compact,
-                          ),
-                        ],
+                      DataCell(
+                        _InlineToggle(enabled: rule.isEnabled, ruleId: rule.id),
                       ),
-                    ),
-                  ],
-                );
-              }).toList(),
-            ),
+                      DataCell(
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              icon: Icon(
+                                Icons.edit_outlined,
+                                size: 20,
+                                color: tresorAccent,
+                              ),
+                              tooltip: 'Edit',
+                              onPressed: () => context.push(
+                                '/rules/${rule.id}',
+                                extra: rule,
+                              ),
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            IconButton(
+                              icon: Icon(
+                                Icons.delete_outline,
+                                size: 20,
+                                color: theme.colorScheme.error,
+                              ),
+                              tooltip: 'Delete',
+                              onPressed: () => _handleDelete(context, rule),
+                              visualDensity: VisualDensity.compact,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+                .toList(),
           ),
         );
       },
     );
   }
 
-  Future<void> _handleDelete(
-    BuildContext context,
-    WidgetRef ref,
-    Rule rule,
-  ) async {
+  Future<void> _handleDelete(BuildContext context, Rule rule) async {
     final confirmed = await showConfirmDialog(
       context: context,
       title: 'Delete Rule',
@@ -198,9 +272,11 @@ class _RuleList extends ConsumerWidget {
     );
 
     if (!confirmed) return;
+    if (!context.mounted) return;
 
+    final container = ProviderScope.containerOf(context);
     try {
-      await ref.read(rulesProvider.notifier).delete(rule.id);
+      await container.read(rulesProvider.notifier).delete(rule.id);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showMaterialBanner(
           MaterialBanner(
@@ -222,7 +298,7 @@ class _RuleList extends ConsumerWidget {
           ErrorSnackbar(
             message: 'Failed to delete: $e',
             backgroundColor: theme.colorScheme.error,
-            onRetry: () => _handleDelete(context, ref, rule),
+            onRetry: () => _handleDelete(context, rule),
           ),
         );
       }
@@ -230,36 +306,15 @@ class _RuleList extends ConsumerWidget {
   }
 }
 
-/// Card-based list for narrow screens.
-class _RuleCardList extends ConsumerWidget {
-  final List<Rule> rules;
-  final ThemeData theme;
-
-  const _RuleCardList({required this.rules, required this.theme});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return ListView.separated(
-      padding: const EdgeInsets.all(16),
-      itemCount: rules.length,
-      separatorBuilder: (index, _) => const SizedBox(height: 12),
-      itemBuilder: (context, index) {
-        final rule = rules[index];
-        return _RuleCard(rule: rule, theme: theme);
-      },
-    );
-  }
-}
-
-/// Individual rule card for narrow screens.
-class _RuleCard extends ConsumerWidget {
+/// Card view of a single rule (used on narrow screens).
+class _RuleCard extends StatelessWidget {
   final Rule rule;
   final ThemeData theme;
 
   const _RuleCard({required this.rule, required this.theme});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     return Card(
       elevation: 1,
       child: InkWell(
@@ -389,7 +444,7 @@ class _RuleCard extends ConsumerWidget {
                   const SizedBox(width: 8),
                   TextButton.icon(
                     icon: Icon(
-                      Icons.delete_outline,
+                      Icons.delete_outlined,
                       size: 18,
                       color: theme.colorScheme.error,
                     ),
@@ -399,7 +454,7 @@ class _RuleCard extends ConsumerWidget {
                         color: theme.colorScheme.error,
                       ),
                     ),
-                    onPressed: () => _handleDelete(context, ref, rule),
+                    onPressed: () => _handleDelete(context, rule),
                   ),
                 ],
               ),
@@ -410,11 +465,7 @@ class _RuleCard extends ConsumerWidget {
     );
   }
 
-  Future<void> _handleDelete(
-    BuildContext context,
-    WidgetRef ref,
-    Rule rule,
-  ) async {
+  Future<void> _handleDelete(BuildContext context, Rule rule) async {
     final confirmed = await showConfirmDialog(
       context: context,
       title: 'Delete Rule',
@@ -426,9 +477,11 @@ class _RuleCard extends ConsumerWidget {
     );
 
     if (!confirmed) return;
+    if (!context.mounted) return;
 
+    final container = ProviderScope.containerOf(context);
     try {
-      await ref.read(rulesProvider.notifier).delete(rule.id);
+      await container.read(rulesProvider.notifier).delete(rule.id);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showMaterialBanner(
           MaterialBanner(
@@ -450,7 +503,7 @@ class _RuleCard extends ConsumerWidget {
           ErrorSnackbar(
             message: 'Failed to delete: $e',
             backgroundColor: theme.colorScheme.error,
-            onRetry: () => _handleDelete(context, ref, rule),
+            onRetry: () => _handleDelete(context, rule),
           ),
         );
       }
@@ -482,6 +535,118 @@ class _InlineToggle extends ConsumerWidget {
         }
         return null;
       }),
+    );
+  }
+}
+
+/// Section header with icon + title + subtitle.
+class _SectionHeaderRow extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+
+  const _SectionHeaderRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        Icon(icon, color: tresorAccent, size: 20),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: tresorAccent,
+                ),
+              ),
+              Text(
+                subtitle,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Read-only card describing a single plugin.
+class _PluginCard extends StatelessWidget {
+  final Plugin plugin;
+
+  const _PluginCard({required this.plugin});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      elevation: 1,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: tresorAccent.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(Icons.extension, color: tresorAccent, size: 20),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    plugin.id,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: theme.colorScheme.onSurface,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (plugin.description.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Icon(
+                    Icons.description_outlined,
+                    size: 16,
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      plugin.description,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.7,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }

@@ -18,9 +18,8 @@ enum DashboardTab {
   downstreams('Downstreams', Icons.swap_horiz_outlined),
   aliases('Aliases', Icons.label_outline),
   rules('Rules', Icons.tune_outlined),
-  plugins('Plugins', Icons.extension_outlined),
-  logs('Logs', Icons.list_alt_outlined),
   settings('Settings', Icons.settings_outlined),
+  logs('Logs', Icons.list_alt_outlined),
   about('About', Icons.info_outline);
 
   const DashboardTab(this.label, this.icon);
@@ -35,13 +34,12 @@ const List<DashboardTab> _mobilePrimaryTabs = [
   DashboardTab.downstreams,
   DashboardTab.aliases,
   DashboardTab.rules,
-  DashboardTab.logs,
+  DashboardTab.settings,
 ];
 
 /// Mobile secondary tabs accessed via overflow menu.
 const List<DashboardTab> _mobileSecondaryTabs = [
-  DashboardTab.plugins,
-  DashboardTab.settings,
+  DashboardTab.logs,
   DashboardTab.about,
 ];
 
