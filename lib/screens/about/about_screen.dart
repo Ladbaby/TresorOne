@@ -49,9 +49,9 @@ class AboutScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 4),
 
-              // Version
+              // Version — set via --dart-define=APP_VERSION=... at build time.
               Text(
-                'Version 1.0.0+1',
+                'Version ${const String.fromEnvironment('APP_VERSION', defaultValue: '0.4.5')}',
                 style: theme.textTheme.bodyLarge?.copyWith(
                   color: theme.colorScheme.onSurface.withOpacity(0.6),
                 ),
@@ -84,11 +84,13 @@ class AboutScreen extends ConsumerWidget {
                       const SizedBox(height: 8),
                       Row(
                         children: [
-                          ConnectionIndicator(
-                            host: connection.config.baseUrl,
-                            isConnected: connection.isConnected,
+                          Expanded(
+                            child: ConnectionIndicator(
+                              host: connection.config.baseUrl,
+                              isConnected: connection.isConnected,
+                            ),
                           ),
-                          const Spacer(),
+                          const SizedBox(width: 8),
                           Text(
                             connection.config.isLocalMode
                                 ? 'Local mode'
@@ -167,7 +169,7 @@ class AboutScreen extends ConsumerWidget {
 
               // License
               Text(
-                'Built with Flutter. Tresor is licensed under Apache 2.0.',
+                'Built with Flutter. TresorOne is licensed under MIT.',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurface.withOpacity(0.4),
                 ),
