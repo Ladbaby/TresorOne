@@ -103,6 +103,42 @@ void main() {
       expect(copied.message, original.message);
     });
 
+    test('LogEntry parses server Z-suffixed UTC timestamps', () {
+      // The Tresor daemon serializes time.Time as RFC3339 UTC, e.g.
+      // "2026-06-23T14:00:00.123Z". `DateTime.parse` returns a UTC DateTime
+      // — its `.toLocal()` must reflect the system timezone offset.
+      final json = {
+        'id': 1,
+        'timestamp': '2026-06-23T14:00:00.123Z',
+        'method': 'POST',
+        'path': '/v1/chat/completions',
+        'model': 'gpt-4',
+        'status': 200,
+        'duration': 12.5,
+      };
+
+      final entry = LogEntry.fromJson(json);
+
+      expect(entry.timestamp.isUtc, isTrue);
+      // The local representation of 14:00 UTC is 14:00 + offset.
+      // The wall-clock fields must equal the local view of that instant.
+      final utc = DateTime.utc(2026, 6, 23, 14, 0, 0, 123);
+      expect(
+        entry.timestamp.toUtc(),
+        equals(utc),
+        reason: 'Round-trip must preserve the exact instant',
+      );
+      expect(
+        entry.timestamp.toLocal().timeZoneOffset,
+        equals(DateTime.now().timeZoneOffset),
+        reason: '.toLocal() must apply the system timezone offset',
+      );
+      expect(entry.timestamp.toLocal().hour, equals(utc.toLocal().hour));
+      expect(entry.timestamp.toLocal().minute, 0);
+      expect(entry.timestamp.toLocal().second, 0);
+      expect(entry.timestamp.toLocal().millisecond, 123);
+    });
+
     test('Plugin serializes and deserializes correctly', () {
       final original = Plugin(
         id: 'rate_limiter',
