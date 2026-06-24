@@ -21,13 +21,12 @@ class LogViewer extends ConsumerStatefulWidget {
 
 class _LogViewerState extends ConsumerState<LogViewer> {
   final ScrollController _scrollController = ScrollController();
+  final TextEditingController _filterController = TextEditingController();
 
-  // Filter state
-  String? _filterMethod;
-  String _filterPath = '';
-  int? _filterStatusMin;
-  int? _filterStatusMax;
-  String _filterModel = '';
+  // Single free-text filter — matches against model, path, downstream,
+  // status, error, alias group, method, message, and level (mirrors the
+  // behavior of the Tresor web UI's single search box).
+  String _filterQuery = '';
 
   // Auto-scroll toggle
   bool _autoScroll = true;
@@ -84,44 +83,35 @@ class _LogViewerState extends ConsumerState<LogViewer> {
   void dispose() {
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
+    _filterController.dispose();
     // Stop SSE stream when leaving the tab
     ref.read(logNotifierProvider.notifier).stopStream();
     super.dispose();
   }
 
-  /// Apply filters to the log entries.
+  /// Apply the single free-text filter to the log entries. The query is
+  /// matched (case-insensitive substring) against every user-visible
+  /// field — model, path, downstream, status, error, alias group, method,
+  /// message, and level — matching the behavior of the Tresor web UI.
   List<LogEntry> _filterEntries(List<LogEntry> entries) {
-    var filtered = entries;
-
-    if (_filterMethod != null) {
-      filtered = filtered
-          .where((e) => e.method.toUpperCase() == _filterMethod!)
-          .toList();
-    }
-
-    if (_filterPath.isNotEmpty) {
-      final lowerPath = _filterPath.toLowerCase();
-      filtered = filtered
-          .where((e) => e.path.toLowerCase().contains(lowerPath))
-          .toList();
-    }
-
-    if (_filterStatusMin != null) {
-      filtered = filtered.where((e) => e.status >= _filterStatusMin!).toList();
-    }
-
-    if (_filterStatusMax != null) {
-      filtered = filtered.where((e) => e.status <= _filterStatusMax!).toList();
-    }
-
-    if (_filterModel.isNotEmpty) {
-      final lowerModel = _filterModel.toLowerCase();
-      filtered = filtered
-          .where((e) => e.model.toLowerCase().contains(lowerModel))
-          .toList();
-    }
-
-    return filtered;
+    if (_filterQuery.isEmpty) return entries;
+    final q = _filterQuery.toLowerCase();
+    return entries.where((e) {
+      final haystack = [
+        e.model,
+        e.resolvedModel,
+        e.path,
+        e.downstreamName,
+        e.downstreamId,
+        e.error,
+        e.aliasGroup,
+        e.method,
+        e.status.toString(),
+        e.message,
+        e.level,
+      ].where((s) => s != null && s.isNotEmpty).join(' ').toLowerCase();
+      return haystack.contains(q);
+    }).toList();
   }
 
   /// Determine row background color based on HTTP status code.
@@ -136,15 +126,19 @@ class _LogViewerState extends ConsumerState<LogViewer> {
   String _formatDuration(double seconds) {
     final ms = (seconds * 1000).round();
     if (ms < 1000) return '${ms}ms';
-    return '${(ms / 1000).toStringAsFixed(2)}s';
+    return '${(ms / 1000).toStringAsFixed(1)}s';
   }
 
-  /// Format timestamp to a readable string.
+  /// Format timestamp to a readable string in the system local timezone.
+  /// The server sends RFC3339 UTC (e.g. "2026-06-23T14:00:00.123Z"),
+  /// which `DateTime.parse` returns as a UTC DateTime — `toLocal()` converts
+  /// it to the system timezone before reading H:M:S.
   String _formatTime(DateTime timestamp) {
-    return '${timestamp.hour.toString().padLeft(2, '0')}:'
-        '${timestamp.minute.toString().padLeft(2, '0')}:'
-        '${timestamp.second.toString().padLeft(2, '0')}.'
-        '${timestamp.millisecond.toString().padLeft(3, '0')}';
+    final local = timestamp.toLocal();
+    return '${local.hour.toString().padLeft(2, '0')}:'
+        '${local.minute.toString().padLeft(2, '0')}:'
+        '${local.second.toString().padLeft(2, '0')}.'
+        '${local.millisecond.toString().padLeft(3, '0')}';
   }
 
   @override
@@ -189,11 +183,8 @@ class _LogViewerState extends ConsumerState<LogViewer> {
             onPressed: () {
               ref.read(logNotifierProvider.notifier).clearBuffer();
               setState(() {
-                _filterMethod = null;
-                _filterPath = '';
-                _filterStatusMin = null;
-                _filterStatusMax = null;
-                _filterModel = '';
+                _filterQuery = '';
+                _filterController.clear();
               });
             },
           ),
@@ -203,18 +194,9 @@ class _LogViewerState extends ConsumerState<LogViewer> {
         children: [
           // Filter bar
           _LogFilterBar(
-            filterMethod: _filterMethod,
-            filterPath: _filterPath,
-            filterStatusMin: _filterStatusMin,
-            filterStatusMax: _filterStatusMax,
-            filterModel: _filterModel,
-            onFilterMethodChanged: (v) => setState(() => _filterMethod = v),
-            onFilterPathChanged: (v) => setState(() => _filterPath = v),
-            onFilterStatusMinChanged: (v) =>
-                setState(() => _filterStatusMin = v),
-            onFilterStatusMaxChanged: (v) =>
-                setState(() => _filterStatusMax = v),
-            onFilterModelChanged: (v) => setState(() => _filterModel = v),
+            controller: _filterController,
+            filterQuery: _filterQuery,
+            onFilterQueryChanged: (v) => setState(() => _filterQuery = v),
           ),
           // Log data table
           Expanded(child: _buildLogContent(logState, filteredEntries)),
@@ -289,6 +271,7 @@ class _LogViewerState extends ConsumerState<LogViewer> {
                 DataColumn(label: Text('Path')),
                 DataColumn(label: Text('Model')),
                 DataColumn(label: Text('Downstream')),
+                DataColumn(label: Text('Alias')),
                 DataColumn(label: Text('Status')),
                 DataColumn(label: Text('Duration')),
                 DataColumn(label: Text('Error')),
@@ -328,6 +311,32 @@ class _LogViewerState extends ConsumerState<LogViewer> {
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ),
+                    DataCell(() {
+                      final group = entry.aliasGroup;
+                      if (group == null || group.isEmpty) {
+                        return const Text('-');
+                      }
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: tresorAccent.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          group,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: tresorAccent,
+                                fontWeight: FontWeight.w500,
+                              ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      );
+                    }()),
                     DataCell(HttpStatusBadge(status: entry.status)),
                     DataCell(
                       Text(
@@ -380,39 +389,19 @@ class _LogViewerState extends ConsumerState<LogViewer> {
   }
 }
 
-/// Filter bar with method, path, status range, and model filters.
+/// Filter bar with a single free-text search field. Matches against all
+/// user-visible log fields (model, path, downstream, status, error, alias
+/// group, method, message, level) — same behavior as the Tresor web UI.
 class _LogFilterBar extends StatelessWidget {
-  final String? filterMethod;
-  final String filterPath;
-  final int? filterStatusMin;
-  final int? filterStatusMax;
-  final String filterModel;
-
-  final void Function(String?) onFilterMethodChanged;
-  final void Function(String) onFilterPathChanged;
-  final void Function(int?) onFilterStatusMinChanged;
-  final void Function(int?) onFilterStatusMaxChanged;
-  final void Function(String) onFilterModelChanged;
+  final TextEditingController controller;
+  final String filterQuery;
+  final ValueChanged<String> onFilterQueryChanged;
 
   const _LogFilterBar({
-    required this.filterMethod,
-    required this.filterPath,
-    required this.filterStatusMin,
-    required this.filterStatusMax,
-    required this.filterModel,
-    required this.onFilterMethodChanged,
-    required this.onFilterPathChanged,
-    required this.onFilterStatusMinChanged,
-    required this.onFilterStatusMaxChanged,
-    required this.onFilterModelChanged,
+    required this.controller,
+    required this.filterQuery,
+    required this.onFilterQueryChanged,
   });
-
-  bool get _hasFilters =>
-      filterMethod != null ||
-      filterPath.isNotEmpty ||
-      filterStatusMin != null ||
-      filterStatusMax != null ||
-      filterModel.isNotEmpty;
 
   @override
   Widget build(BuildContext context) {
@@ -428,30 +417,13 @@ class _LogFilterBar extends StatelessWidget {
       ),
       child: Row(
         children: [
-          // Method filter
-          Expanded(
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<String?>(
-                hint: const Text('Method'),
-                value: filterMethod,
-                isDense: true,
-                items: const [
-                  DropdownMenuItem(value: null, child: Text('All')),
-                  DropdownMenuItem(value: 'GET', child: Text('GET')),
-                  DropdownMenuItem(value: 'POST', child: Text('POST')),
-                  DropdownMenuItem(value: 'PUT', child: Text('PUT')),
-                  DropdownMenuItem(value: 'DELETE', child: Text('DELETE')),
-                ],
-                onChanged: onFilterMethodChanged,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          // Path filter
           Expanded(
             child: TextField(
+              controller: controller,
               decoration: const InputDecoration(
-                hintText: 'Path',
+                hintText:
+                    'Filter logs (model, path, downstream, status, error)...',
+                prefixIcon: Icon(Icons.search, size: 20),
                 border: OutlineInputBorder(),
                 isDense: true,
                 contentPadding: EdgeInsets.symmetric(
@@ -459,71 +431,14 @@ class _LogFilterBar extends StatelessWidget {
                   vertical: 4,
                 ),
               ),
-              onChanged: onFilterPathChanged,
+              onChanged: onFilterQueryChanged,
             ),
           ),
-          const SizedBox(width: 8),
-          // Status range
-          SizedBox(
-            width: 50,
-            child: TextField(
-              decoration: const InputDecoration(
-                hintText: 'Min',
-                border: OutlineInputBorder(),
-                isDense: true,
-                contentPadding: EdgeInsets.symmetric(
-                  horizontal: 4,
-                  vertical: 4,
-                ),
-              ),
-              keyboardType: TextInputType.number,
-              onChanged: (v) =>
-                  onFilterStatusMinChanged(v.isEmpty ? null : int.tryParse(v)),
-            ),
-          ),
-          const SizedBox(width: 4),
-          SizedBox(
-            width: 50,
-            child: TextField(
-              decoration: const InputDecoration(
-                hintText: 'Max',
-                border: OutlineInputBorder(),
-                isDense: true,
-                contentPadding: EdgeInsets.symmetric(
-                  horizontal: 4,
-                  vertical: 4,
-                ),
-              ),
-              keyboardType: TextInputType.number,
-              onChanged: (v) =>
-                  onFilterStatusMaxChanged(v.isEmpty ? null : int.tryParse(v)),
-            ),
-          ),
-          const SizedBox(width: 8),
-          // Model filter
-          Expanded(
-            child: TextField(
-              decoration: const InputDecoration(
-                hintText: 'Model',
-                border: OutlineInputBorder(),
-                isDense: true,
-                contentPadding: EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 4,
-                ),
-              ),
-              onChanged: onFilterModelChanged,
-            ),
-          ),
-          // Clear filters button
-          if (_hasFilters)
+          if (filterQuery.isNotEmpty)
             TextButton(
               onPressed: () {
-                onFilterMethodChanged(null);
-                onFilterPathChanged('');
-                onFilterStatusMinChanged(null);
-                onFilterStatusMaxChanged(null);
-                onFilterModelChanged('');
+                controller.clear();
+                onFilterQueryChanged('');
               },
               child: const Text('Clear'),
             ),
