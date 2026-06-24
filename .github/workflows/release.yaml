@@ -16,6 +16,14 @@ on:
           - macos
           - linux
           - windows,macos,linux
+      release_type:
+        description: 'Release type'
+        required: true
+        type: choice
+        options:
+          - Latest
+          - Pre-release
+        default: Latest
 
 jobs:
   # ── Build Windows ─────────────────────────────────────────────────
@@ -208,6 +216,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.version }}
+          prerelease: ${{ github.event.inputs.release_type == 'Pre-release' }}
           files: |
             dist/*
           body_path: release.md
