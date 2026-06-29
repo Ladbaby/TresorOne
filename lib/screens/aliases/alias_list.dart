@@ -11,13 +11,11 @@ import '../../widgets/confirm_dialog.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/help_icon.dart';
 
-/// Phase 3 — Aliases Grouped View.
+/// Phase 3 — Aliases Tab View.
 ///
-/// Each section header represents an input model. Below each header are the
-/// alias options (downstream + output model mappings). The active alias is
-/// highlighted with a filled radio button and accent-colored background.
-/// Tapping an inactive option hot-switches to it.
-/// Groups can be reordered by dragging the drag handle.
+/// Proxy-group tab style (inspired by FlClash): horizontally scrollable tabs
+/// at the top, one per alias group. Below the tabs, a GridView of alias option
+/// cards for the selected group. Tapping an inactive option hot-switches to it.
 class AliasListScreen extends ConsumerStatefulWidget {
   const AliasListScreen({super.key});
 
@@ -25,11 +23,67 @@ class AliasListScreen extends ConsumerStatefulWidget {
   ConsumerState<AliasListScreen> createState() => _AliasListScreenState();
 }
 
-class _AliasListScreenState extends ConsumerState<AliasListScreen> {
+class _AliasListScreenState extends ConsumerState<AliasListScreen>
+    with TickerProviderStateMixin {
+  TabController? _tabController;
+  final _hasMoreButtonNotifier = ValueNotifier<bool>(false);
+  List<AliasGroup> _prevGroups = [];
+
   @override
   void initState() {
     super.initState();
     Future.microtask(() => ref.read(aliasesProvider.notifier).refresh());
+  }
+
+  @override
+  void dispose() {
+    _destroyTabController();
+    _hasMoreButtonNotifier.dispose();
+    super.dispose();
+  }
+
+  void _destroyTabController() {
+    _tabController?.dispose();
+    _tabController = null;
+  }
+
+  void _updateTabController(int length, int index) {
+    _destroyTabController();
+    if (length == 0) return;
+    final realIndex = index < 0 ? 0 : index.clamp(0, length - 1);
+    _tabController = TabController(
+      length: length,
+      initialIndex: realIndex,
+      vsync: this,
+    );
+    _tabController?.addListener(_onTabChanged);
+  }
+
+  void _onTabChanged() {
+    // Tab changed; update is handled by the build method watching the provider.
+  }
+
+  void _showMoreMenu() {
+    final groups = _prevGroups;
+    if (groups.isEmpty) return;
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      builder: (_) => _MoreGroupsSheet(
+        groups: groups,
+        onGroupSelected: (name) {
+          final index = groups.indexWhere((g) => g.inputModelId == name);
+          if (index >= 0 && _tabController != null) {
+            _tabController!.animateTo(index);
+          }
+          Navigator.of(context).pop();
+        },
+        onReorder: (order) {
+          ref.read(aliasesProvider.notifier).reorderGroups(order);
+        },
+      ),
+    );
   }
 
   @override
@@ -55,10 +109,28 @@ class _AliasListScreenState extends ConsumerState<AliasListScreen> {
           ],
         ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            tooltip: 'Refresh',
-            onPressed: () => ref.read(aliasesProvider.notifier).refresh(),
+          // Group actions dropdown (context-sensitive to selected tab)
+          ValueListenableBuilder(
+            valueListenable: _hasMoreButtonNotifier,
+            builder: (_, _, child) {
+              return Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_tabController != null && _prevGroups.isNotEmpty) ...[
+                    _GroupActionsMenu(
+                      group: _prevGroups[_tabController!.index],
+                    ),
+                    const SizedBox(width: 4),
+                  ],
+                  child!,
+                ],
+              );
+            },
+            child: IconButton(
+              icon: const Icon(Icons.refresh),
+              tooltip: 'Refresh',
+              onPressed: () => ref.read(aliasesProvider.notifier).refresh(),
+            ),
           ),
         ],
       ),
@@ -70,7 +142,24 @@ class _AliasListScreenState extends ConsumerState<AliasListScreen> {
           icon: Icons.error_outline,
         ),
         data: (groups) {
+          // Update TabController when groups change
+          if (!listEquals(_prevGroups, groups)) {
+            final prevIndex = _tabController?.index ?? 0;
+            final prevNames = _prevGroups.map((g) => g.inputModelId).toList();
+            final currentNames = groups.map((g) => g.inputModelId).toList();
+            // Try to preserve the selected tab if the group still exists
+            int newIndex = 0;
+            if (_tabController != null && prevNames.isNotEmpty) {
+              newIndex = currentNames.indexOf(prevNames[prevIndex]);
+              if (newIndex < 0) newIndex = 0;
+            }
+            _updateTabController(groups.length, newIndex);
+            _prevGroups = groups;
+          }
+
           if (groups.isEmpty) {
+            _destroyTabController();
+            _prevGroups = [];
             return const EmptyState(
               title: 'No aliases yet',
               message:
@@ -78,7 +167,8 @@ class _AliasListScreenState extends ConsumerState<AliasListScreen> {
               icon: Icons.label_outline,
             );
           }
-          return _buildGroupedList(context, ref, groups);
+
+          return _buildTabView(context, groups);
         },
       ),
       floatingActionButton: FloatingActionButton(
@@ -89,168 +179,422 @@ class _AliasListScreenState extends ConsumerState<AliasListScreen> {
     );
   }
 
-  Widget _buildGroupedList(
-    BuildContext context,
-    WidgetRef ref,
-    List<AliasGroup> groups,
-  ) {
+  Widget _buildTabView(BuildContext context, List<AliasGroup> groups) {
+    if (_tabController == null) return const SizedBox.shrink();
+
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // TabBar with overflow detection and "More" button
+        NotificationListener<ScrollMetricsNotification>(
+          onNotification: (notification) {
+            _hasMoreButtonNotifier.value =
+                notification.metrics.maxScrollExtent > 0;
+            return false;
+          },
+          child: ValueListenableBuilder(
+            valueListenable: _hasMoreButtonNotifier,
+            builder: (_, hasMore, child) {
+              return Stack(
+                alignment: AlignmentDirectional.centerStart,
+                children: [
+                  TabBar(
+                    controller: _tabController,
+                    padding: EdgeInsets.only(
+                      left: 16,
+                      right: 16 + (hasMore ? 16 : 0),
+                    ),
+                    dividerColor: Colors.transparent,
+                    isScrollable: true,
+                    tabAlignment: TabAlignment.start,
+                    overlayColor: const WidgetStatePropertyAll(
+                      Colors.transparent,
+                    ),
+                    tabs: [
+                      for (final group in groups)
+                        Tab(
+                          child: Text(
+                            group.inputModelId,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                  ),
+                  if (hasMore) Positioned(right: 0, child: child!),
+                ],
+              );
+            },
+            child: IconButton(
+              icon: const Icon(Icons.chevron_right),
+              onPressed: _showMoreMenu,
+              tooltip: 'All groups',
+            ),
+          ),
+        ),
+        // TabBarView: each tab shows a GridView of alias options
+        Expanded(
+          child: TabBarView(
+            controller: _tabController,
+            children: [
+              for (final group in groups)
+                _AliasGroupView(
+                  key: PageStorageKey<String>(group.inputModelId),
+                  group: group,
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Context-sensitive group actions in the AppBar.
+class _GroupActionsMenu extends ConsumerWidget {
+  final AliasGroup group;
+
+  const _GroupActionsMenu({required this.group});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isRegexGroup = group.options.any((o) => o.isRegex);
+
+    return PopupMenuButton<String>(
+      icon: const Icon(Icons.more_vert),
+      tooltip: 'Group actions',
+      itemBuilder: (_) => [
+        PopupMenuItem(
+          value: 'add_option',
+          child: Row(
+            children: [
+              const Icon(Icons.add_circle_outline, size: 20),
+              const SizedBox(width: 8),
+              const Text('Add option'),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: 'delete_group',
+          child: Row(
+            children: [
+              const Icon(Icons.delete_outline, size: 20, color: Colors.red),
+              const SizedBox(width: 8),
+              const Text('Delete group', style: TextStyle(color: Colors.red)),
+            ],
+          ),
+        ),
+        if (isRegexGroup) const PopupMenuDivider(),
+        if (isRegexGroup)
+          PopupMenuItem(
+            value: 'reorder',
+            child: Row(
+              children: [
+                const Icon(Icons.drag_indicator, size: 20),
+                const SizedBox(width: 8),
+                const Text('Reorder groups'),
+              ],
+            ),
+          ),
+      ],
+      onSelected: (value) {
+        if (value == 'add_option') {
+          final encoded = Uri.encodeQueryComponent(group.inputModelId);
+          context.push('/aliases/new?inputModel=$encoded');
+        } else if (value == 'delete_group') {
+          _handleDeleteGroup(context, ref);
+        } else if (value == 'reorder') {
+          // Handled by the parent screen's _showMoreMenu
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Use the "All groups" menu to reorder'),
+              duration: Duration(seconds: 2),
+            ),
+          );
+        }
+      },
+    );
+  }
+
+  Future<void> _handleDeleteGroup(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showConfirmDialog(
+      context: context,
+      title: 'Delete Group',
+      message:
+          'Delete all aliases for input model "${group.inputModelId}"? This cannot be undone.',
+      confirmText: 'Delete Group',
+    );
+    if (confirmed) {
+      await ref.read(aliasesProvider.notifier).deleteGroup(group.inputModelId);
+    }
+  }
+}
+
+/// Bottom sheet showing all groups for quick navigation and reordering.
+class _MoreGroupsSheet extends ConsumerWidget {
+  final List<AliasGroup> groups;
+  final void Function(String) onGroupSelected;
+  final void Function(List<String>) onReorder;
+
+  const _MoreGroupsSheet({
+    required this.groups,
+    required this.onGroupSelected,
+    required this.onReorder,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'All Groups',
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Tap a group to switch, or drag to reorder.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+            ),
+          ),
+          const SizedBox(height: 16),
+          _ReorderableGroupList(
+            groups: groups,
+            onGroupSelected: onGroupSelected,
+            onReorder: onReorder,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Reorderable list of groups inside the "More" bottom sheet.
+class _ReorderableGroupList extends ConsumerWidget {
+  final List<AliasGroup> groups;
+  final void Function(String) onGroupSelected;
+  final void Function(List<String>) onReorder;
+
+  const _ReorderableGroupList({
+    required this.groups,
+    required this.onGroupSelected,
+    required this.onReorder,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
     return ReorderableListView(
-      padding: const EdgeInsets.only(bottom: 80),
+      shrinkWrap: true,
+      physics: const ClampingScrollPhysics(),
       buildDefaultDragHandles: false,
-      onReorderItem: (int oldIndex, int newIndex) {
+      onReorderItem: (oldIndex, newIndex) {
         final ids = groups.map((g) => g.inputModelId).toList();
         final item = ids.removeAt(oldIndex);
         ids.insert(newIndex, item);
-        ref.read(aliasesProvider.notifier).reorderGroups(ids);
+        onReorder(ids);
       },
       children: groups.asMap().entries.map((entry) {
-        return _AliasGroupCard(
+        return _GroupListTile(
           key: ValueKey(entry.value.inputModelId),
           group: entry.value,
-          groupIndex: entry.key,
+          index: entry.key,
+          onTap: () => onGroupSelected(entry.value.inputModelId),
         );
       }).toList(),
     );
   }
 }
 
-/// A single group card: section header + alias options.
-class _AliasGroupCard extends ConsumerWidget {
+/// A single group tile in the "More" bottom sheet.
+class _GroupListTile extends StatelessWidget {
   final AliasGroup group;
-  final int groupIndex;
+  final int index;
+  final VoidCallback onTap;
 
-  const _AliasGroupCard({
+  const _GroupListTile({
     super.key,
     required this.group,
-    required this.groupIndex,
+    required this.index,
+    required this.onTap,
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final isRegexGroup = group.options.any((o) => o.isRegex);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Section header with drag handle on headline
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: Row(
-            children: [
-              // Draggable headline area
-              Expanded(
-                child: ReorderableDragStartListener(
-                  index: groupIndex,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          group.inputModelId,
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(
-                                color: context.accent,
-                                fontWeight: FontWeight.bold,
-                              ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      if (isRegexGroup) ...[
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.purple.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: const Text(
-                            'regex',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                              color: Colors.purple,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        const HelpIcon(
-                          size: 14,
-                          color: Colors.purple,
-                          message:
-                              'This group uses a regex pattern — matches any '
-                              'incoming model name the regex accepts. '
-                              '(e.g., claude-opus.* matches both '
-                              'claude-opus-4-7 and claude-opus-4-8)',
-                        ),
-                      ],
-                    ],
+
+    return ReorderableDragStartListener(
+      index: index,
+      child: Dismissible(
+        key: ValueKey(group.inputModelId),
+        direction: DismissDirection.endToStart,
+        onDismissed: (direction) {
+          // Visual feedback only; actual deletion handled by confirmation
+        },
+        background: Container(
+          color: Colors.red,
+          alignment: Alignment.centerRight,
+          padding: const EdgeInsets.only(right: 16),
+          child: const Icon(Icons.delete, color: Colors.white),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              border: Border.all(
+                color: theme.colorScheme.outline.withValues(alpha: 0.2),
+              ),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              children: [
+                // Drag handle
+                Icon(
+                  Icons.drag_indicator,
+                  size: 18,
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
+                ),
+                const SizedBox(width: 8),
+                // Group name
+                Expanded(
+                  child: Text(
+                    group.inputModelId,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w500,
+                    ),
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
-              ),
-              // Add option button — adds a new downstream model to
-              // this existing alias group (the input model id is
-              // pre-filled in the form via the `inputModel` query
-              // parameter).
-              TextButton.icon(
-                icon: const Icon(Icons.add_circle_outline, size: 18),
-                label: const Text('Add'),
-                onPressed: () {
-                  final encoded = Uri.encodeQueryComponent(group.inputModelId);
-                  context.push('/aliases/new?inputModel=$encoded');
-                },
-                style: TextButton.styleFrom(foregroundColor: context.accent),
-              ),
-              // Delete group button
-              IconButton(
-                icon: const Icon(Icons.delete_outline, color: Colors.red),
-                onPressed: () async {
-                  final confirmed = await showConfirmDialog(
-                    context: context,
-                    title: 'Delete Group',
-                    message:
-                        'Delete all aliases for input model "${group.inputModelId}"? This cannot be undone.',
-                    confirmText: 'Delete Group',
-                  );
-                  if (confirmed) {
-                    await ref
-                        .read(aliasesProvider.notifier)
-                        .deleteGroup(group.inputModelId);
-                  }
-                },
-                tooltip: 'Delete group',
-              ),
-            ],
+                // Regex badge
+                if (isRegexGroup) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 5,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.purple.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                    child: const Text(
+                      'regex',
+                      style: TextStyle(
+                        fontSize: 9,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.purple,
+                      ),
+                    ),
+                  ),
+                ],
+                // Option count
+                Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: Text(
+                    '${group.options.length}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-
-        // Alias options
-        ...group.options.map((alias) {
-          return _AliasOptionTile(
-            key: ValueKey(alias.id),
-            alias: alias,
-            isLast: group.options.last == alias,
-          );
-        }),
-
-        // Spacer between groups
-        const SizedBox(height: 12),
-      ],
+      ),
     );
   }
 }
 
-/// A single alias option tile within a group.
-class _AliasOptionTile extends ConsumerWidget {
-  final Alias alias;
-  final bool isLast;
+/// A single group's GridView of alias option cards.
+class _AliasGroupView extends ConsumerWidget {
+  final AliasGroup group;
 
-  const _AliasOptionTile({
-    super.key,
-    required this.alias,
-    required this.isLast,
-  });
+  const _AliasGroupView({super.key, required this.group});
+
+  /// Determine grid columns based on available width.
+  int _columnsFor(double width) {
+    if (width >= 1000) return 4;
+    if (width >= 600) return 3;
+    return 2;
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (group.options.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.label_outline,
+              size: 48,
+              color: context.accent.withValues(alpha: 0.4),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'No options in this group',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: 0.6),
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextButton.icon(
+              icon: const Icon(Icons.add_circle_outline, size: 18),
+              label: const Text('Add option'),
+              onPressed: () {
+                final encoded = Uri.encodeQueryComponent(group.inputModelId);
+                context.push('/aliases/new?inputModel=$encoded');
+              },
+              style: TextButton.styleFrom(foregroundColor: context.accent),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = _columnsFor(constraints.maxWidth);
+        return GridView.builder(
+          padding: const EdgeInsets.all(16),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columns,
+            mainAxisSpacing: 8,
+            crossAxisSpacing: 8,
+            mainAxisExtent: 64,
+          ),
+          itemCount: group.options.length,
+          itemBuilder: (_, index) {
+            return _AliasOptionCard(
+              key: ValueKey(group.options[index].id),
+              alias: group.options[index],
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+/// A single alias option card in the group's GridView.
+///
+/// Adapts the existing tile design to fit a fixed-height grid cell.
+/// Keeps radio button activation, Slidable delete, and provider format icons.
+class _AliasOptionCard extends ConsumerWidget {
+  final Alias alias;
+
+  const _AliasOptionCard({super.key, required this.alias});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -262,11 +606,6 @@ class _AliasOptionTile extends ConsumerWidget {
       endActionPane: ActionPane(
         motion: const ScrollMotion(),
         children: [
-          // Delete action — the only option per the new design.
-          // (Edit has been removed: alias options within a group are
-          // managed via the Add button on the group header, and the
-          // downstream/output-model can be re-set by deleting and
-          // re-adding.)
           SlidableAction(
             onPressed: (_) async {
               final confirmed = await showConfirmDialog(
@@ -287,16 +626,9 @@ class _AliasOptionTile extends ConsumerWidget {
         ],
       ),
       child: Container(
-        margin: EdgeInsets.only(
-          left: 16,
-          right: 16,
-          top: 2,
-          bottom: isLast ? 8 : 2,
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
           color: isActive
-              ? context.accent.withValues(alpha: 0.12)
+              ? context.accent
               : colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
@@ -306,92 +638,132 @@ class _AliasOptionTile extends ConsumerWidget {
             width: isActive ? 1.5 : 1,
           ),
         ),
-        child: RadioGroup<bool>(
-          groupValue: isActive,
-          onChanged: (_) async {
-            if (!isActive) {
-              await ref.read(aliasesProvider.notifier).activate(alias.id);
-            }
-          },
-          child: ListTile(
-            leading: Radio(value: true, activeColor: context.accent),
-            title: Text(
-              alias.outputModelId,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                fontWeight: isActive ? FontWeight.w600 : FontWeight.normal,
-                color: isActive ? context.accent : null,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Header row: radio + delete
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Row(
+                children: [
+                  // Active radio
+                  InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () {
+                      if (!isActive) {
+                        ref.read(aliasesProvider.notifier).activate(alias.id);
+                      }
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 4),
+                      child: Icon(
+                        isActive
+                            ? Icons.radio_button_checked
+                            : Icons.radio_button_unchecked,
+                        size: 16,
+                        color: isActive ? Colors.white : context.accent,
+                      ),
+                    ),
+                  ),
+                  const Spacer(),
+                  // Trailing delete button
+                  IconButton(
+                    icon: Icon(
+                      Icons.delete_outline,
+                      size: 14,
+                      color: isActive
+                          ? Colors.white.withValues(alpha: 0.7)
+                          : Colors.red.withValues(alpha: 0.7),
+                    ),
+                    onPressed: () async {
+                      final confirmed = await showConfirmDialog(
+                        context: context,
+                        title: 'Delete Alias',
+                        message:
+                            'Delete alias "${alias.outputModelId}" for "${alias.inputModelId}"?',
+                      );
+                      if (confirmed) {
+                        ref.read(aliasesProvider.notifier).delete(alias.id);
+                      }
+                    },
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                  ),
+                ],
               ),
             ),
-            subtitle: Row(
-              children: [
-                if (alias.apiFormats.isNotEmpty) ...[
-                  ApiFormatIcons(formats: alias.apiFormats),
-                  const SizedBox(width: 6),
-                ],
-                Expanded(
-                  child: Text(
-                    alias.downstreamName ?? alias.downstreamId,
-                    style: Theme.of(context).textTheme.bodySmall,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
+            // Divider
+            Container(
+              height: 1,
+              margin: const EdgeInsets.symmetric(horizontal: 4),
+              color: colorScheme.outline.withValues(alpha: 0.15),
             ),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (alias.isRegex)
-                  Tooltip(
-                    message: 'Regex matching',
-                    child: const Icon(
-                      Icons.code,
-                      size: 16,
-                      color: Colors.orange,
+            // Body: format icons + model info
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Row(
+                  children: [
+                    if (alias.apiFormats.isNotEmpty) ...[
+                      ApiFormatIcons(
+                        formats: alias.apiFormats,
+                        size: 16,
+                        spacing: 0,
+                      ),
+                      const SizedBox(width: 4),
+                    ],
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            alias.outputModelId,
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(
+                                  fontFamily: 'Consolas',
+                                  fontWeight: FontWeight.w700,
+                                  color: isActive
+                                      ? Colors.white
+                                      : colorScheme.onSurface,
+                                ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            alias.downstreamName ?? alias.downstreamId,
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(
+                                  color: isActive
+                                      ? Colors.white.withValues(alpha: 0.75)
+                                      : colorScheme.onSurface.withValues(
+                                          alpha: 0.5,
+                                        ),
+                                ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                const SizedBox(width: 4),
-                if (isActive)
-                  Tooltip(
-                    message: 'Active',
-                    child: Icon(
-                      Icons.check_circle,
-                      size: 18,
-                      color: context.accent,
-                    ),
-                  ),
-                const SizedBox(width: 4),
-                IconButton(
-                  icon: const Icon(
-                    Icons.delete_outline,
-                    size: 20,
-                    color: Colors.red,
-                  ),
-                  onPressed: () async {
-                    final confirmed = await showConfirmDialog(
-                      context: context,
-                      title: 'Delete Alias',
-                      message:
-                          'Delete alias "${alias.outputModelId}" for "${alias.inputModelId}"?',
-                    );
-                    if (confirmed) {
-                      await ref.read(aliasesProvider.notifier).delete(alias.id);
-                    }
-                  },
-                  tooltip: 'Delete',
-                  visualDensity: VisualDensity.compact,
+                  ],
                 ),
-              ],
+              ),
             ),
-            onTap: () {
-              if (!isActive) {
-                ref.read(aliasesProvider.notifier).activate(alias.id);
-              }
-            },
-            contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-          ),
+          ],
         ),
       ),
     );
   }
+}
+
+/// Check if two lists are equal by identity or equality.
+bool listEquals<T>(List<T> a, List<T> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
 }
