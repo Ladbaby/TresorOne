@@ -104,8 +104,7 @@ class _AliasGroupSection extends ConsumerStatefulWidget {
   });
 
   @override
-  ConsumerState<_AliasGroupSection> createState() =>
-      _AliasGroupSectionState();
+  ConsumerState<_AliasGroupSection> createState() => _AliasGroupSectionState();
 }
 
 class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
@@ -144,24 +143,17 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
     final columns = contentWidth >= 700
         ? 3
         : contentWidth >= 400
-            ? 2
-            : 1;
-    final tileMaxWidth =
-        (contentWidth - 8 * (columns - 1)) / columns;
+        ? 2
+        : 1;
+    final tileMaxWidth = (contentWidth - 8 * (columns - 1)) / columns;
 
     return Wrap(
       spacing: 8,
       runSpacing: 8,
       children: options.map((alias) {
         return ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: tileMaxWidth,
-            minWidth: 180,
-          ),
-          child: _AliasOptionCard(
-            key: ValueKey(alias.id),
-            alias: alias,
-          ),
+          constraints: BoxConstraints(maxWidth: tileMaxWidth, minWidth: 180),
+          child: _AliasOptionCard(key: ValueKey(alias.id), alias: alias),
         );
       }).toList(),
     );
@@ -178,8 +170,9 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: BoxDecoration(
-              color: theme.colorScheme.surfaceContainerHighest
-                  .withValues(alpha: 0.2),
+              color: theme.colorScheme.surfaceContainerHighest.withValues(
+                alpha: 0.2,
+              ),
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
                 color: theme.colorScheme.outline.withValues(alpha: 0.15),
@@ -233,8 +226,9 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
                             Text(
                               '${widget.group.options.length} option${widget.group.options.length == 1 ? '' : 's'}',
                               style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onSurface
-                                    .withValues(alpha: 0.5),
+                                color: theme.colorScheme.onSurface.withValues(
+                                  alpha: 0.5,
+                                ),
                               ),
                             ),
                           ],
@@ -249,8 +243,9 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
                   icon: const Icon(Icons.add_circle_outline, size: 16),
                   label: const Text('Add'),
                   onPressed: () {
-                    final encoded =
-                        Uri.encodeQueryComponent(widget.group.inputModelId);
+                    final encoded = Uri.encodeQueryComponent(
+                      widget.group.inputModelId,
+                    );
                     context.push('/aliases/new?inputModel=$encoded');
                   },
                   style: TextButton.styleFrom(
@@ -304,11 +299,7 @@ class _ChevronIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     return Transform.rotate(
       angle: isExpanded ? 3.14159 / 2 : 0,
-      child: Icon(
-        Icons.expand_more,
-        size: 20,
-        color: context.accent,
-      ),
+      child: Icon(Icons.expand_more, size: 20, color: context.accent),
     );
   }
 }
@@ -448,12 +439,12 @@ class _AliasOptionCard extends ConsumerWidget {
                             alias.outputModelId,
                             style: Theme.of(context).textTheme.labelSmall
                                 ?.copyWith(
-                              fontFamily: 'Consolas',
-                              fontWeight: FontWeight.w700,
-                              color: isActive
-                                  ? Colors.white
-                                  : colorScheme.onSurface,
-                            ),
+                                  fontFamily: 'Consolas',
+                                  fontWeight: FontWeight.w700,
+                                  color: isActive
+                                      ? Colors.white
+                                      : colorScheme.onSurface,
+                                ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -461,11 +452,12 @@ class _AliasOptionCard extends ConsumerWidget {
                             alias.downstreamName ?? alias.downstreamId,
                             style: Theme.of(context).textTheme.labelSmall
                                 ?.copyWith(
-                              color: isActive
-                                  ? Colors.white.withValues(alpha: 0.75)
-                                  : colorScheme.onSurface
-                                      .withValues(alpha: 0.5),
-                            ),
+                                  color: isActive
+                                      ? Colors.white.withValues(alpha: 0.75)
+                                      : colorScheme.onSurface.withValues(
+                                          alpha: 0.5,
+                                        ),
+                                ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),

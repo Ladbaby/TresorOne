@@ -122,10 +122,10 @@ class _AliasListScreenState extends ConsumerState<AliasListScreen>
           // Settings menu (mode switch + refresh)
           _AliasSettingsMenu(
             viewStyle: viewStyle,
-            onStyleChanged: (style) =>
-                ref.read(aliasViewStyleSettingProvider.notifier).setStyle(style),
-            onRefresh: () =>
-                ref.read(aliasesProvider.notifier).refresh(),
+            onStyleChanged: (style) => ref
+                .read(aliasViewStyleSettingProvider.notifier)
+                .setStyle(style),
+            onRefresh: () => ref.read(aliasesProvider.notifier).refresh(),
           ),
           // Group actions dropdown (tab mode only, context-sensitive)
           if (viewStyle == AliasViewStyle.tab)
@@ -148,8 +148,7 @@ class _AliasListScreenState extends ConsumerState<AliasListScreen>
               child: IconButton(
                 icon: const Icon(Icons.refresh),
                 tooltip: 'Refresh',
-                onPressed: () =>
-                    ref.read(aliasesProvider.notifier).refresh(),
+                onPressed: () => ref.read(aliasesProvider.notifier).refresh(),
               ),
             ),
         ],
@@ -166,10 +165,8 @@ class _AliasListScreenState extends ConsumerState<AliasListScreen>
             // Update TabController when groups change
             if (!listEquals(_prevGroups, groups)) {
               final prevIndex = _tabController?.index ?? 0;
-              final prevNames =
-                  _prevGroups.map((g) => g.inputModelId).toList();
-              final currentNames =
-                  groups.map((g) => g.inputModelId).toList();
+              final prevNames = _prevGroups.map((g) => g.inputModelId).toList();
+              final currentNames = groups.map((g) => g.inputModelId).toList();
               int newIndex = 0;
               if (_tabController != null && prevNames.isNotEmpty) {
                 newIndex = currentNames.indexOf(prevNames[prevIndex]);
@@ -256,8 +253,7 @@ class _AliasListScreenState extends ConsumerState<AliasListScreen>
                         ),
                     ],
                   ),
-                  if (hasMore)
-                    Positioned(right: 0, child: child!),
+                  if (hasMore) Positioned(right: 0, child: child!),
                 ],
               );
             },
@@ -391,10 +387,7 @@ class _GroupActionsMenu extends ConsumerWidget {
             children: [
               const Icon(Icons.delete_outline, size: 20, color: Colors.red),
               const SizedBox(width: 8),
-              const Text(
-                'Delete group',
-                style: TextStyle(color: Colors.red),
-              ),
+              const Text('Delete group', style: TextStyle(color: Colors.red)),
             ],
           ),
         ),
@@ -429,10 +422,7 @@ class _GroupActionsMenu extends ConsumerWidget {
     );
   }
 
-  Future<void> _handleDeleteGroup(
-    BuildContext context,
-    WidgetRef ref,
-  ) async {
+  Future<void> _handleDeleteGroup(BuildContext context, WidgetRef ref) async {
     final confirmed = await showConfirmDialog(
       context: context,
       title: 'Delete Group',
@@ -441,9 +431,7 @@ class _GroupActionsMenu extends ConsumerWidget {
       confirmText: 'Delete Group',
     );
     if (confirmed) {
-      await ref
-          .read(aliasesProvider.notifier)
-          .deleteGroup(group.inputModelId);
+      await ref.read(aliasesProvider.notifier).deleteGroup(group.inputModelId);
     }
   }
 }
@@ -660,19 +648,17 @@ class _AliasGroupView extends ConsumerWidget {
             Text(
               'No options in this group',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .onSurface
-                        .withValues(alpha: 0.6),
-                  ),
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: 0.6),
+              ),
             ),
             const SizedBox(height: 8),
             TextButton.icon(
               icon: const Icon(Icons.add_circle_outline, size: 18),
               label: const Text('Add option'),
               onPressed: () {
-                final encoded =
-                    Uri.encodeQueryComponent(group.inputModelId);
+                final encoded = Uri.encodeQueryComponent(group.inputModelId);
                 context.push('/aliases/new?inputModel=$encoded');
               },
               style: TextButton.styleFrom(foregroundColor: context.accent),
@@ -841,12 +827,12 @@ class _AliasOptionCard extends ConsumerWidget {
                             alias.outputModelId,
                             style: Theme.of(context).textTheme.labelSmall
                                 ?.copyWith(
-                              fontFamily: 'Consolas',
-                              fontWeight: FontWeight.w700,
-                              color: isActive
-                                  ? Colors.white
-                                  : colorScheme.onSurface,
-                            ),
+                                  fontFamily: 'Consolas',
+                                  fontWeight: FontWeight.w700,
+                                  color: isActive
+                                      ? Colors.white
+                                      : colorScheme.onSurface,
+                                ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -854,11 +840,12 @@ class _AliasOptionCard extends ConsumerWidget {
                             alias.downstreamName ?? alias.downstreamId,
                             style: Theme.of(context).textTheme.labelSmall
                                 ?.copyWith(
-                              color: isActive
-                                  ? Colors.white.withValues(alpha: 0.75)
-                                  : colorScheme.onSurface
-                                      .withValues(alpha: 0.5),
-                            ),
+                                  color: isActive
+                                      ? Colors.white.withValues(alpha: 0.75)
+                                      : colorScheme.onSurface.withValues(
+                                          alpha: 0.5,
+                                        ),
+                                ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
