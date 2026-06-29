@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme.dart';
@@ -14,7 +13,8 @@ import '../../widgets/empty_state.dart';
 ///
 /// Collapsible-section style (inspired by FlClash): groups rendered as
 /// expandable cards in a single scrollable list. Tapping a group header
-/// toggles its alias options. Expanded groups show a grid of option cards.
+/// toggles its alias options. Expanded groups show a responsive grid of
+/// option cards sized to fill the available width.
 class AliasListView extends ConsumerStatefulWidget {
   final List<AliasGroup> groups;
 
@@ -137,25 +137,31 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
     final options = widget.group.options;
     if (options.isEmpty) return const SizedBox.shrink();
 
-    final width = MediaQuery.sizeOf(context).width;
-    // Account for the 32px horizontal padding
-    final contentWidth = width - 32;
-    final columns = contentWidth >= 700
-        ? 3
-        : contentWidth >= 400
-        ? 2
-        : 1;
-    final tileMaxWidth = (contentWidth - 8 * (columns - 1)) / columns;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Account for the 32px horizontal padding around the grid
+        final contentWidth = constraints.maxWidth;
+        const spacing = 8.0;
+        // Target tile width — tiles expand to fill the row once the
+        // column count is fixed, matching the FlClash-style responsive
+        // grid shown in the reference screenshot.
+        const targetTileWidth = 280.0;
+        final columns = (contentWidth / (targetTileWidth + spacing))
+            .floor()
+            .clamp(1, options.length);
+        final tileMaxWidth = (contentWidth - spacing * (columns - 1)) / columns;
 
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: options.map((alias) {
-        return ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: tileMaxWidth, minWidth: 180),
-          child: _AliasOptionCard(key: ValueKey(alias.id), alias: alias),
+        return Wrap(
+          spacing: spacing,
+          runSpacing: spacing,
+          children: options.map((alias) {
+            return SizedBox(
+              width: tileMaxWidth,
+              child: _AliasOptionCard(key: ValueKey(alias.id), alias: alias),
+            );
+          }).toList(),
         );
-      }).toList(),
+      },
     );
   }
 
@@ -306,166 +312,123 @@ class _ChevronIcon extends StatelessWidget {
 
 /// A single alias option card for the list view.
 ///
-/// Fixed-height card (64px) that works inside both Wrap (list mode) and
-/// GridView (tab mode). Uses no Expanded widgets so it fits unbounded
-/// height constraints from Wrap layouts.
+/// Layout (matches the reference screenshot):
+///   ┌─────────────────────────────────┐
+///   │ model-id (bold, monospace)    × │   ← close button (delete)
+///   │ [icon] Provider                │   ← provider in same row
+///   └─────────────────────────────────┘
+///
+/// Tapping anywhere on the card (except the close button) activates the
+/// alias. The card stretches to fill its allocated tile slot.
 class _AliasOptionCard extends ConsumerWidget {
   final Alias alias;
 
   const _AliasOptionCard({super.key, required this.alias});
 
+  Future<void> _handleDelete(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showConfirmDialog(
+      context: context,
+      title: 'Delete Alias',
+      message:
+          'Delete alias "${alias.outputModelId}" for "${alias.inputModelId}"?',
+    );
+    if (confirmed) {
+      ref.read(aliasesProvider.notifier).delete(alias.id);
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
     final isActive = alias.isActive;
 
-    return Slidable(
-      key: ValueKey('slidable-${alias.id}'),
-      endActionPane: ActionPane(
-        motion: const ScrollMotion(),
-        children: [
-          SlidableAction(
-            onPressed: (_) async {
-              final confirmed = await showConfirmDialog(
-                context: context,
-                title: 'Delete Alias',
-                message:
-                    'Delete alias "${alias.outputModelId}" for "${alias.inputModelId}"?',
-              );
-              if (confirmed) {
-                ref.read(aliasesProvider.notifier).delete(alias.id);
-              }
-            },
-            backgroundColor: Colors.red,
-            foregroundColor: Colors.white,
-            icon: Icons.delete_outline,
-            label: 'Delete',
-          ),
-        ],
-      ),
-      child: SizedBox(
-        height: 64,
+    final bgColor = isActive
+        ? context.accent
+        : colorScheme.surfaceContainerHighest.withValues(alpha: 0.3);
+    final borderColor = isActive
+        ? context.accent
+        : colorScheme.outline.withValues(alpha: 0.2);
+    final textColor = isActive ? Colors.white : colorScheme.onSurface;
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () {
+          if (!isActive) {
+            ref.read(aliasesProvider.notifier).activate(alias.id);
+          }
+        },
+        borderRadius: BorderRadius.circular(8),
         child: Container(
+          padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
           decoration: BoxDecoration(
-            color: isActive
-                ? context.accent
-                : colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
+            color: bgColor,
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: isActive
-                  ? context.accent
-                  : colorScheme.outline.withValues(alpha: 0.2),
-              width: isActive ? 1.5 : 1,
-            ),
+            border: Border.all(color: borderColor, width: isActive ? 1.5 : 1),
           ),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              // Header row: radio + delete
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Row(
-                  children: [
-                    InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () {
-                        if (!isActive) {
-                          ref.read(aliasesProvider.notifier).activate(alias.id);
-                        }
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.only(right: 4),
-                        child: Icon(
-                          isActive
-                              ? Icons.radio_button_checked
-                              : Icons.radio_button_unchecked,
-                          size: 16,
-                          color: isActive ? Colors.white : context.accent,
-                        ),
+              // Row 1: model id (bold) + close button
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      alias.outputModelId,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontFamily: 'Consolas',
+                        fontWeight: FontWeight.w700,
+                        color: textColor,
                       ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    const Spacer(),
-                    IconButton(
-                      icon: Icon(
-                        Icons.delete_outline,
-                        size: 14,
-                        color: isActive
-                            ? Colors.white.withValues(alpha: 0.7)
-                            : Colors.red.withValues(alpha: 0.7),
-                      ),
-                      onPressed: () async {
-                        final confirmed = await showConfirmDialog(
-                          context: context,
-                          title: 'Delete Alias',
-                          message:
-                              'Delete alias "${alias.outputModelId}" for "${alias.inputModelId}"?',
-                        );
-                        if (confirmed) {
-                          ref.read(aliasesProvider.notifier).delete(alias.id);
-                        }
-                      },
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
-                    ),
-                  ],
-                ),
-              ),
-              // Divider
-              Container(
-                height: 1,
-                margin: const EdgeInsets.symmetric(horizontal: 4),
-                color: colorScheme.outline.withValues(alpha: 0.15),
-              ),
-              // Body: format icons + model info
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Row(
-                  children: [
-                    if (alias.apiFormats.isNotEmpty) ...[
-                      ApiFormatIcons(
-                        formats: alias.apiFormats,
+                  ),
+                  // Close button — explicitly does NOT activate the alias.
+                  InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => _handleDelete(context, ref),
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Icon(
+                        Icons.close,
                         size: 16,
-                        spacing: 0,
-                      ),
-                      const SizedBox(width: 4),
-                    ],
-                    Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            alias.outputModelId,
-                            style: Theme.of(context).textTheme.labelSmall
-                                ?.copyWith(
-                                  fontFamily: 'Consolas',
-                                  fontWeight: FontWeight.w700,
-                                  color: isActive
-                                      ? Colors.white
-                                      : colorScheme.onSurface,
-                                ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          Text(
-                            alias.downstreamName ?? alias.downstreamId,
-                            style: Theme.of(context).textTheme.labelSmall
-                                ?.copyWith(
-                                  color: isActive
-                                      ? Colors.white.withValues(alpha: 0.75)
-                                      : colorScheme.onSurface.withValues(
-                                          alpha: 0.5,
-                                        ),
-                                ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
+                        color: isActive
+                            ? Colors.white.withValues(alpha: 0.85)
+                            : colorScheme.onSurface.withValues(alpha: 0.55),
                       ),
                     ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              // Row 2: format icons + provider name (same row)
+              Row(
+                children: [
+                  if (alias.apiFormats.isNotEmpty) ...[
+                    ApiFormatIcons(
+                      formats: alias.apiFormats,
+                      size: 16,
+                      spacing: 0,
+                    ),
+                    const SizedBox(width: 4),
                   ],
-                ),
+                  Expanded(
+                    child: Text(
+                      alias.downstreamName ?? alias.downstreamId,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: isActive
+                            ? Colors.white.withValues(alpha: 0.85)
+                            : colorScheme.onSurface.withValues(alpha: 0.65),
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
