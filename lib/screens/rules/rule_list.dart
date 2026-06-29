@@ -10,6 +10,7 @@ import '../../providers/rule_provider.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/error_snackbar.dart';
+import '../../widgets/help_icon.dart';
 import '../../widgets/status_badge.dart';
 
 /// Phase 4 — Rules screen.
@@ -43,7 +44,19 @@ class _RuleListScreenState extends ConsumerState<RuleListScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Rules'),
+        title: Row(
+          children: [
+            const Text('Rules'),
+            const SizedBox(width: 8),
+            const HelpIcon(
+              message:
+                  'Optional pipelines that run on matching requests '
+                  '(e.g., inject headers, fix payloads). Tresor can '
+                  "auto-translate APIs, so normally you don't need to "
+                  'manually specify a pipeline for API translation.',
+            ),
+          ],
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),

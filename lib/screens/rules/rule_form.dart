@@ -11,6 +11,7 @@ import '../../providers/downstream_provider.dart';
 import '../../providers/plugin_provider.dart';
 import '../../providers/rule_provider.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/help_icon.dart';
 import '../../widgets/section_header.dart';
 
 /// Phase 4 — Rule Create/Edit screen.
@@ -178,12 +179,20 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
             // Pattern Path
             TextFormField(
               controller: _pathController,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Pattern Path',
-                border: OutlineInputBorder(),
-                prefixIcon: Icon(Icons.route),
+                border: const OutlineInputBorder(),
+                prefixIcon: const Icon(Icons.route),
                 hintText: '/chat/*',
                 helperText: 'Use * as wildcard (e.g. /chat/*)',
+                suffixIcon: Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: HelpIcon(
+                    message:
+                        'URL path that must match (e.g., '
+                        '/v1/chat/completions). Use * to match all paths.',
+                  ),
+                ),
               ),
               validator: (v) {
                 if (v == null || v.trim().isEmpty) {
@@ -197,11 +206,19 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
             // Pattern Model
             TextFormField(
               controller: _modelController,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Pattern Model',
-                border: OutlineInputBorder(),
-                prefixIcon: Icon(Icons.model_training_outlined),
+                border: const OutlineInputBorder(),
+                prefixIcon: const Icon(Icons.model_training_outlined),
                 hintText: 'Optional, e.g. gpt-4o*',
+                suffixIcon: Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: HelpIcon(
+                    message:
+                        'Only apply this rule when the request targets '
+                        'this model. Leave empty to match any model.',
+                  ),
+                ),
               ),
             ),
             const SizedBox(height: 32),
@@ -210,6 +227,9 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
             SectionHeader(
               title: 'Match Format',
               subtitle: 'Match requests from these API formats',
+              tooltip:
+                  'Only apply when the incoming client request uses '
+                  'this format. Leave empty to match any.',
             ),
             const SizedBox(height: 8),
             _MultiSelectChips(
@@ -231,6 +251,9 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
             SectionHeader(
               title: 'Match Downstream Format',
               subtitle: 'Route to downstreams with these API formats',
+              tooltip:
+                  'Only apply when the target downstream speaks this '
+                  'format. Leave empty to match any.',
             ),
             const SizedBox(height: 8),
             _MultiSelectChips(
@@ -252,6 +275,9 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
             SectionHeader(
               title: 'Match Downstreams',
               subtitle: 'Leave empty to match all downstreams',
+              tooltip:
+                  'Limit this rule to specific providers. Leave empty '
+                  'to match any downstream.',
             ),
             const SizedBox(height: 8),
             _MultiSelectChips(
@@ -274,6 +300,9 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
               title: 'Pipeline Configuration',
               subtitle:
                   'Define the processing pipeline. Each step uses a plugin with optional JSON config.',
+              tooltip:
+                  'Ordered list of plugins that transform the '
+                  'request/response. Order matters.',
             ),
             const SizedBox(height: 12),
             _PipelineConfigEditor(

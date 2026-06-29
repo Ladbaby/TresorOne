@@ -9,6 +9,7 @@ import '../../providers/alias_provider.dart';
 import '../../widgets/api_format_icons.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/help_icon.dart';
 
 /// Phase 3 — Aliases Grouped View.
 ///
@@ -37,7 +38,22 @@ class _AliasListScreenState extends ConsumerState<AliasListScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Aliases'),
+        title: Row(
+          children: [
+            const Text('Aliases'),
+            const SizedBox(width: 8),
+            const HelpIcon(
+              message:
+                  "Change the actual model in use for client apps. e.g., "
+                  "In order to let Claude Code (the client app) use "
+                  "Deepseek V4 Flash (the downstream provider's model), "
+                  "create a new alias group named 'claude.*', enable "
+                  "regex pattern such that it matches 'claude-opus', "
+                  "'claude-sonnent', and 'claude-haiku', then add "
+                  "'deepseek-v4-flash' in output model IDs.",
+            ),
+          ],
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
@@ -111,6 +127,7 @@ class _AliasGroupCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final isRegexGroup = group.options.any((o) => o.isRegex);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -123,12 +140,52 @@ class _AliasGroupCard extends ConsumerWidget {
               Expanded(
                 child: ReorderableDragStartListener(
                   index: groupIndex,
-                  child: Text(
-                    group.inputModelId,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      color: context.accent,
-                      fontWeight: FontWeight.bold,
-                    ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          group.inputModelId,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(
+                                color: context.accent,
+                                fontWeight: FontWeight.bold,
+                              ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (isRegexGroup) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.purple.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: const Text(
+                            'regex',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.purple,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        const HelpIcon(
+                          size: 14,
+                          color: Colors.purple,
+                          message:
+                              'This group uses a regex pattern — matches any '
+                              'incoming model name the regex accepts. '
+                              '(e.g., claude-opus.* matches both '
+                              'claude-opus-4-7 and claude-opus-4-8)',
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ),

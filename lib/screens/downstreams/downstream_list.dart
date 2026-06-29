@@ -9,6 +9,7 @@ import '../../widgets/api_format_labels.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/error_snackbar.dart';
+import '../../widgets/help_icon.dart';
 
 /// Phase 2 — Downstreams List screen.
 ///
@@ -37,7 +38,17 @@ class _DownstreamListScreenState extends ConsumerState<DownstreamListScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Downstreams'),
+        title: Row(
+          children: [
+            const Text('Downstreams'),
+            const SizedBox(width: 8),
+            const HelpIcon(
+              message:
+                  'Manage the LLM providers and your API keys here '
+                  '(e.g., OpenAI, Claude, Deepseek.).',
+            ),
+          ],
+        ),
         actions: [
           // Refresh button
           IconButton(

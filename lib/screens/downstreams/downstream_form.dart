@@ -7,6 +7,7 @@ import '../../core/constants.dart';
 import '../../core/theme.dart';
 
 import '../../widgets/api_format_icons.dart';
+import '../../widgets/help_icon.dart';
 import '../../widgets/section_header.dart';
 import '../../models/downstream.dart';
 import '../../providers/api_client_provider.dart';
@@ -146,11 +147,19 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
               // Base URL
               TextFormField(
                 controller: _baseUrlController,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'Base URL',
-                  border: OutlineInputBorder(),
-                  prefixIcon: Icon(Icons.language_outlined),
+                  border: const OutlineInputBorder(),
+                  prefixIcon: const Icon(Icons.language_outlined),
                   hintText: 'https://api.openai.com',
+                  suffixIcon: Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: HelpIcon(
+                      message:
+                          "Endpoint of the provider's API. Must include "
+                          'the path',
+                    ),
+                  ),
                 ),
                 keyboardType: TextInputType.url,
                 validator: (v) {
@@ -204,6 +213,11 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
               SectionHeader(
                 title: 'API Formats',
                 subtitle: 'Select one or more compatible API formats',
+                tooltip:
+                    "Which protocols this provider accepts. (e.g., "
+                    "Claude Code uses 'Anthropic', Codex uses 'OpenAI "
+                    "Responses', and llama.cpp accepts both 'OpenAI' and "
+                    "'Anthropic'.)",
               ),
               const SizedBox(height: 8),
               Wrap(
@@ -253,6 +267,11 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
               SectionHeader(
                 title: 'Output Model IDs',
                 subtitle: 'Models exposed by this downstream',
+                tooltip:
+                    "Models client apps can access from this provider. "
+                    "Add IDs manually or use 'Fetch from Provider' "
+                    "button (appears after filling out provider's "
+                    "information in above fields).",
               ),
               const SizedBox(height: 8),
 

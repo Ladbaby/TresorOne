@@ -136,6 +136,12 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                       subtitle: widget.existing != null
                           ? 'Cannot be changed after creation'
                           : 'Pre-filled from the group',
+                      tooltip:
+                          "Model name used in client apps (e.g, Claude "
+                          "Code, Codex, Gemini CLI). Tresor changes the "
+                          "actual model in use for these apps, by routing "
+                          "requests to the selected downstream model "
+                          "instead.",
                     ),
                     const SizedBox(height: 8),
                     TextFormField(
@@ -157,6 +163,12 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                     SectionHeader(
                       title: 'Input Model',
                       subtitle: 'The model name clients request',
+                      tooltip:
+                          "Model name used in client apps (e.g, Claude "
+                          "Code, Codex, Gemini CLI). Tresor changes the "
+                          "actual model in use for these apps, by routing "
+                          "requests to the selected downstream model "
+                          "instead.",
                     ),
                     const SizedBox(height: 8),
                     TextFormField(
@@ -227,6 +239,11 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                   SectionHeader(
                     title: 'Output Model ID',
                     subtitle: 'The model ID used when calling this downstream',
+                    tooltip:
+                        "Model(s) you actually want to use, from the "
+                        "downstream provider. Tresor will route "
+                        "requests to the selected downstream model "
+                        "instead.",
                   ),
                   const SizedBox(height: 8),
                   _buildOutputModelField(
@@ -239,6 +256,11 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                   SectionHeader(
                     title: 'Regex Matching',
                     subtitle: 'Use regular expression pattern matching',
+                    tooltip:
+                        "Treat Input Model ID as a regex to match "
+                        "multiple model names (e.g., claude-opus.* "
+                        "matches both claude-opus-4-7 and "
+                        "claude-opus-4-8).",
                   ),
                   const SizedBox(height: 8),
                   Container(
