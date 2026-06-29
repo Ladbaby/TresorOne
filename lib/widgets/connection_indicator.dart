@@ -30,7 +30,7 @@ class ConnectionIndicator extends StatelessWidget {
           child: Text(
             host ?? 'disconnected',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: isConnected ? tresorAccent : Colors.red,
+              color: isConnected ? context.accent : Colors.red,
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,

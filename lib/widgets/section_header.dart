@@ -19,7 +19,7 @@ class SectionHeader extends StatelessWidget {
           title,
           style: Theme.of(context).textTheme.titleSmall?.copyWith(
             fontWeight: FontWeight.bold,
-            color: tresorAccent,
+            color: context.accent,
           ),
         ),
         if (subtitle != null) ...[

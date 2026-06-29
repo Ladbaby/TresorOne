@@ -57,7 +57,7 @@ class LocalModeProgressDialog extends ConsumerWidget {
                 'Local Mode',
                 style: theme.textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.bold,
-                  color: tresorAccent,
+                  color: context.accent,
                 ),
               ),
               const SizedBox(height: 16),
@@ -72,7 +72,7 @@ class LocalModeProgressDialog extends ConsumerWidget {
                   value: state.downloadProgress,
                   backgroundColor: theme.colorScheme.surfaceContainerHighest
                       .withValues(alpha: 0.3),
-                  valueColor: AlwaysStoppedAnimation<Color>(tresorAccent),
+                  valueColor: AlwaysStoppedAnimation<Color>(context.accent),
                 ),
                 const SizedBox(height: 8),
                 Text(
@@ -83,8 +83,8 @@ class LocalModeProgressDialog extends ConsumerWidget {
                 ),
               ] else if (state.isStarting) ...[
                 const SizedBox(height: 16),
-                const CircularProgressIndicator(
-                  valueColor: AlwaysStoppedAnimation<Color>(tresorAccent),
+                CircularProgressIndicator(
+                  valueColor: AlwaysStoppedAnimation<Color>(context.accent),
                 ),
                 const SizedBox(height: 16),
                 Text('Starting Tresor...', style: theme.textTheme.bodyMedium),
@@ -112,7 +112,7 @@ class LocalModeProgressDialog extends ConsumerWidget {
                     context.go('/home');
                   },
                   style: FilledButton.styleFrom(
-                    backgroundColor: tresorAccent,
+                    backgroundColor: context.accent,
                     minimumSize: const Size(double.infinity, 44),
                   ),
                   child: const Text('Continue'),
@@ -179,7 +179,7 @@ class LocalModeProgressDialog extends ConsumerWidget {
                           }
                         },
                         style: FilledButton.styleFrom(
-                          backgroundColor: tresorAccent,
+                          backgroundColor: context.accent,
                           minimumSize: const Size(0, 44),
                         ),
                         child: const Text('Retry'),

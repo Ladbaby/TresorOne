@@ -110,7 +110,7 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
           if (!_isLoading)
             TextButton(
               onPressed: _save,
-              style: TextButton.styleFrom(foregroundColor: tresorAccent),
+              style: TextButton.styleFrom(foregroundColor: context.accent),
               child: const Text('Save'),
             ),
         ],
@@ -305,7 +305,7 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
                   child: FilledButton(
                     onPressed: _isLoading ? null : _save,
                     style: FilledButton.styleFrom(
-                      backgroundColor: tresorAccent,
+                      backgroundColor: context.accent,
                     ),
                     child: _isLoading
                         ? const SizedBox(
@@ -364,7 +364,7 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
                   ? '${rule.name} created'
                   : '${rule.name} updated',
             ),
-            backgroundColor: tresorAccent,
+            backgroundColor: context.accent,
           ),
         );
         context.pop(true);
@@ -466,11 +466,11 @@ class _MultiSelectChips extends StatelessWidget {
             fontWeight: FontWeight.w600,
           ),
           selected: isSelected,
-          selectedColor: tresorAccent,
+          selectedColor: context.accent,
           backgroundColor: Theme.of(context).colorScheme.surface,
           side: BorderSide(
             color: isSelected
-                ? tresorAccent
+                ? context.accent
                 : Theme.of(context).colorScheme.outline,
           ),
           onSelected: (v) => onToggle(option),
@@ -558,8 +558,8 @@ class _PipelineConfigEditorState extends State<_PipelineConfigEditor> {
           label: const Text('Add Step'),
           onPressed: widget.onAddStep,
           style: FilledButton.styleFrom(
-            backgroundColor: tresorAccent.withValues(alpha: 0.12),
-            foregroundColor: tresorAccent,
+            backgroundColor: context.accent.withValues(alpha: 0.12),
+            foregroundColor: context.accent,
           ),
         ),
       ],
@@ -645,8 +645,8 @@ class _PipelineStepCardState extends State<_PipelineStepCard> {
               Container(
                 width: 24,
                 height: 24,
-                decoration: const BoxDecoration(
-                  color: tresorAccent,
+                decoration: BoxDecoration(
+                  color: context.accent,
                   shape: BoxShape.circle,
                 ),
                 child: Center(
@@ -666,7 +666,7 @@ class _PipelineStepCardState extends State<_PipelineStepCard> {
                   'Step ${widget.index + 1}',
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
                     fontWeight: FontWeight.w600,
-                    color: tresorAccent,
+                    color: context.accent,
                   ),
                 ),
               ),

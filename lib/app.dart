@@ -6,6 +6,7 @@ import 'core/theme.dart';
 import 'models/alias.dart';
 import 'models/downstream.dart';
 import 'models/rule.dart';
+import 'providers/accent_seed_provider.dart';
 import 'providers/connection_provider.dart';
 import 'providers/local_mode_provider.dart';
 import 'providers/theme_provider.dart';
@@ -272,14 +273,16 @@ class TresorApp extends StatelessWidget {
         return Consumer(
           builder: (context, ref, _) {
             final themeMode = ref.watch(themeModeProvider);
-            final activeTheme = switch (themeMode) {
-              ThemeMode.dark => darkTheme,
-              ThemeMode.light => lightTheme,
+            final seed = ref.watch(accentSeedProvider);
+            final isDark = switch (themeMode) {
+              ThemeMode.dark => true,
+              ThemeMode.light => false,
               ThemeMode.system =>
-                MediaQuery.platformBrightnessOf(context) == Brightness.dark
-                    ? darkTheme
-                    : lightTheme,
+                MediaQuery.platformBrightnessOf(context) == Brightness.dark,
             };
+            final activeTheme = isDark
+                ? darkThemeFor(seed)
+                : lightThemeFor(seed);
             return Theme(data: activeTheme, child: child!);
           },
         );

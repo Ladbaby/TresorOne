@@ -170,7 +170,7 @@ class _RulesBody extends StatelessWidget {
           scrollDirection: Axis.horizontal,
           child: DataTable(
             headingRowColor: WidgetStateProperty.resolveWith((states) {
-              return tresorAccent.withValues(alpha: 0.08);
+              return context.accent.withValues(alpha: 0.08);
             }),
             horizontalMargin: 16,
             columnSpacing: 16,
@@ -188,7 +188,7 @@ class _RulesBody extends StatelessWidget {
                     key: ValueKey(rule.id),
                     color: WidgetStateProperty.resolveWith((states) {
                       if (states.contains(WidgetState.hovered)) {
-                        return tresorAccent.withValues(alpha: 0.05);
+                        return context.accent.withValues(alpha: 0.05);
                       }
                       return null;
                     }),
@@ -228,7 +228,7 @@ class _RulesBody extends StatelessWidget {
                               icon: Icon(
                                 Icons.edit_outlined,
                                 size: 20,
-                                color: tresorAccent,
+                                color: context.accent,
                               ),
                               tooltip: 'Edit',
                               onPressed: () => context.push(
@@ -430,13 +430,13 @@ class _RuleCard extends StatelessWidget {
                     icon: Icon(
                       Icons.edit_outlined,
                       size: 18,
-                      color: tresorAccent,
+                      color: context.accent,
                     ),
                     label: Text(
                       'Edit',
                       style: Theme.of(
                         context,
-                      ).textTheme.bodySmall?.copyWith(color: tresorAccent),
+                      ).textTheme.bodySmall?.copyWith(color: context.accent),
                     ),
                     onPressed: () =>
                         context.push('/rules/${rule.id}', extra: rule),
@@ -526,12 +526,12 @@ class _InlineToggle extends ConsumerWidget {
         ref.read(rulesProvider.notifier).setEnabled(ruleId, !enabled);
       },
       thumbColor: WidgetStateProperty.resolveWith((states) {
-        if (states.contains(WidgetState.selected)) return tresorAccent;
+        if (states.contains(WidgetState.selected)) return context.accent;
         return null;
       }),
       trackColor: WidgetStateProperty.resolveWith((states) {
         if (states.contains(WidgetState.selected)) {
-          return tresorAccent.withValues(alpha: 0.5);
+          return context.accent.withValues(alpha: 0.5);
         }
         return null;
       }),
@@ -556,7 +556,7 @@ class _SectionHeaderRow extends StatelessWidget {
     final theme = Theme.of(context);
     return Row(
       children: [
-        Icon(icon, color: tresorAccent, size: 20),
+        Icon(icon, color: context.accent, size: 20),
         const SizedBox(width: 8),
         Expanded(
           child: Column(
@@ -566,7 +566,7 @@ class _SectionHeaderRow extends StatelessWidget {
                 title,
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.bold,
-                  color: tresorAccent,
+                  color: context.accent,
                 ),
               ),
               Text(
@@ -604,10 +604,10 @@ class _PluginCard extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: tresorAccent.withValues(alpha: 0.12),
+                    color: context.accent.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Icon(Icons.extension, color: tresorAccent, size: 20),
+                  child: Icon(Icons.extension, color: context.accent, size: 20),
                 ),
                 const SizedBox(width: 12),
                 Expanded(

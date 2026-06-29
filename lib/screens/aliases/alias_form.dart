@@ -99,7 +99,7 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
           if (!_isLoading)
             TextButton(
               onPressed: _save,
-              style: TextButton.styleFrom(foregroundColor: tresorAccent),
+              style: TextButton.styleFrom(foregroundColor: context.accent),
               child: const Text('Save'),
             ),
         ],
@@ -192,7 +192,7 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                           d.name,
                           style: TextStyle(
                             fontWeight: isCurrent ? FontWeight.bold : null,
-                            color: isCurrent ? tresorAccent : null,
+                            color: isCurrent ? context.accent : null,
                           ),
                         ),
                       );
@@ -294,7 +294,7 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                         child: FilledButton(
                           onPressed: _isLoading ? null : _save,
                           style: FilledButton.styleFrom(
-                            backgroundColor: tresorAccent,
+                            backgroundColor: context.accent,
                           ),
                           child: _isLoading
                               ? const SizedBox(
@@ -377,7 +377,7 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                         : 'Alias created for "${alias.inputModelId}"'
                   : 'Alias updated for "${alias.inputModelId}"',
             ),
-            backgroundColor: tresorAccent,
+            backgroundColor: context.accent,
           ),
         );
         context.pop(true);
@@ -451,7 +451,7 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                 id,
                 style: TextStyle(
                   fontWeight: id == value ? FontWeight.bold : null,
-                  color: id == value ? tresorAccent : null,
+                  color: id == value ? context.accent : null,
                 ),
               ),
             ),

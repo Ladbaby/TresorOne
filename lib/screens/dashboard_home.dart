@@ -186,7 +186,7 @@ class _DashboardHomeState extends ConsumerState<DashboardHome> {
       title,
       style: Theme.of(context).textTheme.titleMedium?.copyWith(
         fontWeight: FontWeight.bold,
-        color: tresorAccent,
+        color: context.accent,
       ),
     );
   }
@@ -452,7 +452,7 @@ class _DashboardHomeState extends ConsumerState<DashboardHome> {
               onPressed: () => context.go('/logs'),
               child: Text(
                 'View all logs',
-                style: TextStyle(color: tresorAccent),
+                style: TextStyle(color: context.accent),
               ),
             ),
           ),

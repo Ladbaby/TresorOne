@@ -109,7 +109,7 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
           if (!_isLoading)
             TextButton(
               onPressed: _save,
-              style: TextButton.styleFrom(foregroundColor: tresorAccent),
+              style: TextButton.styleFrom(foregroundColor: context.accent),
               child: const Text('Save'),
             ),
         ],
@@ -228,11 +228,11 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
                           fontWeight: FontWeight.w600,
                         ),
                     selected: isSelected,
-                    selectedColor: tresorAccent,
+                    selectedColor: context.accent,
                     backgroundColor: theme.colorScheme.surface,
                     side: BorderSide(
                       color: isSelected
-                          ? tresorAccent
+                          ? context.accent
                           : theme.colorScheme.outline,
                     ),
                     onSelected: (selected) {
@@ -315,8 +315,10 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
                       : 'Fetch from provider',
                 ),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: tresorAccent,
-                  side: BorderSide(color: tresorAccent.withValues(alpha: 0.5)),
+                  foregroundColor: context.accent,
+                  side: BorderSide(
+                    color: context.accent.withValues(alpha: 0.5),
+                  ),
                 ),
               ),
               const SizedBox(height: 32),
@@ -335,7 +337,7 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
                     child: FilledButton(
                       onPressed: _isLoading ? null : _save,
                       style: FilledButton.styleFrom(
-                        backgroundColor: tresorAccent,
+                        backgroundColor: context.accent,
                       ),
                       child: _isLoading
                           ? const SizedBox(
@@ -431,7 +433,7 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text('Added ${discovered.length} model(s)'),
-              backgroundColor: tresorAccent,
+              backgroundColor: context.accent,
             ),
           );
         }
@@ -490,7 +492,7 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
                   ? '"${downstream.name}" created'
                   : '"${downstream.name}" updated',
             ),
-            backgroundColor: tresorAccent,
+            backgroundColor: context.accent,
           ),
         );
         context.pop();
