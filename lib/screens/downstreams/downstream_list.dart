@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/theme.dart';
 import '../../models/downstream.dart';
 import '../../providers/downstream_provider.dart';
+import '../../widgets/api_format_labels.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/error_snackbar.dart';
@@ -209,39 +210,7 @@ class _DownstreamCard extends ConsumerWidget {
 
   List<Widget> _buildFormatBadges(BuildContext context, List<String> formats) {
     if (formats.isEmpty) return const [];
-
-    return formats.map((format) {
-      return Padding(
-        padding: const EdgeInsets.only(left: 4),
-        child: Chip(
-          label: Text(
-            format,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: _formatColor(format, Theme.of(context)),
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          backgroundColor: _formatColor(
-            format,
-            Theme.of(context),
-          ).withOpacity(0.1),
-          visualDensity: const VisualDensity(horizontal: -2, vertical: -3),
-          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        ),
-      );
-    }).toList();
-  }
-
-  Color _formatColor(String format, ThemeData theme) {
-    switch (format.toLowerCase()) {
-      case 'openai':
-      case 'openai_responses':
-        return const Color(0xFF000000);
-      case 'anthropic':
-        return const Color(0xFFd97757);
-      default:
-        return theme.colorScheme.primary;
-    }
+    return [ApiFormatLabels(formats: formats)];
   }
 
   Future<void> _handleDelete(BuildContext context, WidgetRef ref) async {

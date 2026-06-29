@@ -1,0 +1,108 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:tresor_one/models/log_entry.dart';
+import 'package:tresor_one/widgets/http_status_badge.dart';
+import 'package:tresor_one/widgets/log_entry_card.dart';
+import 'package:tresor_one/widgets/log_level_badge.dart';
+import 'package:tresor_one/widgets/method_badge.dart';
+
+LogEntry _entry({
+  String? level,
+  String? message,
+  String? resolvedModel,
+  String? downstreamName,
+  String? aliasGroup,
+  String? error,
+  int status = 200,
+  double duration = 0.1,
+}) {
+  return LogEntry(
+    id: 1,
+    timestamp: DateTime(2026, 6, 28, 10, 0, 0),
+    method: 'POST',
+    path: '/v1/chat/completions',
+    model: 'claude-opus',
+    resolvedModel: resolvedModel,
+    downstreamName: downstreamName,
+    aliasGroup: aliasGroup,
+    status: status,
+    duration: duration,
+    level: level,
+    message: message,
+    error: error,
+  );
+}
+
+Widget _host(Widget child) => MaterialApp(home: Scaffold(body: child));
+
+void main() {
+  group('LogEntryCard', () {
+    testWidgets('debug entry renders the italic ◆ message body', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(
+          LogEntryCard(
+            entry: _entry(level: 'debug', message: 'matched alias'),
+          ),
+        ),
+      );
+
+      expect(find.byType(LogLevelBadge), findsOneWidget);
+      expect(find.text('DEBUG'), findsOneWidget);
+      expect(find.text('◆ '), findsOneWidget);
+      expect(find.text('matched alias'), findsOneWidget);
+    });
+
+    testWidgets('request entry renders method, status, model, and alias chip', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(
+          LogEntryCard(
+            entry: _entry(
+              level: 'info',
+              resolvedModel: 'claude-sonnet',
+              downstreamName: 'Anthropic',
+              aliasGroup: 'default',
+              status: 200,
+            ),
+          ),
+        ),
+      );
+
+      expect(find.byType(LogLevelBadge), findsOneWidget);
+      expect(find.text('INFO'), findsOneWidget);
+      expect(find.byType(MethodBadge), findsOneWidget);
+      expect(find.byType(HttpStatusBadge), findsOneWidget);
+      expect(find.text('claude-opus'), findsOneWidget);
+      expect(find.text('→'), findsOneWidget);
+      expect(find.text('claude-sonnet'), findsOneWidget);
+      expect(find.text('Anthropic'), findsOneWidget);
+      expect(find.text('default'), findsOneWidget);
+    });
+
+    testWidgets('error entry surfaces ERR: ... in the body', (tester) async {
+      await tester.pumpWidget(
+        _host(
+          LogEntryCard(
+            entry: _entry(level: 'error', error: 'upstream timeout'),
+          ),
+        ),
+      );
+
+      expect(find.text('ERR: upstream timeout'), findsOneWidget);
+    });
+  });
+
+  group('LogEntryFormat', () {
+    test('duration formats sub-second values as ms', () {
+      expect(LogEntryFormat.duration(0.123), '123ms');
+    });
+
+    test('duration formats multi-second values with one decimal', () {
+      expect(LogEntryFormat.duration(1.234), '1.2s');
+    });
+  });
+}

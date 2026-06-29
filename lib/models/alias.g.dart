@@ -12,6 +12,11 @@ Alias _$AliasFromJson(Map<String, dynamic> json) => Alias(
   downstreamId: json['downstream_id'] as String,
   downstreamName: json['downstream_name'] as String?,
   outputModelId: json['output_model_id'] as String,
+  apiFormats:
+      (json['api_formats'] as List<dynamic>?)
+          ?.map((e) => e as String)
+          .toList() ??
+      [],
   isActive: json['is_active'] as bool,
   isRegex: json['is_regex'] as bool? ?? false,
   groupOrder: (json['group_order'] as num).toInt(),
@@ -24,6 +29,7 @@ Map<String, dynamic> _$AliasToJson(Alias instance) => <String, dynamic>{
   'downstream_id': instance.downstreamId,
   'downstream_name': instance.downstreamName,
   'output_model_id': instance.outputModelId,
+  'api_formats': instance.apiFormats,
   'is_active': instance.isActive,
   'is_regex': instance.isRegex,
   'group_order': instance.groupOrder,

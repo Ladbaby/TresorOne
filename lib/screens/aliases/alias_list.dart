@@ -6,6 +6,7 @@ import 'package:flutter_slidable/flutter_slidable.dart';
 import '../../core/theme.dart';
 import '../../models/alias.dart';
 import '../../providers/alias_provider.dart';
+import '../../widgets/api_format_icons.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/empty_state.dart';
 
@@ -264,9 +265,21 @@ class _AliasOptionTile extends ConsumerWidget {
                 color: isActive ? tresorAccentDark : null,
               ),
             ),
-            subtitle: Text(
-              alias.downstreamName ?? alias.downstreamId,
-              style: Theme.of(context).textTheme.bodySmall,
+            subtitle: Row(
+              children: [
+                if (alias.apiFormats.isNotEmpty) ...[
+                  ApiFormatIcons(formats: alias.apiFormats),
+                  const SizedBox(width: 6),
+                ],
+                Expanded(
+                  child: Text(
+                    alias.downstreamName ?? alias.downstreamId,
+                    style: Theme.of(context).textTheme.bodySmall,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
             ),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,

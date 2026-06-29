@@ -14,6 +14,8 @@ class Alias {
   final String? downstreamName;
   @JsonKey(name: 'output_model_id')
   final String outputModelId;
+  @JsonKey(name: 'api_formats', defaultValue: <String>[])
+  final List<String> apiFormats;
   @JsonKey(name: 'is_active')
   final bool isActive;
   @JsonKey(name: 'is_regex')
@@ -29,6 +31,7 @@ class Alias {
     required this.downstreamId,
     this.downstreamName,
     required this.outputModelId,
+    this.apiFormats = const [],
     required this.isActive,
     this.isRegex = false,
     required this.groupOrder,
@@ -45,6 +48,7 @@ class Alias {
     String? downstreamId,
     String? downstreamName,
     String? outputModelId,
+    List<String>? apiFormats,
     bool? isActive,
     bool? isRegex,
     int? groupOrder,
@@ -56,6 +60,7 @@ class Alias {
       downstreamId: downstreamId ?? this.downstreamId,
       downstreamName: downstreamName ?? this.downstreamName,
       outputModelId: outputModelId ?? this.outputModelId,
+      apiFormats: apiFormats ?? this.apiFormats,
       isActive: isActive ?? this.isActive,
       isRegex: isRegex ?? this.isRegex,
       groupOrder: groupOrder ?? this.groupOrder,
@@ -72,6 +77,7 @@ class Alias {
         other.downstreamId == downstreamId &&
         other.downstreamName == downstreamName &&
         other.outputModelId == outputModelId &&
+        other.apiFormats == apiFormats &&
         other.isActive == isActive &&
         other.isRegex == isRegex &&
         other.groupOrder == groupOrder &&

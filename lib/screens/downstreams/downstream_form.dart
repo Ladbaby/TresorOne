@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/constants.dart';
 import '../../core/theme.dart';
 
+import '../../widgets/api_format_icons.dart';
 import '../../widgets/section_header.dart';
 import '../../models/downstream.dart';
 import '../../providers/api_client_provider.dart';
@@ -55,8 +56,12 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
   /// Output model IDs
   final List<String> _modelIds = [];
 
-  // Known API format options
-  static const _formatOptions = ['openai', 'anthropic', 'openai_responses'];
+  // Known API format options — display label paired with the wire id.
+  static const _formatOptions = <_FormatOption>[
+    _FormatOption('openai', 'OpenAI'),
+    _FormatOption('anthropic', 'Anthropic'),
+    _FormatOption('openai_responses', 'OpenAI Responses'),
+  ];
 
   @override
   void initState() {
@@ -204,10 +209,17 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
-                children: _formatOptions.map((format) {
+                children: _formatOptions.map((option) {
+                  final format = option.id;
                   final isSelected = _selectedFormats.contains(format);
                   return FilterChip(
-                    label: Text(format),
+                    showCheckmark: false,
+                    avatar: ApiFormatIcons(
+                      formats: [format],
+                      size: 18,
+                      spacing: 0,
+                    ),
+                    label: Text(option.label),
                     labelStyle: Theme.of(context).textTheme.bodyMedium
                         ?.copyWith(
                           color: isSelected
@@ -489,4 +501,11 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
       if (mounted) setState(() => _isLoading = false);
     }
   }
+}
+
+/// Pairs a wire-format id with its display label for [_formatOptions].
+class _FormatOption {
+  final String id;
+  final String label;
+  const _FormatOption(this.id, this.label);
 }
