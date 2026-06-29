@@ -60,8 +60,8 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
   // Known API format options — display label paired with the wire id.
   static const _formatOptions = <_FormatOption>[
     _FormatOption('openai', 'OpenAI'),
-    _FormatOption('anthropic', 'Anthropic'),
     _FormatOption('openai_responses', 'OpenAI Responses'),
+    _FormatOption('anthropic', 'Anthropic'),
   ];
 
   @override

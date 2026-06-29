@@ -426,6 +426,7 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
     required String? selectedDownstreamId,
     required List<Downstream> downstreams,
   }) {
+    final theme = Theme.of(context);
     final Downstream? selected;
     if (selectedDownstreamId == null) {
       selected = null;
@@ -462,38 +463,88 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
       });
     }
 
-    return DropdownButtonFormField<String>(
-      initialValue: value,
-      isDense: true,
-      items: modelIds
-          .map(
-            (id) => DropdownMenuItem<String>(
-              value: id,
-              child: Text(
-                id,
-                style: TextStyle(
-                  fontWeight: id == value ? FontWeight.bold : null,
-                  color: id == value ? context.accent : null,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: modelIds.map((id) {
+            final isSelected = id == value;
+            return InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () {
+                setState(() => _selectedOutputModelId = id);
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? context.accent.withValues(alpha: 0.12)
+                      : theme.colorScheme.surfaceContainerHighest.withValues(
+                          alpha: 0.3,
+                        ),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: isSelected
+                        ? context.accent
+                        : theme.colorScheme.outline.withValues(alpha: 0.2),
+                    width: isSelected ? 1.5 : 1,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.model_training_outlined,
+                      size: 16,
+                      color: isSelected
+                          ? context.accent
+                          : theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      id,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontFamily: 'Consolas',
+                        fontWeight: isSelected
+                            ? FontWeight.w600
+                            : FontWeight.normal,
+                        color: isSelected ? context.accent : null,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ),
-          )
-          .toList(),
-      onChanged: (v) {
-        if (v != null) {
-          setState(() => _selectedOutputModelId = v);
-        }
-      },
-      decoration: const InputDecoration(
-        prefixIcon: Icon(Icons.model_training_outlined),
-        border: OutlineInputBorder(),
-      ),
-      validator: (v) {
-        if (v == null || v.isEmpty) {
-          return 'Output model ID is required';
-        }
-        return null;
-      },
+            );
+          }).toList(),
+        ),
+        // Hidden FormField mirrors _selectedOutputModelId so the
+        // surrounding Form can still validate this field on save.
+        FormField<String>(
+          initialValue: value,
+          validator: (v) {
+            if (v == null || v.isEmpty) {
+              return 'Output model ID is required';
+            }
+            return null;
+          },
+          builder: (state) => state.hasError
+              ? Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    state.errorText!,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.error,
+                    ),
+                  ),
+                )
+              : const SizedBox.shrink(),
+        ),
+      ],
     );
   }
 }

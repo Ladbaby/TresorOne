@@ -39,11 +39,11 @@ class AboutScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 24),
 
-              // App title
+              // App title — follows the user's chosen accent.
               Text(
                 'TresorOne',
                 style: theme.textTheme.headlineSmall?.copyWith(
-                  color: tresorAccent,
+                  color: context.accent,
                   fontWeight: FontWeight.bold,
                 ),
               ),

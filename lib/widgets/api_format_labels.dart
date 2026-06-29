@@ -32,19 +32,33 @@ class ApiFormatLabels extends StatelessWidget {
   }
 
   /// Pill background and text color for the format. Mirrors the Tresor
-  /// web UI's `.format-pill` palette.
-  static (Color background, Color foreground)? _pillColors(String format) {
+  /// web UI's `.format-pill` palette. Dark-mode variants use higher-
+  /// contrast backgrounds and brighter text colors so the pills stay
+  /// legible on the dark surface.
+  (Color background, Color foreground)? _pillColors(
+    BuildContext context,
+    String format,
+  ) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     switch (format) {
       case 'anthropic':
-        return (const Color(0xFFfff8c2), const Color(0xFFa0753d));
+        return isDark
+            ? (const Color(0xFF4a2d00), const Color(0xFFd29922))
+            : (const Color(0xFFfff8c2), const Color(0xFFa0753d));
       case 'openai':
       case 'openai-completions':
-        return (const Color(0xFFeff1f3), const Color(0xFF000000));
+        return isDark
+            ? (const Color(0xFF3a3a3a), Colors.white)
+            : (const Color(0xFFeff1f3), const Color(0xFF000000));
       case 'openai_responses':
       case 'openai-responses':
-        return (const Color(0xFFddf0ff), const Color(0xFF0969da));
+        return isDark
+            ? (const Color(0xFF1c3d7a), const Color(0xFF58a6ff))
+            : (const Color(0xFFddf0ff), const Color(0xFF0969da));
       case 'google':
-        return (const Color(0xFFe6f4ea), const Color(0xFF1f8e3d));
+        return isDark
+            ? (const Color(0xFF0d3320), const Color(0xFF7ee2a8))
+            : (const Color(0xFFe6f4ea), const Color(0xFF1f8e3d));
       default:
         return null;
     }
@@ -92,7 +106,7 @@ class ApiFormatLabels extends StatelessWidget {
       final asset = _assetFor(f);
       if (asset == null) continue;
       final colors =
-          _pillColors(f) ??
+          _pillColors(context, f) ??
           (
             theme.colorScheme.surfaceContainerHighest,
             theme.colorScheme.onSurface,

@@ -178,96 +178,118 @@ class _RulesBody extends StatelessWidget {
                 .toList(),
           );
         }
-        // Wide: horizontal-scrolling DataTable.
-        return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: DataTable(
-            headingRowColor: WidgetStateProperty.resolveWith((states) {
-              return context.accent.withValues(alpha: 0.08);
-            }),
-            horizontalMargin: 16,
-            columnSpacing: 16,
-            columns: const [
-              DataColumn(label: Text('Name')),
-              DataColumn(label: Text('Path')),
-              DataColumn(label: Text('Model')),
-              DataColumn(label: Text('Downstreams')),
-              DataColumn(label: Text('Enabled')),
-              DataColumn(label: Text('Actions')),
-            ],
-            rows: rules
-                .map(
-                  (rule) => DataRow(
-                    key: ValueKey(rule.id),
-                    color: WidgetStateProperty.resolveWith((states) {
-                      if (states.contains(WidgetState.hovered)) {
-                        return context.accent.withValues(alpha: 0.05);
-                      }
-                      return null;
-                    }),
-                    cells: [
-                      DataCell(
-                        Text(
+        // Wide: full-width DataTable, no horizontal scroll. Tighter column
+        // spacing so all six columns fit comfortably even on narrower
+        // windows. Long cell values are constrained to ellipsize so
+        // they never force the table wider than the viewport.
+        return DataTable(
+          headingRowColor: WidgetStateProperty.resolveWith((states) {
+            return context.accent.withValues(alpha: 0.08);
+          }),
+          horizontalMargin: 12,
+          columnSpacing: 12,
+          columns: const [
+            DataColumn(label: Text('Name')),
+            DataColumn(label: Text('Path')),
+            DataColumn(label: Text('Model')),
+            DataColumn(label: Text('Downstreams')),
+            DataColumn(label: Text('Enabled')),
+            DataColumn(label: Text('Actions')),
+          ],
+          rows: rules
+              .map(
+                (rule) => DataRow(
+                  key: ValueKey(rule.id),
+                  color: WidgetStateProperty.resolveWith((states) {
+                    if (states.contains(WidgetState.hovered)) {
+                      return context.accent.withValues(alpha: 0.05);
+                    }
+                    return null;
+                  }),
+                  cells: [
+                    DataCell(
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 140),
+                        child: Text(
                           rule.name,
                           style: theme.textTheme.bodyMedium?.copyWith(
                             fontWeight: FontWeight.w600,
                           ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      DataCell(
-                        Text(
+                    ),
+                    DataCell(
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 140),
+                        child: Text(
                           rule.patternPath,
                           style: theme.textTheme.bodyMedium?.copyWith(
                             fontFamily: 'Consolas',
                           ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      DataCell(Text(rule.patternModel ?? '—')),
-                      DataCell(
-                        Text(
+                    ),
+                    DataCell(
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 120),
+                        child: Text(
+                          rule.patternModel ?? '—',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                    DataCell(
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 160),
+                        child: Text(
                           rule.matchDownstreams.isEmpty
                               ? 'All'
                               : rule.matchDownstreams.join(', '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      DataCell(
-                        _InlineToggle(enabled: rule.isEnabled, ruleId: rule.id),
-                      ),
-                      DataCell(
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              icon: Icon(
-                                Icons.edit_outlined,
-                                size: 20,
-                                color: context.accent,
-                              ),
-                              tooltip: 'Edit',
-                              onPressed: () => context.push(
-                                '/rules/${rule.id}',
-                                extra: rule,
-                              ),
-                              visualDensity: VisualDensity.compact,
+                    ),
+                    DataCell(
+                      _InlineToggle(enabled: rule.isEnabled, ruleId: rule.id),
+                    ),
+                    DataCell(
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            icon: Icon(
+                              Icons.edit_outlined,
+                              size: 20,
+                              color: context.accent,
                             ),
-                            IconButton(
-                              icon: Icon(
-                                Icons.delete_outline,
-                                size: 20,
-                                color: theme.colorScheme.error,
-                              ),
-                              tooltip: 'Delete',
-                              onPressed: () => _handleDelete(context, rule),
-                              visualDensity: VisualDensity.compact,
+                            tooltip: 'Edit',
+                            onPressed: () =>
+                                context.push('/rules/${rule.id}', extra: rule),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          IconButton(
+                            icon: Icon(
+                              Icons.delete_outline,
+                              size: 20,
+                              color: theme.colorScheme.error,
                             ),
-                          ],
-                        ),
+                            tooltip: 'Delete',
+                            onPressed: () => _handleDelete(context, rule),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                )
-                .toList(),
-          ),
+                    ),
+                  ],
+                ),
+              )
+              .toList(),
         );
       },
     );
