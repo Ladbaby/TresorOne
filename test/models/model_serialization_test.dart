@@ -38,6 +38,7 @@ void main() {
         downstreamId: 'anthropic',
         downstreamName: 'Anthropic',
         outputModelId: 'claude-sonnet',
+        apiFormats: ['anthropic', 'openai-responses'],
         isActive: true,
         isRegex: false,
         groupOrder: 0,
@@ -50,6 +51,22 @@ void main() {
       expect(copied.id, original.id);
       expect(copied.inputModelId, original.inputModelId);
       expect(copied.isActive, original.isActive);
+      expect(copied.apiFormats, original.apiFormats);
+    });
+
+    test('Alias parses api_formats with backward-compat default', () {
+      final json = <String, dynamic>{
+        'id': 'al-2',
+        'input_model_id': 'gpt-4',
+        'downstream_id': 'anthropic',
+        'output_model_id': 'claude-sonnet',
+        'is_active': true,
+        'is_regex': false,
+        'group_order': 0,
+        'created_at': DateTime(2026, 1, 1).toIso8601String(),
+      };
+      final alias = Alias.fromJson(json);
+      expect(alias.apiFormats, isEmpty);
     });
 
     test('Rule serializes and deserializes correctly', () {

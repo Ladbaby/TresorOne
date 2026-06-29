@@ -1,0 +1,227 @@
+import 'package:flutter/material.dart';
+
+import '../core/theme.dart';
+import '../models/log_entry.dart';
+import 'http_status_badge.dart';
+import 'log_level_badge.dart';
+import 'method_badge.dart';
+
+/// A single log entry rendered as a two-line free-form card, matching the
+/// layout of the Tresor web UI. Header: timestamp, level badge, method,
+/// path, status, duration. Body: input → resolved model, downstream,
+/// alias chip, error. Debug entries render the raw `message` field italic
+/// with a `◆` prefix instead of the request-shaped body.
+class LogEntryCard extends StatelessWidget {
+  final LogEntry entry;
+
+  const LogEntryCard({required this.entry, super.key});
+
+  /// Background color hint for a log entry based on HTTP status and error.
+  static Color rowColor(LogEntry entry) {
+    if (entry.error != null) return Colors.red.withValues(alpha: 0.15);
+    if (entry.status >= 500) return Colors.red.withValues(alpha: 0.1);
+    if (entry.status >= 400) return Colors.amber.withValues(alpha: 0.1);
+    return Colors.green.withValues(alpha: 0.05);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: rowColor(entry),
+        border: Border(
+          bottom: BorderSide(
+            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+            width: 0.5,
+          ),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [_buildHeader(context, muted), _buildBody(context, muted)],
+      ),
+    );
+  }
+
+  Widget _buildHeader(BuildContext c, Color muted) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Text(
+            LogEntryFormat.time(entry.timestamp),
+            style: Theme.of(c).textTheme.bodySmall?.copyWith(
+              fontFamily: 'monospace',
+              color: muted,
+            ),
+          ),
+          const SizedBox(width: 8),
+          LogLevelBadge(level: entry.level ?? 'info'),
+          const SizedBox(width: 6),
+          MethodBadge(method: entry.method),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              entry.path,
+              style: Theme.of(c).textTheme.bodySmall,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          const SizedBox(width: 8),
+          HttpStatusBadge(status: entry.status),
+          const SizedBox(width: 8),
+          Text(
+            LogEntryFormat.duration(entry.duration),
+            style: Theme.of(c).textTheme.bodySmall?.copyWith(
+              fontFamily: 'monospace',
+              color: entry.duration > 1.0 ? Colors.orange : null,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBody(BuildContext c, Color muted) {
+    if ((entry.level ?? '').toLowerCase() == 'debug') {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '◆ ',
+              style: Theme.of(
+                c,
+              ).textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
+            ),
+            Expanded(
+              child: Text(
+                entry.message ?? '',
+                style: Theme.of(c).textTheme.bodySmall?.copyWith(
+                  fontFamily: 'monospace',
+                  fontStyle: FontStyle.italic,
+                  color: muted,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    final theme = Theme.of(c);
+    final chips = _bodyChips(theme);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+      child: Row(
+        children: [
+          for (var i = 0; i < chips.length; i++) ...[
+            if (i > 0) const SizedBox(width: 6),
+            Flexible(child: chips[i]),
+          ],
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _bodyChips(ThemeData theme) {
+    final chips = <Widget>[];
+    if (entry.model.isNotEmpty) {
+      chips.add(
+        Text(
+          entry.model,
+          style: theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
+        ),
+      );
+    }
+    if (entry.resolvedModel != null && entry.resolvedModel != entry.model) {
+      chips.add(
+        Text(
+          '→',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      );
+      chips.add(
+        Text(
+          entry.resolvedModel!,
+          style: theme.textTheme.bodySmall?.copyWith(
+            fontFamily: 'monospace',
+            color: const Color(0xFF2da44e),
+          ),
+        ),
+      );
+    }
+    final ds = entry.downstreamName ?? entry.downstreamId;
+    if (ds != null && ds.isNotEmpty) {
+      chips.add(
+        Text(
+          ds,
+          style: theme.textTheme.bodySmall?.copyWith(
+            fontStyle: FontStyle.italic,
+          ),
+        ),
+      );
+    }
+    final group = entry.aliasGroup;
+    if (group != null && group.isNotEmpty) {
+      chips.add(
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+          decoration: BoxDecoration(
+            color: tresorAccent.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(4),
+          ),
+          child: Text(
+            group,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: tresorAccent,
+              fontFamily: 'monospace',
+            ),
+          ),
+        ),
+      );
+    }
+    if (entry.error != null) {
+      chips.add(
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: Text(
+            'ERR: ${entry.error}',
+            style: theme.textTheme.bodySmall?.copyWith(color: Colors.red),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      );
+    }
+    return chips;
+  }
+}
+
+/// Formatting helpers for log entries, shared by the viewer and tests.
+class LogEntryFormat {
+  LogEntryFormat._();
+
+  /// Format duration in seconds to a short human-readable string.
+  static String duration(double seconds) {
+    final ms = (seconds * 1000).round();
+    if (ms < 1000) return '${ms}ms';
+    return '${(ms / 1000).toStringAsFixed(1)}s';
+  }
+
+  /// Format timestamp to a readable string in the system local timezone.
+  static String time(DateTime timestamp) {
+    final local = timestamp.toLocal();
+    return '${local.hour.toString().padLeft(2, '0')}:'
+        '${local.minute.toString().padLeft(2, '0')}:'
+        '${local.second.toString().padLeft(2, '0')}.'
+        '${local.millisecond.toString().padLeft(3, '0')}';
+  }
+}

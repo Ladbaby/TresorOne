@@ -7,8 +7,7 @@ import '../../providers/connection_provider.dart';
 import '../../providers/log_provider.dart';
 import '../../widgets/connection_indicator.dart';
 import '../../widgets/empty_state.dart';
-import '../../widgets/http_status_badge.dart';
-import '../../widgets/method_badge.dart';
+import '../../widgets/log_entry_card.dart';
 
 /// Log viewer screen with live SSE stream, filter bar, color-coded rows,
 /// and auto-scroll toggle.
@@ -55,28 +54,50 @@ class _LogViewerState extends ConsumerState<LogViewer> {
 
   void _onScroll() {
     if (!_scrollController.hasClients) return;
+    if (!mounted) return;
 
-    // If user scrolls up and auto-scroll is enabled, disable it
+    final position = _scrollController.position;
+    final isAtBottom = position.pixels >= position.maxScrollExtent;
+
+    // If user scrolls up while auto-scroll is on, disable it. Defer the
+    // setState to the next frame so we don't mutate state during a
+    // scroll notification (which can trip Flutter's mouse-tracker
+    // `_debugDuringDeviceUpdate` assertion and leave the ListView in a
+    // state that swallows subsequent pointer events).
     if (_autoScroll &&
-        _scrollController.position.pixels <
-            _scrollController.position.maxScrollExtent - 50) {
-      setState(() {
-        _autoScroll = false;
-      });
-      // Use setAutoScroll (idempotent) instead of toggleAutoScroll to prevent
-      // repeated toggles during a single scroll gesture
-      ref.read(logNotifierProvider.notifier).setAutoScroll(false);
+        !isAtBottom &&
+        position.pixels < position.maxScrollExtent - 50) {
+      _scheduleAutoScrollChange(false);
+      return;
     }
 
-    // If user scrolls to bottom, re-enable auto-scroll
-    if (_scrollController.position.pixels >=
-        _scrollController.position.maxScrollExtent) {
-      setState(() {
-        _autoScroll = true;
-      });
+    if (isAtBottom) {
+      _scheduleAutoScrollChange(true);
       ref.read(logNotifierProvider.notifier).setAutoScroll(true);
       ref.read(logNotifierProvider.notifier).scrollToBottom();
     }
+  }
+
+  bool _autoScrollChangeScheduled = false;
+  bool? _pendingAutoScroll;
+
+  void _scheduleAutoScrollChange(bool value) {
+    _pendingAutoScroll = value;
+    if (_autoScrollChangeScheduled) return;
+    _autoScrollChangeScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _autoScrollChangeScheduled = false;
+      if (!mounted) return;
+      final pending = _pendingAutoScroll;
+      _pendingAutoScroll = null;
+      if (pending == null || pending == _autoScroll) return;
+      setState(() {
+        _autoScroll = pending;
+      });
+      if (pending == false) {
+        ref.read(logNotifierProvider.notifier).setAutoScroll(false);
+      }
+    });
   }
 
   @override
@@ -112,33 +133,6 @@ class _LogViewerState extends ConsumerState<LogViewer> {
       ].where((s) => s != null && s.isNotEmpty).join(' ').toLowerCase();
       return haystack.contains(q);
     }).toList();
-  }
-
-  /// Determine row background color based on HTTP status code.
-  Color _rowColor(LogEntry entry) {
-    if (entry.error != null) return Colors.red.withValues(alpha: 0.15);
-    if (entry.status >= 500) return Colors.red.withValues(alpha: 0.1);
-    if (entry.status >= 400) return Colors.amber.withValues(alpha: 0.1);
-    return Colors.green.withValues(alpha: 0.05);
-  }
-
-  /// Format duration in milliseconds.
-  String _formatDuration(double seconds) {
-    final ms = (seconds * 1000).round();
-    if (ms < 1000) return '${ms}ms';
-    return '${(ms / 1000).toStringAsFixed(1)}s';
-  }
-
-  /// Format timestamp to a readable string in the system local timezone.
-  /// The server sends RFC3339 UTC (e.g. "2026-06-23T14:00:00.123Z"),
-  /// which `DateTime.parse` returns as a UTC DateTime — `toLocal()` converts
-  /// it to the system timezone before reading H:M:S.
-  String _formatTime(DateTime timestamp) {
-    final local = timestamp.toLocal();
-    return '${local.hour.toString().padLeft(2, '0')}:'
-        '${local.minute.toString().padLeft(2, '0')}:'
-        '${local.second.toString().padLeft(2, '0')}.'
-        '${local.millisecond.toString().padLeft(3, '0')}';
   }
 
   @override
@@ -260,108 +254,11 @@ class _LogViewerState extends ConsumerState<LogViewer> {
     return Column(
       children: [
         Expanded(
-          child: SingleChildScrollView(
+          child: ListView.builder(
             controller: _scrollController,
-            child: DataTable(
-              columnSpacing: 12,
-              showCheckboxColumn: false,
-              columns: const [
-                DataColumn(label: Text('Time')),
-                DataColumn(label: Text('Method')),
-                DataColumn(label: Text('Path')),
-                DataColumn(label: Text('Model')),
-                DataColumn(label: Text('Downstream')),
-                DataColumn(label: Text('Alias')),
-                DataColumn(label: Text('Status')),
-                DataColumn(label: Text('Duration')),
-                DataColumn(label: Text('Error')),
-              ],
-              rows: filteredEntries.map((entry) {
-                return DataRow(
-                  color: WidgetStateProperty.resolveWith((states) {
-                    return _rowColor(entry);
-                  }),
-                  cells: [
-                    DataCell(
-                      Text(
-                        _formatTime(entry.timestamp),
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          fontFamily: 'monospace',
-                        ),
-                      ),
-                    ),
-                    DataCell(MethodBadge(method: entry.method)),
-                    DataCell(
-                      Text(
-                        entry.path,
-                        style: Theme.of(context).textTheme.bodySmall,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    DataCell(
-                      Text(
-                        entry.resolvedModel ?? entry.model,
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ),
-                    DataCell(
-                      Text(
-                        entry.downstreamName ?? entry.downstreamId ?? '-',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ),
-                    DataCell(() {
-                      final group = entry.aliasGroup;
-                      if (group == null || group.isEmpty) {
-                        return const Text('-');
-                      }
-                      return Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: tresorAccent.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          group,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: tresorAccent,
-                                fontWeight: FontWeight.w500,
-                              ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      );
-                    }()),
-                    DataCell(HttpStatusBadge(status: entry.status)),
-                    DataCell(
-                      Text(
-                        _formatDuration(entry.duration),
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          fontFamily: 'monospace',
-                          color: entry.duration > 1.0 ? Colors.orange : null,
-                        ),
-                      ),
-                    ),
-                    DataCell(
-                      entry.error != null
-                          ? Text(
-                              entry.error!,
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(color: Colors.red),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            )
-                          : const Text('-'),
-                    ),
-                  ],
-                );
-              }).toList(),
-            ),
+            itemCount: filteredEntries.length,
+            itemBuilder: (context, i) =>
+                LogEntryCard(entry: filteredEntries[i]),
           ),
         ),
         // New entries banner when auto-scroll is off
