@@ -126,7 +126,7 @@ class _AliasGroupCard extends ConsumerWidget {
                   child: Text(
                     group.inputModelId,
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      color: tresorAccent,
+                      color: context.accent,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -143,7 +143,7 @@ class _AliasGroupCard extends ConsumerWidget {
                   final encoded = Uri.encodeQueryComponent(group.inputModelId);
                   context.push('/aliases/new?inputModel=$encoded');
                 },
-                style: TextButton.styleFrom(foregroundColor: tresorAccent),
+                style: TextButton.styleFrom(foregroundColor: context.accent),
               ),
               // Delete group button
               IconButton(
@@ -239,12 +239,12 @@ class _AliasOptionTile extends ConsumerWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
           color: isActive
-              ? tresorAccent.withValues(alpha: 0.12)
+              ? context.accent.withValues(alpha: 0.12)
               : colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
             color: isActive
-                ? tresorAccent
+                ? context.accent
                 : colorScheme.outline.withValues(alpha: 0.2),
             width: isActive ? 1.5 : 1,
           ),
@@ -257,12 +257,12 @@ class _AliasOptionTile extends ConsumerWidget {
             }
           },
           child: ListTile(
-            leading: Radio(value: true, activeColor: tresorAccent),
+            leading: Radio(value: true, activeColor: context.accent),
             title: Text(
               alias.outputModelId,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 fontWeight: isActive ? FontWeight.w600 : FontWeight.normal,
-                color: isActive ? tresorAccentDark : null,
+                color: isActive ? context.accent : null,
               ),
             ),
             subtitle: Row(
@@ -300,7 +300,7 @@ class _AliasOptionTile extends ConsumerWidget {
                     child: Icon(
                       Icons.check_circle,
                       size: 18,
-                      color: tresorAccent,
+                      color: context.accent,
                     ),
                   ),
                 const SizedBox(width: 4),

@@ -74,7 +74,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
                   Text(
                     'Tresor One',
                     style: theme.textTheme.displaySmall?.copyWith(
-                      color: tresorAccent,
+                      color: context.accent,
                       fontWeight: FontWeight.bold,
                     ),
                     textAlign: TextAlign.center,
@@ -112,7 +112,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
       style: ButtonStyle(
         backgroundColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return tresorAccent.withValues(alpha: 0.15);
+            return context.accent.withValues(alpha: 0.15);
           }
           return theme.colorScheme.surfaceContainerHighest.withValues(
             alpha: 0.1,
@@ -149,13 +149,13 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
         padding: const EdgeInsets.all(20),
         child: Column(
           children: [
-            Icon(Icons.download_rounded, size: 48, color: tresorAccent),
+            Icon(Icons.download_rounded, size: 48, color: context.accent),
             const SizedBox(height: 12),
             Text(
               'Local Mode',
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.bold,
-                color: tresorAccent,
+                color: context.accent,
               ),
             ),
             const SizedBox(height: 8),
@@ -250,13 +250,13 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Icon(Icons.cloud_outlined, size: 48, color: tresorAccent),
+            Icon(Icons.cloud_outlined, size: 48, color: context.accent),
             const SizedBox(height: 12),
             Text(
               'Remote Connection',
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.bold,
-                color: tresorAccent,
+                color: context.accent,
               ),
               textAlign: TextAlign.center,
             ),

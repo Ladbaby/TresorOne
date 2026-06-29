@@ -34,7 +34,7 @@ class KnownRemotesHeader extends ConsumerWidget {
             width: 32,
             height: 32,
             decoration: BoxDecoration(
-              color: tresorAccent.withValues(alpha: 0.15),
+              color: context.accent.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(8),
             ),
             child: Image.asset(
@@ -59,7 +59,7 @@ class KnownRemotesHeader extends ConsumerWidget {
                       'TresorOne',
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.bold,
-                        color: tresorAccent,
+                        color: context.accent,
                       ),
                     ),
                     ConnectionIndicator(
@@ -150,7 +150,7 @@ class _RemotesDialog extends ConsumerWidget {
       title: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.cloud_outlined, size: 22, color: tresorAccent),
+          Icon(Icons.cloud_outlined, size: 22, color: context.accent),
           const SizedBox(width: 8),
           const Text('Known Remotes'),
         ],
@@ -193,7 +193,7 @@ class _RemotesDialog extends ConsumerWidget {
       contentPadding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
       actions: [
         TextButton(
-          style: TextButton.styleFrom(foregroundColor: tresorAccent),
+          style: TextButton.styleFrom(foregroundColor: context.accent),
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Close'),
         ),
@@ -287,7 +287,7 @@ class _RemoteListTile extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: isCurrent ? tresorAccent.withValues(alpha: 0.1) : null,
+          color: isCurrent ? context.accent.withValues(alpha: 0.1) : null,
           borderRadius: BorderRadius.circular(8),
         ),
         child: Row(
@@ -297,7 +297,7 @@ class _RemoteListTile extends StatelessWidget {
               isCurrent ? Icons.radio_button_checked : Icons.cloud_outlined,
               size: 20,
               color: isCurrent
-                  ? tresorAccent
+                  ? context.accent
                   : theme.colorScheme.onSurface.withValues(alpha: 0.6),
             ),
             const SizedBox(width: 10),
@@ -311,7 +311,7 @@ class _RemoteListTile extends StatelessWidget {
                     style: theme.textTheme.bodyMedium?.copyWith(
                       fontWeight: FontWeight.w500,
                       color: isCurrent
-                          ? tresorAccent
+                          ? context.accent
                           : theme.colorScheme.onSurface,
                     ),
                   ),
@@ -333,7 +333,7 @@ class _RemoteListTile extends StatelessWidget {
                 child: Text(
                   'Current',
                   style: theme.textTheme.labelSmall?.copyWith(
-                    color: tresorAccent,
+                    color: context.accent,
                     fontWeight: FontWeight.w600,
                   ),
                 ),

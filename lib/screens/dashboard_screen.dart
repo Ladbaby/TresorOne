@@ -128,7 +128,7 @@ class _ReconnectBanner extends ConsumerWidget {
               context.pushReplacement('/connect');
             }
           },
-          child: Text('Reconnect', style: TextStyle(color: tresorAccent)),
+          child: Text('Reconnect', style: TextStyle(color: context.accent)),
         ),
         TextButton(
           onPressed: () =>
@@ -180,7 +180,7 @@ Widget _buildSidebar(
                     ),
                     decoration: BoxDecoration(
                       color: isSelected
-                          ? tresorAccent.withValues(alpha: 0.12)
+                          ? context.accent.withValues(alpha: 0.12)
                           : null,
                       borderRadius: BorderRadius.circular(8),
                     ),
@@ -188,7 +188,7 @@ Widget _buildSidebar(
                       leading: Icon(
                         tab.icon,
                         color: isSelected
-                            ? tresorAccent
+                            ? context.accent
                             : theme.colorScheme.onSurface.withValues(
                                 alpha: 0.6,
                               ),
@@ -201,7 +201,7 @@ Widget _buildSidebar(
                               ? FontWeight.w600
                               : FontWeight.normal,
                           color: isSelected
-                              ? tresorAccent
+                              ? context.accent
                               : theme.colorScheme.onSurface,
                         ),
                       ),
@@ -253,12 +253,12 @@ Widget _buildModeToggle(
             TextButton(
               style: TextButton.styleFrom(
                 backgroundColor: !isLocalMode
-                    ? tresorAccent.withValues(alpha: 0.15)
+                    ? context.accent.withValues(alpha: 0.15)
                     : theme.colorScheme.surfaceContainerHighest.withValues(
                         alpha: 0.08,
                       ),
                 foregroundColor: !isLocalMode
-                    ? tresorAccent
+                    ? context.accent
                     : theme.colorScheme.onSurface,
                 side: BorderSide(
                   color: theme.colorScheme.surfaceContainerHighest.withValues(
@@ -280,12 +280,12 @@ Widget _buildModeToggle(
             TextButton(
               style: TextButton.styleFrom(
                 backgroundColor: isLocalMode
-                    ? tresorAccent.withValues(alpha: 0.15)
+                    ? context.accent.withValues(alpha: 0.15)
                     : theme.colorScheme.surfaceContainerHighest.withValues(
                         alpha: 0.08,
                       ),
                 foregroundColor: isLocalMode
-                    ? tresorAccent
+                    ? context.accent
                     : theme.colorScheme.onSurface,
                 side: BorderSide(
                   color: theme.colorScheme.surfaceContainerHighest.withValues(
@@ -419,7 +419,7 @@ class _RemoteConnectDialogState extends ConsumerState<_RemoteConnectDialog> {
       title: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.cloud_outlined, size: 22, color: tresorAccent),
+          Icon(Icons.cloud_outlined, size: 22, color: context.accent),
           const SizedBox(width: 8),
           const Text('Connect to Remote'),
         ],
@@ -745,7 +745,7 @@ Widget _buildMobileModeToggle(
     icon: Icon(
       isLocalMode ? Icons.storage : Icons.cloud_outlined,
       size: 20,
-      color: isLocalMode ? tresorAccent : null,
+      color: isLocalMode ? context.accent : null,
     ),
     tooltip: isLocalMode ? 'Local mode' : 'Remote mode',
     itemBuilder: (_) => [
@@ -848,7 +848,7 @@ class _DashboardTabletLayoutState
         title: Text(
           activeTab.label,
           style: theme.textTheme.titleSmall?.copyWith(
-            color: tresorAccent,
+            color: context.accent,
             fontWeight: FontWeight.bold,
           ),
         ),
@@ -924,7 +924,7 @@ class _DashboardMobileLayoutState
         title: Text(
           activeTab.label,
           style: theme.textTheme.titleSmall?.copyWith(
-            color: tresorAccent,
+            color: context.accent,
             fontWeight: FontWeight.bold,
           ),
         ),
@@ -942,7 +942,7 @@ class _DashboardMobileLayoutState
                 value: tab,
                 child: Row(
                   children: [
-                    Icon(tab.icon, size: 20, color: tresorAccent),
+                    Icon(tab.icon, size: 20, color: context.accent),
                     const SizedBox(width: 8),
                     Text(tab.label),
                   ],
@@ -967,14 +967,14 @@ class _DashboardMobileLayoutState
       bottomNavigationBar: NavigationBar(
         selectedIndex: currentIndex,
         onDestinationSelected: _onTabChanged,
-        indicatorColor: tresorAccent.withValues(alpha: 0.15),
+        indicatorColor: context.accent.withValues(alpha: 0.15),
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         destinations: _mobilePrimaryTabs.map((tab) {
           return NavigationDestination(
             icon: Icon(
               tab.icon,
               color: _mobilePrimaryTabs.indexOf(tab) == currentIndex
-                  ? tresorAccent
+                  ? context.accent
                   : null,
             ),
             label: tab.label,

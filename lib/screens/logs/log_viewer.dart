@@ -157,7 +157,7 @@ class _LogViewerState extends ConsumerState<LogViewer> {
           IconButton(
             icon: Icon(
               _autoScroll ? Icons.arrow_downward : Icons.pause_circle_outline,
-              color: _autoScroll ? tresorAccent : Colors.grey,
+              color: _autoScroll ? context.accent : Colors.grey,
             ),
             tooltip: _autoScroll ? 'Auto-scroll on' : 'Auto-scroll off',
             onPressed: () {
@@ -404,7 +404,7 @@ class _StreamIndicatorState extends State<_StreamIndicator>
                 width: 8,
                 height: 8,
                 decoration: BoxDecoration(
-                  color: widget.isStreaming ? tresorAccent : Colors.grey,
+                  color: widget.isStreaming ? context.accent : Colors.grey,
                   shape: BoxShape.circle,
                 ),
               ),
@@ -415,7 +415,7 @@ class _StreamIndicatorState extends State<_StreamIndicator>
         Text(
           widget.isStreaming ? 'Live' : 'Paused',
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: widget.isStreaming ? tresorAccent : Colors.grey,
+            color: widget.isStreaming ? context.accent : Colors.grey,
           ),
         ),
       ],

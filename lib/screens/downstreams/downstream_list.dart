@@ -181,7 +181,7 @@ class _DownstreamCard extends ConsumerWidget {
                     icon: Icon(
                       Icons.edit_outlined,
                       size: 20,
-                      color: tresorAccent,
+                      color: context.accent,
                     ),
                     tooltip: 'Edit',
                     onPressed: () => context.push(

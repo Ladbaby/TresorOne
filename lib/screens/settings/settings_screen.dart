@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/accent_palette.dart';
 import '../../core/http_client.dart';
 import '../../core/theme.dart';
 import '../../models/runtime_config.dart';
+import '../../providers/accent_seed_provider.dart';
 import '../../providers/api_client_provider.dart';
 import '../../providers/config_provider.dart';
 import '../../providers/connection_provider.dart' hide ConnectionState;
@@ -41,6 +43,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       body: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const SizedBox(height: 16),
             // Connection indicator
@@ -93,6 +96,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               child: _ServerInfo(configAsync: configAsync),
             ),
             const SizedBox(height: 16),
+            // Accent Color section (local preference — not synced with server)
+            _SettingsSection(
+              title: 'Accent Color (local preference)',
+              subtitle:
+                  'Choose the seed color used to generate the Material 3 theme.',
+              child: const _AccentPicker(),
+            ),
+            const SizedBox(height: 16),
             // Theme section (local preference — not synced with server)
             _SettingsSection(
               title: 'Theme (local preference)',
@@ -129,7 +140,7 @@ class _SettingsSection extends StatelessWidget {
             Text(
               title,
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: tresorAccent,
+                color: context.accent,
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -437,7 +448,9 @@ class _ProxyApiKeysFieldState extends ConsumerState<_ProxyApiKeysField> {
                 const Spacer(),
                 FilledButton(
                   onPressed: (isConnected && !_isSaving) ? _save : null,
-                  style: FilledButton.styleFrom(backgroundColor: tresorAccent),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: context.accent,
+                  ),
                   child: _isSaving
                       ? const SizedBox(
                           height: 16,
@@ -588,7 +601,7 @@ class _AdminPasswordFieldState extends ConsumerState<_AdminPasswordField> {
             const SizedBox(width: 12),
             FilledButton(
               onPressed: (_isSaving || !isConnected) ? null : _save,
-              style: FilledButton.styleFrom(backgroundColor: tresorAccent),
+              style: FilledButton.styleFrom(backgroundColor: context.accent),
               child: _isSaving
                   ? const SizedBox(
                       height: 16,
@@ -831,6 +844,100 @@ class _ThemeSelector extends ConsumerWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// Accent color picker — a Wrap of tappable swatches. Stored in
+/// SharedPreferences via [accentSeedProvider]; does not affect server config.
+///
+/// Mirrors the PiliPlus color_select grid: each preset shows a colored
+/// circle with a label below; the active one gets a check mark overlay.
+class _AccentPicker extends ConsumerWidget {
+  const _AccentPicker();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final current = ref.watch(accentSeedProvider);
+
+    return Wrap(
+      alignment: WrapAlignment.start,
+      spacing: 16,
+      runSpacing: 12,
+      children: accentPresets.map((entry) {
+        final selected = entry.color.toARGB32() == current.toARGB32();
+        return _AccentSwatch(
+          color: entry.color,
+          label: entry.label,
+          selected: selected,
+          onTap: () async {
+            if (selected) return;
+            await ref.read(accentSeedProvider.notifier).setAccent(entry.color);
+          },
+        );
+      }).toList(),
+    );
+  }
+}
+
+class _AccentSwatch extends StatelessWidget {
+  final Color color;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _AccentSwatch({
+    required this.color,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final borderColor = selected ? scheme.onSurface : scheme.outlineVariant;
+    return SizedBox(
+      width: 72,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: 40,
+                height: 40,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: color,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: borderColor, width: 2),
+                      ),
+                    ),
+                    if (selected)
+                      Icon(Icons.check, size: 20, color: scheme.onPrimary),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                label,
+                style: Theme.of(context).textTheme.bodySmall,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

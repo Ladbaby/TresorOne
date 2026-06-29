@@ -115,7 +115,7 @@ class LogEntryCard extends StatelessWidget {
       );
     }
     final theme = Theme.of(c);
-    final chips = _bodyChips(theme);
+    final chips = _bodyChips(c, theme);
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
       child: Row(
@@ -129,7 +129,7 @@ class LogEntryCard extends StatelessWidget {
     );
   }
 
-  List<Widget> _bodyChips(ThemeData theme) {
+  List<Widget> _bodyChips(BuildContext context, ThemeData theme) {
     final chips = <Widget>[];
     if (entry.model.isNotEmpty) {
       chips.add(
@@ -175,13 +175,13 @@ class LogEntryCard extends StatelessWidget {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
           decoration: BoxDecoration(
-            color: tresorAccent.withValues(alpha: 0.12),
+            color: context.accent.withValues(alpha: 0.12),
             borderRadius: BorderRadius.circular(4),
           ),
           child: Text(
             group,
             style: theme.textTheme.bodySmall?.copyWith(
-              color: tresorAccent,
+              color: context.accent,
               fontFamily: 'monospace',
             ),
           ),
