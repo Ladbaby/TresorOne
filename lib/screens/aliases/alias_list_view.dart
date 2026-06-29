@@ -241,7 +241,7 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
                 // Action buttons
                 TextButton.icon(
                   icon: const Icon(Icons.add_circle_outline, size: 16),
-                  label: const Text('Add'),
+                  label: const Text('Option'),
                   onPressed: () {
                     final encoded = Uri.encodeQueryComponent(
                       widget.group.inputModelId,
