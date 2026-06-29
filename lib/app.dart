@@ -252,41 +252,36 @@ final GoRouter appRouter = GoRouter(
 /// entire Navigator subtree (all route widgets, all ProviderScope descendants,
 /// all navigationShell Navigators).
 ///
-/// Theme changes are handled by a Consumer wrapping MaterialApp.router with
-/// a Theme widget, so MaterialApp.router is created once and stays stable.
+/// Theme changes are handled by passing a `builder:` to MaterialApp.router
+/// that wraps the navigator's child with a `Theme` widget. MaterialApp.router
+/// itself is constructed exactly once, so the navigator subtree is stable.
+/// A Consumer inside the builder watches themeModeProvider, so only the
+/// Theme wrapper rebuilds when the user changes theme — not the router.
+/// `Theme.of(context)` in descendants (Scaffold/AppBar/Material/etc.) picks
+/// up the closest Theme ancestor, which is now this injected one.
 class TresorApp extends StatelessWidget {
   const TresorApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Consumer(
-      builder: (context, ref, _) {
-        final themeMode = ref.watch(themeModeProvider);
-
-        // Resolve the active theme data based on themeMode.
-        // For system mode, detect platform brightness at build time.
-        ThemeData activeTheme;
-        if (themeMode == ThemeMode.dark) {
-          activeTheme = darkTheme;
-        } else if (themeMode == ThemeMode.light) {
-          activeTheme = lightTheme;
-        } else {
-          activeTheme =
-              WidgetsBinding.instance.platformDispatcher.platformBrightness ==
-                  Brightness.dark
-              ? darkTheme
-              : lightTheme;
-        }
-
-        // Apply theme via Theme widget wrapper so MaterialApp.router
-        // never needs to be recreated when themeMode changes.
-        return Theme(
-          data: activeTheme,
-          child: MaterialApp.router(
-            routerConfig: appRouter,
-            debugShowCheckedModeBanner: false,
-            title: 'TresorOne',
-          ),
+    return MaterialApp.router(
+      routerConfig: appRouter,
+      debugShowCheckedModeBanner: false,
+      title: 'TresorOne',
+      builder: (context, child) {
+        return Consumer(
+          builder: (context, ref, _) {
+            final themeMode = ref.watch(themeModeProvider);
+            final activeTheme = switch (themeMode) {
+              ThemeMode.dark => darkTheme,
+              ThemeMode.light => lightTheme,
+              ThemeMode.system =>
+                MediaQuery.platformBrightnessOf(context) == Brightness.dark
+                    ? darkTheme
+                    : lightTheme,
+            };
+            return Theme(data: activeTheme, child: child!);
+          },
         );
       },
     );
