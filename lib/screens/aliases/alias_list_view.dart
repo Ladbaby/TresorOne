@@ -121,17 +121,12 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
         _buildHeader(theme, isRegexGroup),
         const SizedBox(height: 4),
 
-        // Expandable options grid with smooth height animation
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: AnimatedSize(
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.easeInOut,
-            child: widget.isExpanded
-                ? _buildOptionsGrid(context)
-                : const SizedBox.shrink(),
+        // Expandable options grid
+        if (widget.isExpanded)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: _buildOptionsGrid(context),
           ),
-        ),
 
         // Spacing between groups
         const SizedBox(height: 16),
@@ -143,22 +138,32 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
     final options = widget.group.options;
     if (options.isEmpty) return const SizedBox.shrink();
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final columns = constraints.maxWidth >= 500 ? 2 : 1;
-        final tileMaxWidth = (constraints.maxWidth - 8 * (columns - 1)) / columns;
+    final width = MediaQuery.sizeOf(context).width;
+    // Account for the 32px horizontal padding
+    final contentWidth = width - 32;
+    final columns = contentWidth >= 700
+        ? 3
+        : contentWidth >= 400
+            ? 2
+            : 1;
+    final tileMaxWidth =
+        (contentWidth - 8 * (columns - 1)) / columns;
 
-        return Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: options.map((alias) {
-            return ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: tileMaxWidth),
-              child: _AliasOptionCard(alias: alias),
-            );
-          }).toList(),
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: options.map((alias) {
+        return ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: tileMaxWidth,
+            minWidth: 180,
+          ),
+          child: _AliasOptionCard(
+            key: ValueKey(alias.id),
+            alias: alias,
+          ),
         );
-      },
+      }).toList(),
     );
   }
 
@@ -309,11 +314,14 @@ class _ChevronIcon extends StatelessWidget {
 }
 
 /// A single alias option card for the list view.
-/// Compact card style: radio button + format icons + model info + delete.
+///
+/// Fixed-height card (64px) that works inside both Wrap (list mode) and
+/// GridView (tab mode). Uses no Expanded widgets so it fits unbounded
+/// height constraints from Wrap layouts.
 class _AliasOptionCard extends ConsumerWidget {
   final Alias alias;
 
-  const _AliasOptionCard({required this.alias});
+  const _AliasOptionCard({super.key, required this.alias});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -344,80 +352,81 @@ class _AliasOptionCard extends ConsumerWidget {
           ),
         ],
       ),
-      child: Container(
-        decoration: BoxDecoration(
-          color: isActive
-              ? context.accent
-              : colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
+      child: SizedBox(
+        height: 64,
+        child: Container(
+          decoration: BoxDecoration(
             color: isActive
                 ? context.accent
-                : colorScheme.outline.withValues(alpha: 0.2),
-            width: isActive ? 1.5 : 1,
+                : colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: isActive
+                  ? context.accent
+                  : colorScheme.outline.withValues(alpha: 0.2),
+              width: isActive ? 1.5 : 1,
+            ),
           ),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Header row: radio + delete
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Row(
-                children: [
-                  InkWell(
-                    borderRadius: BorderRadius.circular(8),
-                    onTap: () {
-                      if (!isActive) {
-                        ref.read(aliasesProvider.notifier).activate(alias.id);
-                      }
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.only(right: 4),
-                      child: Icon(
-                        isActive
-                            ? Icons.radio_button_checked
-                            : Icons.radio_button_unchecked,
-                        size: 16,
-                        color: isActive ? Colors.white : context.accent,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Header row: radio + delete
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Row(
+                  children: [
+                    InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () {
+                        if (!isActive) {
+                          ref.read(aliasesProvider.notifier).activate(alias.id);
+                        }
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: 4),
+                        child: Icon(
+                          isActive
+                              ? Icons.radio_button_checked
+                              : Icons.radio_button_unchecked,
+                          size: 16,
+                          color: isActive ? Colors.white : context.accent,
+                        ),
                       ),
                     ),
-                  ),
-                  const Spacer(),
-                  IconButton(
-                    icon: Icon(
-                      Icons.delete_outline,
-                      size: 14,
-                      color: isActive
-                          ? Colors.white.withValues(alpha: 0.7)
-                          : Colors.red.withValues(alpha: 0.7),
+                    const Spacer(),
+                    IconButton(
+                      icon: Icon(
+                        Icons.delete_outline,
+                        size: 14,
+                        color: isActive
+                            ? Colors.white.withValues(alpha: 0.7)
+                            : Colors.red.withValues(alpha: 0.7),
+                      ),
+                      onPressed: () async {
+                        final confirmed = await showConfirmDialog(
+                          context: context,
+                          title: 'Delete Alias',
+                          message:
+                              'Delete alias "${alias.outputModelId}" for "${alias.inputModelId}"?',
+                        );
+                        if (confirmed) {
+                          ref.read(aliasesProvider.notifier).delete(alias.id);
+                        }
+                      },
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
                     ),
-                    onPressed: () async {
-                      final confirmed = await showConfirmDialog(
-                        context: context,
-                        title: 'Delete Alias',
-                        message:
-                            'Delete alias "${alias.outputModelId}" for "${alias.inputModelId}"?',
-                      );
-                      if (confirmed) {
-                        ref.read(aliasesProvider.notifier).delete(alias.id);
-                      }
-                    },
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            // Divider
-            Container(
-              height: 1,
-              margin: const EdgeInsets.symmetric(horizontal: 4),
-              color: colorScheme.outline.withValues(alpha: 0.15),
-            ),
-            // Body: format icons + model info
-            Expanded(
-              child: Padding(
+              // Divider
+              Container(
+                height: 1,
+                margin: const EdgeInsets.symmetric(horizontal: 4),
+                color: colorScheme.outline.withValues(alpha: 0.15),
+              ),
+              // Body: format icons + model info
+              Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 child: Row(
                   children: [
@@ -466,8 +475,8 @@ class _AliasOptionCard extends ConsumerWidget {
                   ],
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
