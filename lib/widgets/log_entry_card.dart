@@ -17,11 +17,14 @@ class LogEntryCard extends StatelessWidget {
   const LogEntryCard({required this.entry, super.key});
 
   /// Background color hint for a log entry based on HTTP status and error.
-  static Color rowColor(LogEntry entry) {
+  /// The default (normal) state follows the user's accent so the log
+  /// list visually matches the rest of the UI; error/warn states stay
+  /// fixed red/amber so they keep their meaning.
+  Color rowColor(BuildContext context, LogEntry entry) {
     if (entry.error != null) return Colors.red.withValues(alpha: 0.15);
     if (entry.status >= 500) return Colors.red.withValues(alpha: 0.1);
     if (entry.status >= 400) return Colors.amber.withValues(alpha: 0.1);
-    return Colors.green.withValues(alpha: 0.05);
+    return context.accent.withValues(alpha: 0.05);
   }
 
   @override
@@ -31,7 +34,7 @@ class LogEntryCard extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
-        color: rowColor(entry),
+        color: rowColor(context, entry),
         border: Border(
           bottom: BorderSide(
             color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),

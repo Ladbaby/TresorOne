@@ -69,7 +69,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   // Branding
-                  Image.asset('assets/images/logo_TresorOne.png', width: 72),
+                  Image.asset('assets/images/logo_TresorOne.png', width: 36),
                   const SizedBox(height: 8),
                   Text(
                     'Tresor One',

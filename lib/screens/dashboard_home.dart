@@ -3,21 +3,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme.dart';
-import '../../models/log_entry.dart';
 import '../../providers/connection_provider.dart';
 import '../../providers/downstream_provider.dart';
 import '../../providers/alias_provider.dart';
 import '../../providers/rule_provider.dart';
 import '../../providers/plugin_provider.dart';
 import '../../providers/log_provider.dart';
-import '../../widgets/empty_state.dart';
-import '../../widgets/http_status_badge.dart';
-import '../../widgets/method_badge.dart';
 
 /// Dashboard home overview screen.
 ///
-/// Displays system health metrics, quick action buttons,
-/// and recent log entries at a glance.
+/// Displays system health metrics, summary stats, and quick
+/// action buttons at a glance.
 class DashboardHome extends ConsumerStatefulWidget {
   const DashboardHome({super.key});
 
@@ -86,8 +82,6 @@ class _DashboardHomeState extends ConsumerState<DashboardHome> {
       avgLatency =
           entries.fold(0.0, (sum, e) => sum + e.duration) / entries.length;
     }
-
-    final recentEntries = entries.take(5).toList();
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
@@ -170,12 +164,6 @@ class _DashboardHomeState extends ConsumerState<DashboardHome> {
           _sectionTitle(context, 'Quick Actions'),
           const SizedBox(height: 12),
           _quickActions(context, ref),
-          const SizedBox(height: 24),
-
-          // Section: Recent Logs
-          _sectionTitle(context, 'Recent Logs'),
-          const SizedBox(height: 12),
-          _recentLogs(context, recentEntries, ref),
         ],
       ),
     );
@@ -298,181 +286,6 @@ class _DashboardHomeState extends ConsumerState<DashboardHome> {
         ),
       ],
     );
-  }
-
-  Widget _recentLogs(
-    BuildContext context,
-    List<LogEntry> entries,
-    WidgetRef ref,
-  ) {
-    if (entries.isEmpty) {
-      return const EmptyState(
-        title: 'No recent logs',
-        message: 'Logs will appear here when requests are processed',
-        icon: Icons.article_outlined,
-      );
-    }
-
-    return Card(
-      child: Column(
-        children: [
-          // Header row
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Row(
-                    children: [
-                      Text(
-                        'Time',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: Theme.of(
-                            context,
-                          ).colorScheme.onSurface.withValues(alpha: 0.6),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Text(
-                        'Method',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: Theme.of(
-                            context,
-                          ).colorScheme.onSurface.withValues(alpha: 0.6),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                SizedBox(
-                  width: 120,
-                  child: Text(
-                    'Path',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.onSurface.withValues(alpha: 0.6),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                SizedBox(
-                  width: 60,
-                  child: Text(
-                    'Status',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.onSurface.withValues(alpha: 0.6),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                SizedBox(
-                  width: 60,
-                  child: Text(
-                    'Duration',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.onSurface.withValues(alpha: 0.6),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const Divider(height: 1),
-          ...entries.map((entry) {
-            return Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              decoration: BoxDecoration(
-                color: _rowColor(entry),
-                border: Border(
-                  bottom: BorderSide(
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.outlineVariant.withValues(alpha: 0.3),
-                  ),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Row(
-                      children: [
-                        Text(
-                          _formatTime(entry.timestamp),
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(fontFamily: 'Consolas'),
-                        ),
-                        const SizedBox(width: 12),
-                        MethodBadge(method: entry.method),
-                      ],
-                    ),
-                  ),
-                  SizedBox(
-                    width: 120,
-                    child: Text(
-                      entry.path,
-                      style: Theme.of(context).textTheme.bodySmall,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  SizedBox(
-                    width: 60,
-                    child: HttpStatusBadge(status: entry.status),
-                  ),
-                  const SizedBox(width: 8),
-                  SizedBox(
-                    width: 60,
-                    child: Text(
-                      _formatDuration(entry.duration),
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        fontFamily: 'Consolas',
-                        color: entry.duration > 1.0 ? Colors.orange : null,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          }),
-          // View all logs button
-          Padding(
-            padding: const EdgeInsets.all(8),
-            child: TextButton(
-              onPressed: () => context.go('/logs'),
-              child: Text(
-                'View all logs',
-                style: TextStyle(color: context.accent),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Color _rowColor(LogEntry entry) {
-    if (entry.error != null) return Colors.red.withValues(alpha: 0.1);
-    if (entry.status >= 500) return Colors.red.withValues(alpha: 0.08);
-    if (entry.status >= 400) return Colors.amber.withValues(alpha: 0.08);
-    return Colors.green.withValues(alpha: 0.04);
-  }
-
-  String _formatTime(DateTime timestamp) {
-    final local = timestamp.toLocal();
-    return '${local.hour.toString().padLeft(2, '0')}:'
-        '${local.minute.toString().padLeft(2, '0')}:'
-        '${local.second.toString().padLeft(2, '0')}';
   }
 
   String _formatDuration(double seconds) {
