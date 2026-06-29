@@ -6,16 +6,22 @@ import 'package:flutter_slidable/flutter_slidable.dart';
 import '../../core/theme.dart';
 import '../../models/alias.dart';
 import '../../providers/alias_provider.dart';
+import '../../providers/alias_view_style_provider.dart';
 import '../../widgets/api_format_icons.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/help_icon.dart';
+import 'alias_list_view.dart';
 
-/// Phase 3 — Aliases Tab View.
+/// Phase 3 — Aliases screen with Tab and List view modes.
 ///
-/// Proxy-group tab style (inspired by FlClash): horizontally scrollable tabs
-/// at the top, one per alias group. Below the tabs, a GridView of alias option
-/// cards for the selected group. Tapping an inactive option hot-switches to it.
+/// Tab mode: horizontally scrollable tabs at the top, one per alias group.
+/// Below the tabs, a GridView of alias option cards for the selected group.
+///
+/// List mode: all groups rendered as expandable/collapsible sections in a
+/// single scrollable list. Tapping a group header toggles its alias options.
+///
+/// The view mode preference is persisted via shared_preferences.
 class AliasListScreen extends ConsumerStatefulWidget {
   const AliasListScreen({super.key});
 
@@ -32,7 +38,10 @@ class _AliasListScreenState extends ConsumerState<AliasListScreen>
   @override
   void initState() {
     super.initState();
-    Future.microtask(() => ref.read(aliasesProvider.notifier).refresh());
+    Future.microtask(() {
+      ref.read(aliasesProvider.notifier).refresh();
+      ref.read(aliasViewStyleSettingProvider.notifier).loadPersisted();
+    });
   }
 
   @override
@@ -89,6 +98,7 @@ class _AliasListScreenState extends ConsumerState<AliasListScreen>
   @override
   Widget build(BuildContext context) {
     final groupsAsync = ref.watch(aliasesProvider);
+    final viewStyle = ref.watch(aliasViewStyleSettingProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -109,29 +119,39 @@ class _AliasListScreenState extends ConsumerState<AliasListScreen>
           ],
         ),
         actions: [
-          // Group actions dropdown (context-sensitive to selected tab)
-          ValueListenableBuilder(
-            valueListenable: _hasMoreButtonNotifier,
-            builder: (_, _, child) {
-              return Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (_tabController != null && _prevGroups.isNotEmpty) ...[
-                    _GroupActionsMenu(
-                      group: _prevGroups[_tabController!.index],
-                    ),
-                    const SizedBox(width: 4),
-                  ],
-                  child!,
-                ],
-              );
-            },
-            child: IconButton(
-              icon: const Icon(Icons.refresh),
-              tooltip: 'Refresh',
-              onPressed: () => ref.read(aliasesProvider.notifier).refresh(),
-            ),
+          // Settings menu (mode switch + refresh)
+          _AliasSettingsMenu(
+            viewStyle: viewStyle,
+            onStyleChanged: (style) =>
+                ref.read(aliasViewStyleSettingProvider.notifier).setStyle(style),
+            onRefresh: () =>
+                ref.read(aliasesProvider.notifier).refresh(),
           ),
+          // Group actions dropdown (tab mode only, context-sensitive)
+          if (viewStyle == AliasViewStyle.tab)
+            ValueListenableBuilder(
+              valueListenable: _hasMoreButtonNotifier,
+              builder: (_, _, child) {
+                return Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_tabController != null && _prevGroups.isNotEmpty) ...[
+                      _GroupActionsMenu(
+                        group: _prevGroups[_tabController!.index],
+                      ),
+                      const SizedBox(width: 4),
+                    ],
+                    child!,
+                  ],
+                );
+              },
+              child: IconButton(
+                icon: const Icon(Icons.refresh),
+                tooltip: 'Refresh',
+                onPressed: () =>
+                    ref.read(aliasesProvider.notifier).refresh(),
+              ),
+            ),
         ],
       ),
       body: groupsAsync.when(
@@ -142,33 +162,48 @@ class _AliasListScreenState extends ConsumerState<AliasListScreen>
           icon: Icons.error_outline,
         ),
         data: (groups) {
-          // Update TabController when groups change
-          if (!listEquals(_prevGroups, groups)) {
-            final prevIndex = _tabController?.index ?? 0;
-            final prevNames = _prevGroups.map((g) => g.inputModelId).toList();
-            final currentNames = groups.map((g) => g.inputModelId).toList();
-            // Try to preserve the selected tab if the group still exists
-            int newIndex = 0;
-            if (_tabController != null && prevNames.isNotEmpty) {
-              newIndex = currentNames.indexOf(prevNames[prevIndex]);
-              if (newIndex < 0) newIndex = 0;
+          if (viewStyle == AliasViewStyle.tab) {
+            // Update TabController when groups change
+            if (!listEquals(_prevGroups, groups)) {
+              final prevIndex = _tabController?.index ?? 0;
+              final prevNames =
+                  _prevGroups.map((g) => g.inputModelId).toList();
+              final currentNames =
+                  groups.map((g) => g.inputModelId).toList();
+              int newIndex = 0;
+              if (_tabController != null && prevNames.isNotEmpty) {
+                newIndex = currentNames.indexOf(prevNames[prevIndex]);
+                if (newIndex < 0) newIndex = 0;
+              }
+              _updateTabController(groups.length, newIndex);
+              _prevGroups = groups;
             }
-            _updateTabController(groups.length, newIndex);
-            _prevGroups = groups;
-          }
 
-          if (groups.isEmpty) {
+            if (groups.isEmpty) {
+              _destroyTabController();
+              _prevGroups = [];
+              return const EmptyState(
+                title: 'No aliases yet',
+                message:
+                    'Create your first alias group to map input models to downstream providers.',
+                icon: Icons.label_outline,
+              );
+            }
+
+            return _buildTabView(context, groups);
+          } else {
+            // List mode
             _destroyTabController();
             _prevGroups = [];
-            return const EmptyState(
-              title: 'No aliases yet',
-              message:
-                  'Create your first alias group to map input models to downstream providers.',
-              icon: Icons.label_outline,
-            );
+            return groups.isEmpty
+                ? const EmptyState(
+                    title: 'No aliases yet',
+                    message:
+                        'Create your first alias group to map input models to downstream providers.',
+                    icon: Icons.label_outline,
+                  )
+                : AliasListView(groups: groups);
           }
-
-          return _buildTabView(context, groups);
         },
       ),
       floatingActionButton: FloatingActionButton(
@@ -221,7 +256,8 @@ class _AliasListScreenState extends ConsumerState<AliasListScreen>
                         ),
                     ],
                   ),
-                  if (hasMore) Positioned(right: 0, child: child!),
+                  if (hasMore)
+                    Positioned(right: 0, child: child!),
                 ],
               );
             },
@@ -250,7 +286,82 @@ class _AliasListScreenState extends ConsumerState<AliasListScreen>
   }
 }
 
-/// Context-sensitive group actions in the AppBar.
+/// Settings menu in the AppBar: mode switch + refresh.
+class _AliasSettingsMenu extends ConsumerWidget {
+  final AliasViewStyle viewStyle;
+  final void Function(AliasViewStyle) onStyleChanged;
+  final VoidCallback onRefresh;
+
+  const _AliasSettingsMenu({
+    required this.viewStyle,
+    required this.onStyleChanged,
+    required this.onRefresh,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return PopupMenuButton<String>(
+      icon: const Icon(Icons.settings),
+      tooltip: 'Settings',
+      itemBuilder: (_) => [
+        PopupMenuItem(
+          value: 'tab',
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.view_carousel_outlined, size: 20),
+              const SizedBox(width: 8),
+              const Text('Tab'),
+              if (viewStyle == AliasViewStyle.tab) ...[
+                const SizedBox(width: 6),
+                Icon(Icons.check_circle, size: 18, color: context.accent),
+              ],
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: 'list',
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.view_list_outlined, size: 20),
+              const SizedBox(width: 8),
+              const Text('List'),
+              if (viewStyle == AliasViewStyle.list) ...[
+                const SizedBox(width: 6),
+                Icon(Icons.check_circle, size: 18, color: context.accent),
+              ],
+            ],
+          ),
+        ),
+        const PopupMenuDivider(),
+        const PopupMenuItem(
+          value: 'refresh',
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.refresh, size: 20),
+              SizedBox(width: 8),
+              Text('Refresh'),
+            ],
+          ),
+        ),
+      ],
+      onSelected: (value) {
+        switch (value) {
+          case 'tab':
+            onStyleChanged(AliasViewStyle.tab);
+          case 'list':
+            onStyleChanged(AliasViewStyle.list);
+          case 'refresh':
+            onRefresh();
+        }
+      },
+    );
+  }
+}
+
+/// Context-sensitive group actions in the AppBar (tab mode only).
 class _GroupActionsMenu extends ConsumerWidget {
   final AliasGroup group;
 
@@ -280,7 +391,10 @@ class _GroupActionsMenu extends ConsumerWidget {
             children: [
               const Icon(Icons.delete_outline, size: 20, color: Colors.red),
               const SizedBox(width: 8),
-              const Text('Delete group', style: TextStyle(color: Colors.red)),
+              const Text(
+                'Delete group',
+                style: TextStyle(color: Colors.red),
+              ),
             ],
           ),
         ),
@@ -304,7 +418,6 @@ class _GroupActionsMenu extends ConsumerWidget {
         } else if (value == 'delete_group') {
           _handleDeleteGroup(context, ref);
         } else if (value == 'reorder') {
-          // Handled by the parent screen's _showMoreMenu
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text('Use the "All groups" menu to reorder'),
@@ -316,7 +429,10 @@ class _GroupActionsMenu extends ConsumerWidget {
     );
   }
 
-  Future<void> _handleDeleteGroup(BuildContext context, WidgetRef ref) async {
+  Future<void> _handleDeleteGroup(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
     final confirmed = await showConfirmDialog(
       context: context,
       title: 'Delete Group',
@@ -325,7 +441,9 @@ class _GroupActionsMenu extends ConsumerWidget {
       confirmText: 'Delete Group',
     );
     if (confirmed) {
-      await ref.read(aliasesProvider.notifier).deleteGroup(group.inputModelId);
+      await ref
+          .read(aliasesProvider.notifier)
+          .deleteGroup(group.inputModelId);
     }
   }
 }
@@ -514,13 +632,12 @@ class _GroupListTile extends StatelessWidget {
   }
 }
 
-/// A single group's GridView of alias option cards.
+/// A single group's GridView of alias option cards (tab mode).
 class _AliasGroupView extends ConsumerWidget {
   final AliasGroup group;
 
   const _AliasGroupView({super.key, required this.group});
 
-  /// Determine grid columns based on available width.
   int _columnsFor(double width) {
     if (width >= 1000) return 4;
     if (width >= 600) return 3;
@@ -543,17 +660,19 @@ class _AliasGroupView extends ConsumerWidget {
             Text(
               'No options in this group',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(
-                  context,
-                ).colorScheme.onSurface.withValues(alpha: 0.6),
-              ),
+                    color: Theme.of(context)
+                        .colorScheme
+                        .onSurface
+                        .withValues(alpha: 0.6),
+                  ),
             ),
             const SizedBox(height: 8),
             TextButton.icon(
               icon: const Icon(Icons.add_circle_outline, size: 18),
               label: const Text('Add option'),
               onPressed: () {
-                final encoded = Uri.encodeQueryComponent(group.inputModelId);
+                final encoded =
+                    Uri.encodeQueryComponent(group.inputModelId);
                 context.push('/aliases/new?inputModel=$encoded');
               },
               style: TextButton.styleFrom(foregroundColor: context.accent),
@@ -722,12 +841,12 @@ class _AliasOptionCard extends ConsumerWidget {
                             alias.outputModelId,
                             style: Theme.of(context).textTheme.labelSmall
                                 ?.copyWith(
-                                  fontFamily: 'Consolas',
-                                  fontWeight: FontWeight.w700,
-                                  color: isActive
-                                      ? Colors.white
-                                      : colorScheme.onSurface,
-                                ),
+                              fontFamily: 'Consolas',
+                              fontWeight: FontWeight.w700,
+                              color: isActive
+                                  ? Colors.white
+                                  : colorScheme.onSurface,
+                            ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -735,12 +854,11 @@ class _AliasOptionCard extends ConsumerWidget {
                             alias.downstreamName ?? alias.downstreamId,
                             style: Theme.of(context).textTheme.labelSmall
                                 ?.copyWith(
-                                  color: isActive
-                                      ? Colors.white.withValues(alpha: 0.75)
-                                      : colorScheme.onSurface.withValues(
-                                          alpha: 0.5,
-                                        ),
-                                ),
+                              color: isActive
+                                  ? Colors.white.withValues(alpha: 0.75)
+                                  : colorScheme.onSurface
+                                      .withValues(alpha: 0.5),
+                            ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
