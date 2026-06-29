@@ -7,6 +7,7 @@ import '../../models/alias.dart';
 import '../../models/downstream.dart';
 import '../../providers/alias_provider.dart';
 import '../../providers/downstream_provider.dart';
+import '../../widgets/api_format_icons.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/section_header.dart';
 
@@ -466,61 +467,99 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: modelIds.map((id) {
-            final isSelected = id == value;
-            return InkWell(
-              borderRadius: BorderRadius.circular(8),
-              onTap: () {
-                setState(() => _selectedOutputModelId = id);
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? context.accent.withValues(alpha: 0.12)
-                      : theme.colorScheme.surfaceContainerHighest.withValues(
-                          alpha: 0.3,
-                        ),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: isSelected
-                        ? context.accent
-                        : theme.colorScheme.outline.withValues(alpha: 0.2),
-                    width: isSelected ? 1.5 : 1,
+        LayoutBuilder(
+          builder: (context, constraints) {
+            // Cap each card to roughly half the available width so two
+            // cards fit side-by-side on most form layouts.
+            final maxCardWidth = (constraints.maxWidth - 8) / 2;
+            return Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: modelIds.map((id) {
+                final isSelected = id == value;
+                return ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minWidth: 220,
+                    maxWidth: maxCardWidth,
                   ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.model_training_outlined,
-                      size: 16,
-                      color: isSelected
-                          ? context.accent
-                          : theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      id,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontFamily: 'Consolas',
-                        fontWeight: isSelected
-                            ? FontWeight.w600
-                            : FontWeight.normal,
-                        color: isSelected ? context.accent : null,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () {
+                      setState(() => _selectedOutputModelId = id);
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? context.accent
+                            : theme.colorScheme.surfaceContainerHighest
+                                  .withValues(alpha: 0.3),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: isSelected
+                              ? context.accent
+                              : theme.colorScheme.outline.withValues(
+                                  alpha: 0.2,
+                                ),
+                          width: isSelected ? 1.5 : 1,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          if (selected!.apiFormats.isNotEmpty) ...[
+                            // Tinted icon background stays legible on both
+                            // the active (accent-filled) and inactive
+                            // (neutral) cards.
+                            ApiFormatIcons(
+                              formats: selected.apiFormats,
+                              size: 22,
+                              spacing: 0,
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  id,
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontFamily: 'Consolas',
+                                    fontWeight: FontWeight.w700,
+                                    color: isSelected
+                                        ? Colors.white
+                                        : theme.colorScheme.onSurface,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  selected.name,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: isSelected
+                                        ? Colors.white.withValues(alpha: 0.85)
+                                        : theme.colorScheme.onSurface
+                                              .withValues(alpha: 0.6),
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
-                ),
-              ),
+                  ),
+                );
+              }).toList(),
             );
-          }).toList(),
+          },
         ),
         // Hidden FormField mirrors _selectedOutputModelId so the
         // surrounding Form can still validate this field on save.
