@@ -158,67 +158,68 @@ Widget _buildSidebar(
     width: 240,
     child: Container(
       color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.15),
-      child: Column(
-        children: [
-          KnownRemotesHeader(),
-          const Divider(height: 1),
-          Expanded(
-            child: ListView(
-              children: DashboardTab.values.map((tab) {
-                final index = DashboardTab.values.indexOf(tab);
-                final isSelected = index == currentIndex;
+      child: Material(
+        color: Colors.transparent,
+        child: Column(
+          children: [
+            KnownRemotesHeader(),
+            const Divider(height: 1),
+            Expanded(
+              child: ListView(
+                children: DashboardTab.values.map((tab) {
+                  final index = DashboardTab.values.indexOf(tab);
+                  final isSelected = index == currentIndex;
 
-                return Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 1,
-                  ),
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(
                       horizontal: 4,
                       vertical: 1,
                     ),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? context.accent.withValues(alpha: 0.12)
-                          : null,
+                    child: ClipRRect(
                       borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: ListTile(
-                      leading: Icon(
-                        tab.icon,
-                        color: isSelected
-                            ? context.accent
-                            : theme.colorScheme.onSurface.withValues(
-                                alpha: 0.6,
-                              ),
-                        size: 22,
-                      ),
-                      title: Text(
-                        tab.label,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: isSelected
-                              ? FontWeight.w600
-                              : FontWeight.normal,
+                      child: ListTile(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        selected: isSelected,
+                        tileColor: isSelected
+                            ? context.accent.withValues(alpha: 0.12)
+                            : null,
+                        leading: Icon(
+                          tab.icon,
                           color: isSelected
                               ? context.accent
-                              : theme.colorScheme.onSurface,
+                              : theme.colorScheme.onSurface.withValues(
+                                  alpha: 0.6,
+                                ),
+                          size: 22,
                         ),
+                        title: Text(
+                          tab.label,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: isSelected
+                                ? FontWeight.w600
+                                : FontWeight.normal,
+                            color: isSelected
+                                ? context.accent
+                                : theme.colorScheme.onSurface,
+                          ),
+                        ),
+                        onTap: () {
+                          navigationShell?.goBranch(index);
+                        },
+                        horizontalTitleGap: 12,
+                        minTileHeight: 44,
                       ),
-                      onTap: () {
-                        navigationShell?.goBranch(index);
-                      },
-                      horizontalTitleGap: 12,
-                      minTileHeight: 44,
                     ),
-                  ),
-                );
-              }).toList(),
+                  );
+                }).toList(),
+              ),
             ),
-          ),
-          const Divider(height: 1),
-          _buildModeToggle(context, ref, connection, localMode),
-        ],
+            const Divider(height: 1),
+            _buildModeToggle(context, ref, connection, localMode),
+          ],
+        ),
       ),
     ),
   );
