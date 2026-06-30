@@ -25,41 +25,27 @@ class AliasListView extends ConsumerStatefulWidget {
 }
 
 class _AliasListViewState extends ConsumerState<AliasListView> {
-  final _controller = ScrollController();
-  final _expandedGroups = <String>{};
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+  // All groups expanded by default. Keys are inputModelId. A group is only
+  // present in this set when the user has explicitly collapsed it.
+  final _collapsedGroups = <String>{};
 
   void _toggleGroup(String inputModelId) {
     setState(() {
-      if (_expandedGroups.contains(inputModelId)) {
-        _expandedGroups.remove(inputModelId);
+      if (_collapsedGroups.contains(inputModelId)) {
+        _collapsedGroups.remove(inputModelId);
       } else {
-        _expandedGroups.add(inputModelId);
-        // Auto-scroll to make the expanded content visible
-        _scrollToGroup(inputModelId);
+        _collapsedGroups.add(inputModelId);
       }
     });
   }
 
-  void _scrollToGroup(String inputModelId) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_controller.hasClients) return;
-      final targetKey = GlobalObjectKey<_AliasGroupSectionState>(inputModelId);
-      final target = targetKey.currentContext;
-      if (target == null) return;
-
-      Scrollable.ensureVisible(
-        target,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeInOut,
-        alignment: 0.2,
-      );
-    });
+  void _onReorder(int oldIndex, int newIndex) {
+    // [onReorderItem] already adjusts [newIndex] for us when moving an
+    // item downward, so the index is the desired insertion slot directly.
+    final ids = widget.groups.map((g) => g.inputModelId).toList();
+    final id = ids.removeAt(oldIndex);
+    ids.insert(newIndex, id);
+    ref.read(aliasesProvider.notifier).reorderGroups(ids);
   }
 
   @override
@@ -73,16 +59,19 @@ class _AliasListViewState extends ConsumerState<AliasListView> {
       );
     }
 
-    return ListView.builder(
-      controller: _controller,
+    return ReorderableListView.builder(
       padding: const EdgeInsets.only(bottom: 80),
+      buildDefaultDragHandles: false,
+      onReorderItem: _onReorder,
       itemCount: widget.groups.length,
       itemBuilder: (context, index) {
         final group = widget.groups[index];
+        final isExpanded = !_collapsedGroups.contains(group.inputModelId);
         return _AliasGroupSection(
-          key: GlobalObjectKey(group.inputModelId),
+          key: ValueKey(group.inputModelId),
           group: group,
-          isExpanded: _expandedGroups.contains(group.inputModelId),
+          index: index,
+          isExpanded: isExpanded,
           onToggle: () => _toggleGroup(group.inputModelId),
         );
       },
@@ -93,12 +82,14 @@ class _AliasListViewState extends ConsumerState<AliasListView> {
 /// A single group section: header + expandable option grid.
 class _AliasGroupSection extends ConsumerStatefulWidget {
   final AliasGroup group;
+  final int index;
   final bool isExpanded;
   final VoidCallback onToggle;
 
   const _AliasGroupSection({
     super.key,
     required this.group,
+    required this.index,
     required this.isExpanded,
     required this.onToggle,
   });
@@ -271,6 +262,22 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
                   tooltip: 'Delete group',
                   padding: const EdgeInsets.all(4),
                 ),
+                // Drag handle — long-press to reorder groups. The handle
+                // only intercepts gestures that start on the icon, so the
+                // header's tap-to-toggle behavior is preserved.
+                ReorderableDragStartListener(
+                  index: widget.index,
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Icon(
+                      Icons.drag_handle,
+                      size: 18,
+                      color: theme.colorScheme.onSurface.withValues(
+                        alpha: 0.45,
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -295,7 +302,7 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
   }
 }
 
-/// Chevron icon that rotates to indicate expand/collapse state.
+/// Chevron icon: points down when expanded, up when collapsed.
 class _ChevronIcon extends StatelessWidget {
   final bool isExpanded;
 
@@ -303,9 +310,10 @@ class _ChevronIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Transform.rotate(
-      angle: isExpanded ? 3.14159 / 2 : 0,
-      child: Icon(Icons.expand_more, size: 20, color: context.accent),
+    return Icon(
+      isExpanded ? Icons.expand_more : Icons.expand_less,
+      size: 20,
+      color: context.accent,
     );
   }
 }
