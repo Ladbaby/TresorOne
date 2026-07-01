@@ -8,18 +8,27 @@ import '../../core/theme.dart';
 
 import '../../widgets/api_format_icons.dart';
 import '../../widgets/help_icon.dart';
+import '../../widgets/model_icon.dart';
 import '../../widgets/section_header.dart';
 import '../../models/downstream.dart';
 import '../../providers/api_client_provider.dart';
 import '../../providers/downstream_provider.dart';
 import '../../services/downstream_service.dart';
 
-/// Phase 2 — Downstream Create/Edit screen.
+/// Phase 2 — Downstream Create/Edit screen with tabbed sections.
 ///
-/// Form for creating or editing a downstream LLM provider configuration.
-/// Supports URL validation, API format selection, and model ID management
-/// via chips. The downstream ID is auto-generated and never shown to the
-/// user. A "Fetch from provider" button discovers available model IDs by
+/// Form is split into three tabs mirroring the upstream Cherry Studio
+/// downstream editor:
+///   - **General**: name, base URL, API key
+///   - **Models**: output_model_ids + fetch from provider
+///   - **API**: which API formats are enabled
+///
+/// Tab state lives in this widget so deep-links to a specific tab
+/// aren't required; the default tab is always General when creating,
+/// and the last-edited tab when modifying.
+///
+/// The downstream ID is auto-generated and never shown to the user.
+/// A "Fetch from provider" button discovers available model IDs by
 /// calling the provider's /models endpoint via the Tresor daemon.
 class DownstreamFormScreen extends ConsumerStatefulWidget {
   /// The downstream to edit, or null for a new downstream.
@@ -50,6 +59,12 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
   bool _isLoading = false;
   bool _isFetchingModels = false;
   bool _isApiKeyVisible = false;
+
+  /// Tabs for the form. Drives which section of the form is visible.
+  /// Persisted in widget state for the lifetime of the screen only —
+  /// the user picks where to start editing and that choice follows
+  /// them through Save / Cancel.
+  _FormTab _activeTab = _FormTab.general;
 
   /// Selected API formats
   final Set<String> _selectedFormats = {};
@@ -117,264 +132,331 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
       ),
       body: Form(
         key: _formKey,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Name
-              TextFormField(
-                controller: _nameController,
-                decoration: const InputDecoration(
-                  labelText: 'Name',
-                  border: OutlineInputBorder(),
-                  prefixIcon: Icon(Icons.label_outline),
-                  hintText: 'e.g. OpenAI, Anthropic, Local LLM',
-                ),
-                textCapitalization: TextCapitalization.words,
-                validator: (v) {
-                  if (v == null || v.trim().isEmpty) {
-                    return 'Name is required';
-                  }
-                  if (v.trim().length < 2) {
-                    return 'Name must be at least 2 characters';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 16),
-
-              // Base URL
-              TextFormField(
-                controller: _baseUrlController,
-                decoration: InputDecoration(
-                  labelText: 'Base URL',
-                  border: const OutlineInputBorder(),
-                  prefixIcon: const Icon(Icons.language_outlined),
-                  hintText: 'https://api.openai.com',
-                  suffixIcon: Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: HelpIcon(
-                      message:
-                          "Endpoint of the provider's API. Must include "
-                          'the path',
-                    ),
-                  ),
-                ),
-                keyboardType: TextInputType.url,
-                validator: (v) {
-                  if (v == null || v.trim().isEmpty) {
-                    return 'Base URL is required';
-                  }
-                  if (Uri.tryParse(v.trim())?.hasScheme != true) {
-                    return 'Must be a valid URL (include http:// or https://)';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 16),
-
-              // API Key
-              TextFormField(
-                controller: _apiKeyController,
-                obscureText: !_isApiKeyVisible,
-                onChanged: (_) {
-                  if (_apiKeyIsMasked) {
-                    _apiKeyIsMasked = false;
-                  }
-                },
-                decoration: InputDecoration(
-                  labelText: 'API Key',
-                  border: const OutlineInputBorder(),
-                  prefixIcon: const Icon(Icons.key_outlined),
-                  hintText: isNew
-                      ? 'Optional'
-                      : (_apiKeyIsMasked
-                            ? 'Enter a new key to replace the existing one'
-                            : 'Optional'),
-                  helperText: !isNew && _apiKeyIsMasked
-                      ? 'The current key is hidden by the server. Leave blank to keep it.'
-                      : null,
-                  suffixIcon: IconButton(
-                    icon: Icon(
-                      _isApiKeyVisible
-                          ? Icons.visibility_outlined
-                          : Icons.visibility_off_outlined,
-                    ),
-                    onPressed: () =>
-                        setState(() => _isApiKeyVisible = !_isApiKeyVisible),
-                    tooltip: _isApiKeyVisible ? 'Hide key' : 'Show key',
-                  ),
-                ),
-              ),
-              const SizedBox(height: 24),
-
-              // API Formats — multi-select chips
-              SectionHeader(
-                title: 'API Formats',
-                subtitle: 'Select one or more compatible API formats',
-                tooltip:
-                    "Which protocols this provider accepts. (e.g., "
-                    "Claude Code uses 'Anthropic', Codex uses 'OpenAI "
-                    "Responses', and llama.cpp accepts both 'OpenAI' and "
-                    "'Anthropic'.)",
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: _formatOptions.map((option) {
-                  final format = option.id;
-                  final isSelected = _selectedFormats.contains(format);
-                  return FilterChip(
-                    showCheckmark: false,
-                    avatar: ApiFormatIcons(
-                      formats: [format],
-                      size: 18,
-                      spacing: 0,
-                    ),
-                    label: Text(option.label),
-                    labelStyle: Theme.of(context).textTheme.bodyMedium
-                        ?.copyWith(
-                          color: isSelected
-                              ? Colors.white
-                              : theme.colorScheme.onSurface,
-                          fontWeight: FontWeight.w600,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Provider chip header so users always see which
+            // downstream they're editing.
+            if (!isNew)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+                child: Row(
+                  children: [
+                    ModelIcon(modelId: _nameController.text, size: 28),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        _nameController.text.isEmpty
+                            ? '(unnamed)'
+                            : _nameController.text,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
                         ),
-                    selected: isSelected,
-                    selectedColor: context.accent,
-                    backgroundColor: theme.colorScheme.surface,
-                    side: BorderSide(
-                      color: isSelected
-                          ? context.accent
-                          : theme.colorScheme.outline,
-                    ),
-                    onSelected: (selected) {
-                      setState(() {
-                        if (selected) {
-                          _selectedFormats.add(format);
-                        } else {
-                          _selectedFormats.remove(format);
-                        }
-                      });
-                    },
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 24),
-
-              // Output Model IDs — chips with add/remove + fetch button
-              SectionHeader(
-                title: 'Output Model IDs',
-                subtitle: 'Models exposed by this downstream',
-                tooltip:
-                    "Models client apps can access from this provider. "
-                    "Add IDs manually or use 'Fetch from Provider' "
-                    "button (appears after filling out provider's "
-                    "information in above fields).",
-              ),
-              const SizedBox(height: 8),
-
-              // Existing model chips
-              if (_modelIds.isNotEmpty)
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: _modelIds.asMap().entries.map((entry) {
-                    final idx = entry.key;
-                    final modelId = entry.value;
-                    return Chip(
-                      label: Text(modelId),
-                      deleteIcon: const Icon(Icons.close, size: 16),
-                      onDeleted: () {
-                        setState(() => _modelIds.removeAt(idx));
-                      },
-                    );
-                  }).toList(),
-                ),
-
-              // Add new model ID
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextFormField(
-                      controller: _modelIdController,
-                      decoration: const InputDecoration(
-                        labelText: 'Add model ID',
-                        border: OutlineInputBorder(),
-                        hintText: 'e.g. gpt-4, claude-3-opus',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      onFieldSubmitted: (_) => _addModelId(),
                     ),
+                  ],
+                ),
+              ),
+            // Tab bar — mirrors Cherry Studio's downstream editor
+            // (General / Models / API).
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: SegmentedButton<_FormTab>(
+                segments: const [
+                  ButtonSegment(
+                    value: _FormTab.general,
+                    icon: Icon(Icons.tune, size: 16),
+                    label: Text('General'),
                   ),
-                  const SizedBox(width: 8),
-                  FilledButton(
-                    onPressed: _addModelId,
-                    child: const Text('Add'),
+                  ButtonSegment(
+                    value: _FormTab.models,
+                    icon: Icon(Icons.model_training_outlined, size: 16),
+                    label: Text('Models'),
+                  ),
+                  ButtonSegment(
+                    value: _FormTab.api,
+                    icon: Icon(Icons.api, size: 16),
+                    label: Text('API'),
                   ),
                 ],
+                selected: {_activeTab},
+                onSelectionChanged: (sel) {
+                  setState(() => _activeTab = sel.first);
+                },
               ),
-              const SizedBox(height: 12),
-              // Fetch models from the provider's /models endpoint.
-              // The button probes the upstream once and merges the result
-              // into the chips above. Disabled while no API key is set.
-              OutlinedButton.icon(
-                onPressed: _isFetchingModels ? null : _fetchFromProvider,
-                icon: _isFetchingModels
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.cloud_download_outlined, size: 18),
-                label: Text(
-                  _isFetchingModels
-                      ? 'Fetching models…'
-                      : 'Fetch from provider',
-                ),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: context.accent,
-                  side: BorderSide(
-                    color: context.accent.withValues(alpha: 0.5),
-                  ),
-                ),
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: switch (_activeTab) {
+                  _FormTab.general => _buildGeneralTab(isNew, theme),
+                  _FormTab.models => _buildModelsTab(theme),
+                  _FormTab.api => _buildApiTab(theme),
+                },
               ),
-              const SizedBox(height: 32),
+            ),
+            // Action buttons live outside the scrollable form body
+            // so they're always reachable.
+            _buildActionRow(isNew),
+          ],
+        ),
+      ),
+    );
+  }
 
-              // Action buttons
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: _isLoading ? null : () => context.pop(),
-                      child: const Text('Cancel'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: _isLoading ? null : _save,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: context.accent,
-                      ),
-                      child: _isLoading
-                          ? const SizedBox(
-                              height: 20,
-                              width: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : Text(isNew ? 'Create' : 'Save'),
-                    ),
-                  ),
-                ],
+  // ---- General tab -----------------------------------------------------
+
+  Widget _buildGeneralTab(bool isNew, ThemeData theme) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextFormField(
+          controller: _nameController,
+          decoration: const InputDecoration(
+            labelText: 'Name',
+            border: OutlineInputBorder(),
+            prefixIcon: Icon(Icons.label_outline),
+            hintText: 'e.g. OpenAI, Anthropic, Local LLM',
+          ),
+          textCapitalization: TextCapitalization.words,
+          validator: (v) {
+            if (v == null || v.trim().isEmpty) {
+              return 'Name is required';
+            }
+            if (v.trim().length < 2) {
+              return 'Name must be at least 2 characters';
+            }
+            return null;
+          },
+        ),
+        const SizedBox(height: 16),
+        TextFormField(
+          controller: _baseUrlController,
+          decoration: InputDecoration(
+            labelText: 'Base URL',
+            border: const OutlineInputBorder(),
+            prefixIcon: const Icon(Icons.language_outlined),
+            hintText: 'https://api.openai.com',
+            suffixIcon: Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: HelpIcon(
+                message:
+                    "Endpoint of the provider's API. Must include the path.",
               ),
-            ],
+            ),
+          ),
+          keyboardType: TextInputType.url,
+          validator: (v) {
+            if (v == null || v.trim().isEmpty) {
+              return 'Base URL is required';
+            }
+            if (Uri.tryParse(v.trim())?.hasScheme != true) {
+              return 'Must be a valid URL (include http:// or https://)';
+            }
+            return null;
+          },
+        ),
+        const SizedBox(height: 16),
+        TextFormField(
+          controller: _apiKeyController,
+          obscureText: !_isApiKeyVisible,
+          onChanged: (_) {
+            if (_apiKeyIsMasked) {
+              _apiKeyIsMasked = false;
+            }
+          },
+          decoration: InputDecoration(
+            labelText: 'API Key',
+            border: const OutlineInputBorder(),
+            prefixIcon: const Icon(Icons.key_outlined),
+            hintText: isNew
+                ? 'Optional'
+                : (_apiKeyIsMasked
+                      ? 'Enter a new key to replace the existing one'
+                      : 'Optional'),
+            helperText: !isNew && _apiKeyIsMasked
+                ? 'The current key is hidden by the server. Leave blank to keep it.'
+                : null,
+            suffixIcon: IconButton(
+              icon: Icon(
+                _isApiKeyVisible
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
+              ),
+              onPressed: () =>
+                  setState(() => _isApiKeyVisible = !_isApiKeyVisible),
+              tooltip: _isApiKeyVisible ? 'Hide key' : 'Show key',
+            ),
           ),
         ),
+      ],
+    );
+  }
+
+  // ---- Models tab ------------------------------------------------------
+
+  Widget _buildModelsTab(ThemeData theme) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHeader(
+          title: 'Output Model IDs',
+          subtitle: 'Models exposed by this downstream',
+          tooltip:
+              "Models client apps can access from this provider. Add IDs "
+              "manually or use 'Fetch from Provider' button.",
+        ),
+        const SizedBox(height: 8),
+        if (_modelIds.isNotEmpty)
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: _modelIds.asMap().entries.map((entry) {
+              final idx = entry.key;
+              final modelId = entry.value;
+              return Chip(
+                avatar: ModelIcon(modelId: modelId, size: 16),
+                label: Text(modelId),
+                deleteIcon: const Icon(Icons.close, size: 16),
+                onDeleted: () {
+                  setState(() => _modelIds.removeAt(idx));
+                },
+              );
+            }).toList(),
+          ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: TextFormField(
+                controller: _modelIdController,
+                decoration: const InputDecoration(
+                  labelText: 'Add model ID',
+                  border: OutlineInputBorder(),
+                  hintText: 'e.g. gpt-4, claude-3-opus',
+                ),
+                onFieldSubmitted: (_) => _addModelId(),
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilledButton(onPressed: _addModelId, child: const Text('Add')),
+          ],
+        ),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: _isFetchingModels ? null : _fetchFromProvider,
+          icon: _isFetchingModels
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.cloud_download_outlined, size: 18),
+          label: Text(
+            _isFetchingModels ? 'Fetching models…' : 'Fetch from provider',
+          ),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: context.accent,
+            side: BorderSide(color: context.accent.withValues(alpha: 0.5)),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ---- API tab ---------------------------------------------------------
+
+  Widget _buildApiTab(ThemeData theme) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHeader(
+          title: 'API Formats',
+          subtitle: 'Select one or more compatible API formats',
+          tooltip:
+              "Which protocols this provider accepts. Claude Code uses "
+              "'Anthropic', Codex uses 'OpenAI Responses', and llama.cpp "
+              "accepts both 'OpenAI' and 'Anthropic'.",
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: _formatOptions.map((option) {
+            final format = option.id;
+            final isSelected = _selectedFormats.contains(format);
+            return FilterChip(
+              showCheckmark: false,
+              avatar: ApiFormatIcons(formats: [format], size: 18, spacing: 0),
+              label: Text(option.label),
+              labelStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: isSelected ? Colors.white : theme.colorScheme.onSurface,
+                fontWeight: FontWeight.w600,
+              ),
+              selected: isSelected,
+              selectedColor: context.accent,
+              backgroundColor: theme.colorScheme.surface,
+              side: BorderSide(
+                color: isSelected ? context.accent : theme.colorScheme.outline,
+              ),
+              onSelected: (selected) {
+                setState(() {
+                  if (selected) {
+                    _selectedFormats.add(format);
+                  } else {
+                    _selectedFormats.remove(format);
+                  }
+                });
+              },
+            );
+          }).toList(),
+        ),
+      ],
+    );
+  }
+
+  // ---- Bottom action row ----------------------------------------------
+
+  Widget _buildActionRow(bool isNew) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        border: Border(
+          top: BorderSide(
+            color: Theme.of(context).colorScheme.outlineVariant,
+            width: 1,
+          ),
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: OutlinedButton(
+              onPressed: _isLoading ? null : () => context.pop(),
+              child: const Text('Cancel'),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: FilledButton(
+              onPressed: _isLoading ? null : _save,
+              style: FilledButton.styleFrom(backgroundColor: context.accent),
+              child: _isLoading
+                  ? const SizedBox(
+                      height: 20,
+                      width: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Text(isNew ? 'Create' : 'Save'),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -530,3 +612,7 @@ class _FormatOption {
   final String label;
   const _FormatOption(this.id, this.label);
 }
+
+/// Top-level sections of the downstream form. Drives the SegmentedButton
+/// in [DownstreamFormScreenState.build]. General is the default.
+enum _FormTab { general, models, api }

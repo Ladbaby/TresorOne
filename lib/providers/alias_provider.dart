@@ -1,9 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../models/alias.dart';
 import '../services/alias_service.dart';
 import 'connection_provider.dart';
+import 'icon_provider.dart';
 import 'api_client_provider.dart';
 
 part 'alias_provider.g.dart';
@@ -42,6 +44,7 @@ class Aliases extends _$Aliases {
 
     try {
       await service.create(alias);
+      _kickIconRefresh();
       await refresh();
     } catch (e, st) {
       state = AsyncValue.error(e, st);
@@ -54,6 +57,7 @@ class Aliases extends _$Aliases {
 
     try {
       await service.update(alias);
+      _kickIconRefresh();
       await refresh();
     } catch (e, st) {
       state = AsyncValue.error(e, st);
@@ -129,6 +133,22 @@ class Aliases extends _$Aliases {
       state = AsyncValue.error(e, st);
     }
   }
+
+  /// Best-effort trigger of the daemon-side icon index refresh. New
+  /// output model ids that the daemon hasn't seen before are likely to
+  /// miss the cached CDN index, so we nudge a sync to catch them up.
+  /// Failures here are non-fatal — the offline fallbacks cover it.
+  void _kickIconRefresh() {
+    try {
+      ref.read(iconIndexInfoProvider.notifier).refresh().catchError((_) {
+        if (kDebugMode) {
+          debugPrint('alias_provider: icon index refresh failed');
+        }
+      });
+    } catch (_) {
+      // iconIndexInfoProvider may not be initialized in test contexts.
+    }
+  }
 }
 
 /// Flatten alias groups into a flat list of aliases for providers that need it.
@@ -137,6 +157,6 @@ final aliasFlatProvider = Provider<List<Alias>>((ref) {
   return groups.when(
     data: (list) => list.expand((g) => g.options).toList(),
     loading: () => [],
-    error: (_, __) => [],
+    error: (_, _) => [],
   );
 });

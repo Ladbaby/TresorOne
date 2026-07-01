@@ -5,30 +5,41 @@ import 'package:go_router/go_router.dart';
 import '../../core/theme.dart';
 import '../../models/downstream.dart';
 import '../../providers/downstream_provider.dart';
-import '../../widgets/api_format_labels.dart';
-import '../../widgets/confirm_dialog.dart';
 import '../../widgets/empty_state.dart';
-import '../../widgets/error_snackbar.dart';
 import '../../widgets/help_icon.dart';
+import '../../widgets/model_icon.dart';
+import 'downstream_detail.dart';
 
-/// Phase 2 — Downstreams List screen.
-///
-/// Displays all configured downstream LLM providers in a card-based layout.
-/// Supports create, edit, and delete operations.
-class DownstreamListScreen extends ConsumerStatefulWidget {
-  const DownstreamListScreen({super.key});
+/// Cherry-Studio style downstream screen — two-pane (master/detail) on
+/// desktop and tablet widths, single-pane (list with tap-to-open detail)
+/// on phone widths. Both panes share the same data provider so they
+/// stay in sync.
+class DownstreamScreen extends ConsumerStatefulWidget {
+  const DownstreamScreen({super.key});
 
   @override
-  ConsumerState<DownstreamListScreen> createState() =>
-      _DownstreamListScreenState();
+  ConsumerState<DownstreamScreen> createState() => _DownstreamScreenState();
 }
 
-class _DownstreamListScreenState extends ConsumerState<DownstreamListScreen> {
-  @override
-  void initState() {
-    super.initState();
-    // Load once, not on every build, to avoid infinite refresh loops
-    Future.microtask(() => ref.read(downstreamsProvider.notifier).refresh());
+class _DownstreamScreenState extends ConsumerState<DownstreamScreen> {
+  String _searchQuery = '';
+  String? _selectedId;
+
+  /// The downstream currently shown in the right pane (desktop/tablet).
+  /// Falls back to the first row when the saved selection no longer
+  /// exists (e.g. the user just deleted it).
+  Downstream? _resolveSelected(List<Downstream> list) {
+    if (list.isEmpty) return null;
+    if (_selectedId != null) {
+      for (final d in list) {
+        if (d.id == _selectedId) return d;
+      }
+    }
+    return list.first;
+  }
+
+  void _select(Downstream d) {
+    setState(() => _selectedId = d.id);
   }
 
   @override
@@ -42,228 +53,441 @@ class _DownstreamListScreenState extends ConsumerState<DownstreamListScreen> {
           children: [
             const Text('Downstreams'),
             const SizedBox(width: 8),
-            const HelpIcon(
+            HelpIcon(
               message:
                   'Manage the LLM providers and your API keys here '
-                  '(e.g., OpenAI, Claude, Deepseek.).',
+                  '(e.g., OpenAI, Claude, Deepseek).',
             ),
           ],
         ),
         actions: [
-          // Refresh button
           IconButton(
             icon: const Icon(Icons.refresh),
             tooltip: 'Refresh',
             onPressed: () => ref.read(downstreamsProvider.notifier).refresh(),
           ),
+          const SizedBox(width: 4),
         ],
       ),
       body: downstreamsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, stack) => EmptyState(
+        error: (error, _) => EmptyState(
           title: 'Error loading downstreams',
           message: error.toString(),
           icon: Icons.error_outline,
         ),
-        data: (list) {
-          if (list.isEmpty) {
-            return const EmptyState(
-              title: 'No downstreams configured',
-              message: 'Tap + to add your first downstream provider',
-              icon: Icons.cloud_outlined,
+        data: (list) => LayoutBuilder(
+          builder: (context, constraints) {
+            final selected = _resolveSelected(list);
+            final filtered = _filterList(list);
+            // On wide screens keep both panes side-by-side. On phone
+            // widths use a one-pane pattern: list always, detail only
+            // when something is selected.
+            if (constraints.maxWidth >= 720) {
+              return _MasterDetail(
+                theme: theme,
+                downstreams: filtered,
+                allCount: list.length,
+                selected: selected,
+                onSelect: _select,
+                onAdd: () => _openNew(context),
+                showMaster: true,
+                searchQuery: _searchQuery,
+                onSearchChanged: (v) => setState(() => _searchQuery = v),
+              );
+            }
+            if (selected == null) {
+              return _ListOnly(
+                theme: theme,
+                downstreams: filtered,
+                allCount: list.length,
+                onSelect: (d) {
+                  _select(d);
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => _DetailOnlyRoute(downstreamId: d.id),
+                    ),
+                  );
+                },
+                onAdd: () => _openNew(context),
+                searchQuery: _searchQuery,
+                onSearchChanged: (v) => setState(() => _searchQuery = v),
+              );
+            }
+            return _ListOnly(
+              theme: theme,
+              downstreams: filtered,
+              allCount: list.length,
+              onSelect: (d) {
+                _select(d);
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => _DetailOnlyRoute(downstreamId: d.id),
+                  ),
+                );
+              },
+              onAdd: () => _openNew(context),
+              searchQuery: _searchQuery,
+              onSearchChanged: (v) => setState(() => _searchQuery = v),
             );
-          }
-
-          return _DownstreamCardList(downstreams: list, theme: theme);
-        },
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => context.push('/downstreams/new'),
-        tooltip: 'Add downstream',
-        child: const Icon(Icons.add),
-      ),
-    );
-  }
-}
-
-/// Card-based list of downstreams.
-class _DownstreamCardList extends StatelessWidget {
-  final List<Downstream> downstreams;
-  final ThemeData theme;
-
-  const _DownstreamCardList({required this.downstreams, required this.theme});
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView.separated(
-      padding: const EdgeInsets.all(16),
-      itemCount: downstreams.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 12),
-      itemBuilder: (context, index) {
-        final ds = downstreams[index];
-        return _DownstreamCard(downstream: ds, theme: theme);
-      },
-    );
-  }
-}
-
-/// Individual downstream card.
-class _DownstreamCard extends ConsumerWidget {
-  final Downstream downstream;
-  final ThemeData theme;
-
-  const _DownstreamCard({required this.downstream, required this.theme});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return Card(
-      elevation: 1,
-      child: InkWell(
-        onTap: () =>
-            context.push('/downstreams/${downstream.id}', extra: downstream),
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Name row
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      downstream.name,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: theme.colorScheme.onSurface,
-                      ),
-                    ),
-                  ),
-                  // Format badges
-                  ..._buildFormatBadges(context, downstream.apiFormats),
-                  const SizedBox(width: 8),
-                ],
-              ),
-              const SizedBox(height: 8),
-
-              // Base URL
-              Row(
-                children: [
-                  Icon(
-                    Icons.link,
-                    size: 16,
-                    color: theme.colorScheme.onSurface.withOpacity(0.5),
-                  ),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Text(
-                      downstream.baseUrl,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurface.withOpacity(0.7),
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-
-              // Model count
-              Row(
-                children: [
-                  Icon(
-                    Icons.model_training_outlined,
-                    size: 16,
-                    color: theme.colorScheme.onSurface.withOpacity(0.5),
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    '${downstream.outputModelIds.length} model${downstream.outputModelIds.length == 1 ? '' : 's'}',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurface.withOpacity(0.7),
-                    ),
-                  ),
-                  const Spacer(),
-
-                  // Action icons
-                  // Edit
-                  IconButton(
-                    icon: Icon(
-                      Icons.edit_outlined,
-                      size: 20,
-                      color: context.accent,
-                    ),
-                    tooltip: 'Edit',
-                    onPressed: () => context.push(
-                      '/downstreams/${downstream.id}',
-                      extra: downstream,
-                    ),
-                  ),
-                  // Delete
-                  IconButton(
-                    icon: Icon(
-                      Icons.delete_outline,
-                      size: 20,
-                      color: theme.colorScheme.error,
-                    ),
-                    tooltip: 'Delete',
-                    onPressed: () => _handleDelete(context, ref),
-                  ),
-                ],
-              ),
-            ],
-          ),
+          },
         ),
       ),
     );
   }
 
-  List<Widget> _buildFormatBadges(BuildContext context, List<String> formats) {
-    if (formats.isEmpty) return const [];
-    return [ApiFormatLabels(formats: formats)];
+  List<Downstream> _filterList(List<Downstream> list) {
+    if (_searchQuery.trim().isEmpty) return list;
+    final q = _searchQuery.trim().toLowerCase();
+    return list
+        .where(
+          (d) =>
+              d.name.toLowerCase().contains(q) ||
+              d.baseUrl.toLowerCase().contains(q),
+        )
+        .toList();
   }
 
-  Future<void> _handleDelete(BuildContext context, WidgetRef ref) async {
-    final confirmed = await showConfirmDialog(
-      context: context,
-      title: 'Delete Downstream',
-      message:
-          'Are you sure you want to delete "${downstream.name}"? This action cannot be undone.',
-      confirmText: 'Delete',
-      cancelText: 'Cancel',
-      destructive: true,
-    );
+  void _openNew(BuildContext context) {
+    context.push('/downstreams/new');
+  }
 
-    if (!confirmed) return;
-
-    try {
-      await ref.read(downstreamsProvider.notifier).delete(downstream.id);
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showMaterialBanner(
-          MaterialBanner(
-            content: Text('"${downstream.name}" deleted'),
-            backgroundColor: theme.colorScheme.secondaryContainer,
-            actions: [
-              TextButton(
-                onPressed: () =>
-                    ScaffoldMessenger.of(context).hideCurrentMaterialBanner(),
-                child: const Text('Dismiss'),
-              ),
-            ],
-          ),
-        );
-      }
-    } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          ErrorSnackbar(
-            message: 'Failed to delete: $e',
-            backgroundColor: theme.colorScheme.error,
-            onRetry: () => _handleDelete(context, ref),
-          ),
-        );
-      }
+  /// Used by test-friendly legacy deletes. Keeps the selectedId sane.
+  void onDownstreamRemoved(String id) {
+    if (_selectedId == id) {
+      setState(() => _selectedId = null);
     }
   }
+}
+
+/// Two-pane layout: scrollable search-backed provider list on the left,
+/// selected provider detail on the right. Both panes are always visible
+/// at >= 720 logical px.
+class _MasterDetail extends StatelessWidget {
+  final ThemeData theme;
+  final List<Downstream> downstreams;
+  final int allCount;
+  final Downstream? selected;
+  final ValueChanged<Downstream> onSelect;
+  final VoidCallback onAdd;
+  final bool showMaster;
+  final String searchQuery;
+  final ValueChanged<String> onSearchChanged;
+
+  const _MasterDetail({
+    required this.theme,
+    required this.downstreams,
+    required this.allCount,
+    required this.selected,
+    required this.onSelect,
+    required this.onAdd,
+    required this.showMaster,
+    required this.searchQuery,
+    required this.onSearchChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          width: 280,
+          child: _ProviderListPane(
+            theme: theme,
+            downstreams: downstreams,
+            allCount: allCount,
+            selectedId: selected?.id,
+            onSelect: onSelect,
+            onAdd: onAdd,
+            searchQuery: searchQuery,
+            onSearchChanged: onSearchChanged,
+          ),
+        ),
+        Container(
+          width: 1,
+          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.3),
+        ),
+        Expanded(
+          child: selected == null
+              ? const _EmptyDetail()
+              : DownstreamDetail(downstreamId: selected!.id),
+        ),
+      ],
+    );
+  }
+}
+
+/// Phone-width single pane. Tapping a provider opens a route that hosts
+/// [_DetailOnlyRoute]. The list pane re-uses [_ProviderListPane] but
+/// without showing the (non-existent) detail column.
+class _ListOnly extends StatelessWidget {
+  final ThemeData theme;
+  final List<Downstream> downstreams;
+  final int allCount;
+  final ValueChanged<Downstream> onSelect;
+  final VoidCallback onAdd;
+  final String searchQuery;
+  final ValueChanged<String> onSearchChanged;
+
+  const _ListOnly({
+    required this.theme,
+    required this.downstreams,
+    required this.allCount,
+    required this.onSelect,
+    required this.onAdd,
+    required this.searchQuery,
+    required this.onSearchChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return _ProviderListPane(
+      theme: theme,
+      downstreams: downstreams,
+      allCount: allCount,
+      selectedId: null,
+      onSelect: onSelect,
+      onAdd: onAdd,
+      searchQuery: searchQuery,
+      onSearchChanged: onSearchChanged,
+    );
+  }
+}
+
+/// Scrollable search + scrollable provider list + sticky "Add Provider"
+/// button at the bottom of the pane. The left side of the master-detail
+/// layout and the only pane on phone widths.
+class _ProviderListPane extends StatelessWidget {
+  final ThemeData theme;
+  final List<Downstream> downstreams;
+  final int allCount;
+  final String? selectedId;
+  final ValueChanged<Downstream> onSelect;
+  final VoidCallback onAdd;
+  final String searchQuery;
+  final ValueChanged<String> onSearchChanged;
+
+  const _ProviderListPane({
+    required this.theme,
+    required this.downstreams,
+    required this.allCount,
+    required this.selectedId,
+    required this.onSelect,
+    required this.onAdd,
+    required this.searchQuery,
+    required this.onSearchChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+          child: TextField(
+            decoration: InputDecoration(
+              hintText: 'Search providers…',
+              prefixIcon: const Icon(Icons.search, size: 18),
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(
+                vertical: 8,
+                horizontal: 12,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: BorderSide(color: theme.colorScheme.outlineVariant),
+              ),
+            ),
+            onChanged: onSearchChanged,
+            controller: TextEditingController(text: searchQuery)
+              ..selection = TextSelection.collapsed(offset: searchQuery.length),
+          ),
+        ),
+        if (downstreams.isEmpty)
+          Expanded(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  allCount == 0
+                      ? 'No providers yet. Click + Add Provider below.'
+                      : 'No providers match "$searchQuery".',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                  ),
+                ),
+              ),
+            ),
+          )
+        else
+          Expanded(
+            child: ListView.builder(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              itemCount: downstreams.length,
+              itemBuilder: (context, i) {
+                final d = downstreams[i];
+                return _ProviderRow(
+                  downstream: d,
+                  selected: d.id == selectedId,
+                  onTap: () => onSelect(d),
+                );
+              },
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              icon: const Icon(Icons.add, size: 16),
+              label: const Text('Add Provider'),
+              onPressed: onAdd,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: context.accent,
+                side: BorderSide(color: context.accent.withValues(alpha: 0.5)),
+                padding: const EdgeInsets.symmetric(vertical: 12),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Single search-result / list row: leading icon, name, ON/OFF switch.
+class _ProviderRow extends StatelessWidget {
+  final Downstream downstream;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _ProviderRow({
+    required this.downstream,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Material(
+        color: selected
+            ? context.accent.withValues(alpha: 0.15)
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Row(
+              children: [
+                ModelIcon(modelId: downstream.name, size: 18),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    downstream.name,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                      color: selected
+                          ? context.accent
+                          : theme.colorScheme.onSurface,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                _OnChip(active: true, theme: theme),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Compact ON/OFF indicator mirroring the screenshot's filled chip.
+class _OnChip extends StatelessWidget {
+  final bool active;
+  final ThemeData theme;
+  const _OnChip({required this.active, required this.theme});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: active
+            ? const Color(0xFF1F8B4C).withValues(alpha: 0.18)
+            : theme.colorScheme.outlineVariant.withValues(alpha: 0.3),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        active ? 'ON' : 'OFF',
+        style: TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+          color: active
+              ? const Color(0xFF1F8B4C)
+              : theme.colorScheme.onSurface.withValues(alpha: 0.5),
+        ),
+      ),
+    );
+  }
+}
+
+/// Placeholder shown on desktop widths when nothing is selected yet.
+class _EmptyDetail extends StatelessWidget {
+  const _EmptyDetail();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.cloud_outlined,
+            size: 48,
+            color: theme.colorScheme.onSurface.withValues(alpha: 0.3),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'Select a provider to view details',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Phone-only route: pushes a [DownstreamDetail] for [downstreamId] on
+/// top of the list. Re-uses the same widget so desktop & phone visuals
+/// stay consistent.
+class _DetailOnlyRoute extends ConsumerWidget {
+  final String downstreamId;
+  const _DetailOnlyRoute({required this.downstreamId});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Provider')),
+      body: DownstreamDetail(downstreamId: downstreamId),
+    );
+  }
+}
+
+// Kept so the old public API (DownstreamListScreen) doesn't break callers
+// that imported it directly. New code uses DownstreamScreen.
+class DownstreamListScreen extends DownstreamScreen {
+  const DownstreamListScreen({super.key});
 }

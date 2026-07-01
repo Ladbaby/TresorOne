@@ -67,12 +67,13 @@ lib/
 │   ├── rule_provider.dart
 │   ├── plugin_provider.dart
 │   ├── config_provider.dart
+│   ├── icon_provider.dart    # Icon cache + remote-first/local-fallback resolver
 │   └── log_provider.dart
 ├── screens/                 # Top-level pages
 │   ├── connect_screen.dart  # Connection form (remote/local mode selector)
 │   ├── dashboard_screen.dart # Tab-based dashboard shell
 │   ├── dashboard_home.dart  # Dashboard home (summary stats)
-│   ├── downstreams/         # Downstream list + form
+│   ├── downstreams/         # Master-detail downstream list, detail pane, tabbed form
 │   ├── aliases/             # Alias list + form
 │   ├── rules/               # Rule list + form
 │   ├── plugins/             # Plugin list (read-only)
@@ -108,8 +109,20 @@ lib/
 ### Key infrastructure
 
 - **ApiClient**: Wraps `http` package. Configurable base URL, auth header injection, 10s request timeout, 401 auto-refresh callback.
+- **IconService**: Token-bucket rate-limited fetcher for `/api/icons/{modelID}` SVG bytes; in-flight coalescing so duplicate model IDs only hit the network once. Backs `IconsByModelProvider` for `ModelIcon`. Index refresh via `POST /api/icons/refresh` updates the bundled icon catalog on the daemon.
+- **IconRegistry**: Pure-Dart offline fallback that mirrors Tresor's `icons.Resolve` pattern table. Maps model IDs → bundled `assets/icons/*.svg` so disconnected daemons still render vendor icons.
+- **ModelIcon**: `ConsumerWidget` that resolves a model ID through the daemon (`IconService.fetch`) and falls back to a bundled SVG asset (`IconRegistry.resolveLocal`). Renders `Icons.auto_awesome_outlined` when no source is available.
 - **SseClient**: Parses Server-Sent Events for real-time log streaming. Exponential backoff reconnection (1s–30s). Note: uses polling via `http` package since it doesn't support streaming responses natively.
 - **LocalModeService**: Platform detection, binary download from GitHub Releases, YAML config generation, daemon process lifecycle (start/stop with graceful shutdown via SIGTERM), health monitoring.
+
+### Downstream editor layout
+
+- `DownstreamScreen` (master pane on the left, detail pane on the right) uses `LayoutBuilder` to pick between two layouts at 720 logical px:
+  - **Wide** (≥ 720): side-by-side master/detail, both always visible.
+  - **Phone** (< 720): list-only pane; tapping a row pushes a route that hosts `DownstreamDetail` so the visual contract is identical between platforms.
+- `DownstreamDetail` renders API FORMATS, masked API KEY, API HOST, and a `Wrap` of `ModelChip`s. Each chip is a `flutter_slidable` so users can swipe-to-delete a model without opening the form.
+- `DownstreamFormScreen` is a `SegmentedButton`-driven tabbed form with three sections — General, Models, API — mirroring the Cherry Studio downstream editor. The save/cancel row lives outside the scrollable so it's always reachable.
+- After every CRUD operation that introduces new model IDs (alias create/update, downstream create/update), the providers `kick off` an icon index refresh so newly-referenced models get their icons on the next render.
 
 ## Test structure
 

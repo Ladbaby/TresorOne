@@ -5,9 +5,9 @@ import 'package:go_router/go_router.dart';
 import '../../core/theme.dart';
 import '../../models/alias.dart';
 import '../../providers/alias_provider.dart';
-import '../../widgets/api_format_icons.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/model_icon.dart';
 
 /// Phase 3 — Aliases List View.
 ///
@@ -180,6 +180,10 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
                 // Expand/collapse chevron (rotated icon)
                 _ChevronIcon(isExpanded: widget.isExpanded),
                 const SizedBox(width: 10),
+
+                // Group's input-model icon — mirrors Tresor's group header.
+                ModelIcon(modelId: widget.group.inputModelId, size: 22),
+                const SizedBox(width: 8),
 
                 // Group name
                 Expanded(
@@ -379,10 +383,12 @@ class _AliasOptionCard extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              // Row 1: model id (bold) + close button
+              // Row 1: model icon + model id + close button
               Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
+                  ModelIcon(modelId: alias.outputModelId, size: 16),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       alias.outputModelId,
@@ -405,7 +411,7 @@ class _AliasOptionCard extends ConsumerWidget {
                         Icons.close,
                         size: 16,
                         color: isActive
-                            ? Colors.white.withValues(alpha: 0.85)
+                            ? Colors.white.withValues(alpha: 0.95)
                             : colorScheme.onSurface.withValues(alpha: 0.55),
                       ),
                     ),
@@ -413,17 +419,17 @@ class _AliasOptionCard extends ConsumerWidget {
                 ],
               ),
               const SizedBox(height: 6),
-              // Row 2: format icons + provider name (same row)
+              // Row 2: provider icon + provider name
+              // (was: model-icon + API-format-icons + provider-name.
+              // API-format icons are redundant with the icon column on
+              // row 1 and Tresor shows the provider's icon here.)
               Row(
                 children: [
-                  if (alias.apiFormats.isNotEmpty) ...[
-                    ApiFormatIcons(
-                      formats: alias.apiFormats,
-                      size: 16,
-                      spacing: 0,
-                    ),
-                    const SizedBox(width: 4),
-                  ],
+                  ModelIcon(
+                    modelId: alias.downstreamName ?? alias.downstreamId,
+                    size: 16,
+                  ),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       alias.downstreamName ?? alias.downstreamId,

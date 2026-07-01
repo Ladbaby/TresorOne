@@ -22,6 +22,15 @@ class Constants {
   /// Used by the new-downstream form before the downstream is saved.
   static const String apiFetchModels = '/api/fetch-models';
 
+  /// Public icon fetch endpoint. No auth required: the daemon looks up
+  /// the model name, returns an SVG, and falls back to a generic glyph
+  /// when nothing matches. See `internal/api/icons.go` in Tresor.
+  static const String apiIcons = '/api/icons';
+
+  /// Admin-only icon index refresh. Forces the daemon to re-pull the
+  /// CDN's slug catalog and reseed its in-memory index.
+  static const String apiIconsRefresh = '/api/icons/refresh';
+
   /// Sentinel value the Tresor server uses to mask an existing API key
   /// on GET. The client must not echo this string back to the server
   /// on update or the real key will be overwritten with "***".

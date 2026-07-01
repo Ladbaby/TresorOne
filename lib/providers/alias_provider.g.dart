@@ -6,7 +6,7 @@ part of 'alias_provider.dart';
 // RiverpodGenerator
 // **************************************************************************
 
-String _$aliasesHash() => r'72bc1473010a56e9dbd8b563ff0664500b52c56c';
+String _$aliasesHash() => r'c4787453f77ba806356ba5ca4ce6f1fe88b22a15';
 
 /// See also [Aliases].
 @ProviderFor(Aliases)

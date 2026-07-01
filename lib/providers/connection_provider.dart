@@ -201,9 +201,7 @@ class ConnectionNotifier extends _$ConnectionNotifier {
       String? password = config.adminPassword;
 
       // If not in config JSON, try secure storage
-      if (password == null) {
-        password = await _readPassword(config.baseUrl);
-      }
+      password ??= await _readPassword(config.baseUrl);
 
       // If still not found, try legacy token (Tresor uses password as token)
       if (password == null && legacyToken != null) {

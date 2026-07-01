@@ -1,9 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../models/downstream.dart';
 import '../services/downstream_service.dart';
 import 'connection_provider.dart';
+import 'icon_provider.dart';
 import 'api_client_provider.dart';
 
 part 'downstream_provider.g.dart';
@@ -42,6 +44,7 @@ class Downstreams extends _$Downstreams {
 
     try {
       await service.create(downstream);
+      _kickIconRefresh();
       await refresh();
     } catch (e, st) {
       state = AsyncValue.error(e, st);
@@ -54,6 +57,7 @@ class Downstreams extends _$Downstreams {
 
     try {
       await service.update(downstream);
+      _kickIconRefresh();
       await refresh();
     } catch (e, st) {
       state = AsyncValue.error(e, st);
@@ -69,6 +73,49 @@ class Downstreams extends _$Downstreams {
       await refresh();
     } catch (e, st) {
       state = AsyncValue.error(e, st);
+    }
+  }
+
+  /// Fetch models from the upstream provider for a saved downstream.
+  /// Mirrors [DownstreamService.fetchModels]; we re-fetch the canonical
+  /// downstream list so the detail pane updates immediately.
+  Future<void> fetchModels(String id) async {
+    final client = ref.read(apiClientProvider);
+    final service = DownstreamService(client);
+    try {
+      await service.fetchModels(id);
+      await refresh();
+    } catch (e, st) {
+      state = AsyncValue.error(e, st);
+    }
+  }
+
+  /// Remove a single model id from a saved downstream without opening
+  /// the form. Used by the detail pane's chip swipe-to-delete.
+  Future<void> removeModelId(String id, String modelId) async {
+    final client = ref.read(apiClientProvider);
+    final service = DownstreamService(client);
+    try {
+      await service.removeModelId(id, modelId);
+      _kickIconRefresh();
+      await refresh();
+    } catch (e, st) {
+      state = AsyncValue.error(e, st);
+    }
+  }
+
+  /// Best-effort icon index refresh when downstreams change. Just like
+  /// aliases, fresh output_model_ids deserve a fresh server-side slug
+  /// catalog so the first chip render doesn't 404 against a stale index.
+  void _kickIconRefresh() {
+    try {
+      ref.read(iconIndexInfoProvider.notifier).refresh().catchError((_) {
+        if (kDebugMode) {
+          debugPrint('downstream_provider: icon index refresh failed');
+        }
+      });
+    } catch (_) {
+      // iconIndexInfoProvider may not be initialized in test contexts.
     }
   }
 }

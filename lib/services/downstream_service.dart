@@ -101,4 +101,23 @@ class DownstreamService {
     }
     throw ApiClient.parseError(response, prefix: 'Downstream');
   }
+
+  /// Remove a single output_model_id from a saved downstream.
+  ///
+  /// The server-side endpoint is
+  /// `DELETE /api/downstreams/{id}/models/{model_id}` and returns the
+  /// updated downstream. We expose it through the service so the
+  /// detail view's chip swipe action can keep the model list in sync
+  /// without bouncing through the form.
+  Future<Downstream> removeModelId(String id, String modelId) async {
+    final encoded = Uri.encodeComponent(modelId);
+    final response = await _client.delete(
+      '${Constants.apiDownstreams}/$id/models/$encoded',
+    );
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      return Downstream.fromJson(json);
+    }
+    throw ApiClient.parseError(response, prefix: 'Downstream');
+  }
 }
