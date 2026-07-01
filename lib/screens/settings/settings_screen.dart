@@ -12,6 +12,7 @@ import '../../providers/accent_seed_provider.dart';
 import '../../providers/api_client_provider.dart';
 import '../../providers/config_provider.dart';
 import '../../providers/connection_provider.dart' hide ConnectionState;
+import '../../providers/icon_provider.dart';
 import '../../providers/theme_provider.dart';
 import '../../widgets/connection_indicator.dart';
 
@@ -88,6 +89,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             _SettingsSection(
               title: 'Default Tab (local preference)',
               child: const _DefaultTabDropdown(),
+            ),
+            const SizedBox(height: 16),
+            const SizedBox(height: 16),
+            // Icon Index section — exposes the daemon's CDN icon catalog
+            // status and lets the user force a refresh after adding a
+            // brand-new model id that the cached index doesn't know yet.
+            _SettingsSection(
+              title: 'Model Icons',
+              subtitle:
+                  'CDN-backed icons for model IDs. Local fallback is used '
+                  'while offline or when the daemon is unreachable.',
+              child: const _IconIndexPanel(),
             ),
             const SizedBox(height: 16),
             // Server Info section
@@ -761,6 +774,113 @@ class _ServerInfo extends ConsumerWidget {
         );
       },
     );
+  }
+}
+
+/// Icon index status + manual refresh. Lets the user surface the
+/// daemon's CDN icon catalog state without opening DevTools. A failed
+/// refresh is rendered inline (no dialog spam).
+class _IconIndexPanel extends ConsumerStatefulWidget {
+  const _IconIndexPanel();
+
+  @override
+  ConsumerState<_IconIndexPanel> createState() => _IconIndexPanelState();
+}
+
+class _IconIndexPanelState extends ConsumerState<_IconIndexPanel> {
+  bool _isRefreshing = false;
+  String? _toast;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final status = ref.watch(iconIndexInfoProvider);
+    final connection = ref.watch(connectionNotifierProvider);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!connection.isConnected)
+          Text(
+            'Not connected',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+              fontStyle: FontStyle.italic,
+            ),
+          )
+        else if (status.ready) ...[
+          _InfoRow(label: 'Catalog version', value: status.version),
+          const SizedBox(height: 4),
+          _InfoRow(label: 'Slugs', value: status.slugCount.toString()),
+          if (status.lastError != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Last error: ${status.lastError}',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.error,
+              ),
+            ),
+          ],
+        ] else
+          Text(
+            'Index not populated yet. Click Refresh to fetch the catalog.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+              fontStyle: FontStyle.italic,
+            ),
+          ),
+        const SizedBox(height: 12),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            FilledButton.tonalIcon(
+              icon: _isRefreshing
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.refresh, size: 16),
+              label: Text(_isRefreshing ? 'Refreshing…' : 'Refresh icons'),
+              onPressed: (connection.isConnected || _isRefreshing)
+                  ? () => _refresh()
+                  : null,
+            ),
+          ],
+        ),
+        if (_toast != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            _toast!,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _refresh() async {
+    setState(() {
+      _isRefreshing = true;
+      _toast = null;
+    });
+    try {
+      await ref.read(iconIndexInfoProvider.notifier).refresh();
+      final status = ref.read(iconIndexInfoProvider);
+      if (!mounted) return;
+      setState(() {
+        _toast = status.ready
+            ? 'Refreshed: ${status.slugCount} slugs available.'
+            : 'Refresh finished but the index is empty.';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _toast = 'Refresh failed: $e');
+    } finally {
+      if (mounted) setState(() => _isRefreshing = false);
+    }
   }
 }
 

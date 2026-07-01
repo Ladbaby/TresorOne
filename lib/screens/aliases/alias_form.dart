@@ -9,6 +9,7 @@ import '../../providers/alias_provider.dart';
 import '../../providers/downstream_provider.dart';
 import '../../widgets/api_format_icons.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/model_icon.dart';
 import '../../widgets/section_header.dart';
 
 /// Phase 3 — Alias Create/Edit screen.
@@ -509,6 +510,8 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                       ),
                       child: Row(
                         children: [
+                          ModelIcon(modelId: id, size: 22),
+                          const SizedBox(width: 8),
                           if (selected!.apiFormats.isNotEmpty) ...[
                             // Tinted icon background stays legible on both
                             // the active (accent-filled) and inactive
@@ -542,7 +545,7 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                                   selected.name,
                                   style: theme.textTheme.bodySmall?.copyWith(
                                     color: isSelected
-                                        ? Colors.white.withValues(alpha: 0.85)
+                                        ? Colors.white.withValues(alpha: 0.95)
                                         : theme.colorScheme.onSurface
                                               .withValues(alpha: 0.6),
                                   ),
