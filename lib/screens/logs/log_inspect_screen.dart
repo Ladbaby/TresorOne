@@ -2,17 +2,28 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../models/log_inspect.dart';
 import '../../providers/api_client_provider.dart';
+import '../../services/inspect_parser.dart';
 import '../../services/log_service.dart';
 
 /// Modal screen that shows the captured pre-plugin request/response
 /// bodies for a single log entry. Mirrors the upstream web admin's
-/// "Inspect Log Entry" modal: meta grid at top, two sections (raw
-/// request, raw downstream response), JSON pretty-print, copy buttons.
+/// Inspect Log Entry modal:
+///
+///   - Meta grid (ID, Method, Path, Status, Model, Resolved, Downstream,
+///     Client IP, Captured at)
+///   - Three tabs: Parsed, Raw, Tools
+///   - Parsed view re-assembles SSE streams and renders text / thinking /
+///     tool calls per API format (OpenAI Chat Completions, OpenAI
+///     Responses, Anthropic, Gemini)
+///   - Markdown toggle renders text bodies through flutter_markdown
+///     (bold / code / lists) instead of plain text
+///   - 404 error view detects capture-off state
 class LogInspectScreen extends ConsumerStatefulWidget {
   final int logId;
 
@@ -22,13 +33,16 @@ class LogInspectScreen extends ConsumerStatefulWidget {
   ConsumerState<LogInspectScreen> createState() => _LogInspectScreenState();
 }
 
-class _LogInspectScreenState extends ConsumerState<LogInspectScreen> {
+class _LogInspectScreenState extends ConsumerState<LogInspectScreen>
+    with SingleTickerProviderStateMixin {
   late Future<LogInspect> _future;
+  late TabController _tab;
 
   @override
   void initState() {
     super.initState();
     _future = _load();
+    _tab = TabController(length: 3, vsync: this);
   }
 
   Future<LogInspect> _load() {
@@ -43,6 +57,12 @@ class _LogInspectScreenState extends ConsumerState<LogInspectScreen> {
   }
 
   @override
+  void dispose() {
+    _tab.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
@@ -54,6 +74,14 @@ class _LogInspectScreenState extends ConsumerState<LogInspectScreen> {
             tooltip: 'Reload',
           ),
         ],
+        bottom: TabBar(
+          controller: _tab,
+          tabs: const [
+            Tab(text: 'Parsed'),
+            Tab(text: 'Raw'),
+            Tab(text: 'Tools'),
+          ],
+        ),
       ),
       body: FutureBuilder<LogInspect>(
         future: _future,
@@ -68,36 +96,23 @@ class _LogInspectScreenState extends ConsumerState<LogInspectScreen> {
             );
           }
           final data = snapshot.data!;
-          return SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _MetaPanel(data: data),
-                const SizedBox(height: 16),
-                _BodySection(
-                  title: 'Raw client request (before plugins)',
-                  body: data.request,
-                ),
-                const SizedBox(height: 16),
-                _BodySection(
-                  title: 'Raw downstream response (before plugins)',
-                  body: data.response,
-                ),
-                const SizedBox(height: 16),
-                FilledButton.tonalIcon(
-                  icon: const Icon(Icons.arrow_back),
-                  label: const Text('Back to Logs'),
-                  onPressed: () => context.pop(),
-                ),
-              ],
-            ),
+          return TabBarView(
+            controller: _tab,
+            children: [
+              _ParsedTab(data: data),
+              _RawTab(data: data),
+              _ToolsTab(data: data),
+            ],
           );
         },
       ),
     );
   }
 }
+
+// ============================================================================
+// Meta grid
+// ============================================================================
 
 class _MetaPanel extends StatelessWidget {
   final LogInspect data;
@@ -165,6 +180,856 @@ class _MetaPanel extends StatelessWidget {
                 ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+// ============================================================================
+// Parsed tab
+// ============================================================================
+
+class _ParsedTab extends StatefulWidget {
+  final LogInspect data;
+  const _ParsedTab({required this.data});
+
+  @override
+  State<_ParsedTab> createState() => _ParsedTabState();
+}
+
+class _ParsedTabState extends State<_ParsedTab> {
+  bool _markdown = true;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        _MetaPanel(data: widget.data),
+        const Divider(height: 1),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Row(
+            children: [
+              Switch(
+                value: _markdown,
+                onChanged: (v) => setState(() => _markdown = v),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Render text blocks as Markdown',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            ],
+          ),
+        ),
+        const Divider(height: 1),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _ParsedSection(
+                  title: 'Request (parsed)',
+                  body: widget.data.request,
+                  path: widget.data.path,
+                  kind: 'request',
+                  markdown: _markdown,
+                ),
+                const SizedBox(height: 16),
+                _ParsedSection(
+                  title: 'Response (parsed)',
+                  body: widget.data.response,
+                  path: widget.data.path,
+                  kind: 'response',
+                  markdown: _markdown,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ParsedSection extends StatelessWidget {
+  final String title;
+  final LogInspectBody body;
+  final String path;
+  final String kind;
+  final bool markdown;
+
+  const _ParsedSection({
+    required this.title,
+    required this.body,
+    required this.path,
+    required this.kind,
+    required this.markdown,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    final header = Row(
+      children: [
+        Expanded(
+          child: Text(
+            title,
+            style: theme.textTheme.titleSmall?.copyWith(
+              color: theme.colorScheme.primary,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+        if (body.contentType?.isNotEmpty ?? false)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              border: Border.all(color: theme.colorScheme.outlineVariant),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Text(
+              body.contentType!,
+              style: theme.textTheme.labelSmall?.copyWith(
+                fontFamily: 'monospace',
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+              ),
+            ),
+          ),
+      ],
+    );
+
+    Widget child;
+    if ((body.body ?? '').isEmpty) {
+      child = Text(
+        '(no body captured)',
+        style: theme.textTheme.bodySmall?.copyWith(
+          fontStyle: FontStyle.italic,
+          color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+        ),
+      );
+    } else {
+      final isStreaming = (body.contentType ?? '')
+          .toLowerCase()
+          .contains('text/event-stream');
+      final view = buildParsedView(
+        rawBody: body.body!,
+        path: path,
+        kind: kind,
+        isStreaming: isStreaming,
+      );
+      child = _ParsedViewRenderer(
+        view: view,
+        markdown: markdown,
+        truncated: body.truncated ?? false,
+      );
+    }
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [header, const SizedBox(height: 12), child],
+        ),
+      ),
+    );
+  }
+}
+
+/// Render a parsed view (request sections OR response message list)
+/// using the canonical widget tree. Walks the sections in order so the
+/// tools[] array lands at the position it occupies in the raw body.
+class _ParsedViewRenderer extends StatelessWidget {
+  final ParsedView view;
+  final bool markdown;
+  final bool truncated;
+
+  const _ParsedViewRenderer({
+    required this.view,
+    required this.markdown,
+    this.truncated = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final children = <Widget>[];
+    if (truncated || !view.complete) {
+      children.add(_IncompleteNotice(
+        truncated: truncated,
+        complete: view.complete,
+      ));
+      children.add(const SizedBox(height: 8));
+    }
+    if (view.format == null) {
+      children.add(_fallback(
+        context,
+        'Parser unavailable for this body. Showing raw.',
+      ));
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      );
+    }
+    if (view.sections != null && view.sections!.isNotEmpty) {
+      for (final sec in view.sections!) {
+        children.add(_renderSection(context, sec));
+        children.add(const SizedBox(height: 12));
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      );
+    }
+    if (view.messages != null && view.messages!.isNotEmpty) {
+      for (final m in view.messages!) {
+        children.add(_renderMessage(context, m));
+      }
+      if (view.usage != null) {
+        children.add(const SizedBox(height: 8));
+        children.add(_UsageFooter(usage: view.usage!));
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      );
+    }
+    children.add(_fallback(
+      context,
+      'No parsed content reconstructed. Showing raw.',
+    ));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    );
+  }
+
+  Widget _renderSection(BuildContext context, InspectSection sec) {
+    return switch (sec) {
+      SystemSection(:final content) =>
+        Column(children: [for (final b in content) _renderBlock(context, b)]),
+      ToolsSection(:final tools) => _ToolsList(tools: tools, markdown: markdown),
+      MessagesSection(:final messages, :final usage) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final m in messages) _renderMessage(context, m),
+            if (usage != null) ...[
+              const SizedBox(height: 8),
+              _UsageFooter(usage: usage),
+            ],
+          ],
+        ),
+      JsonSection(:final label, :final value) =>
+        _JsonSection(label: label, value: value),
+    };
+  }
+
+  Widget _renderMessage(BuildContext context, ParsedMessage m) {
+    final blocks = normaliseContentBlocks(m.content);
+    if (blocks.isEmpty) {
+      return _MessageCard(
+        role: m.role,
+        child: const Text('(empty)'),
+      );
+    }
+    return _MessageCard(
+      role: m.role,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final block in blocks) ...[
+            _renderBlock(context, block),
+            const SizedBox(height: 6),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _renderBlock(BuildContext context, ParsedContentBlock block) {
+    return switch (block) {
+      TextBlock(:final text) => _TextBlockView(text: text, markdown: markdown),
+      ThinkingBlock(:final thinking) => _ThinkingBlockView(
+          thinking: thinking,
+          markdown: markdown,
+        ),
+      ToolUseBlock(:final name, :final input) =>
+        _ToolUseBlockView(name: name, input: input),
+      ToolResultBlock(:final toolUseId, :final isError, :final content) =>
+        _ToolResultBlockView(
+          toolUseId: toolUseId,
+          isError: isError,
+          content: content,
+          markdown: markdown,
+        ),
+      ImageBlock(:final url) => _ImageBlockView(url: url),
+      SystemReminderBlock(:final tag, :final label, :final text) =>
+        _SystemReminderBlockView(tag: tag, label: label, text: text, markdown: markdown),
+      RawBlock(:final value) => _JsonSection(label: '', value: value),
+    };
+  }
+
+  Widget _fallback(BuildContext context, String note) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: Colors.amber.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(color: Colors.amber.withValues(alpha: 0.5)),
+      ),
+      child: Text(note, style: theme.textTheme.bodySmall),
+    );
+  }
+}
+
+class _MessageCard extends StatelessWidget {
+  final String role;
+  final Widget child;
+  const _MessageCard({required this.role, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final roleColor = switch (role) {
+      'system' => Colors.purple,
+      'assistant' => theme.colorScheme.primary,
+      'tool' => Colors.orange,
+      _ => theme.colorScheme.secondary,
+    };
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      decoration: BoxDecoration(
+        border: Border(
+          left: BorderSide(color: roleColor, width: 3),
+          bottom: BorderSide(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5)),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
+            child: Text(
+              role,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: roleColor,
+                fontWeight: FontWeight.bold,
+                fontFamily: 'monospace',
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+            child: child,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Inline notice shown above a parsed view when the upstream capture
+/// buffer cut off the body or the SSE stream was incomplete. Mirrors
+/// the warning chip upstream renders at the top of the modal.
+class _IncompleteNotice extends StatelessWidget {
+  final bool truncated;
+  final bool complete;
+  const _IncompleteNotice({required this.truncated, required this.complete});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    String label;
+    if (truncated) {
+      label =
+          'Captured body was truncated by the daemon. Raw payload is complete up to the buffer limit.';
+    } else if (!complete) {
+      label = 'SSE stream ended before completion. Reconstructed output is partial.';
+    } else {
+      return const SizedBox.shrink();
+    }
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: scheme.tertiaryContainer,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.warning_amber, size: 18, color: scheme.onTertiaryContainer),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              label,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onTertiaryContainer,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TextBlockView extends StatelessWidget {
+  final String text;
+  final bool markdown;
+  const _TextBlockView({required this.text, required this.markdown});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    if (markdown) {
+      return MarkdownBody(
+        data: text,
+        selectable: true,
+        styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
+          p: theme.textTheme.bodyMedium,
+        ),
+      );
+    }
+    return SelectableText(
+      text,
+      style: theme.textTheme.bodyMedium?.copyWith(fontFamily: 'monospace'),
+    );
+  }
+}
+
+class _ThinkingBlockView extends StatefulWidget {
+  final String thinking;
+  final bool markdown;
+  const _ThinkingBlockView({required this.thinking, required this.markdown});
+
+  @override
+  State<_ThinkingBlockView> createState() => _ThinkingBlockViewState();
+}
+
+class _ThinkingBlockViewState extends State<_ThinkingBlockView> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            onTap: () => setState(() => _open = !_open),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: Row(
+                children: [
+                  Icon(
+                    _open ? Icons.expand_more : Icons.chevron_right,
+                    size: 16,
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    'Thinking',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                      fontStyle: FontStyle.italic,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_open)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+              child: _TextBlockView(text: widget.thinking, markdown: widget.markdown),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ToolUseBlockView extends StatelessWidget {
+  final String name;
+  final Object? input;
+  const _ToolUseBlockView({required this.name, required this.input});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final pretty = _formatInput(input);
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.primaryContainer.withValues(alpha: 0.2),
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(color: theme.colorScheme.primary.withValues(alpha: 0.3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
+            child: Text(
+              'Tool call: $name',
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: theme.colorScheme.primary,
+                fontWeight: FontWeight.bold,
+                fontFamily: 'monospace',
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+            child: SelectableText(
+              pretty,
+              style: theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static String _formatInput(Object? input) {
+    if (input == null) return '';
+    if (input is String) return input;
+    try {
+      return const JsonEncoder.withIndent('  ').convert(input);
+    } catch (_) {
+      return input.toString();
+    }
+  }
+}
+
+class _ToolResultBlockView extends StatelessWidget {
+  final String toolUseId;
+  final bool isError;
+  final Object? content;
+  final bool markdown;
+
+  const _ToolResultBlockView({
+    required this.toolUseId,
+    required this.isError,
+    required this.content,
+    required this.markdown,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = isError ? Colors.red : Colors.green;
+    return Container(
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
+            child: Row(
+              children: [
+                Text(
+                  isError ? 'Tool result (error)' : 'Tool result',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: color,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                if (toolUseId.isNotEmpty) ...[
+                  const SizedBox(width: 6),
+                  Text(
+                    toolUseId,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                      fontFamily: 'monospace',
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+            child: _renderContent(theme),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _renderContent(ThemeData theme) {
+    if (content == null || content == '') {
+      return Text(
+        '(empty result)',
+        style: theme.textTheme.bodySmall?.copyWith(
+          fontStyle: FontStyle.italic,
+          color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+        ),
+      );
+    }
+    if (content is String) {
+      return _TextBlockView(text: content as String, markdown: markdown);
+    }
+    if (content is List) {
+      final widgets = <Widget>[];
+      for (final c in content as List) {
+        if (c == null) continue;
+        if (c is String) {
+          widgets.add(_TextBlockView(text: c, markdown: markdown));
+        } else if (c is Map) {
+          if (c['type'] == 'text' || c['text'] != null) {
+            widgets.add(_TextBlockView(
+              text: (c['text'] as String?) ?? '',
+              markdown: markdown,
+            ));
+          } else if (c['type'] == 'image' ||
+              c['type'] == 'input_image' ||
+              c['type'] == 'image_url') {
+            final imageUrl = c['image_url'];
+            final url = (imageUrl is Map ? imageUrl['url'] : null) ?? c['url'];
+            widgets.add(_ImageBlockView(url: url as String?));
+          } else {
+            widgets.add(_JsonSection(label: '', value: c));
+          }
+        }
+      }
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: widgets);
+    }
+    return _JsonSection(label: '', value: content!);
+  }
+}
+
+class _ImageBlockView extends StatelessWidget {
+  final String? url;
+  const _ImageBlockView({required this.url});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    if (url == null || url!.isEmpty) {
+      return Text(
+        '(image — no url)',
+        style: theme.textTheme.bodySmall?.copyWith(
+          fontStyle: FontStyle.italic,
+          color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+        ),
+      );
+    }
+    // The upstream web UI shows the image inline; for a Flutter desktop
+    // client we surface the URL so the operator can click to open it.
+    // Avoid auto-loading arbitrary URLs into an Image widget — data: and
+    // huge remote URLs can stall the modal.
+    return SelectableText(
+      url!,
+      style: theme.textTheme.bodySmall?.copyWith(
+        fontFamily: 'monospace',
+        color: theme.colorScheme.primary,
+      ),
+    );
+  }
+}
+
+class _SystemReminderBlockView extends StatefulWidget {
+  final String tag;
+  final String label;
+  final String text;
+  final bool markdown;
+  const _SystemReminderBlockView({
+    required this.tag,
+    required this.label,
+    required this.text,
+    required this.markdown,
+  });
+
+  @override
+  State<_SystemReminderBlockView> createState() => _SystemReminderBlockViewState();
+}
+
+class _SystemReminderBlockViewState extends State<_SystemReminderBlockView> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.tertiaryContainer.withValues(alpha: 0.2),
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(color: theme.colorScheme.tertiary.withValues(alpha: 0.3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            onTap: () => setState(() => _open = !_open),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: Row(
+                children: [
+                  Icon(
+                    _open ? Icons.expand_more : Icons.chevron_right,
+                    size: 16,
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    widget.label,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: theme.colorScheme.tertiary,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                    decoration: BoxDecoration(
+                      border: Border.all(
+                        color: theme.colorScheme.tertiary.withValues(alpha: 0.4),
+                      ),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                    child: Text(
+                      '<${widget.tag}>',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontFamily: 'monospace',
+                        color: theme.colorScheme.tertiary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_open)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+              child: _TextBlockView(text: widget.text, markdown: widget.markdown),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _UsageFooter extends StatelessWidget {
+  final ParsedUsage usage;
+  const _UsageFooter({required this.usage});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final parts = <String>[];
+    parts.add('${usage.inputTokens} in');
+    parts.add('${usage.outputTokens} out');
+    if (usage.cacheReadInputTokens > 0) {
+      parts.add('${usage.cacheReadInputTokens} cached');
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        parts.join(' · '),
+        style: theme.textTheme.bodySmall?.copyWith(
+          fontFamily: 'monospace',
+          color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+        ),
+      ),
+    );
+  }
+}
+
+class _JsonSection extends StatelessWidget {
+  final String label;
+  final Object value;
+  const _JsonSection({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    String pretty;
+    try {
+      pretty = const JsonEncoder.withIndent('  ').convert(value);
+    } catch (_) {
+      pretty = value.toString();
+    }
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (label.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 6, 8, 2),
+              child: Text(
+                label,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+            child: SelectableText(
+              pretty,
+              style: theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ============================================================================
+// Raw tab
+// ============================================================================
+
+class _RawTab extends StatelessWidget {
+  final LogInspect data;
+  const _RawTab({required this.data});
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _MetaPanel(data: data),
+          const SizedBox(height: 16),
+          _BodySection(
+            title: 'Raw client request (before plugins)',
+            body: data.request,
+          ),
+          const SizedBox(height: 16),
+          _BodySection(
+            title: 'Raw downstream response (before plugins)',
+            body: data.response,
+          ),
+          const SizedBox(height: 16),
+          FilledButton.tonalIcon(
+            icon: const Icon(Icons.arrow_back),
+            label: const Text('Back to Logs'),
+            onPressed: () => context.pop(),
+          ),
+        ],
       ),
     );
   }
@@ -323,6 +1188,207 @@ class _CopyButtonState extends State<_CopyButton> {
     );
   }
 }
+
+// ============================================================================
+// Tools tab — pulls the available-tool definitions out of the request
+// side. The list shows the canonical [name + description + schema]
+// shape regardless of the wire format.
+// ============================================================================
+
+class _ToolsTab extends StatelessWidget {
+  final LogInspect data;
+  const _ToolsTab({required this.data});
+
+  @override
+  Widget build(BuildContext context) {
+    final request = data.request;
+    final path = data.path;
+    List<ParsedTool> tools = const [];
+
+    if ((request.body ?? '').isNotEmpty) {
+      Map<String, dynamic>? parsed;
+      try {
+        parsed = jsonDecode(request.body!) as Map<String, dynamic>;
+      } catch (_) {
+        parsed = null;
+      }
+      if (parsed != null) {
+        final format = detectFormat(path, parsed);
+        tools = extractTools(parsed, format ?? '');
+      }
+    }
+
+    if (tools.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.info_outline,
+                size: 32,
+                color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.4),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'No tools declared on this request.',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return _ToolsList(tools: tools, markdown: false);
+  }
+}
+
+class _ToolsList extends StatelessWidget {
+  final List<ParsedTool> tools;
+  final bool markdown;
+  const _ToolsList({required this.tools, required this.markdown});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text(
+          'Available Tools (${tools.length})',
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.bold,
+            color: theme.colorScheme.primary,
+          ),
+        ),
+        const SizedBox(height: 8),
+        for (final tool in tools) ...[
+          _ToolCard(tool: tool, markdown: markdown),
+          const SizedBox(height: 8),
+        ],
+      ],
+    );
+  }
+}
+
+class _ToolCard extends StatefulWidget {
+  final ParsedTool tool;
+  final bool markdown;
+  const _ToolCard({required this.tool, required this.markdown});
+
+  @override
+  State<_ToolCard> createState() => _ToolCardState();
+}
+
+class _ToolCardState extends State<_ToolCard> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final desc = widget.tool.description;
+    return Card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            onTap: () => setState(() => _open = !_open),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                children: [
+                  Icon(
+                    _open ? Icons.expand_more : Icons.chevron_right,
+                    size: 18,
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      widget.tool.name.isEmpty ? '(unnamed)' : widget.tool.name,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontFamily: 'monospace',
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  if (desc.isNotEmpty)
+                    Flexible(
+                      child: Text(
+                        _shortDescription(desc),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          if (_open)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (desc.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: _TextBlockView(text: desc, markdown: widget.markdown),
+                    ),
+                  if (widget.tool.schema is Map &&
+                      (widget.tool.schema as Map).isNotEmpty) ...[
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Text(
+                        'Input schema',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: SelectableText(
+                        const JsonEncoder.withIndent('  ').convert(widget.tool.schema),
+                        style: theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  static String _shortDescription(String desc) {
+    final s = desc.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (s.length <= 120) return s;
+    // Prefer a sentence boundary if it falls in the first 200 chars.
+    final sentenceEnd = RegExp(r'[.!?]\s').firstMatch(s);
+    if (sentenceEnd != null &&
+        sentenceEnd.start > 30 &&
+        sentenceEnd.start < 200) {
+      return '${s.substring(0, sentenceEnd.start + 1)} …';
+    }
+    return '${s.substring(0, 117)}…';
+  }
+}
+
+// ============================================================================
+// Error / capture-off view
+// ============================================================================
 
 class _ErrorView extends StatelessWidget {
   final String message;
