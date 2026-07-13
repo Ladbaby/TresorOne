@@ -42,7 +42,7 @@ class _LogInspectScreenState extends ConsumerState<LogInspectScreen>
   void initState() {
     super.initState();
     _future = _load();
-    _tab = TabController(length: 3, vsync: this);
+    _tab = TabController(length: 2, vsync: this);
   }
 
   Future<LogInspect> _load() {
