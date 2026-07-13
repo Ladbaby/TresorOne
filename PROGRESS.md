@@ -1,7 +1,8 @@
 # TresorOne sync status
 
 Last sync iteration: 2026-07-13 — TresorOne synced from v0.4.15 to v0.6.6
-(two-pass: first pass landed in 5928cd7, UI-parity pass lands in this commit).
+(third iteration lands in this commit: full Inspect modal parity, not
+just raw bodies).
 
 ## Reviewed Tresor versions (in order)
 
@@ -16,7 +17,10 @@ Last sync iteration: 2026-07-13 — TresorOne synced from v0.4.15 to v0.6.6
       inspection feature) + `capture_payloads` runtime flag + `/v1` URL cleanup.
       Synced (this iteration).
 - [x] v0.6.0 → v0.6.6 — render-order fixes + SSE log-entry sort fix
-      (27a9d66: keep newest at top) + plugin fixes. Synced (this iteration).
+      (27a9d66: keep newest at top) + plugin fixes. Synced (iteration 2).
+- [x] v0.6.0 → v0.6.6 — Inspect-view parity work (parsed/markdown/
+      tools tabs, SSE reassembler, content-block normaliser,
+      injected-wrapper detector). Synced (iteration 3, this commit).
 
 ## Files changed in this sync
 
@@ -70,6 +74,76 @@ TresorOne must mirror.
 - `lib/app.dart` — new top-level `/logs/inspect/:id` route (fullscreen
   dialog) so the inspect modal can stack on any tab.
 
+### Iteration 3 (this commit — Inspect view parity with upstream)
+
+The previously shipped inspect modal only rendered raw bodies. The
+upstream web admin's modal has a Parsed/Raw/Tools tabbed view that
+walks the four LLM protocols (Anthropic, OpenAI Chat Completions,
+OpenAI Responses, Gemini), reassembles SSE streams, normalises
+content blocks, dispatches request sections in LLM order, and
+detects Claude Code-style injected XML wrappers. This iteration
+ports the same architecture into Flutter so the modal is no longer
+raw-only.
+
+- `pubspec.yaml` / `pubspec.lock` — `flutter_markdown: ^0.7.4+1` for
+  rendered text-block content when the operator toggles markdown on.
+- `lib/services/inspect_parser.dart` — NEW (~1500 lines). Pure-Dart
+  port of upstream's `sse-reassembler.js` + `content-normalise.js`
+  + `wrapper-detect.js`:
+  - `detectFormat(path, body)` — Anthropic / OpenAI Chat / OpenAI
+    Responses / Gemini from URL path and body shape (URL path wins
+    for Anthropic + Gemini; body shape for Chat / Responses).
+  - `_normaliseRequest` / `_normaliseResponse` per format —
+    lift system-role messages out of Chat, fold Gemini
+    `systemInstruction.parts[]` into a system section, hoist
+    Responses `instructions`, etc.
+  - `extractTools` — normalised `{name, description, schema, raw}`
+    pulling from `input_schema` (Anthropic), `function.parameters`
+    (Chat/Responses), or `function_declarations[]` (Gemini).
+  - `normaliseContentBlocks` — bare string, list of parts, or
+    single object → `TextBlock` / `ThinkingBlock` / `ToolUseBlock`
+    / `ToolResultBlock` / `ImageBlock` / `SystemReminderBlock`.
+  - `_detectInjectedWrapper` — Claude Code XML tag detector
+    (`<system-reminder>`, `<local-command-caveat>`, etc.). Anything
+    not in the known-tag table passes through as plain text.
+  - `SseReassembler` — feeds `text/event-stream` bytes, buffers
+    partial frames, dispatches `_accumulate*` per detected format.
+    Anthropic: message_start / content_block_start+delta+stop /
+    message_delta. Responses: response.created / output_item.added /
+    output_text.delta / response.completed. Chat: choices[0].delta
+    with reasoning/tool_calls merge. Gemini: candidates[] with
+    plain-text part coalescing + functionCall lift.
+  - `normaliseUsage` — input/output/cache-read tokens from any of
+    the 4 wire formats (`prompt_tokens` / `input_tokens` /
+    `promptTokenCount` × `completion_tokens` / `output_tokens` /
+    `candidatesTokenCount` × `cache_read_input_tokens` /
+    `cached_tokens` / `cachedContentTokenCount`).
+  - `buildRequestSections(parsed, format, path)` — emits sections
+    in LLM order: Anthropic/Chat tools→system→messages, Responses
+    tools→instructions→input[], Gemini systemInstruction→tools→contents.
+    Operational keys (`model`, `temperature`, `top_p`, `stream`,
+    `metadata`, etc.) suppressed; everything else falls through to
+    a JSON section so operators still see them.
+  - `buildParsedView` — entry point used by the screen.
+- `lib/screens/logs/log_inspect_screen.dart` — replaces the raw-only
+  body with a tabbed view:
+  - Top-level `TabController(length: 3)` with Parsed / Raw / Tools.
+  - `_ParsedViewRenderer` walks sections in canonical order, renders
+    each section with its dedicated widget (`_MessageCard`,
+    `_ToolCard`, `_JsonSection`, etc.).
+  - Block dispatchers (`_TextBlockView`, `_ThinkingBlockView`,
+    `_ToolUseBlockView`, `_ToolResultBlockView`, `_ImageBlockView`,
+    `_SystemReminderBlockView`) handle the content-block variants
+    the parser emits.
+  - `_ToolCard` shows name + description + per-property schema
+    rows so the operator can see what the downstream was given.
+  - Truncation / incomplete notices surface above the Parsed tab
+    when the daemon cut the body short or the SSE stream ended
+    mid-flight.
+  - Markdown toggle routes `_TextBlockView` through
+    `flutter_markdown`; off by default to preserve upstream parity.
+  - Copy buttons on every block level, matching upstream.
+
 - `lib/widgets/log_entry_card.dart` — converted to `ConsumerWidget`; when
   `runtimeConfig.capturePayloads` is true the card becomes clickable and
   pushes `/logs/inspect/<id>`. Mirrors upstream's `capturePayloadsEnabled`
@@ -93,16 +167,16 @@ TresorOne must mirror.
 - `test/widgets/icon_registry_test.dart` — updated `google` →
   `gemini`.
 
+### Tests (iteration 3)
+
+- `test/services/inspect_parser_test.dart` — NEW. 38 tests covering
+  format detection (7), request parsing across the 4 formats (6),
+  tool extraction (4), content-block normalisation (8), SSE
+  reassembler per format (5), usage normalisation across all 4
+  wire formats (4), first-SSE-data-line helpers (3). All green.
+
 ## Skipped (out of scope for current TresorOne surface)
 
-- Parsed/markdown rendering of the inspect body (commits `bbefacc`,
-  `0d33064`, `97ad98a`, `5450a58`, `ca886d2`, `e3f80dd`, `20f9d91`,
-  `98625af`): upstream's parsed view adds "Parsed" / "Markdown" / "Tools"
-  tabs, token-by-token rendering, and reorderable sections. All of those
-  operate on `app.js` only and are web-specific (drag-and-drop, markdown
-  via a JS lib, tool-call stream). The Raw modal in TresorOne covers the
-  parity contract that matters for a Flutter desktop client; revisit if
-  users request parsed rendering.
 - Upstream's log list "render-order" commits (`5450a58`, `ca886d2`,
   `e3f80dd`, `20f9d91`, `98625af`) all touch `app.js` and only matter
   inside the parsed-view feature; safely skipped.
