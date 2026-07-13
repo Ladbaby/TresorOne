@@ -446,11 +446,14 @@ class _ParsedViewRenderer extends StatelessWidget {
       ToolUseBlock(:final name, :final input) =>
         _ToolUseBlockView(name: name, input: input),
       ToolResultBlock(:final toolUseId, :final isError, :final content) =>
+        // Tool result content is opaque to the renderer (bash output, JSON,
+        // stack traces, etc.), so don't push it through MarkdownBody — that
+        // would mangle patterns like `#`, `*`, `_`, and collapse newlines.
         _ToolResultBlockView(
           toolUseId: toolUseId,
           isError: isError,
           content: content,
-          markdown: markdown,
+          markdown: false,
         ),
       ImageBlock(:final url) => _ImageBlockView(url: url),
       SystemReminderBlock(:final tag, :final label, :final text) =>
@@ -603,8 +606,18 @@ class _TextBlockView extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     if (markdown) {
+      // Markdown collapses bare newlines into spaces. Convert single
+      // newlines (not part of a blank-line paragraph separator) into
+      // the CommonMark hard-break form ("  \n") so that plain-text
+      // blocks — tool output, logs, code-like content — keep their
+      // line structure when rendered through MarkdownBody. Blank-line
+      // paragraph breaks are preserved unchanged.
+      final mdSource = text.replaceAllMapped(
+        RegExp(r'(?<!\n)\n(?!\n)'),
+        (_) => '  \n',
+      );
       return MarkdownBody(
-        data: text,
+        data: mdSource,
         selectable: true,
         styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
           p: theme.textTheme.bodyMedium,
@@ -688,10 +701,10 @@ class _ToolUseBlockView extends StatelessWidget {
     // Inspect modal) instead of the user-chosen accent seed, so the
     // semantic role stays consistent across themes.
     final isDark = theme.brightness == Brightness.dark;
-    final accent = isDark ? const Color(0xFFFFB74D) : const Color(0xFFC47F00);
+    final accent = isDark ? const Color(0xFFFFB74D) : const Color(0xFFd49e00);
     final tint = isDark
         ? const Color(0x33FFB74D)
-        : const Color(0xFFFFF3E0);
+        : const Color(0xFFfdfcf5);
     return Container(
       decoration: BoxDecoration(
         color: tint,
@@ -751,12 +764,23 @@ class _ToolResultBlockView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final color = isError ? Colors.red : Colors.green;
+    // Success uses a fixed green palette (matches the web admin's Inspect
+    // modal) so the semantic state stays consistent regardless of theme.
+    // Error keeps Material's Colors.red for now.
+    final Color accent;
+    final Color background;
+    if (isError) {
+      accent = Color(0xFFdc3545);
+      background = const Color(0xFFfdf3f4);
+    } else {
+      accent = const Color(0xFF056046);
+      background = const Color(0xFFF4FBF5);
+    }
     return Container(
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
+        color: background,
         borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: color.withValues(alpha: 0.4)),
+        border: Border.all(color: accent.withValues(alpha: 0.4)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -768,7 +792,7 @@ class _ToolResultBlockView extends StatelessWidget {
                 Text(
                   isError ? 'Tool result (error)' : 'Tool result',
                   style: theme.textTheme.labelMedium?.copyWith(
-                    color: color,
+                    color: accent,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
