@@ -378,6 +378,24 @@ void main() {
       expect(block.containsKey('_partial_json'), false);
     });
 
+    test('tolerates null-valued JSON fields (Anthropic stop_reason: null)', () {
+      // Regression: some Anthropic SSE events ship `null` for fields like
+      // `stop_reason` and `stop_sequence` on message_start. _rekey used to
+      // cast each map value with `as Object`, which threw on null and
+      // crashed the inspect screen with
+      // `type 'Null' is not a subtype of type 'Object' in type cast`.
+      final r = SseReassembler();
+      r.feed('event: message_start\ndata: {"message":{"id":"msg_1","model":"claude","role":"assistant","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":10,"output_tokens":0}}}\n\n');
+      r.feed('event: content_block_start\ndata: {"index":0,"content_block":{"type":"text","text":""}}\n\n');
+      r.feed('event: content_block_delta\ndata: {"index":0,"delta":{"type":"text_delta","text":"hi"}}\n\n');
+      r.feed('event: content_block_stop\ndata: {"index":0}\n\n');
+      r.feed('event: message_stop\ndata: {"type":"message_stop"}\n\n');
+      final snap = r.reconstruct();
+      expect(snap!['content'][0]['text'], 'hi');
+      expect(snap['stop_reason'], isNull);
+      expect(snap['stop_sequence'], isNull);
+    });
+
     test('accumulates OpenAI Chat Completions deltas', () {
       final r = SseReassembler();
       r.feed('data: {"id":"cmpl-1","model":"gpt-4o","choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":null}]}\n\n');

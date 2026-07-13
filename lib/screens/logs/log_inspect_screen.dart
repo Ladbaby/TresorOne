@@ -481,36 +481,66 @@ class _MessageCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final roleColor = switch (role) {
-      'system' => Colors.purple,
-      'assistant' => theme.colorScheme.primary,
-      'tool' => Colors.orange,
-      _ => theme.colorScheme.secondary,
+    // Two-tone palette mirrors the web admin's Inspect modal:
+    // - assistant: purple header bar
+    // - user: blue header bar
+    // Tints scale with brightness so dark mode stays legible.
+    final isDark = theme.brightness == Brightness.dark;
+    final palette = switch (role) {
+      'assistant' => (
+        accent: isDark ? Colors.purple.shade200 : const Color(0xFF5E35B1),
+        tint: isDark
+            ? Colors.purple.shade900.withValues(alpha: 0.35)
+            : const Color(0xFFEDE7F6),
+      ),
+      'user' => (
+        accent: isDark ? Colors.blue.shade200 : const Color(0xFF1565C0),
+        tint: isDark
+            ? Colors.blue.shade900.withValues(alpha: 0.35)
+            : const Color(0xFFE3F2FD),
+      ),
+      'system' => (
+        accent: isDark ? Colors.teal.shade200 : const Color(0xFF00695C),
+        tint: isDark
+            ? Colors.teal.shade900.withValues(alpha: 0.35)
+            : const Color(0xFFE0F2F1),
+      ),
+      _ => (
+        accent: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+        tint: theme.colorScheme.surfaceContainerHighest,
+      ),
     };
+    final label = role.toUpperCase();
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 4),
       decoration: BoxDecoration(
         border: Border(
-          left: BorderSide(color: roleColor, width: 3),
-          bottom: BorderSide(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5)),
+          left: BorderSide(color: palette.accent, width: 3),
         ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
-            child: Text(
-              role,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: roleColor,
-                fontWeight: FontWeight.bold,
-                fontFamily: 'monospace',
-              ),
+          Container(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+            color: palette.tint,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    label,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: palette.accent,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.8,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
             child: child,
           ),
         ],
@@ -654,11 +684,19 @@ class _ToolUseBlockView extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final pretty = _formatInput(input);
+    // Tool call uses a fixed amber/orange tone (matches the web admin's
+    // Inspect modal) instead of the user-chosen accent seed, so the
+    // semantic role stays consistent across themes.
+    final isDark = theme.brightness == Brightness.dark;
+    final accent = isDark ? const Color(0xFFFFB74D) : const Color(0xFFC47F00);
+    final tint = isDark
+        ? const Color(0x33FFB74D)
+        : const Color(0xFFFFF3E0);
     return Container(
       decoration: BoxDecoration(
-        color: theme.colorScheme.primaryContainer.withValues(alpha: 0.2),
+        color: tint,
         borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: theme.colorScheme.primary.withValues(alpha: 0.3)),
+        border: Border.all(color: accent.withValues(alpha: 0.4)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -668,7 +706,7 @@ class _ToolUseBlockView extends StatelessWidget {
             child: Text(
               'Tool call: $name',
               style: theme.textTheme.labelMedium?.copyWith(
-                color: theme.colorScheme.primary,
+                color: accent,
                 fontWeight: FontWeight.bold,
                 fontFamily: 'monospace',
               ),
