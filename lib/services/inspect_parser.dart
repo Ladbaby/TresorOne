@@ -1245,31 +1245,32 @@ class SseReassembler {
   /// The format that was detected, if any.
   String? get detectedFormat => _format;
 
-  static Object _deepCopy(Object v) {
-    return _rekey(jsonDecode(jsonEncode(v)) as Object);
+  static Object? _deepCopy(Object v) {
+    return _rekey(jsonDecode(jsonEncode(v)));
   }
 
   /// Like [_deepCopy] but the result is cast to `Map<String, dynamic>`.
   /// Use when the caller knows the JSON value is an object — the cast
   /// would fail at runtime otherwise.
   static Map<String, dynamic> _deepCopyMap(Object v) {
-    final result = _rekey(jsonDecode(jsonEncode(v)) as Object);
+    final result = _rekey(jsonDecode(jsonEncode(v)));
     return result as Map<String, dynamic>;
   }
 
   /// Re-key nested `Map<dynamic, dynamic>` from jsonDecode into
   /// `Map<String, dynamic>`. Lists are walked recursively; primitives
-  /// pass through.
-  static Object _rekey(Object v) {
+  /// (including `null`) pass through unchanged.
+  static Object? _rekey(Object? v) {
+    if (v == null) return null;
     if (v is Map) {
       final out = <String, dynamic>{};
       v.forEach((k, val) {
-        out[k.toString()] = _rekey(val as Object);
+        out[k.toString()] = _rekey(val);
       });
       return out;
     }
     if (v is List) {
-      return v.map((e) => _rekey(e as Object)).toList();
+      return v.map((e) => _rekey(e)).toList();
     }
     return v;
   }

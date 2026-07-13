@@ -15,9 +15,9 @@ import '../../services/log_service.dart';
 /// bodies for a single log entry. Mirrors the upstream web admin's
 /// Inspect Log Entry modal:
 ///
-///   - Meta grid (ID, Method, Path, Status, Model, Resolved, Downstream,
+///   - Meta grid (Method, Path, Status, Model, Resolved, Downstream,
 ///     Client IP, Captured at)
-///   - Three tabs: Parsed, Raw, Tools
+///   - Two tabs: Parsed, Raw
 ///   - Parsed view re-assembles SSE streams and renders text / thinking /
 ///     tool calls per API format (OpenAI Chat Completions, OpenAI
 ///     Responses, Anthropic, Gemini)
@@ -79,7 +79,6 @@ class _LogInspectScreenState extends ConsumerState<LogInspectScreen>
           tabs: const [
             Tab(text: 'Parsed'),
             Tab(text: 'Raw'),
-            Tab(text: 'Tools'),
           ],
         ),
       ),
@@ -101,7 +100,6 @@ class _LogInspectScreenState extends ConsumerState<LogInspectScreen>
             children: [
               _ParsedTab(data: data),
               _RawTab(data: data),
-              _ToolsTab(data: data),
             ],
           );
         },
@@ -122,7 +120,6 @@ class _MetaPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final rows = <(String, String)>[
-      ('ID', data.id.toString()),
       ('Method', data.method),
       ('Path', data.path),
       ('Status', data.status?.toString() ?? ''),
@@ -202,13 +199,14 @@ class _ParsedTabState extends State<_ParsedTab> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        _MetaPanel(data: widget.data),
-        const Divider(height: 1),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Row(
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _MetaPanel(data: widget.data),
+          const SizedBox(height: 16),
+          Row(
             children: [
               Switch(
                 value: _markdown,
@@ -221,34 +219,24 @@ class _ParsedTabState extends State<_ParsedTab> {
               ),
             ],
           ),
-        ),
-        const Divider(height: 1),
-        Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _ParsedSection(
-                  title: 'Request (parsed)',
-                  body: widget.data.request,
-                  path: widget.data.path,
-                  kind: 'request',
-                  markdown: _markdown,
-                ),
-                const SizedBox(height: 16),
-                _ParsedSection(
-                  title: 'Response (parsed)',
-                  body: widget.data.response,
-                  path: widget.data.path,
-                  kind: 'response',
-                  markdown: _markdown,
-                ),
-              ],
-            ),
+          const SizedBox(height: 16),
+          _ParsedSection(
+            title: 'Request (parsed)',
+            body: widget.data.request,
+            path: widget.data.path,
+            kind: 'request',
+            markdown: _markdown,
           ),
-        ),
-      ],
+          const SizedBox(height: 16),
+          _ParsedSection(
+            title: 'Response (parsed)',
+            body: widget.data.response,
+            path: widget.data.path,
+            kind: 'response',
+            markdown: _markdown,
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1189,62 +1177,6 @@ class _CopyButtonState extends State<_CopyButton> {
   }
 }
 
-// ============================================================================
-// Tools tab — pulls the available-tool definitions out of the request
-// side. The list shows the canonical [name + description + schema]
-// shape regardless of the wire format.
-// ============================================================================
-
-class _ToolsTab extends StatelessWidget {
-  final LogInspect data;
-  const _ToolsTab({required this.data});
-
-  @override
-  Widget build(BuildContext context) {
-    final request = data.request;
-    final path = data.path;
-    List<ParsedTool> tools = const [];
-
-    if ((request.body ?? '').isNotEmpty) {
-      Map<String, dynamic>? parsed;
-      try {
-        parsed = jsonDecode(request.body!) as Map<String, dynamic>;
-      } catch (_) {
-        parsed = null;
-      }
-      if (parsed != null) {
-        final format = detectFormat(path, parsed);
-        tools = extractTools(parsed, format ?? '');
-      }
-    }
-
-    if (tools.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.info_outline,
-                size: 32,
-                color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.4),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'No tools declared on this request.',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    return _ToolsList(tools: tools, markdown: false);
-  }
-}
-
 class _ToolsList extends StatelessWidget {
   final List<ParsedTool> tools;
   final bool markdown;
@@ -1253,22 +1185,28 @@ class _ToolsList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return ListView(
+    // Use a plain Column (not a ListView): the tools section is rendered
+    // inside an outer SingleChildScrollView, so a nested ListView would
+    // receive unbounded vertical constraints and assert at layout time.
+    return Padding(
       padding: const EdgeInsets.all(16),
-      children: [
-        Text(
-          'Available Tools (${tools.length})',
-          style: theme.textTheme.titleSmall?.copyWith(
-            fontWeight: FontWeight.bold,
-            color: theme.colorScheme.primary,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Available Tools (${tools.length})',
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.bold,
+              color: theme.colorScheme.primary,
+            ),
           ),
-        ),
-        const SizedBox(height: 8),
-        for (final tool in tools) ...[
-          _ToolCard(tool: tool, markdown: markdown),
           const SizedBox(height: 8),
+          for (final tool in tools) ...[
+            _ToolCard(tool: tool, markdown: markdown),
+            const SizedBox(height: 8),
+          ],
         ],
-      ],
+      ),
     );
   }
 }
