@@ -42,6 +42,7 @@ class ApiFormatIcons extends StatelessWidget {
       case 'openai_responses':
       case 'openai-responses':
         return 'assets/icons/openai-responses.svg';
+      case 'gemini':
       case 'google':
         return 'assets/icons/google.svg';
       default:
