@@ -55,10 +55,10 @@ class ApiFormatLabels extends StatelessWidget {
         return isDark
             ? (const Color(0xFF1c3d7a), const Color(0xFF58a6ff))
             : (const Color(0xFFddf0ff), const Color(0xFF0969da));
-      case 'google':
+      case 'gemini':
         return isDark
-            ? (const Color(0xFF0d3320), const Color(0xFF7ee2a8))
-            : (const Color(0xFFe6f4ea), const Color(0xFF1f8e3d));
+            ? (const Color(0xFF1a3a2a), const Color(0xFF6ee7b7))
+            : (const Color(0xFFd4f7e3), const Color(0xFF047857));
       default:
         return null;
     }
@@ -75,8 +75,7 @@ class ApiFormatLabels extends StatelessWidget {
       case 'openai-responses':
         return 'assets/icons/openai-responses.svg';
       case 'gemini':
-      case 'google':
-        return 'assets/icons/google.svg';
+        return 'assets/icons/gemini.svg';
       default:
         return null;
     }
@@ -93,9 +92,7 @@ class ApiFormatLabels extends StatelessWidget {
       case 'openai-responses':
         return 'OpenAI Responses';
       case 'gemini':
-        return 'Google Gemini';
-      case 'google':
-        return 'Google';
+        return 'Gemini';
       default:
         return format;
     }

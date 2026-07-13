@@ -341,7 +341,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
       case 'anthropic':
         return 'Anthropic';
       case 'gemini':
-        return 'Google Gemini';
+        return 'Gemini';
       default:
         return id;
     }

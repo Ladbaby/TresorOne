@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../core/theme.dart';
 import '../models/log_entry.dart';
+import '../providers/config_provider.dart';
 import 'http_status_badge.dart';
 import 'log_level_badge.dart';
 import 'method_badge.dart';
@@ -11,7 +14,7 @@ import 'method_badge.dart';
 /// path, status, duration. Body: input → resolved model, downstream,
 /// alias chip, error. Debug entries render the raw `message` field italic
 /// with a `◆` prefix instead of the request-shaped body.
-class LogEntryCard extends StatelessWidget {
+class LogEntryCard extends ConsumerWidget {
   final LogEntry entry;
 
   const LogEntryCard({required this.entry, super.key});
@@ -28,11 +31,13 @@ class LogEntryCard extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
+    final config = ref.watch(runtimeConfigNotifierProvider).value;
+    final clickable = config?.capturePayloads ?? false;
 
-    return Container(
+    final inner = Container(
       decoration: BoxDecoration(
         color: rowColor(context, entry),
         border: Border(
@@ -45,6 +50,15 @@ class LogEntryCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [_buildHeader(context, muted), _buildBody(context, muted)],
+      ),
+    );
+
+    if (!clickable) return inner;
+    return InkWell(
+      onTap: () => context.push('/logs/inspect/${entry.id}'),
+      child: Tooltip(
+        message: 'Click to inspect raw request and response',
+        child: inner,
       ),
     );
   }

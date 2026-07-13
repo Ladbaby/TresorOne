@@ -39,9 +39,9 @@ void main() {
   test('IconRegistry resolves Google variants', () {
     expect(
       IconRegistry.resolveLocal('gemini-1.5-pro'),
-      'assets/icons/google.svg',
+      'assets/icons/gemini.svg',
     );
-    expect(IconRegistry.resolveLocal('imagen-3'), 'assets/icons/google.svg');
+    expect(IconRegistry.resolveLocal('imagen-3'), 'assets/icons/gemini.svg');
   });
 
   test('IconRegistry resolves OpenAI Responses', () {

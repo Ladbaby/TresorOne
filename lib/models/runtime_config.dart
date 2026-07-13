@@ -17,6 +17,8 @@ class RuntimeConfig {
   final String? defaultTab;
   @JsonKey(name: 'log_level')
   final String? logLevel;
+  @JsonKey(name: 'capture_payloads')
+  final bool capturePayloads;
 
   const RuntimeConfig({
     required this.proxyMode,
@@ -24,6 +26,7 @@ class RuntimeConfig {
     this.adminPasswordSet = false,
     this.defaultTab,
     this.logLevel,
+    this.capturePayloads = false,
   });
 
   factory RuntimeConfig.fromJson(Map<String, dynamic> json) =>
@@ -37,6 +40,7 @@ class RuntimeConfig {
     bool? adminPasswordSet,
     String? defaultTab,
     String? logLevel,
+    bool? capturePayloads,
   }) {
     return RuntimeConfig(
       proxyMode: proxyMode ?? this.proxyMode,
@@ -44,6 +48,7 @@ class RuntimeConfig {
       adminPasswordSet: adminPasswordSet ?? this.adminPasswordSet,
       defaultTab: defaultTab ?? this.defaultTab,
       logLevel: logLevel ?? this.logLevel,
+      capturePayloads: capturePayloads ?? this.capturePayloads,
     );
   }
 }
