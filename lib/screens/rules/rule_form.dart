@@ -68,6 +68,7 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
     'openai',
     'anthropic',
     'openai_responses',
+    'gemini',
     'ollama',
     'lmstudio',
   ];

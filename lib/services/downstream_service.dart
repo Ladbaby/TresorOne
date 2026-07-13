@@ -86,13 +86,23 @@ class DownstreamService {
   /// Fetch model IDs from a provider using raw credentials. Used by the
   /// "new downstream" form to discover models before the downstream is saved.
   /// Returns the list of discovered model IDs.
+  ///
+  /// [formats] is the API formats the user picked in the form. Sent to the
+  /// server so it can choose the correct auth header (Bearer vs x-api-key)
+  /// and provider-specific endpoint (e.g. Gemini's `/models` probe).
+  /// Optional; old servers ignore it.
   Future<List<String>> fetchModelsForNew({
     required String baseUrl,
     required String apiKey,
+    List<String> formats = const [],
   }) async {
     final response = await _client.post(
       Constants.apiFetchModels,
-      body: {'base_url': baseUrl, 'api_key': apiKey},
+      body: {
+        'base_url': baseUrl,
+        'api_key': apiKey,
+        if (formats.isNotEmpty) 'formats': formats,
+      },
     );
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final json = jsonDecode(response.body) as Map<String, dynamic>;

@@ -77,6 +77,7 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
     _FormatOption('openai', 'OpenAI'),
     _FormatOption('openai_responses', 'OpenAI Responses'),
     _FormatOption('anthropic', 'Anthropic'),
+    _FormatOption('gemini', 'Google Gemini'),
   ];
 
   @override
@@ -510,6 +511,7 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
         discovered = await service.fetchModelsForNew(
           baseUrl: baseUrl,
           apiKey: apiKey,
+          formats: _selectedFormats.toList(),
         );
       } else {
         final updated = await service.fetchModels(widget.existing!.id);

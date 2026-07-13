@@ -340,6 +340,8 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
         return 'OpenAI Responses';
       case 'anthropic':
         return 'Anthropic';
+      case 'gemini':
+        return 'Google Gemini';
       default:
         return id;
     }
