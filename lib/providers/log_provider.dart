@@ -93,10 +93,30 @@ class LogNotifier extends _$LogNotifier {
 
     _subscription = _sseClient!.stream.listen((entry) {
       if (_disposed) return;
-      final entries = List<LogEntry>.from(state.entries)..add(entry);
+      final entries = List<LogEntry>.from(state.entries);
+      // Drop duplicates — the same entry can arrive via both the
+      // REST backfill (most recent N) and the SSE stream on reconnect.
+      final dupIdx = entries.indexWhere((e) => e.id == entry.id);
+      if (dupIdx >= 0) {
+        entries.removeAt(dupIdx);
+      }
+      // Insert at the sorted descending-id position so out-of-order
+      // arrivals (e.g. SSE reconnect after window was unfocused) don't
+      // corrupt the display order. Mirrors the upstream web UI fix.
+      var lo = 0;
+      var hi = entries.length;
+      while (lo < hi) {
+        final mid = (lo + hi) >> 1;
+        if (entries[mid].id > entry.id) {
+          lo = mid + 1;
+        } else {
+          hi = mid;
+        }
+      }
+      entries.insert(lo, entry);
       // Ring buffer
       if (entries.length > Constants.logBufferSize) {
-        entries.removeAt(0);
+        entries.removeRange(Constants.logBufferSize, entries.length);
       }
       if (state.autoScroll) {
         state = LogState(entries: entries, isStreaming: true, autoScroll: true);

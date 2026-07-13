@@ -3,6 +3,7 @@ import 'package:tresor_one/models/downstream.dart';
 import 'package:tresor_one/models/alias.dart';
 import 'package:tresor_one/models/rule.dart';
 import 'package:tresor_one/models/log_entry.dart';
+import 'package:tresor_one/models/log_inspect.dart';
 import 'package:tresor_one/models/plugin.dart';
 import 'package:tresor_one/models/runtime_config.dart';
 import 'package:tresor_one/models/connection_config.dart';
@@ -195,6 +196,7 @@ void main() {
         adminPasswordSet: true,
         defaultTab: 'Aliases',
         logLevel: 'info',
+        capturePayloads: true,
       );
 
       final json = original.toJson();
@@ -204,6 +206,49 @@ void main() {
       expect(copied.proxyApiKeys, original.proxyApiKeys);
       expect(copied.adminPasswordSet, original.adminPasswordSet);
       expect(copied.logLevel, original.logLevel);
+      expect(copied.capturePayloads, true);
+    });
+
+    test('RuntimeConfig defaults capturePayloads to false when missing', () {
+      // Old daemons (pre-v0.6.0) don't return capture_payloads. The
+      // deserializer should still succeed and treat the missing field
+      // as the documented default (off).
+      final json = {
+        'proxy_mode': 'auto',
+        'admin_password_set': false,
+      };
+      final cfg = RuntimeConfig.fromJson(json);
+      expect(cfg.capturePayloads, false);
+    });
+
+    test('LogInspect deserializes the v0.6.0+ schema', () {
+      final json = {
+        'id': 42,
+        'timestamp': '2026-07-08T13:00:36Z',
+        'path': '/v1/chat/completions',
+        'method': 'POST',
+        'model': 'gpt-4o',
+        'resolved_model': 'gpt-4o-2024-08-06',
+        'downstream_id': 'openai',
+        'downstream_name': 'OpenAI',
+        'client_ip': '203.0.113.42',
+        'status': 200,
+        'request': {
+          'content_type': 'application/json',
+          'body': '{"model":"gpt-4o"}',
+        },
+        'response': {
+          'content_type': 'application/json',
+          'body': '{"choices":[]}',
+          'truncated': false,
+        },
+      };
+      final inspect = LogInspect.fromJson(json);
+      expect(inspect.id, 42);
+      expect(inspect.clientIp, '203.0.113.42');
+      expect(inspect.request.contentType, 'application/json');
+      expect(inspect.request.body, '{"model":"gpt-4o"}');
+      expect(inspect.response.truncated, false);
     });
   });
 }

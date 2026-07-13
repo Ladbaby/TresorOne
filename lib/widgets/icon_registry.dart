@@ -16,7 +16,7 @@ class IconRegistry {
   static const Map<String, String> vendorSlugs = {
     'openai': 'assets/icons/openai-completions.svg',
     'claude-color': 'assets/icons/anthropic.svg',
-    'gemini-color': 'assets/icons/google.svg',
+    'gemini-color': 'assets/icons/gemini.svg',
     'openai-responses': 'assets/icons/openai-responses.svg',
   };
 

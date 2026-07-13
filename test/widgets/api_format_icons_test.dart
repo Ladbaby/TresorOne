@@ -20,7 +20,7 @@ void main() {
         const MaterialApp(
           home: Scaffold(
             body: ApiFormatIcons(
-              formats: ['anthropic', 'openai-responses', 'google'],
+              formats: ['anthropic', 'openai-responses', 'gemini'],
             ),
           ),
         ),

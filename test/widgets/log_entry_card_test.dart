@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tresor_one/models/log_entry.dart';
@@ -34,7 +35,9 @@ LogEntry _entry({
   );
 }
 
-Widget _host(Widget child) => MaterialApp(home: Scaffold(body: child));
+Widget _host(Widget child) => ProviderScope(
+      child: MaterialApp(home: Scaffold(body: child)),
+    );
 
 void main() {
   group('LogEntryCard', () {

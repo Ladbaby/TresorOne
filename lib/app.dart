@@ -18,6 +18,7 @@ import 'screens/dashboard_home.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/downstreams/downstream_form.dart';
 import 'screens/downstreams/downstream_list.dart';
+import 'screens/logs/log_inspect_screen.dart';
 import 'screens/logs/log_viewer.dart';
 import 'screens/rules/rule_form.dart';
 import 'screens/rules/rule_list.dart';
@@ -59,6 +60,17 @@ final GoRouter appRouter = GoRouter(
       path: '/connect',
       pageBuilder: (context, state) =>
           NoTransitionPage(child: const ConnectScreen(), key: state.pageKey),
+    ),
+    // Log inspect overlay — top-level so it can stack on any tab.
+    GoRoute(
+      path: '/logs/inspect/:id',
+      pageBuilder: (context, state) {
+        final id = int.tryParse(state.pathParameters['id'] ?? '') ?? 0;
+        return MaterialPage(
+          child: LogInspectScreen(logId: id),
+          fullscreenDialog: true,
+        );
+      },
     ),
     StatefulShellRoute.indexedStack(
       builder: (context, state, navigationShell) {

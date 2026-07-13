@@ -60,7 +60,7 @@ flutter:
     - assets/icons/anthropic.svg
     - assets/icons/openai-completions.svg
     - assets/icons/openai-responses.svg
-    - assets/icons/google.svg
+    - assets/icons/gemini.svg
 
   # To add assets to your application, add an assets section, like this:
   # assets:

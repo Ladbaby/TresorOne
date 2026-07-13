@@ -76,6 +76,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               child: _LogLevelDropdown(configAsync: configAsync),
             ),
             const SizedBox(height: 16),
+            // Payload Capture section — gates whether the Logs tab's
+            // rows are clickable for raw request/response inspection.
+            // Disabled by default because each capture holds the full
+            // pre-plugin body in memory.
+            _SettingsSection(
+              title: 'Payload Capture',
+              subtitle:
+                  'When enabled, Tresor stores the raw incoming request and '
+                  'downstream response bodies for the most recent 100 '
+                  'requests. Click a row in the Logs tab to inspect. '
+                  'Capture is always taken before any plugin runs.',
+              child: _CapturePayloadsToggle(configAsync: configAsync),
+            ),
+            const SizedBox(height: 16),
             // Admin Password section
             _SettingsSection(
               title: 'Admin Password',
@@ -263,6 +277,48 @@ class _LogLevelDropdown extends ConsumerWidget {
               }
             },
           ),
+        );
+      },
+    );
+  }
+}
+
+/// Capture-payloads toggle. Persists via PUT /api/config. Mirrors the
+/// upstream web admin's "Payload Capture" checkbox.
+class _CapturePayloadsToggle extends ConsumerWidget {
+  final AsyncValue<RuntimeConfig> configAsync;
+
+  const _CapturePayloadsToggle({required this.configAsync});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return configAsync.when(
+      loading: () => const CircularProgressIndicator(),
+      error: (e, _) => Text(
+        'Error: $e',
+        style: Theme.of(
+          context,
+        ).textTheme.bodyMedium?.copyWith(color: Colors.red),
+      ),
+      data: (config) {
+        final isConnected = ref.watch(connectionNotifierProvider).isConnected;
+        return CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          title: const Text('Enable payload capture'),
+          subtitle: Text(
+            config.capturePayloads
+                ? 'Capturing — log rows are clickable for inspection.'
+                : 'Disabled — log rows are not clickable.',
+          ),
+          value: config.capturePayloads,
+          onChanged: !isConnected
+              ? null
+              : (v) {
+                  ref
+                      .read(runtimeConfigNotifierProvider.notifier)
+                      .update(config.copyWith(capturePayloads: v ?? false));
+                },
         );
       },
     );
@@ -767,6 +823,11 @@ class _ServerInfo extends ConsumerWidget {
             _InfoRow(
               label: 'Auth Enabled',
               value: config.adminPasswordSet ? 'Yes' : 'No',
+            ),
+            const SizedBox(height: 4),
+            _InfoRow(
+              label: 'Capture Payloads',
+              value: config.capturePayloads ? 'Yes' : 'No',
             ),
             const SizedBox(height: 4),
             _InfoRow(label: 'Connection', value: connection.config.baseUrl),
