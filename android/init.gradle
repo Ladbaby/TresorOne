@@ -1,0 +1,22 @@
+// Workaround for Flutter SDK Gradle plugin Groovy compilation issue.
+//
+// flutter.groovy (in the Flutter SDK's Gradle plugin) imports
+// groovy.xml.QName and needs Kotlin classes on the Groovy classpath.
+// groovy.xml.QName was removed in Groovy 3.0+, so compilation fails with
+// all modern Gradle versions (8.x+).
+//
+// The Kotlin FlutterPlugin is the real implementation — the Groovy sources
+// are legacy. This init script excludes the problematic file from compilation.
+//
+// Usage:
+//   Local:  Place in ~/.gradle/init.gradle (auto-loaded for all Gradle builds)
+//   CI:     Copy to ~/.gradle/init.gradle before running `flutter build apk`
+allprojects {
+    afterEvaluate { p ->
+        if (p.tasks.findByName('compileGroovy')) {
+            p.tasks.named('compileGroovy') {
+                exclude '**/flutter.groovy'
+            }
+        }
+    }
+}
