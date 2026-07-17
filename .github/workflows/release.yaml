@@ -15,7 +15,9 @@ on:
           - windows
           - macos
           - linux
+          - android
           - windows,macos,linux
+          - windows,macos,linux,android
       release_type:
         description: 'Release type'
         required: true
@@ -152,12 +154,49 @@ jobs:
           path: TresorOne-linux-x64.tar.gz
           retention-days: 7
 
+  # ── Build Android ──────────────────────────────────────────────────
+  build-android:
+    name: Build Android
+    runs-on: ubuntu-latest
+    if: contains(github.event.inputs.platforms, 'android')
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.44.1
+          channel: 'stable'
+          cache: true
+          cache-key: flutter-android-3.44.1
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: 17
+
+      - name: Set up Gradle init script workaround
+        run: cp android/init.gradle ~/.gradle/init.gradle
+
+      - run: flutter pub get
+      - run: flutter build apk --release --dart-define=APP_VERSION=${{ github.event.inputs.version }}
+
+      - name: Rename APK
+        run: |
+          mv build/app/outputs/flutter-apk/app-release.apk \
+             TresorOne-android-arm64-release.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-android
+          path: TresorOne-android-arm64-release.apk
+          retention-days: 7
+
   # ── Publish GitHub Release ────────────────────────────────────────
   release:
     permissions:
       contents: write
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.version != ''
-    needs: [build-windows, build-macos, build-linux]
+    needs: [build-windows, build-macos, build-linux, build-android]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout (full history)
