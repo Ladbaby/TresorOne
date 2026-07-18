@@ -299,9 +299,9 @@ class _ParsedSection extends StatelessWidget {
         ),
       );
     } else {
-      final isStreaming = (body.contentType ?? '')
-          .toLowerCase()
-          .contains('text/event-stream');
+      final isStreaming = (body.contentType ?? '').toLowerCase().contains(
+        'text/event-stream',
+      );
       final view = buildParsedView(
         rawBody: body.body!,
         path: path,
@@ -345,17 +345,15 @@ class _ParsedViewRenderer extends StatelessWidget {
   Widget build(BuildContext context) {
     final children = <Widget>[];
     if (truncated || !view.complete) {
-      children.add(_IncompleteNotice(
-        truncated: truncated,
-        complete: view.complete,
-      ));
+      children.add(
+        _IncompleteNotice(truncated: truncated, complete: view.complete),
+      );
       children.add(const SizedBox(height: 8));
     }
     if (view.format == null) {
-      children.add(_fallback(
-        context,
-        'Parser unavailable for this body. Showing raw.',
-      ));
+      children.add(
+        _fallback(context, 'Parser unavailable for this body. Showing raw.'),
+      );
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: children,
@@ -384,10 +382,9 @@ class _ParsedViewRenderer extends StatelessWidget {
         children: children,
       );
     }
-    children.add(_fallback(
-      context,
-      'No parsed content reconstructed. Showing raw.',
-    ));
+    children.add(
+      _fallback(context, 'No parsed content reconstructed. Showing raw.'),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: children,
@@ -396,31 +393,34 @@ class _ParsedViewRenderer extends StatelessWidget {
 
   Widget _renderSection(BuildContext context, InspectSection sec) {
     return switch (sec) {
-      SystemSection(:final content) =>
-        Column(children: [for (final b in content) _renderBlock(context, b)]),
-      ToolsSection(:final tools) => _ToolsList(tools: tools, markdown: markdown),
+      SystemSection(:final content) => Column(
+        children: [for (final b in content) _renderBlock(context, b)],
+      ),
+      ToolsSection(:final tools) => _ToolsList(
+        tools: tools,
+        markdown: markdown,
+      ),
       MessagesSection(:final messages, :final usage) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final m in messages) _renderMessage(context, m),
-            if (usage != null) ...[
-              const SizedBox(height: 8),
-              _UsageFooter(usage: usage),
-            ],
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final m in messages) _renderMessage(context, m),
+          if (usage != null) ...[
+            const SizedBox(height: 8),
+            _UsageFooter(usage: usage),
           ],
-        ),
-      JsonSection(:final label, :final value) =>
-        _JsonSection(label: label, value: value),
+        ],
+      ),
+      JsonSection(:final label, :final value) => _JsonSection(
+        label: label,
+        value: value,
+      ),
     };
   }
 
   Widget _renderMessage(BuildContext context, ParsedMessage m) {
     final blocks = normaliseContentBlocks(m.content);
     if (blocks.isEmpty) {
-      return _MessageCard(
-        role: m.role,
-        child: const Text('(empty)'),
-      );
+      return _MessageCard(role: m.role, child: const Text('(empty)'));
     }
     return _MessageCard(
       role: m.role,
@@ -440,11 +440,13 @@ class _ParsedViewRenderer extends StatelessWidget {
     return switch (block) {
       TextBlock(:final text) => _TextBlockView(text: text, markdown: markdown),
       ThinkingBlock(:final thinking) => _ThinkingBlockView(
-          thinking: thinking,
-          markdown: markdown,
-        ),
-      ToolUseBlock(:final name, :final input) =>
-        _ToolUseBlockView(name: name, input: input),
+        thinking: thinking,
+        markdown: markdown,
+      ),
+      ToolUseBlock(:final name, :final input) => _ToolUseBlockView(
+        name: name,
+        input: input,
+      ),
       ToolResultBlock(:final toolUseId, :final isError, :final content) =>
         // Tool result content is opaque to the renderer (bash output, JSON,
         // stack traces, etc.), so don't push it through MarkdownBody — that
@@ -457,7 +459,12 @@ class _ParsedViewRenderer extends StatelessWidget {
         ),
       ImageBlock(:final url) => _ImageBlockView(url: url),
       SystemReminderBlock(:final tag, :final label, :final text) =>
-        _SystemReminderBlockView(tag: tag, label: label, text: text, markdown: markdown),
+        _SystemReminderBlockView(
+          tag: tag,
+          label: label,
+          text: text,
+          markdown: markdown,
+        ),
       RawBlock(:final value) => _JsonSection(label: '', value: value),
     };
   }
@@ -517,9 +524,7 @@ class _MessageCard extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 4),
       decoration: BoxDecoration(
-        border: Border(
-          left: BorderSide(color: palette.accent, width: 3),
-        ),
+        border: Border(left: BorderSide(color: palette.accent, width: 3)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -569,7 +574,8 @@ class _IncompleteNotice extends StatelessWidget {
       label =
           'Captured body was truncated by the daemon. Raw payload is complete up to the buffer limit.';
     } else if (!complete) {
-      label = 'SSE stream ended before completion. Reconstructed output is partial.';
+      label =
+          'SSE stream ended before completion. Reconstructed output is partial.';
     } else {
       return const SizedBox.shrink();
     }
@@ -581,7 +587,11 @@ class _IncompleteNotice extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(Icons.warning_amber, size: 18, color: scheme.onTertiaryContainer),
+          Icon(
+            Icons.warning_amber,
+            size: 18,
+            color: scheme.onTertiaryContainer,
+          ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -619,9 +629,9 @@ class _TextBlockView extends StatelessWidget {
       return MarkdownBody(
         data: mdSource,
         selectable: true,
-        styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
-          p: theme.textTheme.bodyMedium,
-        ),
+        styleSheet: MarkdownStyleSheet.fromTheme(
+          theme,
+        ).copyWith(p: theme.textTheme.bodyMedium),
       );
     }
     return SelectableText(
@@ -680,7 +690,10 @@ class _ThinkingBlockViewState extends State<_ThinkingBlockView> {
           if (_open)
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-              child: _TextBlockView(text: widget.thinking, markdown: widget.markdown),
+              child: _TextBlockView(
+                text: widget.thinking,
+                markdown: widget.markdown,
+              ),
             ),
         ],
       ),
@@ -702,9 +715,7 @@ class _ToolUseBlockView extends StatelessWidget {
     // semantic role stays consistent across themes.
     final isDark = theme.brightness == Brightness.dark;
     final accent = isDark ? const Color(0xFFFFB74D) : const Color(0xFFd49e00);
-    final tint = isDark
-        ? const Color(0x33FFB74D)
-        : const Color(0xFFfdfcf5);
+    final tint = isDark ? const Color(0x33FFB74D) : const Color(0xFFfdfcf5);
     return Container(
       decoration: BoxDecoration(
         color: tint,
@@ -729,7 +740,9 @@ class _ToolUseBlockView extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
             child: SelectableText(
               pretty,
-              style: theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontFamily: 'monospace',
+              ),
             ),
           ),
         ],
@@ -839,10 +852,12 @@ class _ToolResultBlockView extends StatelessWidget {
           widgets.add(_TextBlockView(text: c, markdown: markdown));
         } else if (c is Map) {
           if (c['type'] == 'text' || c['text'] != null) {
-            widgets.add(_TextBlockView(
-              text: (c['text'] as String?) ?? '',
-              markdown: markdown,
-            ));
+            widgets.add(
+              _TextBlockView(
+                text: (c['text'] as String?) ?? '',
+                markdown: markdown,
+              ),
+            );
           } else if (c['type'] == 'image' ||
               c['type'] == 'input_image' ||
               c['type'] == 'image_url') {
@@ -854,7 +869,10 @@ class _ToolResultBlockView extends StatelessWidget {
           }
         }
       }
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: widgets);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: widgets,
+      );
     }
     return _JsonSection(label: '', value: content!);
   }
@@ -903,7 +921,8 @@ class _SystemReminderBlockView extends StatefulWidget {
   });
 
   @override
-  State<_SystemReminderBlockView> createState() => _SystemReminderBlockViewState();
+  State<_SystemReminderBlockView> createState() =>
+      _SystemReminderBlockViewState();
 }
 
 class _SystemReminderBlockViewState extends State<_SystemReminderBlockView> {
@@ -916,7 +935,9 @@ class _SystemReminderBlockViewState extends State<_SystemReminderBlockView> {
       decoration: BoxDecoration(
         color: theme.colorScheme.tertiaryContainer.withValues(alpha: 0.2),
         borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: theme.colorScheme.tertiary.withValues(alpha: 0.3)),
+        border: Border.all(
+          color: theme.colorScheme.tertiary.withValues(alpha: 0.3),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -942,10 +963,15 @@ class _SystemReminderBlockViewState extends State<_SystemReminderBlockView> {
                   ),
                   const SizedBox(width: 6),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 1,
+                    ),
                     decoration: BoxDecoration(
                       border: Border.all(
-                        color: theme.colorScheme.tertiary.withValues(alpha: 0.4),
+                        color: theme.colorScheme.tertiary.withValues(
+                          alpha: 0.4,
+                        ),
                       ),
                       borderRadius: BorderRadius.circular(3),
                     ),
@@ -964,7 +990,10 @@ class _SystemReminderBlockViewState extends State<_SystemReminderBlockView> {
           if (_open)
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-              child: _TextBlockView(text: widget.text, markdown: widget.markdown),
+              child: _TextBlockView(
+                text: widget.text,
+                markdown: widget.markdown,
+              ),
             ),
         ],
       ),
@@ -1038,7 +1067,9 @@ class _JsonSection extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
             child: SelectableText(
               pretty,
-              style: theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontFamily: 'monospace',
+              ),
             ),
           ),
         ],
@@ -1321,7 +1352,9 @@ class _ToolCardState extends State<_ToolCard> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: 0.6,
+                          ),
                         ),
                       ),
                     ),
@@ -1338,7 +1371,10 @@ class _ToolCardState extends State<_ToolCard> {
                   if (desc.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
-                      child: _TextBlockView(text: desc, markdown: widget.markdown),
+                      child: _TextBlockView(
+                        text: desc,
+                        markdown: widget.markdown,
+                      ),
                     ),
                   if (widget.tool.schema is Map &&
                       (widget.tool.schema as Map).isNotEmpty) ...[
@@ -1359,8 +1395,12 @@ class _ToolCardState extends State<_ToolCard> {
                         borderRadius: BorderRadius.circular(4),
                       ),
                       child: SelectableText(
-                        const JsonEncoder.withIndent('  ').convert(widget.tool.schema),
-                        style: theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
+                        const JsonEncoder.withIndent(
+                          '  ',
+                        ).convert(widget.tool.schema),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontFamily: 'monospace',
+                        ),
                       ),
                     ),
                   ],
