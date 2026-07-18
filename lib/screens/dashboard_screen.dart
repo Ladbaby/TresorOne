@@ -628,7 +628,7 @@ class _DashboardMobileLayoutState
     final connection = ref.watch(connectionNotifierProvider);
     final localMode = ref.watch(localModeNotifierProvider);
     final currentIndex = widget.navigationShell!.currentIndex;
-    final activeTab = _mobilePrimaryTabs[currentIndex];
+    final activeTab = DashboardTab.values[currentIndex];
 
     return Scaffold(
       appBar: AppBar(
