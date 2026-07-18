@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:window_manager/window_manager.dart';
@@ -12,16 +14,22 @@ import 'widgets/system_tray_widget.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await windowManager.ensureInitialized();
-  try {
-    await windowManager.setPreventClose(true);
-  } catch (e) {
-    debugPrint('[main] setPreventClose failed: $e');
+  final isDesktop = Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+
+  if (isDesktop) {
+    await windowManager.ensureInitialized();
+    try {
+      await windowManager.setPreventClose(true);
+    } catch (e) {
+      debugPrint('[main] setPreventClose failed: $e');
+    }
   }
 
   runApp(
-    const ProviderScope(
-      child: SystemTrayWidget(child: AppInitializer(child: TresorApp())),
+    ProviderScope(
+      child: isDesktop
+          ? SystemTrayWidget(child: AppInitializer(child: const TresorApp()))
+          : const AppInitializer(child: TresorApp()),
     ),
   );
 }
