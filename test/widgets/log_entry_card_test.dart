@@ -36,8 +36,8 @@ LogEntry _entry({
 }
 
 Widget _host(Widget child) => ProviderScope(
-      child: MaterialApp(home: Scaffold(body: child)),
-    );
+  child: MaterialApp(home: Scaffold(body: child)),
+);
 
 void main() {
   group('LogEntryCard', () {

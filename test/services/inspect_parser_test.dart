@@ -8,7 +8,10 @@ void main() {
     });
 
     test('detects Gemini from /v1beta/ prefix', () {
-      expect(detectFormat('/v1beta/models/foo:generateContent', null), 'gemini');
+      expect(
+        detectFormat('/v1beta/models/foo:generateContent', null),
+        'gemini',
+      );
     });
 
     test('detects chat_completions from body shape', () {
@@ -26,14 +29,17 @@ void main() {
       expect(detectFormat(null, body), 'gemini');
     });
 
-    test('messages alone is chat_completions (system+messages still chat_completions)', () {
-      // `messages` is checked first, so a body that has both `system`
-      // and `messages` is detected as chat_completions — same as the
-      // upstream JS. The `system` field on a chat-completions body
-      // would be lifted into req.system by the normaliser.
-      final body = {'system': 'be helpful', 'messages': []};
-      expect(detectFormat(null, body), 'chat_completions');
-    });
+    test(
+      'messages alone is chat_completions (system+messages still chat_completions)',
+      () {
+        // `messages` is checked first, so a body that has both `system`
+        // and `messages` is detected as chat_completions — same as the
+        // upstream JS. The `system` field on a chat-completions body
+        // would be lifted into req.system by the normaliser.
+        final body = {'system': 'be helpful', 'messages': []};
+        expect(detectFormat(null, body), 'chat_completions');
+      },
+    );
 
     test('returns null when nothing matches', () {
       expect(detectFormat(null, {'foo': 'bar'}), isNull);
@@ -58,7 +64,9 @@ void main() {
               'description': 'Get current weather for a city',
               'parameters': {
                 'type': 'object',
-                'properties': {'city': {'type': 'string'}},
+                'properties': {
+                  'city': {'type': 'string'},
+                },
               },
             },
           },
@@ -146,12 +154,16 @@ void main() {
       final body = {
         'model': 'gemini-1.5-pro',
         'systemInstruction': {
-          'parts': [{'text': 'You are helpful.'}],
+          'parts': [
+            {'text': 'You are helpful.'},
+          ],
         },
         'contents': [
           {
             'role': 'user',
-            'parts': [{'text': 'Hi'}],
+            'parts': [
+              {'text': 'Hi'},
+            ],
           },
         ],
         'tools': [
@@ -263,7 +275,12 @@ void main() {
     });
 
     test('unknown format returns empty list', () {
-      expect(extractTools({'tools': [{}]}, 'unknown'), isEmpty);
+      expect(
+        extractTools({
+          'tools': [{}],
+        }, 'unknown'),
+        isEmpty,
+      );
     });
   });
 
@@ -287,7 +304,12 @@ void main() {
 
     test('tool_use block is normalised', () {
       final blocks = normaliseContentBlocks([
-        {'type': 'tool_use', 'id': 't1', 'name': 'get_weather', 'input': {'city': 'SF'}},
+        {
+          'type': 'tool_use',
+          'id': 't1',
+          'name': 'get_weather',
+          'input': {'city': 'SF'},
+        },
       ]);
       expect(blocks.first, isA<ToolUseBlock>());
       final b = blocks.first as ToolUseBlock;
@@ -298,7 +320,12 @@ void main() {
 
     test('tool_result block is normalised', () {
       final blocks = normaliseContentBlocks([
-        {'type': 'tool_result', 'tool_use_id': 't1', 'is_error': true, 'content': 'boom'},
+        {
+          'type': 'tool_result',
+          'tool_use_id': 't1',
+          'is_error': true,
+          'content': 'boom',
+        },
       ]);
       expect(blocks.first, isA<ToolResultBlock>());
       final b = blocks.first as ToolResultBlock;
@@ -317,7 +344,10 @@ void main() {
 
     test('image block is normalised', () {
       final blocks = normaliseContentBlocks([
-        {'type': 'image_url', 'image_url': {'url': 'https://x/y.png'}},
+        {
+          'type': 'image_url',
+          'image_url': {'url': 'https://x/y.png'},
+        },
       ]);
       expect(blocks.first, isA<ImageBlock>());
       expect((blocks.first as ImageBlock).url, 'https://x/y.png');
@@ -336,17 +366,24 @@ void main() {
     });
 
     test('unknown XML wrapper passes through unchanged', () {
-      final blocks = normaliseContentBlocks('<not-a-real-tag>foo</not-a-real-tag>');
+      final blocks = normaliseContentBlocks(
+        '<not-a-real-tag>foo</not-a-real-tag>',
+      );
       expect(blocks.length, 1);
       expect(blocks.first, isA<TextBlock>());
-      expect((blocks.first as TextBlock).text, '<not-a-real-tag>foo</not-a-real-tag>');
+      expect(
+        (blocks.first as TextBlock).text,
+        '<not-a-real-tag>foo</not-a-real-tag>',
+      );
     });
   });
 
   group('SSE reassembler', () {
     test('detects Anthropic format from message_start event', () {
       final r = SseReassembler();
-      r.feed('event: message_start\ndata: {"message":{"id":"m_1","role":"assistant","content":[]}}\n\n');
+      r.feed(
+        'event: message_start\ndata: {"message":{"id":"m_1","role":"assistant","content":[]}}\n\n',
+      );
       expect(r.detectedFormat, 'anthropic');
       final snap = r.reconstruct();
       expect(snap, isNotNull);
@@ -356,10 +393,18 @@ void main() {
 
     test('accumulates Anthropic text deltas into one block', () {
       final r = SseReassembler();
-      r.feed('event: message_start\ndata: {"message":{"id":"m_1","role":"assistant","content":[],"usage":{"input_tokens":10}}}\n\n');
-      r.feed('event: content_block_start\ndata: {"index":0,"content_block":{"type":"text","text":""}}\n\n');
-      r.feed('event: content_block_delta\ndata: {"index":0,"delta":{"type":"text_delta","text":"Hello"}}\n\n');
-      r.feed('event: content_block_delta\ndata: {"index":0,"delta":{"type":"text_delta","text":" world"}}\n\n');
+      r.feed(
+        'event: message_start\ndata: {"message":{"id":"m_1","role":"assistant","content":[],"usage":{"input_tokens":10}}}\n\n',
+      );
+      r.feed(
+        'event: content_block_start\ndata: {"index":0,"content_block":{"type":"text","text":""}}\n\n',
+      );
+      r.feed(
+        'event: content_block_delta\ndata: {"index":0,"delta":{"type":"text_delta","text":"Hello"}}\n\n',
+      );
+      r.feed(
+        'event: content_block_delta\ndata: {"index":0,"delta":{"type":"text_delta","text":" world"}}\n\n',
+      );
       r.feed('event: content_block_stop\ndata: {"index":0}\n\n');
       final snap = r.reconstruct();
       expect((snap!['content'] as List).first['text'], 'Hello world');
@@ -367,9 +412,15 @@ void main() {
 
     test('accumulates Anthropic input_json_delta into a parsed tool input', () {
       final r = SseReassembler();
-      r.feed('event: content_block_start\ndata: {"index":0,"content_block":{"type":"tool_use","id":"t_1","name":"get_weather"}}\n\n');
-      r.feed('event: content_block_delta\ndata: {"index":0,"delta":{"type":"input_json_delta","partial_json":"{\\"city\\":\\""}}\n\n');
-      r.feed('event: content_block_delta\ndata: {"index":0,"delta":{"type":"input_json_delta","partial_json":"SF\\"}"}}\n\n');
+      r.feed(
+        'event: content_block_start\ndata: {"index":0,"content_block":{"type":"tool_use","id":"t_1","name":"get_weather"}}\n\n',
+      );
+      r.feed(
+        'event: content_block_delta\ndata: {"index":0,"delta":{"type":"input_json_delta","partial_json":"{\\"city\\":\\""}}\n\n',
+      );
+      r.feed(
+        'event: content_block_delta\ndata: {"index":0,"delta":{"type":"input_json_delta","partial_json":"SF\\"}"}}\n\n',
+      );
       r.feed('event: content_block_stop\ndata: {"index":0}\n\n');
       final snap = r.reconstruct();
       final block = (snap!['content'] as List).first;
@@ -385,9 +436,15 @@ void main() {
       // crashed the inspect screen with
       // `type 'Null' is not a subtype of type 'Object' in type cast`.
       final r = SseReassembler();
-      r.feed('event: message_start\ndata: {"message":{"id":"msg_1","model":"claude","role":"assistant","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":10,"output_tokens":0}}}\n\n');
-      r.feed('event: content_block_start\ndata: {"index":0,"content_block":{"type":"text","text":""}}\n\n');
-      r.feed('event: content_block_delta\ndata: {"index":0,"delta":{"type":"text_delta","text":"hi"}}\n\n');
+      r.feed(
+        'event: message_start\ndata: {"message":{"id":"msg_1","model":"claude","role":"assistant","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":10,"output_tokens":0}}}\n\n',
+      );
+      r.feed(
+        'event: content_block_start\ndata: {"index":0,"content_block":{"type":"text","text":""}}\n\n',
+      );
+      r.feed(
+        'event: content_block_delta\ndata: {"index":0,"delta":{"type":"text_delta","text":"hi"}}\n\n',
+      );
       r.feed('event: content_block_stop\ndata: {"index":0}\n\n');
       r.feed('event: message_stop\ndata: {"type":"message_stop"}\n\n');
       final snap = r.reconstruct();
@@ -398,9 +455,15 @@ void main() {
 
     test('accumulates OpenAI Chat Completions deltas', () {
       final r = SseReassembler();
-      r.feed('data: {"id":"cmpl-1","model":"gpt-4o","choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":null}]}\n\n');
-      r.feed('data: {"id":"cmpl-1","model":"gpt-4o","choices":[{"index":0,"delta":{"content":"Hello"},"finish_reason":null}]}\n\n');
-      r.feed('data: {"id":"cmpl-1","model":"gpt-4o","choices":[{"index":0,"delta":{"content":" there"},"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":3}}\n\n');
+      r.feed(
+        'data: {"id":"cmpl-1","model":"gpt-4o","choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":null}]}\n\n',
+      );
+      r.feed(
+        'data: {"id":"cmpl-1","model":"gpt-4o","choices":[{"index":0,"delta":{"content":"Hello"},"finish_reason":null}]}\n\n',
+      );
+      r.feed(
+        'data: {"id":"cmpl-1","model":"gpt-4o","choices":[{"index":0,"delta":{"content":" there"},"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":3}}\n\n',
+      );
       r.feed('data: [DONE]\n\n');
       final snap = r.reconstruct();
       expect(snap!['choices'][0]['message']['content'], 'Hello there');
@@ -411,11 +474,21 @@ void main() {
 
     test('accumulates OpenAI Responses output items', () {
       final r = SseReassembler();
-      r.feed('event: response.created\ndata: {"response":{"id":"resp_1","status":"in_progress","output":[]}}\n\n');
-      r.feed('event: response.output_item.added\ndata: {"output_index":0,"item":{"type":"message","role":"assistant","content":[]}}\n\n');
-      r.feed('event: response.output_text.delta\ndata: {"output_index":0,"delta":"Hello"}\n\n');
-      r.feed('event: response.output_text.delta\ndata: {"output_index":0,"delta":" there"}\n\n');
-      r.feed('event: response.completed\ndata: {"response":{"id":"resp_1","status":"completed"}}\n\n');
+      r.feed(
+        'event: response.created\ndata: {"response":{"id":"resp_1","status":"in_progress","output":[]}}\n\n',
+      );
+      r.feed(
+        'event: response.output_item.added\ndata: {"output_index":0,"item":{"type":"message","role":"assistant","content":[]}}\n\n',
+      );
+      r.feed(
+        'event: response.output_text.delta\ndata: {"output_index":0,"delta":"Hello"}\n\n',
+      );
+      r.feed(
+        'event: response.output_text.delta\ndata: {"output_index":0,"delta":" there"}\n\n',
+      );
+      r.feed(
+        'event: response.completed\ndata: {"response":{"id":"resp_1","status":"completed"}}\n\n',
+      );
       final snap = r.reconstruct();
       expect(snap!['status'], 'completed');
       expect((snap['output'][0]['content'][0]['text']), 'Hello there');
@@ -423,9 +496,15 @@ void main() {
 
     test('accumulates Gemini text and functionCall parts', () {
       final r = SseReassembler();
-      r.feed('data: {"candidates":[{"index":0,"content":{"role":"model","parts":[{"text":"Hello"}]}}]}\n\n');
-      r.feed('data: {"candidates":[{"index":0,"content":{"role":"model","parts":[{"text":" there"}]}}],"usageMetadata":{"promptTokenCount":3,"candidatesTokenCount":2}}\n\n');
-      r.feed('data: {"candidates":[{"index":0,"content":{"role":"model","parts":[{"functionCall":{"name":"get_weather","args":{"city":"SF"}}}]}}]}\n\n');
+      r.feed(
+        'data: {"candidates":[{"index":0,"content":{"role":"model","parts":[{"text":"Hello"}]}}]}\n\n',
+      );
+      r.feed(
+        'data: {"candidates":[{"index":0,"content":{"role":"model","parts":[{"text":" there"}]}}],"usageMetadata":{"promptTokenCount":3,"candidatesTokenCount":2}}\n\n',
+      );
+      r.feed(
+        'data: {"candidates":[{"index":0,"content":{"role":"model","parts":[{"functionCall":{"name":"get_weather","args":{"city":"SF"}}}]}}]}\n\n',
+      );
       final snap = r.reconstruct();
       expect(snap, isNotNull);
       final candidate = (snap!['candidates'] as List).first as Map;

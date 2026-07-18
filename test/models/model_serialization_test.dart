@@ -213,10 +213,7 @@ void main() {
       // Old daemons (pre-v0.6.0) don't return capture_payloads. The
       // deserializer should still succeed and treat the missing field
       // as the documented default (off).
-      final json = {
-        'proxy_mode': 'auto',
-        'admin_password_set': false,
-      };
+      final json = {'proxy_mode': 'auto', 'admin_password_set': false};
       final cfg = RuntimeConfig.fromJson(json);
       expect(cfg.capturePayloads, false);
     });
