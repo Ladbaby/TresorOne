@@ -159,7 +159,7 @@ class AboutScreen extends ConsumerWidget {
                       _linkRow(
                         context,
                         'TresorOne on GitHub',
-                        'https://github.com/anthropics/tresor-one',
+                        'https://github.com/Ladbaby/TresorOne',
                       ),
                     ],
                   ),
