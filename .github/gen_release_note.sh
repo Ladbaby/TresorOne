@@ -46,16 +46,16 @@ fi
 {
   
   # ── Install ───────────────────────────────────────────────────────
-  DOWNLOAD="${REPO}/download/${curr}"
+  DOWNLOAD="${REPO}/releases/download/${curr}"
 
   echo "## :package: Install"
   echo ""
   echo "| Platform | Asset |"
   echo "|----------|-------|"
-  echo "| **Windows** | [Setup (x64)](${DOWNLOAD}/TresorOne-windows-x64-setup.exe) [Portable (x64)](${DOWNLOAD}/TresorOne-windows-x64-portable.zip) |"
-  echo "| **macOS** | [Universal](${DOWNLOAD}/TresorOne-macos-universal.tar.gz) |"
-  echo "| **Linux** | [tar.gz (x64)](${DOWNLOAD}/TresorOne-linux-x64.tar.gz) |"
-  echo "| **Android** | [arm64](${DOWNLOAD}/TresorOne-android-arm64-release.apk) |"
+  echo "| **Windows** | [[Setup (x64)](${DOWNLOAD}/TresorOne-windows-x64-setup.exe)] [[Portable (x64)](${DOWNLOAD}/TresorOne-windows-x64-portable.zip)] |"
+  echo "| **macOS** | [[Universal](${DOWNLOAD}/TresorOne-macos-universal.tar.gz)] |"
+  echo "| **Linux** | [[tar.gz (x64)](${DOWNLOAD}/TresorOne-linux-x64.tar.gz)] |"
+  echo "| **Android** | [[arm64](${DOWNLOAD}/TresorOne-android-arm64-release.apk)] |"
   echo ""
   
   echo "# What's New"
