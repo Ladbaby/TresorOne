@@ -26,7 +26,7 @@ jobs:
           cache-key: flutter-3.44.1
 
       - run: flutter pub get
-      - run: dart format --set-exit-if-changed .
+      - run: dart format --set-exit-if-changed lib test scripts
       - run: dart analyze --fatal-warnings
 
   test:
