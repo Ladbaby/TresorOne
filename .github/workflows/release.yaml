@@ -175,7 +175,9 @@ jobs:
           java-version: 17
 
       - name: Set up Gradle init script workaround
-        run: cp android/init.gradle ~/.gradle/init.gradle
+        run: |
+          mkdir -p ~/.gradle
+          cp android/init.gradle ~/.gradle/init.gradle
 
       - run: flutter pub get
       - run: flutter build apk --release --dart-define=APP_VERSION=${{ github.event.inputs.version }}
