@@ -24,6 +24,7 @@ TresorOne is a cross-platform Flutter desktop client (Windows, macOS, Linux, iOS
 | Build Windows | `flutter build windows --release` |
 | Build macOS | `flutter build macos --release` |
 | Build Linux | `flutter build linux --release` |
+| Build Android | `flutter build apk --release` |
 | Run app | `flutter run -d windows` (or `macos`, `linux`) |
 
 CI (`.github/workflows/ci.yaml`) runs format check, analyzer, `flutter test test/` (unit, widget, mock integration), and real daemon integration test (`dart scripts/real_daemon_integration_test.dart`) on push/PR to `main`. Uses Flutter 3.44.1 stable.
@@ -135,37 +136,72 @@ lib/
 
 Test JSON responses use **snake_case** keys to match `.g.dart` deserializers. Total: ~50 tests.
 
-## Notable dependencies
 
-- `flutter_riverpod` / `riverpod_annotation` — State management with code generation
-- `go_router` — Declarative routing with auth guards
-- `http` — REST API client
-- `shared_preferences` — Persistent storage (config, tokens, theme)
-- `json_annotation` / `json_serializable` — JSON serialization
-- `flutter_slidable` — Swipe actions on mobile
-- `url_launcher` — Open URLs in system browser
-- `mocktail` — Test mocking
+## End-to-End Testing
 
-## Debugging
+The Windows/macOS/Linux builds cannot easily exercise the full GUI through automation — there is no headless display or layout tree introspection available out of the box. The Android build provides a practical E2E surface because the `android` CLI (installed at `~\AppData\AndroidCLI\android.exe`) can:
 
-### Getting runtime logs from a built exe
+- Deploy the APK to a managed emulator
+- Drive UI via `adb` (`input tap`, `input swipe`, `input text`)
+- Capture pixel screenshots (`screen capture`)
+- Dump the semantic UI tree (`layout`) for assertions
+- Stream logcat for error correlation
 
-Release binaries don't show `print()` output on the console. To capture runtime diagnostics, run the app in debug mode and pipe the output:
+This makes Android the lowest-friction way to run real "click through the app and observe" verification on Windows.
 
-```bash
-flutter run -d windows --debug 2>&1 | head -200
-```
+### Workflow
 
-This builds a debug binary, launches the app, and captures the first 200 lines of console output (including `print()` statements, Flutter framework warnings, and Dart VM messages). The app continues running after `head` exits.
+1. **Start the emulator** (runs in the background; can take 30–60s to become `device`):
 
-**Common diagnostic patterns to add temporarily:**
-- Provider `build()` methods: `print('[ProviderName] build called')` — detects ProviderScope recreation
-- Layout widget `build()`: counter + conditional `print()` — tracks rebuild frequency
-- `ConnectionNotifier.stateChanged()`: logs state transitions
+   ```bash
+   android emulator start MyEmulator
+   ```
 
-### Widget tree stability
+   List configured AVDs with `android emulator list`. Wait until `adb devices` shows `emulator-5554 device`.
 
-`TresorApp` is a `StatelessWidget` (NOT `ConsumerWidget`) — `MaterialApp.router` must never be recreated. Theme changes are handled by a `Consumer` wrapping `MaterialApp.router` in a `Theme` widget. `DashboardScreen` is a `StatefulWidget` with `static final GlobalKey` on each layout widget to preserve `State` across any widget recreation.
+2. **Build the APK** (debug skips Flutter's debug-banner, release matches what users run):
+
+   ```bash
+   flutter build apk --release
+   ```
+
+   Output: `build/app/outputs/flutter-apk/app-release.apk` (~60 MB).
+
+3. **Install and launch**:
+
+   ```bash
+   android run --device=emulator-5554 --apks=build/app/outputs/flutter-apk/app-release.apk
+   ```
+
+   The CLI picks the only `MAIN`/`LAUNCHER` activity (`com.tresor.tresorone.MainActivity`) and reports `Activation completed successfully`.
+
+4. **Observe the result** with a screenshot:
+
+   ```bash
+   sleep 10
+   android screen capture --device=emulator-5554   # writes ./screenshot.png
+   ```
+
+   Read `screenshot.png` to visually verify the rendered UI.
+
+5. **Locate a tappable element** via the semantic tree (returns center coordinates in `[x,y]`):
+
+   ```bash
+   android layout --device=emulator-5554 --pretty
+   ```
+
+   Filter for the element you need: `android layout --pretty | grep -A6 '"content-desc": "Show menu"'`.
+
+6. **Drive the app** with `adb shell input`:
+
+   Re-capture with `android screen capture` after each step to verify.
+
+7. **Check logcat for runtime errors** when something looks wrong:
+
+   ```bash
+   adb logcat -d | grep -iE "(flutter|error|exception|tresorone)"
+   ```
+
 
 ## Agent skills
 
