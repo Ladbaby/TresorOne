@@ -514,14 +514,13 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
           formats: _selectedFormats.toList(),
         );
       } else {
-        final updated = await service.fetchModels(widget.existing!.id);
-        // The server masks the key with the sentinel on response; we
-        // mirror that into local state so a follow-up save doesn't
-        // echo the placeholder back.
-        _apiKeyIsMasked = (updated.apiKey == Constants.maskedApiKey);
-        discovered = updated.outputModelIds
-            .where((id) => !_modelIds.contains(id))
-            .toList();
+        // POST /fetch-models returns {"model_ids": [...]} of the IDs
+        // the provider offers. We merge any new ones into the local
+        // _modelIds list (this is the only place the form commits
+        // them — the server doesn't auto-persist, mirroring the Tresor
+        // Go reference's behaviour).
+        final ids = await service.fetchModels(widget.existing!.id);
+        discovered = ids.where((id) => !_modelIds.contains(id)).toList();
       }
 
       if (discovered.isEmpty) {

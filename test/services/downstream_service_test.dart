@@ -229,4 +229,96 @@ void main() {
       expect(result.outputModelIds, contains('new-model'));
     });
   });
+
+  group('DownstreamService null id/name/baseUrl tolerance', () {
+    // The server occasionally returns a downstream where id, name or
+    // base_url come back as JSON null (e.g. for partially-initialised
+    // rows fetched via /fetch-models). The decoder must not crash on
+    // the cast — the surrounding list should still render.
+    test('missing id/name/base_url are coerced to empty strings', () async {
+      when(
+        () => mockClient.get(any(), headers: any(named: 'headers')),
+      ).thenAnswer(
+        (_) async => http.Response(
+          '[{"id":null,"name":null,"base_url":null,"api_key":"***","api_formats":[],"output_model_ids":[],"created_at":"2026-01-01T00:00:00Z"}]',
+          200,
+        ),
+      );
+
+      final result = await service.list();
+
+      expect(result, hasLength(1));
+      final d = result.single;
+      expect(d.id, '');
+      expect(d.name, '');
+      expect(d.baseUrl, '');
+    });
+  });
+
+  group('DownstreamService.fetchModels', () {
+    // The server returns {"model_ids": [...]} WITHOUT auto-persisting
+    // them. The service must parse this flat response (not a full
+    // Downstream) so the caller can render the picker dialog.
+    test('returns the discovered IDs without touching the downstream',
+        () async {
+      when(
+        () => mockClient.post(
+          any(),
+          headers: any(named: 'headers'),
+          body: any(named: 'body'),
+        ),
+      ).thenAnswer(
+        (_) async => http.Response(
+          '{"model_ids":["qwen3:latest","gemma4:e4b","llama3:8b"]}',
+          200,
+        ),
+      );
+
+      final ids = await service.fetchModels('ds-1');
+
+      expect(ids, ['qwen3:latest', 'gemma4:e4b', 'llama3:8b']);
+    });
+
+    test('throws on non-2xx', () async {
+      when(
+        () => mockClient.post(
+          any(),
+          headers: any(named: 'headers'),
+          body: any(named: 'body'),
+        ),
+      ).thenAnswer(
+        (_) async => http.Response(
+          '{"error":"upstream unreachable"}',
+          502,
+        ),
+      );
+
+      await expectLater(
+        service.fetchModels('ds-1'),
+        throwsA(isA<Exception>()),
+      );
+    });
+
+    test('coerces non-string IDs to their toString()', () async {
+      // Defensive: if the server somehow returns non-string IDs (e.g.
+      // numbers), we still surface them so the UI can render — better
+      // than crashing the picker dialog.
+      when(
+        () => mockClient.post(
+          any(),
+          headers: any(named: 'headers'),
+          body: any(named: 'body'),
+        ),
+      ).thenAnswer(
+        (_) async => http.Response(
+          '{"model_ids":[1, 2, 3]}',
+          200,
+        ),
+      );
+
+      final ids = await service.fetchModels('ds-1');
+
+      expect(ids, ['1', '2', '3']);
+    });
+  });
 }
