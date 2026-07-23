@@ -29,7 +29,13 @@ class Downstreams extends _$Downstreams {
     final client = ref.read(apiClientProvider);
     final service = DownstreamService(client);
 
-    state = const AsyncValue.loading();
+    // Only show a loading spinner on the initial load (when no data
+    // exists yet). Subsequent refreshes keep the cached data visible
+    // so the UI never blanks out on high-latency connections.
+    if (state is! AsyncData) {
+      state = const AsyncValue.loading();
+    }
+
     try {
       final list = await service.list();
       state = AsyncValue.data(list);
