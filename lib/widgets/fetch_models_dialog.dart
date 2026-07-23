@@ -78,88 +78,75 @@ class _FetchModelsDialogState extends ConsumerState<FetchModelsDialog> {
     }
   }
 
+  int get _newlyAddedCount => _added
+      .difference(widget.downstream.outputModelIds.toSet())
+      .length;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final ids = widget.modelIds;
-    return AlertDialog(
-      titlePadding: EdgeInsets.zero,
-      contentPadding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-      title: Row(
-        children: [
-          const SizedBox(width: 8),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Text(
-                'Fetch Models from Provider',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ),
-          IconButton(
-            tooltip: 'Close',
-            icon: const Icon(Icons.close),
-            onPressed: () => Navigator.of(context).pop(),
-          ),
-        ],
-      ),
-      content: SizedBox(
-        width: 480,
+    final newlyAdded = _newlyAddedCount;
+    return Dialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      backgroundColor: theme.colorScheme.surface,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520, maxHeight: 640),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              'Click + Add next to a model to add it to the output model IDs '
-              'list. Click × to close without adding more.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.65),
-              ),
+            _Header(
+              newlyAdded: newlyAdded,
+              total: ids.length,
+              alreadyPresent: ids
+                  .where((id) =>
+                      widget.downstream.outputModelIds.contains(id))
+                  .length,
+              onClose: () => Navigator.of(context).pop(),
             ),
-            const SizedBox(height: 12),
+            const Divider(height: 1, thickness: 0.5),
             Flexible(
               child: ids.isEmpty
-                  ? Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 24),
-                      child: Center(
-                        child: Text(
-                          'No models returned by the provider.',
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: theme.colorScheme.onSurface
-                                .withValues(alpha: 0.6),
-                          ),
-                        ),
-                      ),
-                    )
-                  : ConstrainedBox(
-                      constraints: const BoxConstraints(maxHeight: 360),
-                      child: Scrollbar(
-                        child: ListView.separated(
-                          shrinkWrap: true,
-                          itemCount: ids.length,
-                          separatorBuilder: (_, _) => const Divider(
-                            height: 1,
-                            thickness: 0.5,
-                          ),
-                          itemBuilder: (context, i) {
-                            final id = ids[i];
-                            final isAdded = _added.contains(id);
-                            final isBusy = _busy.contains(id);
-                            final hasFailed = _failed.contains(id);
-                            return _ModelRow(
-                              modelId: id,
-                              isAdded: isAdded,
-                              isBusy: isBusy,
-                              hasFailed: hasFailed,
-                              onAdd: () => _add(id),
-                            );
-                          },
-                        ),
+                  ? const _EmptyState()
+                  : Scrollbar(
+                      child: ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+                        itemCount: ids.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 2),
+                        itemBuilder: (context, i) {
+                          final id = ids[i];
+                          return _ModelRow(
+                            modelId: id,
+                            isAdded: _added.contains(id),
+                            isBusy: _busy.contains(id),
+                            hasFailed: _failed.contains(id),
+                            onAdd: () => _add(id),
+                          );
+                        },
                       ),
                     ),
+            ),
+            const Divider(height: 1, thickness: 0.5),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 12, 12),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    style: TextButton.styleFrom(
+                      foregroundColor: context.accent,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 10,
+                      ),
+                    ),
+                    child: const Text('Done'),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -168,10 +155,153 @@ class _FetchModelsDialogState extends ConsumerState<FetchModelsDialog> {
   }
 }
 
-/// Single row in the picker dialog. Uses an [IconButton] for the `+ Add`
-/// action so it lives in its own gesture-arena slot — wrapping it in
-/// InkWell previously caused swipes elsewhere on the screen to swallow
-/// the tap.
+/// Dialog header: title on the left, "N added" status badge in the
+/// middle (when applicable), × on the right. Sits inside a tinted
+/// strip so it visually separates from the scrolling list.
+class _Header extends StatelessWidget {
+  final int newlyAdded;
+  final int total;
+  final int alreadyPresent;
+  final VoidCallback onClose;
+
+  const _Header({
+    required this.newlyAdded,
+    required this.total,
+    required this.alreadyPresent,
+    required this.onClose,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 8, 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: context.accent.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              Icons.cloud_download_outlined,
+              size: 20,
+              color: context.accent,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Fetch Models from Provider',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  _subtitle(),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (newlyAdded > 0)
+            Container(
+              margin: const EdgeInsets.only(right: 8),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 4,
+              ),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1F8B4C).withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.check_circle,
+                    size: 14,
+                    color: Color(0xFF1F8B4C),
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    '$newlyAdded added',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF1F8B4C),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          IconButton(
+            tooltip: 'Close',
+            icon: const Icon(Icons.close, size: 20),
+            onPressed: onClose,
+            visualDensity: VisualDensity.compact,
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _subtitle() {
+    if (total == 0) return 'No models to show';
+    if (newlyAdded > 0) {
+      return '$total found \u00b7 $newlyAdded added this session';
+    }
+    if (alreadyPresent > 0) {
+      return '$total found \u00b7 $alreadyPresent already on this downstream';
+    }
+    return '$total found from upstream';
+  }
+}
+
+/// Empty state when the provider returns zero IDs.
+class _EmptyState extends StatelessWidget {
+  const _EmptyState();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.all(32),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            Icons.search_off,
+            size: 32,
+            color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'No models returned by the provider.',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Single row in the picker dialog. Uses a tinted fill (added) or a
+/// hover-style fill (idle) and an [IconButton] for the `+ Add` action.
+/// The button has its own gesture-arena slot, which avoids the
+/// `flutter_slidable` swipes elsewhere from swallowing the tap.
 class _ModelRow extends StatelessWidget {
   final String modelId;
   final bool isAdded;
@@ -190,73 +320,132 @@ class _ModelRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final disabled = isAdded || isBusy;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-      child: Row(
-        children: [
-          ModelIcon(modelId: modelId, size: 18),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              modelId,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontFeatures: const [FontFeature.tabularFigures()],
-                color: disabled
-                    ? theme.colorScheme.onSurface.withValues(alpha: 0.5)
-                    : theme.colorScheme.onSurface,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          if (hasFailed)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: Tooltip(
-                message: 'Add failed \u2014 tap + Add to retry',
-                child: Icon(
-                  Icons.error_outline,
-                  size: 18,
-                  color: theme.colorScheme.error,
-                ),
-              ),
-            ),
-          if (isAdded)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
+    final addedBg = const Color(0xFF1F8B4C).withValues(alpha: 0.08);
+    final idleBg = theme.colorScheme.surfaceContainerHighest
+        .withValues(alpha: 0.45);
+    return Material(
+      color: isAdded ? addedBg : idleBg,
+      borderRadius: BorderRadius.circular(10),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
+        child: Row(
+          children: [
+            ModelIcon(modelId: modelId, size: 22),
+            const SizedBox(width: 12),
+            Expanded(
               child: Text(
-                'Added',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
-                  fontWeight: FontWeight.w600,
+                modelId,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: isAdded
+                      ? FontWeight.w500
+                      : FontWeight.w600,
+                  color: isAdded
+                      ? theme.colorScheme.onSurface.withValues(alpha: 0.55)
+                      : theme.colorScheme.onSurface,
                 ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
-            )
-          else if (isBusy)
-            const SizedBox(
-              width: 28,
-              height: 28,
-              child: Center(
-                child: SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              ),
-            )
-          else
-            IconButton(
-              tooltip: 'Add to this downstream',
-              icon: Icon(
-                Icons.add_circle_outline,
-                color: context.accent,
-              ),
-              onPressed: onAdd,
-              visualDensity: VisualDensity.compact,
             ),
-        ],
+            if (hasFailed)
+              Padding(
+                padding: const EdgeInsets.only(right: 4),
+                child: Tooltip(
+                  message: 'Add failed \u2014 tap + to retry',
+                  child: Icon(
+                    Icons.error_outline,
+                    size: 18,
+                    color: theme.colorScheme.error,
+                  ),
+                ),
+              ),
+            if (isAdded)
+              const _AddedPill()
+            else if (isBusy)
+              const SizedBox(
+                width: 36,
+                height: 36,
+                child: Center(
+                  child: SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                ),
+              )
+            else
+              _AddButton(onPressed: onAdd),
+          ],
+        ),
       ),
+    );
+  }
+}
+
+/// Compact pill used when a model is already on the downstream. The
+/// filled circle + label communicates the "added" state more clearly
+/// than a plain greyed label.
+class _AddedPill extends StatelessWidget {
+  const _AddedPill();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: const Color(0xFF1F8B4C).withValues(alpha: 0.18),
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: const [
+            Icon(
+              Icons.check_circle,
+              size: 14,
+              color: Color(0xFF1F8B4C),
+            ),
+            SizedBox(width: 4),
+            Text(
+              'Added',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF1F8B4C),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Subtle add button: filled accent-tinted circle with a small `+`.
+/// Smaller and less heavy than `Icons.add_circle_outline`.
+class _AddButton extends StatelessWidget {
+  final VoidCallback onPressed;
+  const _AddButton({required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = context.accent;
+    return IconButton(
+      tooltip: 'Add to this downstream',
+      onPressed: onPressed,
+      icon: Container(
+        width: 32,
+        height: 32,
+        decoration: BoxDecoration(
+          color: accent.withValues(alpha: 0.14),
+          shape: BoxShape.circle,
+        ),
+        child: Icon(Icons.add, size: 18, color: accent),
+      ),
+      visualDensity: VisualDensity.compact,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints.tightFor(width: 40, height: 40),
     );
   }
 }
