@@ -103,4 +103,130 @@ void main() {
       expect(() => service.delete('ds-1'), throwsException);
     });
   });
+
+  group('DownstreamService.list defensive null filtering', () {
+    test('filters nulls out of arrays and tolerates malformed dates', () async {
+      when(
+        () => mockClient.get(any(), headers: any(named: 'headers')),
+      ).thenAnswer(
+        (_) async => http.Response(
+          '['
+          '{"id":"good","name":"Good","base_url":"https://a","api_key":"***","api_formats":["openai"],"output_model_ids":["gpt-4"],"created_at":"2026-01-01T00:00:00Z"},'
+          '{"id":"bad","name":"Bad","base_url":"https://b","api_key":null,"api_formats":[null,"openai"],"output_model_ids":["gpt-4",null],"created_at":"not-a-date"}'
+          ']',
+          200,
+        ),
+      );
+
+      final result = await service.list();
+
+      // The good row is untouched.
+      final good = result.firstWhere((d) => d.id == 'good');
+      expect(good.apiFormats, ['openai']);
+      expect(good.outputModelIds, ['gpt-4']);
+      // The "bad" row survives too: null array entries are dropped and
+      // a malformed created_at falls back to DateTime.now().
+      final bad = result.firstWhere((d) => d.id == 'bad');
+      expect(bad.apiFormats, ['openai']);
+      expect(bad.outputModelIds, ['gpt-4']);
+    });
+  });
+
+  group('DownstreamService.revealApiKey', () {
+    test('returns the unmasked key on 200', () async {
+      when(
+        () => mockClient.get(any(), headers: any(named: 'headers')),
+      ).thenAnswer(
+        (_) async => http.Response(
+          '{"id":"ds-1","name":"x","base_url":"https://x","api_key":"sk-real-secret","api_formats":[],"output_model_ids":[],"created_at":"2026-01-01T00:00:00Z"}',
+          200,
+        ),
+      );
+
+      final key = await service.revealApiKey('ds-1');
+
+      expect(key, 'sk-real-secret');
+      // Must hit the daemon with the reveal=1 opt-in flag.
+      verify(
+        () => mockClient.get(
+          Uri.parse('http://127.0.0.1:11510/api/downstreams/ds-1?reveal=1'),
+          headers: any(named: 'headers'),
+        ),
+      ).called(1);
+    });
+
+    test('returns null when the server masked the key', () async {
+      when(
+        () => mockClient.get(any(), headers: any(named: 'headers')),
+      ).thenAnswer(
+        (_) async => http.Response(
+          '{"id":"ds-1","name":"x","base_url":"https://x","api_key":"***","api_formats":[],"output_model_ids":[],"created_at":"2026-01-01T00:00:00Z"}',
+          200,
+        ),
+      );
+
+      final key = await service.revealApiKey('ds-1');
+
+      expect(key, isNull);
+    });
+
+    test('throws on non-200', () async {
+      when(
+        () => mockClient.get(any(), headers: any(named: 'headers')),
+      ).thenAnswer((_) async => http.Response('Forbidden', 403));
+
+      expect(() => service.revealApiKey('ds-1'), throwsException);
+    });
+  });
+
+  group('DownstreamService.patchFields', () {
+    test('PUTs the exact patch map to /api/downstreams/{id}', () async {
+      when(
+        () => mockClient.put(
+          any(),
+          headers: any(named: 'headers'),
+          body: any(named: 'body'),
+        ),
+      ).thenAnswer(
+        (_) async => http.Response(
+          '{"id":"ds-1","name":"Renamed","base_url":"https://x","api_key":"***","api_formats":["openai"],"output_model_ids":["gpt-4"],"created_at":"2026-01-01T00:00:00Z"}',
+          200,
+        ),
+      );
+
+      final result = await service.patchFields('ds-1', {
+        'name': 'Renamed',
+      });
+
+      expect(result.name, 'Renamed');
+      verify(
+        () => mockClient.put(
+          Uri.parse('http://127.0.0.1:11510/api/downstreams/ds-1'),
+          headers: any(named: 'headers'),
+          body: any(named: 'body'),
+        ),
+      ).called(1);
+    });
+  });
+
+  group('DownstreamService.addModelId', () {
+    test('POSTs the model_id to /api/downstreams/{id}/models', () async {
+      when(
+        () => mockClient.post(
+          any(),
+          headers: any(named: 'headers'),
+          body: any(named: 'body'),
+        ),
+      ).thenAnswer(
+        (_) async => http.Response(
+          '{"id":"ds-1","name":"x","base_url":"https://x","api_key":"***","api_formats":[],"output_model_ids":["new-model"],"created_at":"2026-01-01T00:00:00Z"}',
+          200,
+        ),
+      );
+
+      final result = await service.addModelId('ds-1', 'new-model');
+
+      expect(result.outputModelIds, contains('new-model'));
+    });
+  });
 }

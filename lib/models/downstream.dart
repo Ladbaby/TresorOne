@@ -28,7 +28,58 @@ class Downstream {
     required this.createdAt,
   });
 
-  factory Downstream.fromJson(Map<String, dynamic> json) =>
+  /// Defensive JSON decoder. The generated [_$DownstreamFromJson] is
+  /// strict: it crashes on null array elements and on date strings the
+  /// platform can't parse (e.g. RFC3339 with a non-`Z` timezone offset).
+  /// This wrapper:
+  ///   - drops null array elements from `api_formats` /
+  ///     `output_model_ids` instead of crashing on the cast
+  ///   - parses `created_at` with [DateTime.tryParse] and falls back to
+  ///     [DateTime.now] when the server's timestamp is malformed
+  ///   - falls back to empty lists when the fields are missing entirely
+  factory Downstream.fromJson(Map<String, dynamic> json) {
+    final apiFormatsRaw = json['api_formats'] as List<dynamic>?;
+    final apiFormats =
+        apiFormatsRaw?.whereType<String>().toList(growable: false) ??
+        const <String>[];
+    final modelIdsRaw = json['output_model_ids'] as List<dynamic>?;
+    final outputModelIds =
+        modelIdsRaw?.whereType<String>().toList(growable: false) ??
+        const <String>[];
+    final createdAtRaw = json['created_at'];
+    final createdAt = createdAtRaw is String
+        ? (DateTime.tryParse(createdAtRaw) ?? DateTime.now())
+        : DateTime.now();
+    return Downstream(
+      id: json['id'] as String,
+      name: json['name'] as String,
+      baseUrl: json['base_url'] as String,
+      apiKey: json['api_key'] as String?,
+      apiFormats: apiFormats,
+      outputModelIds: outputModelIds,
+      createdAt: createdAt,
+    );
+  }
+
+  /// Like [Downstream.fromJson] but returns `null` when the payload is
+  /// malformed (e.g. unexpected nulls in arrays, unparseable dates) so
+  /// the caller can skip just the bad row instead of crashing the whole
+  /// list. Defensive helper for list endpoints where partial server
+  /// state should not nuke the UI.
+  static Downstream? fromJsonSafe(Map<String, dynamic> json) {
+    try {
+      return Downstream.fromJson(json);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Reference to the generated strict decoder so it isn't flagged as
+  /// unused. We use the lenient [Downstream.fromJson] above by default;
+  /// the generated helper stays available for callers that want the
+  /// strict behavior.
+  // ignore: unused_element
+  static Downstream _strictDecoder(Map<String, dynamic> json) =>
       _$DownstreamFromJson(json);
 
   Map<String, dynamic> toJson() => _$DownstreamToJson(this);
