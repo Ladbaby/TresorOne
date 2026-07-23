@@ -14,9 +14,12 @@ class DownstreamService {
     final response = await _client.get(Constants.apiDownstreams);
     if (response.statusCode == 200) {
       final list = jsonDecode(response.body) as List<dynamic>;
-      return list
-          .map((j) => Downstream.fromJson(j as Map<String, dynamic>))
-          .toList();
+      final out = <Downstream>[];
+      for (final item in list) {
+        final ds = Downstream.fromJsonSafe(item as Map<String, dynamic>);
+        if (ds != null) out.add(ds);
+      }
+      return out;
     }
     throw ApiClient.parseError(response, prefix: 'Downstream');
   }
@@ -31,9 +34,19 @@ class DownstreamService {
   }
 
   Future<Downstream> create(Downstream downstream) async {
+    // Don't include `created_at`: the server assigns it server-side, and
+    // Dart's `toIso8601String()` produces a local-time string the Go
+    // server's strict time parser can't always handle.
     final response = await _client.post(
       Constants.apiDownstreams,
-      body: downstream.toJson(),
+      body: {
+        'id': downstream.id,
+        'name': downstream.name,
+        'base_url': downstream.baseUrl,
+        if (downstream.apiKey != null) 'api_key': downstream.apiKey,
+        'api_formats': downstream.apiFormats,
+        'output_model_ids': downstream.outputModelIds,
+      },
     );
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
@@ -53,6 +66,58 @@ class DownstreamService {
     final response = await _client.put(
       '${Constants.apiDownstreams}/${downstream.id}',
       body: body,
+    );
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      return Downstream.fromJson(json);
+    }
+    throw ApiClient.parseError(response, prefix: 'Downstream');
+  }
+
+  /// Patch an arbitrary subset of fields on a saved downstream. The
+  /// Tresor backend supports `*string` / `*[]string` pointer fields on
+  /// PUT, so any field we omit is preserved on the server side. Used by
+  /// the detail pane to commit small inline edits (toggle a format,
+  /// change the URL, save a new API key) without round-tripping the full
+  /// row.
+  Future<Downstream> patchFields(String id, Map<String, dynamic> patch) async {
+    final response = await _client.put(
+      '${Constants.apiDownstreams}/$id',
+      body: patch,
+    );
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      return Downstream.fromJson(json);
+    }
+    throw ApiClient.parseError(response, prefix: 'Downstream');
+  }
+
+  /// Fetch the unmasked API key for a saved downstream. Calls the admin
+  /// `GET /api/downstreams/{id}?reveal=1` endpoint, which the Tresor
+  /// daemon treats as opt-in (the key is otherwise masked as `"***"`).
+  /// Returns `null` when the downstream has no key saved.
+  Future<String?> revealApiKey(String id) async {
+    final response = await _client.get(
+      '${Constants.apiDownstreams}/$id?reveal=1',
+    );
+    if (response.statusCode == 200) {
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      final key = json['api_key'];
+      if (key is String && key.isNotEmpty && key != Constants.maskedApiKey) {
+        return key;
+      }
+      return null;
+    }
+    throw ApiClient.parseError(response, prefix: 'Downstream');
+  }
+
+  /// Add a single model ID to a saved downstream without re-rendering the
+  /// full form. Mirrors the `POST /api/downstreams/{id}/models` endpoint
+  /// in the Tresor Go backend.
+  Future<Downstream> addModelId(String id, String modelId) async {
+    final response = await _client.post(
+      '${Constants.apiDownstreams}/$id/models',
+      body: {'model_id': modelId},
     );
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final json = jsonDecode(response.body) as Map<String, dynamic>;

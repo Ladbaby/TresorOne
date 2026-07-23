@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 
+import '../../core/constants.dart';
 import '../../core/theme.dart';
 import '../../models/downstream.dart';
 import '../../providers/downstream_provider.dart';
@@ -12,8 +13,10 @@ import '../../widgets/help_icon.dart';
 import '../../widgets/model_icon.dart';
 
 /// Right pane of the master-detail Downstreams screen (and the only
-/// screen on phone widths when a provider is selected). Shows summary
-/// fields plus collapsible Models list, with edit/delete buttons.
+/// screen on phone widths when a provider is selected). Every field is
+/// inline-editable: toggling an API format chip, revealing/editing the
+/// API key, editing the base URL, and adding/removing models all commit
+/// directly to the server without bouncing through the form route.
 class DownstreamDetail extends ConsumerStatefulWidget {
   /// Id of the downstream to render. We re-fetch via the provider on
   /// each build so create/update operations propagate without taking
@@ -27,8 +30,87 @@ class DownstreamDetail extends ConsumerStatefulWidget {
 }
 
 class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
+  // ---- Local controllers (kept in sync with the selected row) --------
+  late final TextEditingController _nameController;
+  late final TextEditingController _baseUrlController;
+  late final TextEditingController _apiKeyController;
+  late final TextEditingController _addModelController;
+
+  // ---- Transient UI state --------------------------------------------
   bool _isApiKeyRevealed = false;
+  bool _apiKeyJustRevealed = false; // guard: don't auto-save right after reveal
+  String? _revealedApiKey; // last value the server returned via ?reveal=1
   bool _isFetchingModels = false;
+  bool _isAddingModel = false;
+
+  // Known API format options — display label paired with the wire id.
+  // Same list the form screen uses; kept here so the detail pane can
+  // render all four chips regardless of what's selected.
+  static const _formatOptions = <_FormatOption>[
+    _FormatOption('openai', 'OpenAI'),
+    _FormatOption('openai_responses', 'OpenAI Responses'),
+    _FormatOption('anthropic', 'Anthropic'),
+    _FormatOption('gemini', 'Google Gemini'),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController();
+    _baseUrlController = TextEditingController();
+    _apiKeyController = TextEditingController();
+    _addModelController = TextEditingController();
+    _syncControllersFromCurrent();
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _baseUrlController.dispose();
+    _apiKeyController.dispose();
+    _addModelController.dispose();
+    super.dispose();
+  }
+
+  /// Find the currently-rendered downstream and copy its values into
+  /// the local controllers. Called on init and whenever the selected
+  /// downstream id changes (or the list refreshes with a new value).
+  void _syncControllersFromCurrent() {
+    final list = ref.read(downstreamsProvider).valueOrNull ?? const [];
+    Downstream? ds;
+    for (final d in list) {
+      if (d.id == widget.downstreamId) {
+        ds = d;
+        break;
+      }
+    }
+    if (ds == null) return;
+
+    if (_nameController.text != ds.name) {
+      _nameController.text = ds.name;
+    }
+    if (_baseUrlController.text != ds.baseUrl) {
+      _baseUrlController.text = ds.baseUrl;
+    }
+    // The api key controller is only populated when the user reveals it
+    // or types into it. The masked sentinel "***" never belongs here.
+    final key = ds.apiKey ?? '';
+    if (!_isApiKeyRevealed &&
+        key.isNotEmpty &&
+        key != Constants.maskedApiKey &&
+        _revealedApiKey == null) {
+      // We have a real key but the user hasn't revealed it; the input
+      // stays empty (placeholder explains what to do).
+      _apiKeyController.text = '';
+    }
+  }
+
+  Downstream? _currentDownstream(List<Downstream> list) {
+    for (final d in list) {
+      if (d.id == widget.downstreamId) return d;
+    }
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -44,13 +126,16 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
         ),
       ),
       data: (list) {
-        final ds = list
-            .where((d) => d.id == widget.downstreamId)
-            .cast<Downstream?>()
-            .firstWhere((_) => true, orElse: () => null);
+        final ds = _currentDownstream(list);
         if (ds == null) {
           return const Center(child: Text('Provider not found'));
         }
+        // Sync controllers after the latest list value; cheap and
+        // idempotent (the methods bail when text matches).
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          _syncControllersFromCurrent();
+        });
         return _buildContent(theme, ds);
       },
     );
@@ -77,33 +162,18 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
           _SectionLabel(
             label: 'API KEY',
             tooltip:
-                'Authentication credential for this provider. Leave blank to '
-                'keep the existing key.',
+                'Authentication credential for this provider. Click the '
+                'eye to reveal the saved value; type a new value to replace it.',
           ),
           const SizedBox(height: 8),
-          _buildApiKeyRow(ds),
+          _buildApiKeyField(ds),
           const SizedBox(height: 20),
           _SectionLabel(
             label: 'API HOST',
             tooltip: "Endpoint of the provider's API. Must include the path.",
           ),
           const SizedBox(height: 8),
-          _ReadOnlyField(
-            value: ds.baseUrl,
-            monospace: true,
-            trailing: IconButton(
-              icon: const Icon(Icons.copy, size: 16),
-              tooltip: 'Copy URL',
-              onPressed: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('Copied "${ds.baseUrl}"'),
-                    duration: const Duration(seconds: 2),
-                  ),
-                );
-              },
-            ),
-          ),
+          _buildHostField(ds),
           const SizedBox(height: 20),
           _buildModelsSection(theme, ds),
           const SizedBox(height: 32),
@@ -112,20 +182,29 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     );
   }
 
+  // ---- Header (inline-editable name + delete) ------------------------
+
   Widget _buildHeader(ThemeData theme, Downstream ds) {
     return Row(
       children: [
         ModelIcon(modelId: ds.name, size: 36),
         const SizedBox(width: 14),
         Expanded(
-          child: Text(
-            ds.name,
+          child: TextFormField(
+            controller: _nameController,
+            decoration: const InputDecoration(
+              border: InputBorder.none,
+              isDense: true,
+              contentPadding: EdgeInsets.zero,
+              hintText: 'Provider name',
+            ),
             style: theme.textTheme.headlineSmall?.copyWith(
               fontWeight: FontWeight.w700,
               color: theme.colorScheme.onSurface,
             ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            textCapitalization: TextCapitalization.words,
+            onFieldSubmitted: (value) => _commitName(ds, value),
+            onEditingComplete: () => _commitName(ds, _nameController.text),
           ),
         ),
         IconButton(
@@ -138,72 +217,316 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     );
   }
 
-  Widget _buildFormatChips(Downstream ds) {
-    if (ds.apiFormats.isEmpty) {
-      return const _ReadOnlyField(value: '(none)');
+  Future<void> _commitName(Downstream ds, String value) async {
+    final trimmed = value.trim();
+    if (trimmed.isEmpty || trimmed == ds.name) return;
+    try {
+      await ref.read(downstreamsProvider.notifier).patch(ds.id, {
+        'name': trimmed,
+      });
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Renamed to "$trimmed"'),
+          backgroundColor: context.accent,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        ErrorSnackbar(
+          message: 'Rename failed: $e',
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
     }
+  }
+
+  // ---- API FORMATS — toggleable FilterChips --------------------------
+
+  Widget _buildFormatChips(Downstream ds) {
+    final selected = ds.apiFormats.toSet();
     return Wrap(
-      spacing: 12,
+      spacing: 8,
       runSpacing: 8,
-      children: ds.apiFormats.map((f) {
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(
-            color: f == ds.apiFormats.first
-                ? context.accent.withValues(alpha: 0.15)
-                : Theme.of(
-                    context,
-                  ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: f == ds.apiFormats.first
-                  ? context.accent
-                  : Theme.of(context).colorScheme.outlineVariant,
-            ),
+      children: _formatOptions.map((option) {
+        final isSelected = selected.contains(option.id);
+        return FilterChip(
+          showCheckmark: false,
+          avatar: ApiFormatIcons(formats: [option.id], size: 18, spacing: 0),
+          label: Text(option.label),
+          labelStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: isSelected
+                ? Colors.white
+                : Theme.of(context).colorScheme.onSurface,
+            fontWeight: FontWeight.w600,
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ApiFormatIcons(formats: [f], size: 18, spacing: 0),
-              const SizedBox(width: 6),
-              Text(
-                _formatLabel(f),
-                style: Theme.of(
-                  context,
-                ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
-              ),
-            ],
+          selected: isSelected,
+          selectedColor: context.accent,
+          backgroundColor: Theme.of(context).colorScheme.surface,
+          side: BorderSide(
+            color: isSelected
+                ? context.accent
+                : Theme.of(context).colorScheme.outline,
           ),
+          onSelected: (value) {
+            final next = Set<String>.from(selected);
+            if (value) {
+              next.add(option.id);
+            } else {
+              next.remove(option.id);
+            }
+            _commitFormats(ds, next.toList());
+          },
         );
       }).toList(),
     );
   }
 
-  Widget _buildApiKeyRow(Downstream ds) {
-    final hasKey = ds.apiKey != null && ds.apiKey!.isNotEmpty;
-    final displayValue = !hasKey
-        ? '(not set)'
-        : _isApiKeyRevealed
-        ? ds.apiKey!
-        : '••••••••••••••••••••••••  (saved — type to replace)';
-    return _ReadOnlyField(
-      value: displayValue,
-      monospace: true,
-      trailing: hasKey
-          ? IconButton(
-              icon: Icon(
-                _isApiKeyRevealed
-                    ? Icons.visibility_off_outlined
-                    : Icons.visibility_outlined,
-                size: 18,
+  Future<void> _commitFormats(Downstream ds, List<String> next) async {
+    // Sort so identical sets produce identical server payloads (helps
+    // the optimistic local cache stay stable across re-renders).
+    next.sort();
+    final current = List<String>.from(ds.apiFormats)..sort();
+    if (_listEq(current, next)) return;
+    try {
+      await ref.read(downstreamsProvider.notifier).patch(ds.id, {
+        'api_formats': next,
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        ErrorSnackbar(
+          message: 'Format change failed: $e',
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    }
+  }
+
+  // ---- API KEY — revealable + editable TextField ---------------------
+
+  Widget _buildApiKeyField(Downstream ds) {
+    final theme = Theme.of(context);
+    final savedKey = ds.apiKey ?? '';
+    // The server masks real keys with the sentinel "***". From the
+    // user's perspective, "***" means "there's a key, you just can't
+    // see it" — so the placeholder should still advertise that.
+    final hasSavedKey = savedKey.isNotEmpty;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: TextFormField(
+              controller: _apiKeyController,
+              obscureText: !_isApiKeyRevealed,
+              autocorrect: false,
+              enableSuggestions: false,
+              decoration: InputDecoration(
+                border: InputBorder.none,
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                hintText: hasSavedKey
+                    ? '••••••••••••••••••••••••  (saved — type to replace)'
+                    : 'No API key set — type one to add',
+                hintStyle: TextStyle(
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                  fontFamily: 'Consolas',
+                ),
               ),
-              onPressed: () =>
-                  setState(() => _isApiKeyRevealed = !_isApiKeyRevealed),
-              tooltip: _isApiKeyRevealed ? 'Hide key' : 'Show key',
-            )
-          : null,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontFamily: 'Consolas',
+              ),
+              onChanged: (_) {
+                // Any keystroke means the user is editing — clear the
+                // post-reveal guard so blur will commit the change.
+                _apiKeyJustRevealed = false;
+              },
+              onFieldSubmitted: (_) => _commitApiKey(ds),
+              onEditingComplete: () => _commitApiKey(ds),
+            ),
+          ),
+          IconButton(
+            icon: _isFetchingModels
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Icon(
+                    _isApiKeyRevealed
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                    size: 18,
+                  ),
+            tooltip: _isApiKeyRevealed ? 'Hide key' : 'Reveal saved key',
+            onPressed: _isFetchingModels ? null : () => _toggleReveal(ds),
+          ),
+        ],
+      ),
     );
   }
+
+  Future<void> _toggleReveal(Downstream ds) async {
+    if (_isApiKeyRevealed) {
+      // Hide: clear the input and revert to the masked placeholder.
+      setState(() {
+        _isApiKeyRevealed = false;
+        _revealedApiKey = null;
+        _apiKeyJustRevealed = false;
+        _apiKeyController.clear();
+      });
+      return;
+    }
+    final savedKey = ds.apiKey ?? '';
+    if (savedKey.isEmpty) {
+      // Truly no key — focus the input so the user can type one.
+      _showSnack('No API key set yet — type one to add');
+      return;
+    }
+    // The server masks real keys with the sentinel "***". Either form
+    // (raw key or masked sentinel) means a key exists; ask the server
+    // for the unmasked version.
+    setState(() => _isFetchingModels = true);
+    try {
+      final real = await ref
+          .read(downstreamsProvider.notifier)
+          .revealApiKey(ds.id);
+      if (!mounted) return;
+      if (real == null || real.isEmpty) {
+        _showSnack('Server returned no key');
+        return;
+      }
+      setState(() {
+        _isApiKeyRevealed = true;
+        _revealedApiKey = real;
+        _apiKeyJustRevealed = true; // skip the next blur auto-save
+        _apiKeyController.text = real;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      _showSnack('Reveal failed: $e', error: true);
+    } finally {
+      if (mounted) setState(() => _isFetchingModels = false);
+    }
+  }
+
+  Future<void> _commitApiKey(Downstream ds) async {
+    if (_apiKeyJustRevealed) {
+      // The user just hit "reveal"; don't echo the same value back to
+      // the server. The next real edit will commit normally.
+      setState(() => _apiKeyJustRevealed = false);
+      return;
+    }
+    final typed = _apiKeyController.text;
+    // Empty input after a non-revealed state = "keep what's there".
+    if (typed.isEmpty) return;
+    // No change vs. what we revealed last? Nothing to commit.
+    if (_isApiKeyRevealed && typed == _revealedApiKey) return;
+    try {
+      await ref.read(downstreamsProvider.notifier).patch(ds.id, {
+        'api_key': typed,
+      });
+      if (!mounted) return;
+      // Reset to masked state and clear the controller so the server's
+      // masked placeholder takes over again.
+      setState(() {
+        _isApiKeyRevealed = false;
+        _revealedApiKey = null;
+        _apiKeyJustRevealed = false;
+        _apiKeyController.clear();
+      });
+      _showSnack('API key saved');
+    } catch (e) {
+      if (!mounted) return;
+      _showSnack('Save failed: $e', error: true);
+    }
+  }
+
+  // ---- API HOST — inline-editable TextField --------------------------
+
+  Widget _buildHostField(Downstream ds) {
+    final theme = Theme.of(context);
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      child: Row(
+        children: [
+          const Icon(Icons.link, size: 18),
+          const SizedBox(width: 8),
+          Expanded(
+            child: TextFormField(
+              controller: _baseUrlController,
+              keyboardType: TextInputType.url,
+              autocorrect: false,
+              enableSuggestions: false,
+              decoration: const InputDecoration(
+                border: InputBorder.none,
+                isDense: true,
+                contentPadding: EdgeInsets.symmetric(vertical: 12),
+                hintText: 'https://api.example.com',
+              ),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontFamily: 'Consolas',
+              ),
+              onFieldSubmitted: (value) => _commitHost(ds, value),
+              onEditingComplete: () => _commitHost(ds, _baseUrlController.text),
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.copy, size: 16),
+            tooltip: 'Copy URL',
+            onPressed: () {
+              final url = _baseUrlController.text.trim();
+              if (url.isEmpty) return;
+              _showSnack('Copied "$url"');
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _commitHost(Downstream ds, String value) async {
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) {
+      // Don't blank the URL silently — restore the cached value.
+      setState(() => _baseUrlController.text = ds.baseUrl);
+      _showSnack('Base URL cannot be empty', error: true);
+      return;
+    }
+    if (trimmed == ds.baseUrl) return;
+    if (Uri.tryParse(trimmed)?.hasScheme != true) {
+      _showSnack(
+        'Must be a valid URL (include http:// or https://)',
+        error: true,
+      );
+      return;
+    }
+    try {
+      await ref.read(downstreamsProvider.notifier).patch(ds.id, {
+        'base_url': trimmed,
+      });
+      if (!mounted) return;
+      _showSnack('Base URL updated');
+    } catch (e) {
+      if (!mounted) return;
+      _showSnack('Save failed: $e', error: true);
+    }
+  }
+
+  // ---- MODELS — visible × per chip + add-model input + fetch button --
 
   Widget _buildModelsSection(ThemeData theme, Downstream ds) {
     final models = ds.outputModelIds;
@@ -224,7 +547,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
             HelpIcon(
               message:
                   'Model IDs client apps can access through this provider. '
-                  "Edit on the Add Provider form.",
+                  'Click + to add one or × on a chip to remove it.',
             ),
             const Spacer(),
             OutlinedButton.icon(
@@ -261,7 +584,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
               borderRadius: BorderRadius.circular(8),
             ),
             child: Text(
-              'No models configured. Click "Add Model" to add one.',
+              'No models configured. Add one below or click "Fetch Models".',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
               ),
@@ -271,10 +594,94 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
           Wrap(
             spacing: 8,
             runSpacing: 8,
-            children: models.map((m) => _ModelChip(modelId: m)).toList(),
+            children: models
+                .map(
+                  (m) => _ModelChip(
+                    modelId: m,
+                    onRemove: () => _removeModel(ds, m),
+                  ),
+                )
+                .toList(),
           ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _addModelController,
+                decoration: const InputDecoration(
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                  hintText: 'Add model ID (e.g. gpt-4, claude-3-opus)',
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                ),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontFamily: 'Consolas',
+                ),
+                onSubmitted: (_) => _addModel(ds),
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilledButton.icon(
+              onPressed: _isAddingModel ? null : () => _addModel(ds),
+              icon: _isAddingModel
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.add, size: 16),
+              label: const Text('Add'),
+              style: FilledButton.styleFrom(backgroundColor: context.accent),
+            ),
+          ],
+        ),
       ],
     );
+  }
+
+  Future<void> _addModel(Downstream ds) async {
+    final id = _addModelController.text.trim();
+    if (id.isEmpty) return;
+    setState(() => _isAddingModel = true);
+    try {
+      await ref.read(downstreamsProvider.notifier).addModelId(ds.id, id);
+      if (!mounted) return;
+      _addModelController.clear();
+      _showSnack('Added $id');
+    } catch (e) {
+      if (!mounted) return;
+      _showSnack('Add failed: $e', error: true);
+    } finally {
+      if (mounted) setState(() => _isAddingModel = false);
+    }
+  }
+
+  Future<void> _removeModel(Downstream ds, String modelId) async {
+    final confirmed = await showConfirmDialog(
+      context: context,
+      title: 'Remove model',
+      message: 'Remove "$modelId" from this downstream on the server?',
+      confirmText: 'Remove',
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
+    try {
+      await ref
+          .read(downstreamsProvider.notifier)
+          .removeModelId(ds.id, modelId);
+      if (!mounted) return;
+      _showSnack('Removed $modelId');
+    } catch (e) {
+      if (!mounted) return;
+      _showSnack('Remove failed: $e', error: true);
+    }
   }
 
   Future<void> _fetchModels(Downstream ds) async {
@@ -282,20 +689,10 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     try {
       await ref.read(downstreamsProvider.notifier).fetchModels(ds.id);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Model list updated'),
-          backgroundColor: context.accent,
-        ),
-      );
+      _showSnack('Model list updated');
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        ErrorSnackbar(
-          message: 'Fetch failed: $e',
-          backgroundColor: Theme.of(context).colorScheme.error,
-        ),
-      );
+      _showSnack('Fetch failed: $e', error: true);
     } finally {
       if (mounted) setState(() => _isFetchingModels = false);
     }
@@ -331,150 +728,102 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     }
   }
 
-  /// Format id -> human label used by the API formats chip row.
-  String _formatLabel(String id) {
-    switch (id) {
-      case 'openai':
-        return 'OpenAI';
-      case 'openai_responses':
-        return 'OpenAI Responses';
-      case 'anthropic':
-        return 'Anthropic';
-      case 'gemini':
-        return 'Gemini';
-      default:
-        return id;
+  // ---- Helpers --------------------------------------------------------
+
+  void _showSnack(String message, {bool error = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: error ? ErrorSnackbar(message: message) : Text(message),
+        backgroundColor: error
+            ? Theme.of(context).colorScheme.error
+            : context.accent,
+      ),
+    );
+  }
+
+  bool _listEq(List<String> a, List<String> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
     }
+    return true;
   }
 }
 
-/// Small chip wrapper used in the models grid. The Slidable action lets
-/// users delete the model directly without opening the form.
+/// Pairs a wire-format id with its display label used by both the
+/// detail pane and the form for API format chips.
+class _FormatOption {
+  final String id;
+  final String label;
+  const _FormatOption(this.id, this.label);
+}
+
+/// Model chip with a visible × remove button (primary affordance) and
+/// a Slidable action (power-user path). The × is small but tappable;
+/// the Slidable swipe stays available for users who prefer it.
 class _ModelChip extends ConsumerWidget {
   final String modelId;
-  const _ModelChip({required this.modelId});
+  final VoidCallback onRemove;
+
+  const _ModelChip({required this.modelId, required this.onRemove});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    return Slidable(
-      endActionPane: ActionPane(
-        motion: const BehindMotion(),
-        extentRatio: 0.25,
-        children: [
-          SlidableAction(
-            onPressed: (_) async {
-              final confirmed = await showConfirmDialog(
-                context: context,
-                title: 'Remove model',
-                message:
-                    'Remove "$modelId" from this downstream on the server?',
-                confirmText: 'Remove',
-                destructive: true,
-              );
-              if (!confirmed) return;
-              // The form-handler encodes the flow; mirror its model
-              // deletion here. We call the underlying service via the
-              // provider so the change persists.
-              try {
-                final id = ref.read(downstreamIdOfModelProvider(modelId)) ?? '';
-                if (id.isEmpty) return;
-                await ref
-                    .read(downstreamsProvider.notifier)
-                    .removeModelId(id, modelId);
-                if (context.mounted) {
-                  ScaffoldMessenger.of(
-                    context,
-                  ).showSnackBar(SnackBar(content: Text('Removed $modelId')));
-                }
-              } catch (e) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Failed: $e'),
-                      backgroundColor: theme.colorScheme.error,
-                    ),
-                  );
-                }
-              }
-            },
-            backgroundColor: theme.colorScheme.error,
-            foregroundColor: Colors.white,
-            icon: Icons.close,
-            label: 'Remove',
-          ),
-        ],
-      ),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surfaceContainerHighest.withValues(
-            alpha: 0.4,
-          ),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: theme.colorScheme.outlineVariant),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ModelIcon(modelId: modelId, size: 18),
-            const SizedBox(width: 8),
-            Text(
-              modelId,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontFamily: 'Consolas',
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Read-only field used to render API host / API key / format info.
-class _ReadOnlyField extends StatelessWidget {
-  final String value;
-  final bool monospace;
-  final Widget? trailing;
-  const _ReadOnlyField({
-    required this.value,
-    this.monospace = false,
-    this.trailing,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+    final chip = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: theme.colorScheme.outlineVariant),
       ),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Expanded(
-            child: Text(
-              value,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontFamily: monospace ? 'Consolas' : null,
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.85),
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
+          ModelIcon(modelId: modelId, size: 18),
+          const SizedBox(width: 8),
+          Text(
+            modelId,
+            style: theme.textTheme.bodyMedium?.copyWith(fontFamily: 'Consolas'),
           ),
-          ?trailing,
+          const SizedBox(width: 2),
+          IconButton(
+            onPressed: onRemove,
+            icon: Icon(
+              Icons.close,
+              size: 16,
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+            ),
+            tooltip: 'Remove model',
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+          ),
         ],
       ),
+    );
+    return Slidable(
+      endActionPane: ActionPane(
+        motion: const BehindMotion(),
+        extentRatio: 0.25,
+        children: [
+          SlidableAction(
+            onPressed: (_) => onRemove(),
+            backgroundColor: theme.colorScheme.error,
+            foregroundColor: Colors.white,
+            icon: Icons.delete_outline,
+            label: 'Remove',
+          ),
+        ],
+      ),
+      child: chip,
     );
   }
 }
 
-/// Section label with optional tooltip — matches the screenshot's
-/// all-caps labels (e.g. "API FORMATS").
+/// Section label with optional tooltip — matches the all-caps labels
+/// (e.g. "API FORMATS") rendered in the screenshot.
 class _SectionLabel extends StatelessWidget {
   final String label;
   final String? tooltip;

@@ -104,6 +104,45 @@ class Downstreams extends _$Downstreams {
     }
   }
 
+  /// Patch a subset of fields on a saved downstream (e.g. toggle a
+  /// format, change base_url, replace api_key). Mirrors
+  /// [DownstreamService.patchFields]. The detail pane uses this for
+  /// inline edits so we don't have to round-trip the whole row.
+  Future<void> patch(String id, Map<String, dynamic> patch) async {
+    final client = ref.read(apiClientProvider);
+    final service = DownstreamService(client);
+    try {
+      await service.patchFields(id, patch);
+      _kickIconRefresh();
+      await refresh();
+    } catch (e, st) {
+      state = AsyncValue.error(e, st);
+    }
+  }
+
+  /// Fetch the unmasked API key for a saved downstream via
+  /// `GET /api/downstreams/{id}?reveal=1`. Returns `null` when the
+  /// downstream has no key saved or the server response can't be parsed.
+  Future<String?> revealApiKey(String id) async {
+    final client = ref.read(apiClientProvider);
+    final service = DownstreamService(client);
+    return service.revealApiKey(id);
+  }
+
+  /// Append a model ID to a saved downstream without opening the form.
+  /// Mirrors [DownstreamService.addModelId].
+  Future<void> addModelId(String id, String modelId) async {
+    final client = ref.read(apiClientProvider);
+    final service = DownstreamService(client);
+    try {
+      await service.addModelId(id, modelId);
+      _kickIconRefresh();
+      await refresh();
+    } catch (e, st) {
+      state = AsyncValue.error(e, st);
+    }
+  }
+
   /// Best-effort icon index refresh when downstreams change. Just like
   /// aliases, fresh output_model_ids deserve a fresh server-side slug
   /// catalog so the first chip render doesn't 404 against a stale index.

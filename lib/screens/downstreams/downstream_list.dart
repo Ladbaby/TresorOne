@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../core/theme.dart';
 import '../../models/downstream.dart';
 import '../../providers/downstream_provider.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/error_snackbar.dart';
 import '../../widgets/help_icon.dart';
 import '../../widgets/model_icon.dart';
 import 'downstream_detail.dart';
@@ -90,7 +91,7 @@ class _DownstreamScreenState extends ConsumerState<DownstreamScreen> {
                 allCount: list.length,
                 selected: selected,
                 onSelect: _select,
-                onAdd: () => _openNew(context),
+                onAdd: _openNew,
                 showMaster: true,
                 searchQuery: _searchQuery,
                 onSearchChanged: (v) => setState(() => _searchQuery = v),
@@ -109,7 +110,7 @@ class _DownstreamScreenState extends ConsumerState<DownstreamScreen> {
                     ),
                   );
                 },
-                onAdd: () => _openNew(context),
+                onAdd: _openNew,
                 searchQuery: _searchQuery,
                 onSearchChanged: (v) => setState(() => _searchQuery = v),
               );
@@ -126,7 +127,7 @@ class _DownstreamScreenState extends ConsumerState<DownstreamScreen> {
                   ),
                 );
               },
-              onAdd: () => _openNew(context),
+              onAdd: _openNew,
               searchQuery: _searchQuery,
               onSearchChanged: (v) => setState(() => _searchQuery = v),
             );
@@ -148,8 +149,46 @@ class _DownstreamScreenState extends ConsumerState<DownstreamScreen> {
         .toList();
   }
 
-  void _openNew(BuildContext context) {
-    context.push('/downstreams/new');
+  void _openNew() async {
+    // Mirror the Tresor Go reference: create a placeholder row on the
+    // server first, then select it so the detail pane opens in-place.
+    // The backend's `name and base_url are required` rule means we
+    // have to send something valid; the user can edit both inline.
+    final placeholder = Downstream(
+      id: const Uuid().v4(),
+      name: 'New Provider',
+      baseUrl: 'https://',
+      apiFormats: const [],
+      outputModelIds: const [],
+      createdAt: DateTime.now(),
+    );
+    try {
+      await ref.read(downstreamsProvider.notifier).create(placeholder);
+      if (!mounted) return;
+      // Auto-select the brand-new row. The list refresh inside `create`
+      // populates the cache before this resolves, so the lookup below
+      // will find it.
+      final list = ref.read(downstreamsProvider).valueOrNull ?? const [];
+      for (final d in list) {
+        if (d.id == placeholder.id) {
+          _select(d);
+          break;
+        }
+      }
+      // Fallback: if the server replaced our client id with its own
+      // (rare), fall back to the freshly-created first row.
+      if (_selectedId != placeholder.id && list.isNotEmpty) {
+        _select(list.first);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        ErrorSnackbar(
+          message: 'Failed to add provider: $e',
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    }
   }
 
   /// Used by test-friendly legacy deletes. Keeps the selectedId sane.
