@@ -65,8 +65,8 @@ void main() {
     expect(find.text('qwen3:latest'), findsOneWidget);
     expect(find.text('gemma4:e4b'), findsOneWidget);
     expect(find.text('llama3:8b'), findsOneWidget);
-    // Each row gets a "+ Add" button.
-    expect(find.byIcon(Icons.add_circle_outline), findsNWidgets(3));
+    // Each row gets a "+" icon button.
+    expect(find.byIcon(Icons.add), findsNWidgets(3));
   });
 
   testWidgets(
@@ -82,12 +82,30 @@ void main() {
         ),
       );
 
-      // The already-added row has no add button.
-      expect(find.byIcon(Icons.add_circle_outline), findsOneWidget);
-      // And shows the "Added" label.
+      // Only the new row has an add button.
+      expect(find.byIcon(Icons.add), findsOneWidget);
+      // The already-present row shows the "Added" pill.
       expect(find.text('Added'), findsOneWidget);
     },
   );
+
+  testWidgets('header shows count and "added this session" badge', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(
+        seed: _downstream(outputModelIds: ['gemma4:e4b']),
+        child: FetchModelsDialog(
+          downstream: _downstream(outputModelIds: ['gemma4:e4b']),
+          modelIds: const ['gemma4:e4b', 'llama3:8b'],
+        ),
+      ),
+    );
+
+    expect(find.text('2 found \u00b7 1 already on this downstream'),
+        findsOneWidget);
+    expect(find.byIcon(Icons.check_circle), findsOneWidget);
+  });
 
   testWidgets('tapping × closes the dialog', (tester) async {
     await tester.pumpWidget(
