@@ -78,9 +78,8 @@ class _FetchModelsDialogState extends ConsumerState<FetchModelsDialog> {
     }
   }
 
-  int get _newlyAddedCount => _added
-      .difference(widget.downstream.outputModelIds.toSet())
-      .length;
+  int get _newlyAddedCount =>
+      _added.difference(widget.downstream.outputModelIds.toSet()).length;
 
   @override
   Widget build(BuildContext context) {
@@ -101,8 +100,7 @@ class _FetchModelsDialogState extends ConsumerState<FetchModelsDialog> {
               newlyAdded: newlyAdded,
               total: ids.length,
               alreadyPresent: ids
-                  .where((id) =>
-                      widget.downstream.outputModelIds.contains(id))
+                  .where((id) => widget.downstream.outputModelIds.contains(id))
                   .length,
               onClose: () => Navigator.of(context).pop(),
             ),
@@ -217,10 +215,7 @@ class _Header extends StatelessWidget {
           if (newlyAdded > 0)
             Container(
               margin: const EdgeInsets.only(right: 8),
-              padding: const EdgeInsets.symmetric(
-                horizontal: 10,
-                vertical: 4,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
                 color: const Color(0xFF1F8B4C).withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(999),
@@ -321,8 +316,9 @@ class _ModelRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final addedBg = const Color(0xFF1F8B4C).withValues(alpha: 0.08);
-    final idleBg = theme.colorScheme.surfaceContainerHighest
-        .withValues(alpha: 0.45);
+    final idleBg = theme.colorScheme.surfaceContainerHighest.withValues(
+      alpha: 0.45,
+    );
     return Material(
       color: isAdded ? addedBg : idleBg,
       borderRadius: BorderRadius.circular(10),
@@ -336,9 +332,7 @@ class _ModelRow extends StatelessWidget {
               child: Text(
                 modelId,
                 style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: isAdded
-                      ? FontWeight.w500
-                      : FontWeight.w600,
+                  fontWeight: isAdded ? FontWeight.w500 : FontWeight.w600,
                   color: isAdded
                       ? theme.colorScheme.onSurface.withValues(alpha: 0.55)
                       : theme.colorScheme.onSurface,
@@ -401,11 +395,7 @@ class _AddedPill extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: const [
-            Icon(
-              Icons.check_circle,
-              size: 14,
-              color: Color(0xFF1F8B4C),
-            ),
+            Icon(Icons.check_circle, size: 14, color: Color(0xFF1F8B4C)),
             SizedBox(width: 4),
             Text(
               'Added',
