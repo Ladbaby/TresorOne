@@ -134,16 +134,18 @@ class DownstreamService {
   }
 
   /// Fetch model IDs from the downstream provider for a saved downstream.
-  /// The server probes the provider's /models endpoints and adds the
-  /// discovered IDs to the downstream's `output_model_ids`. Returns the
-  /// updated downstream.
-  Future<Downstream> fetchModels(String id) async {
+  /// The server probes the provider's /models endpoints and returns the
+  /// discovered IDs as `{"model_ids": [...]}`. The IDs are NOT
+  /// auto-persisted — callers decide which to add via the per-row
+  /// `addModelId` (POST /api/downstreams/{id}/models) endpoint.
+  Future<List<String>> fetchModels(String id) async {
     final response = await _client.post(
       '${Constants.apiDownstreams}/$id/fetch-models',
     );
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
-      return Downstream.fromJson(json);
+      final ids = (json['model_ids'] as List<dynamic>?) ?? const [];
+      return ids.map((e) => e.toString()).toList(growable: false);
     }
     throw ApiClient.parseError(response, prefix: 'Downstream');
   }

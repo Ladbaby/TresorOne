@@ -46,8 +46,8 @@ class Downstreams extends _$Downstreams {
       await service.create(downstream);
       _kickIconRefresh();
       await refresh();
-    } catch (e, st) {
-      state = AsyncValue.error(e, st);
+    } catch (e) {
+      rethrow;
     }
   }
 
@@ -59,8 +59,8 @@ class Downstreams extends _$Downstreams {
       await service.update(downstream);
       _kickIconRefresh();
       await refresh();
-    } catch (e, st) {
-      state = AsyncValue.error(e, st);
+    } catch (e) {
+      rethrow;
     }
   }
 
@@ -71,22 +71,32 @@ class Downstreams extends _$Downstreams {
     try {
       await service.delete(id);
       await refresh();
-    } catch (e, st) {
-      state = AsyncValue.error(e, st);
+    } catch (e) {
+      // Don't poison the cached list with this error; just rethrow so
+      // the caller can show a snackbar. The list re-fetch on retry will
+      // surface a real connection error if the daemon is unreachable.
+      rethrow;
     }
   }
 
   /// Fetch models from the upstream provider for a saved downstream.
-  /// Mirrors [DownstreamService.fetchModels]; we re-fetch the canonical
-  /// downstream list so the detail pane updates immediately.
-  Future<void> fetchModels(String id) async {
+  /// Mirrors [DownstreamService.fetchModels] — the server probes the
+  /// provider's /models endpoint and returns the discovered IDs as
+  /// `{"model_ids": [...]}`. The IDs are NOT auto-persisted; the caller
+  /// (the detail pane's fetch-models dialog) decides which to add via
+  /// `addModelId`. We deliberately don't refresh the cache here because
+  /// the server didn't mutate anything — the only state change happens
+  /// later, when [addModelId] POSTs per row.
+  Future<List<String>> fetchModels(String id) async {
     final client = ref.read(apiClientProvider);
     final service = DownstreamService(client);
     try {
-      await service.fetchModels(id);
-      await refresh();
-    } catch (e, st) {
-      state = AsyncValue.error(e, st);
+      return await service.fetchModels(id);
+    } catch (e) {
+      // Don't poison the cached list with this error; just rethrow so
+      // the caller can show a snackbar. The list re-fetch on retry will
+      // surface a real connection error if the daemon is unreachable.
+      rethrow;
     }
   }
 
@@ -99,8 +109,8 @@ class Downstreams extends _$Downstreams {
       await service.removeModelId(id, modelId);
       _kickIconRefresh();
       await refresh();
-    } catch (e, st) {
-      state = AsyncValue.error(e, st);
+    } catch (e) {
+      rethrow;
     }
   }
 
@@ -115,8 +125,8 @@ class Downstreams extends _$Downstreams {
       await service.patchFields(id, patch);
       _kickIconRefresh();
       await refresh();
-    } catch (e, st) {
-      state = AsyncValue.error(e, st);
+    } catch (e) {
+      rethrow;
     }
   }
 
@@ -138,8 +148,8 @@ class Downstreams extends _$Downstreams {
       await service.addModelId(id, modelId);
       _kickIconRefresh();
       await refresh();
-    } catch (e, st) {
-      state = AsyncValue.error(e, st);
+    } catch (e) {
+      rethrow;
     }
   }
 

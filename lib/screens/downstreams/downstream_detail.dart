@@ -9,6 +9,7 @@ import '../../providers/downstream_provider.dart';
 import '../../widgets/api_format_icons.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/error_snackbar.dart';
+import '../../widgets/fetch_models_dialog.dart';
 import '../../widgets/help_icon.dart';
 import '../../widgets/model_icon.dart';
 
@@ -128,6 +129,20 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
       data: (list) {
         final ds = _currentDownstream(list);
         if (ds == null) {
+          // The selected downstream no longer exists (e.g. it was
+          // deleted). On the phone-width detail route this means we're
+          // stranded on an empty page; pop back to the list. On the
+          // wide layout the parent `_MasterDetail` resolves to the next
+          // available row before this builds, so we'd only land here
+          // if the list is fully empty — in which case popping is also
+          // safe (it just unwinds the route stack).
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            final nav = Navigator.of(context);
+            if (nav.canPop()) {
+              nav.pop();
+            }
+          });
           return const Center(child: Text('Provider not found'));
         }
         // Sync controllers after the latest list value; cheap and
@@ -687,14 +702,43 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
   Future<void> _fetchModels(Downstream ds) async {
     setState(() => _isFetchingModels = true);
     try {
-      await ref.read(downstreamsProvider.notifier).fetchModels(ds.id);
+      final ids = await ref
+          .read(downstreamsProvider.notifier)
+          .fetchModels(ds.id);
       if (!mounted) return;
-      _showSnack('Model list updated');
+      setState(() => _isFetchingModels = false);
+      // Mirror the Tresor Go reference: the server returns the
+      // discovered IDs without auto-persisting them, so we open a
+      // modal picker that lets the user choose which to commit. Each
+      // `+ Add` row fires a separate POST /models so the chip list in
+      // the detail pane updates incrementally.
+      final current = ref
+              .read(downstreamsProvider)
+              .valueOrNull
+              ?.firstWhere(
+                (d) => d.id == ds.id,
+                orElse: () => ds,
+              ) ??
+          ds;
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: true,
+        builder: (ctx) => FetchModelsDialog(
+          downstream: current,
+          modelIds: ids,
+        ),
+      );
     } catch (e) {
       if (!mounted) return;
-      _showSnack('Fetch failed: $e', error: true);
-    } finally {
-      if (mounted) setState(() => _isFetchingModels = false);
+      setState(() => _isFetchingModels = false);
+      // 1.8s — matches the Tresor Go reference's toast lifetime.
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Fetch failed: $e'),
+          backgroundColor: Theme.of(context).colorScheme.error,
+          duration: const Duration(milliseconds: 1800),
+        ),
+      );
     }
   }
 

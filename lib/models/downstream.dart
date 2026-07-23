@@ -51,9 +51,9 @@ class Downstream {
         ? (DateTime.tryParse(createdAtRaw) ?? DateTime.now())
         : DateTime.now();
     return Downstream(
-      id: json['id'] as String,
-      name: json['name'] as String,
-      baseUrl: json['base_url'] as String,
+      id: (json['id'] as String?) ?? '',
+      name: (json['name'] as String?) ?? '',
+      baseUrl: (json['base_url'] as String?) ?? '',
       apiKey: json['api_key'] as String?,
       apiFormats: apiFormats,
       outputModelIds: outputModelIds,
