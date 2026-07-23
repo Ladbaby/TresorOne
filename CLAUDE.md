@@ -106,6 +106,7 @@ lib/
 - `json_serializable` generates `.g.dart` files for model JSON serialization
 - `riverpod_generator` generates `.g.dart` files for provider definitions
 - Run `dart run build_runner build` after adding/modelling models or providers
+- IMPORTANT: DO NOT modify `.g.dart` files by hand. They are generated files!
 
 ### Key infrastructure
 
