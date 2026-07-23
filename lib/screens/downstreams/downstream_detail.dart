@@ -606,17 +606,9 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
             ),
           )
         else
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: models
-                .map(
-                  (m) => _ModelChip(
-                    modelId: m,
-                    onRemove: () => _removeModel(ds, m),
-                  ),
-                )
-                .toList(),
+          _ModelGrid(
+            models: models,
+            onRemove: (modelId) => _removeModel(ds, modelId),
           ),
         const SizedBox(height: 12),
         Row(
@@ -803,6 +795,97 @@ class _FormatOption {
   const _FormatOption(this.id, this.label);
 }
 
+/// Responsive grid for model chips — cards have uniform width, columns
+/// adapt to available space. Uses a LayoutBuilder to determine how many
+/// cards fit per row, then lays them out in a Wrap with fixed widths.
+class _ModelGrid extends StatelessWidget {
+  final List<String> models;
+  final void Function(String modelId) onRemove;
+
+  const _ModelGrid({required this.models, required this.onRemove});
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return _ModelGridContent(
+          models: models,
+          onRemove: onRemove,
+          availableWidth: constraints.maxWidth,
+        );
+      },
+    );
+  }
+}
+
+/// Internal widget that arranges model chips into a fixed-width grid
+/// based on the available width from LayoutBuilder.
+class _ModelGridContent extends StatelessWidget {
+  static const _minCardWidth = 240.0;
+  static const _spacing = 12.0;
+
+  final List<String> models;
+  final void Function(String modelId) onRemove;
+  final double availableWidth;
+
+  const _ModelGridContent({
+    required this.models,
+    required this.onRemove,
+    required this.availableWidth,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final columns = (availableWidth / (_minCardWidth + _spacing)).floor().clamp(1, 4);
+    final cardWidth = (availableWidth - _spacing * (columns - 1)) / columns;
+
+    final rows = <List<String>>[];
+    var currentRow = <String>[];
+    for (final m in models) {
+      currentRow.add(m);
+      if (currentRow.length == columns) {
+        rows.add(List.unmodifiable(currentRow));
+        currentRow = <String>[];
+      }
+    }
+    if (currentRow.isNotEmpty) {
+      rows.add(List.unmodifiable(currentRow));
+    }
+
+    final children = <Widget>[];
+    for (var i = 0; i < rows.length; i++) {
+      if (i > 0) {
+        children.add(SizedBox(height: _spacing));
+      }
+      final row = rows[i];
+      final rowChildren = <Widget>[];
+      for (var j = 0; j < row.length; j++) {
+        if (j > 0) {
+          rowChildren.add(SizedBox(width: _spacing));
+        }
+        rowChildren.add(
+          SizedBox(
+            width: cardWidth,
+            child: _ModelChip(
+              modelId: row[j],
+              onRemove: () => onRemove(row[j]),
+            ),
+          ),
+        );
+      }
+      if (row.length < columns) {
+        rowChildren.add(const Spacer());
+      }
+      children.add(Row(children: rowChildren));
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: children,
+    );
+  }
+}
+
 /// Model chip with a visible × remove button (primary affordance) and
 /// a Slidable action (power-user path). The × is small but tappable;
 /// the Slidable swipe stays available for users who prefer it.
@@ -823,13 +906,16 @@ class _ModelChip extends ConsumerWidget {
         border: Border.all(color: theme.colorScheme.outlineVariant),
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: MainAxisSize.max,
         children: [
           ModelIcon(modelId: modelId, size: 18),
           const SizedBox(width: 8),
-          Text(
-            modelId,
-            style: theme.textTheme.bodyMedium?.copyWith(fontFamily: 'Consolas'),
+          Expanded(
+            child: Text(
+              modelId,
+              style: theme.textTheme.bodyMedium?.copyWith(fontFamily: 'Consolas'),
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
           const SizedBox(width: 2),
           IconButton(
