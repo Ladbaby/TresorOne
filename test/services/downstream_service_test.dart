@@ -194,9 +194,7 @@ void main() {
         ),
       );
 
-      final result = await service.patchFields('ds-1', {
-        'name': 'Renamed',
-      });
+      final result = await service.patchFields('ds-1', {'name': 'Renamed'});
 
       expect(result.name, 'Renamed');
       verify(
@@ -259,25 +257,27 @@ void main() {
     // The server returns {"model_ids": [...]} WITHOUT auto-persisting
     // them. The service must parse this flat response (not a full
     // Downstream) so the caller can render the picker dialog.
-    test('returns the discovered IDs without touching the downstream',
-        () async {
-      when(
-        () => mockClient.post(
-          any(),
-          headers: any(named: 'headers'),
-          body: any(named: 'body'),
-        ),
-      ).thenAnswer(
-        (_) async => http.Response(
-          '{"model_ids":["qwen3:latest","gemma4:e4b","llama3:8b"]}',
-          200,
-        ),
-      );
+    test(
+      'returns the discovered IDs without touching the downstream',
+      () async {
+        when(
+          () => mockClient.post(
+            any(),
+            headers: any(named: 'headers'),
+            body: any(named: 'body'),
+          ),
+        ).thenAnswer(
+          (_) async => http.Response(
+            '{"model_ids":["qwen3:latest","gemma4:e4b","llama3:8b"]}',
+            200,
+          ),
+        );
 
-      final ids = await service.fetchModels('ds-1');
+        final ids = await service.fetchModels('ds-1');
 
-      expect(ids, ['qwen3:latest', 'gemma4:e4b', 'llama3:8b']);
-    });
+        expect(ids, ['qwen3:latest', 'gemma4:e4b', 'llama3:8b']);
+      },
+    );
 
     test('throws on non-2xx', () async {
       when(
@@ -287,16 +287,10 @@ void main() {
           body: any(named: 'body'),
         ),
       ).thenAnswer(
-        (_) async => http.Response(
-          '{"error":"upstream unreachable"}',
-          502,
-        ),
+        (_) async => http.Response('{"error":"upstream unreachable"}', 502),
       );
 
-      await expectLater(
-        service.fetchModels('ds-1'),
-        throwsA(isA<Exception>()),
-      );
+      await expectLater(service.fetchModels('ds-1'), throwsA(isA<Exception>()));
     });
 
     test('coerces non-string IDs to their toString()', () async {
@@ -309,12 +303,7 @@ void main() {
           headers: any(named: 'headers'),
           body: any(named: 'body'),
         ),
-      ).thenAnswer(
-        (_) async => http.Response(
-          '{"model_ids":[1, 2, 3]}',
-          200,
-        ),
-      );
+      ).thenAnswer((_) async => http.Response('{"model_ids":[1, 2, 3]}', 200));
 
       final ids = await service.fetchModels('ds-1');
 

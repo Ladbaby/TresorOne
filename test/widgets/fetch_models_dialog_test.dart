@@ -25,9 +25,7 @@ Downstream _downstream({
 Widget _host({required Widget child, required Downstream seed}) {
   return ProviderScope(
     overrides: [
-      downstreamsProvider.overrideWith(
-        () => _StubDownstreamsNotifier([seed]),
-      ),
+      downstreamsProvider.overrideWith(() => _StubDownstreamsNotifier([seed])),
     ],
     child: MaterialApp(home: Scaffold(body: child)),
   );
@@ -40,10 +38,7 @@ void main() {
     await tester.pumpWidget(
       _host(
         seed: _downstream(),
-        child: FetchModelsDialog(
-          downstream: _downstream(),
-          modelIds: const [],
-        ),
+        child: FetchModelsDialog(downstream: _downstream(), modelIds: const []),
       ),
     );
 
@@ -69,25 +64,24 @@ void main() {
     expect(find.byIcon(Icons.add), findsNWidgets(3));
   });
 
-  testWidgets(
-    'pre-marks IDs that are already on the downstream as "Added"',
-    (tester) async {
-      await tester.pumpWidget(
-        _host(
-          seed: _downstream(outputModelIds: ['gemma4:e4b']),
-          child: FetchModelsDialog(
-            downstream: _downstream(outputModelIds: ['gemma4:e4b']),
-            modelIds: const ['gemma4:e4b', 'llama3:8b'],
-          ),
+  testWidgets('pre-marks IDs that are already on the downstream as "Added"', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(
+        seed: _downstream(outputModelIds: ['gemma4:e4b']),
+        child: FetchModelsDialog(
+          downstream: _downstream(outputModelIds: ['gemma4:e4b']),
+          modelIds: const ['gemma4:e4b', 'llama3:8b'],
         ),
-      );
+      ),
+    );
 
-      // Only the new row has an add button.
-      expect(find.byIcon(Icons.add), findsOneWidget);
-      // The already-present row shows the "Added" pill.
-      expect(find.text('Added'), findsOneWidget);
-    },
-  );
+    // Only the new row has an add button.
+    expect(find.byIcon(Icons.add), findsOneWidget);
+    // The already-present row shows the "Added" pill.
+    expect(find.text('Added'), findsOneWidget);
+  });
 
   testWidgets('header shows count and "added this session" badge', (
     tester,
@@ -102,8 +96,10 @@ void main() {
       ),
     );
 
-    expect(find.text('2 found \u00b7 1 already on this downstream'),
-        findsOneWidget);
+    expect(
+      find.text('2 found \u00b7 1 already on this downstream'),
+      findsOneWidget,
+    );
     expect(find.byIcon(Icons.check_circle), findsOneWidget);
   });
 
@@ -156,9 +152,7 @@ class _StubDownstreamsNotifier extends Downstreams {
     final next = [
       for (final d in list)
         if (d.id == id)
-          d.copyWith(
-            outputModelIds: [...d.outputModelIds, modelId],
-          )
+          d.copyWith(outputModelIds: [...d.outputModelIds, modelId])
         else
           d,
     ];

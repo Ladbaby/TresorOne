@@ -704,21 +704,16 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
       // modal picker that lets the user choose which to commit. Each
       // `+ Add` row fires a separate POST /models so the chip list in
       // the detail pane updates incrementally.
-      final current = ref
+      final current =
+          ref
               .read(downstreamsProvider)
               .valueOrNull
-              ?.firstWhere(
-                (d) => d.id == ds.id,
-                orElse: () => ds,
-              ) ??
+              ?.firstWhere((d) => d.id == ds.id, orElse: () => ds) ??
           ds;
       await showDialog<void>(
         context: context,
         barrierDismissible: true,
-        builder: (ctx) => FetchModelsDialog(
-          downstream: current,
-          modelIds: ids,
-        ),
+        builder: (ctx) => FetchModelsDialog(downstream: current, modelIds: ids),
       );
     } catch (e) {
       if (!mounted) return;
@@ -836,7 +831,10 @@ class _ModelGridContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final columns = (availableWidth / (_minCardWidth + _spacing)).floor().clamp(1, 4);
+    final columns = (availableWidth / (_minCardWidth + _spacing)).floor().clamp(
+      1,
+      4,
+    );
     final cardWidth = (availableWidth - _spacing * (columns - 1)) / columns;
 
     final rows = <List<String>>[];
@@ -879,10 +877,7 @@ class _ModelGridContent extends StatelessWidget {
       children.add(Row(children: rowChildren));
     }
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: children,
-    );
+    return Column(mainAxisSize: MainAxisSize.min, children: children);
   }
 }
 
@@ -913,7 +908,9 @@ class _ModelChip extends ConsumerWidget {
           Expanded(
             child: Text(
               modelId,
-              style: theme.textTheme.bodyMedium?.copyWith(fontFamily: 'Consolas'),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontFamily: 'Consolas',
+              ),
               overflow: TextOverflow.ellipsis,
             ),
           ),
