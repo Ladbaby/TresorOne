@@ -203,4 +203,26 @@ void main() {
       },
     );
   });
+
+  group('ConnectionVerifyResult', () {
+    test('sealed class has three subtypes', () {
+      const success = ConnectionVerifySuccess();
+      const unreachable = ConnectionVerifyUnreachable();
+      const rejected = ConnectionVerifyAuthRejected();
+
+      expect(success, isA<ConnectionVerifyResult>());
+      expect(unreachable, isA<ConnectionVerifyResult>());
+      expect(rejected, isA<ConnectionVerifyResult>());
+    });
+
+    test('subtypes are mutually distinguishable via is-checks', () {
+      const ConnectionVerifyResult success = ConnectionVerifySuccess();
+      const ConnectionVerifyResult unreachable = ConnectionVerifyUnreachable();
+      const ConnectionVerifyResult rejected = ConnectionVerifyAuthRejected();
+
+      expect(success is ConnectionVerifyAuthRejected, isFalse);
+      expect(unreachable is ConnectionVerifyAuthRejected, isFalse);
+      expect(rejected is ConnectionVerifyUnreachable, isFalse);
+    });
+  });
 }
