@@ -78,6 +78,7 @@ class _AliasListScreenState extends ConsumerState<AliasListScreen> {
         },
       ),
       floatingActionButton: FloatingActionButton(
+        heroTag: 'alias_fab',
         onPressed: () => context.push('/aliases/new'),
         tooltip: 'Add alias group',
         child: const Icon(Icons.add),
