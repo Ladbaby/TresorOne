@@ -9,7 +9,7 @@ on:
       platforms:
         description: 'Platforms to build (comma-separated)'
         required: true
-        default: 'windows,macos,linux'
+        default: 'windows,macos,linux,android'
         type: choice
         options:
           - windows
@@ -25,7 +25,7 @@ on:
         options:
           - Latest
           - Pre-release
-        default: Latest
+        default: Pre-release
 
 jobs:
   # ── Build Windows ─────────────────────────────────────────────────
