@@ -147,6 +147,7 @@ class _RuleListScreenState extends ConsumerState<RuleListScreen> {
         ),
       ),
       floatingActionButton: FloatingActionButton(
+        heroTag: 'rule_fab',
         onPressed: () => context.push('/rules/new'),
         tooltip: 'Add rule',
         child: const Icon(Icons.add),
