@@ -81,4 +81,51 @@ void main() {
       expect(result, false);
     });
   });
+
+  group('AuthService.checkAuthStatusWithResult', () {
+    test('returns AuthStatusOk(authEnabled: true) on 200', () async {
+      when(
+        () => mockClient.get(any(), headers: any(named: 'headers')),
+      ).thenAnswer((_) async => http.Response('{"auth_enabled":true}', 200));
+
+      final result = await service.checkAuthStatusWithResult();
+
+      expect(result, isA<AuthStatusOk>());
+      expect((result as AuthStatusOk).authEnabled, isTrue);
+    });
+
+    test('returns AuthStatusOk(authEnabled: false) on 200', () async {
+      when(
+        () => mockClient.get(any(), headers: any(named: 'headers')),
+      ).thenAnswer((_) async => http.Response('{"auth_enabled":false}', 200));
+
+      final result = await service.checkAuthStatusWithResult();
+
+      expect(result, isA<AuthStatusOk>());
+      expect((result as AuthStatusOk).authEnabled, isFalse);
+    });
+
+    test('returns AuthStatusUnauthorized on HTTP 401', () async {
+      when(
+        () => mockClient.get(any(), headers: any(named: 'headers')),
+      ).thenAnswer(
+        (_) async => http.Response('{"error":"invalid token"}', 401),
+      );
+
+      final result = await service.checkAuthStatusWithResult();
+
+      expect(result, isA<AuthStatusUnauthorized>());
+    });
+
+    test('returns AuthStatusError on network/transport failure', () async {
+      when(
+        () => mockClient.get(any(), headers: any(named: 'headers')),
+      ).thenThrow(Exception('connection refused'));
+
+      final result = await service.checkAuthStatusWithResult();
+
+      expect(result, isA<AuthStatusError>());
+      expect((result as AuthStatusError).error, isA<Exception>());
+    });
+  });
 }

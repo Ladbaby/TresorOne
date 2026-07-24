@@ -24,6 +24,32 @@ import 'remote_connection_history_provider.dart';
 
 part 'connection_provider.g.dart';
 
+/// Result of verifying a remote daemon connection during [ConnectionNotifier.loadPersisted].
+///
+/// Used to decide whether the persisted password should be retained (transient
+/// failure) or deleted (explicit server-side rejection).
+sealed class ConnectionVerifyResult {
+  const ConnectionVerifyResult();
+}
+
+/// Daemon is reachable and the persisted token is valid.
+final class ConnectionVerifySuccess extends ConnectionVerifyResult {
+  const ConnectionVerifySuccess();
+}
+
+/// Daemon health check failed (unreachable, wrong port, network timeout).
+/// The password is still valid and should be retained.
+final class ConnectionVerifyUnreachable extends ConnectionVerifyResult {
+  const ConnectionVerifyUnreachable();
+}
+
+/// Daemon returned 401 — the persisted password has been rejected by the
+/// server (e.g. admin password was changed server-side). The password
+/// should be deleted from secure storage.
+final class ConnectionVerifyAuthRejected extends ConnectionVerifyResult {
+  const ConnectionVerifyAuthRejected();
+}
+
 /// State of the current connection to a Tresor daemon.
 class ConnectionState {
   final ConnectionConfig config;
@@ -99,12 +125,14 @@ class ConnectionNotifier extends _$ConnectionNotifier {
   }
 
   /// Read admin password from secure storage for the given key.
+  ///
+  /// Uses [SecureStorage.readWithRetry] to handle transient Android Keystore
+  /// unavailability (e.g. after device reboot until first unlock). On those
+  /// failure paths, the older one-shot [SecureStorage.read] would return
+  /// `null` and the user would be forced to re-enter the password even
+  /// though it was still safely stored.
   Future<String?> _readPassword(String key) async {
-    try {
-      return _secureStorage.read(key);
-    } catch (_) {
-      return null;
-    }
+    return _secureStorage.readWithRetry(key);
   }
 
   /// Write admin password to secure storage.
@@ -242,9 +270,13 @@ class ConnectionNotifier extends _$ConnectionNotifier {
         config = config.copyWith(adminPassword: password);
       }
 
-      final verified =
-          password != null && await _verifyConnection(config, password);
-      if (verified) {
+      // Verify the connection. The result tells us whether the failure (if
+      // any) is transient (retain password) or an explicit 401 from the
+      // server (delete password). See [ConnectionVerifyResult].
+      final verifyResult = password != null
+          ? await _verifyConnection(config, password)
+          : const ConnectionVerifyUnreachable();
+      if (verifyResult is ConnectionVerifySuccess && password != null) {
         // Update the cached API client with remote base URL and token
         _updateApiClientBaseUrl(config.baseUrl);
         _updateApiClientToken(password);
@@ -261,55 +293,79 @@ class ConnectionNotifier extends _$ConnectionNotifier {
           await prefs.remove(_tokenKey);
         }
       } else {
-        // Token is stale or daemon is unreachable - reset to default
-        // disconnected state and clear persisted data.
+        // Verification failed — reset to default disconnected state.
+        // We always clear the persisted connection_config + auth_token
+        // since the in-memory state is now default-disconnected, but the
+        // secure-storage password is only deleted on an explicit 401.
         state = ConnectionState.disconnected(
           config: const ConnectionConfig(host: '127.0.0.1', port: 11510),
           isResuming: false,
         );
         await prefs.remove(_configKey);
         await prefs.remove(_tokenKey);
-        if (config.endpoint != null) {
+        if (config.endpoint != null &&
+            verifyResult is ConnectionVerifyAuthRejected) {
+          // Server explicitly rejected the persisted password (HTTP 401).
+          // It was likely changed server-side, so discard the local copy.
           await _deletePassword(config.endpoint!);
         }
+        // For ConnectionVerifyUnreachable (daemon down, timeout, etc.) the
+        // password is intentionally retained so the user can reconnect once
+        // the daemon is reachable again. This is critical on Android where
+        // a cold-start timeout should not permanently wipe the password.
       }
     }
   }
 
   /// Check if a remote daemon is reachable before committing to a connection.
-  /// Verifies both that the daemon is running and that the persisted token
-  /// is still valid by hitting the auth status endpoint.
-  /// For non-TLS endpoints, skips auth verification to avoid sending token
-  /// over plain HTTP.
-  Future<bool> _verifyConnection(ConnectionConfig config, String token) async {
+  ///
+  /// Returns a [ConnectionVerifyResult] that distinguishes:
+  /// - **Success**: daemon reachable, token still valid
+  /// - **Unreachable**: daemon down, network timeout, or other transient
+  ///   error — the persisted password should be retained
+  /// - **AuthRejected**: server returned 401 on `/api/auth/status` — the
+  ///   persisted password has been rejected and should be deleted
+  ///
+  /// For non-TLS endpoints, the auth check is skipped to avoid sending the
+  /// token over plain HTTP; only the health endpoint is consulted.
+  Future<ConnectionVerifyResult> _verifyConnection(
+    ConnectionConfig config,
+    String token,
+  ) async {
+    // First check: is the daemon reachable at all?
     try {
-      // First check: is the daemon reachable at all?
       final healthResponse = await http
           .get(Uri.parse('${config.baseUrl}${Constants.apiHealth}'))
           .timeout(Constants.startupVerifyTimeout);
-      if (healthResponse.statusCode != 200) return false;
-
-      // Second check: is the persisted token still valid?
-      // Skip for non-TLS endpoints to avoid sending token over plain HTTP.
-      if (!config.useTls) return true;
-
-      final apiClient = ApiClient(
-        client: http.Client(),
-        baseUrl: config.baseUrl,
-        token: token,
-        timeout: Constants.startupVerifyTimeout,
-      );
-      try {
-        final authService = AuthService(apiClient);
-        await authService.checkAuthStatus();
-        return true;
-      } catch (_) {
-        return false;
-      } finally {
-        apiClient.dispose();
+      if (healthResponse.statusCode != 200) {
+        return const ConnectionVerifyUnreachable();
       }
     } catch (_) {
-      return false;
+      return const ConnectionVerifyUnreachable();
+    }
+
+    // Second check: is the persisted token still valid?
+    // Skip for non-TLS endpoints to avoid sending token over plain HTTP.
+    if (!config.useTls) {
+      return const ConnectionVerifySuccess();
+    }
+
+    final apiClient = ApiClient(
+      client: http.Client(),
+      baseUrl: config.baseUrl,
+      token: token,
+      timeout: Constants.startupVerifyTimeout,
+    );
+    try {
+      final authService = AuthService(apiClient);
+      final statusResult = await authService.checkAuthStatusWithResult();
+      return switch (statusResult) {
+        AuthStatusOk() => const ConnectionVerifySuccess(),
+        AuthStatusUnauthorized() => const ConnectionVerifyAuthRejected(),
+        AuthStatusError() => const ConnectionVerifyUnreachable(),
+      };
+    } finally {
+      apiClient.dispose();
     }
   }
 

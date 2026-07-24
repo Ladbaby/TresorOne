@@ -3,6 +3,34 @@ import 'dart:convert';
 import '../core/constants.dart';
 import '../core/http_client.dart';
 
+/// Result of an auth-status check.
+///
+/// Distinguishes between auth-enabled, auth-disabled, explicit auth rejection
+/// (HTTP 401), and transient errors (network timeout, daemon unreachable) so
+/// callers can decide whether to retain or discard a stored password.
+sealed class AuthStatusResult {
+  const AuthStatusResult();
+}
+
+/// Auth status retrieved successfully.
+final class AuthStatusOk extends AuthStatusResult {
+  const AuthStatusOk(this.authEnabled);
+  final bool authEnabled;
+}
+
+/// Server returned 401 Unauthorized — the persisted password has been
+/// rejected by the server. Callers should delete the password.
+final class AuthStatusUnauthorized extends AuthStatusResult {
+  const AuthStatusUnauthorized();
+}
+
+/// Server unreachable or returned an unexpected error. This is a transient
+/// failure — the password should be retained.
+final class AuthStatusError extends AuthStatusResult {
+  const AuthStatusError(this.error);
+  final Object error;
+}
+
 /// Handles authentication with the Tresor admin API.
 class AuthService {
   final ApiClient _client;
@@ -28,12 +56,44 @@ class AuthService {
   }
 
   /// Check whether auth is enabled on the server.
+  ///
+  /// Returns `true` if auth is enabled, `false` if auth is disabled.
+  /// Throws on any error (server unreachable, 401, etc.).
+  /// For callers that need to distinguish 401 from transient errors, use
+  /// [checkAuthStatusWithResult] instead.
   Future<bool> checkAuthStatus() async {
-    final response = await _client.get('${Constants.apiAuth}/status');
-    if (response.statusCode == 200) {
-      final json = jsonDecode(response.body) as Map<String, dynamic>;
-      return json['auth_enabled'] as bool;
+    final result = await checkAuthStatusWithResult();
+    return switch (result) {
+      AuthStatusOk(:final authEnabled) => authEnabled,
+      AuthStatusUnauthorized() => throw Exception(
+        'Auth error: server rejected credentials (401)',
+      ),
+      AuthStatusError(:final error) => throw error,
+    };
+  }
+
+  /// Check auth status with structured result.
+  ///
+  /// Distinguishes between:
+  /// - **Ok**: server reachable; [AuthStatusOk.authEnabled] tells whether
+  ///   auth is required
+  /// - **Unauthorized**: server returned 401 — the persisted password has
+  ///   been rejected and should be discarded
+  /// - **Error**: transient error (network timeout, daemon unreachable) —
+  ///   the persisted password is still valid and should be retained
+  Future<AuthStatusResult> checkAuthStatusWithResult() async {
+    try {
+      final response = await _client.get('${Constants.apiAuth}/status');
+      if (response.statusCode == 200) {
+        final json = jsonDecode(response.body) as Map<String, dynamic>;
+        return AuthStatusOk(json['auth_enabled'] as bool);
+      }
+      if (response.statusCode == 401) {
+        return const AuthStatusUnauthorized();
+      }
+      throw ApiClient.parseError(response, prefix: 'Auth');
+    } on Object catch (e) {
+      return AuthStatusError(e);
     }
-    throw ApiClient.parseError(response, prefix: 'Auth');
   }
 }

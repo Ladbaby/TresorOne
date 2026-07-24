@@ -2,6 +2,7 @@ import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/secure_storage.dart';
 import '../core/theme.dart';
 import '../models/remote_config.dart';
 import '../providers/connection_provider.dart';
@@ -529,19 +530,29 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
 
   /// Quick-connect to a stored remote (fills form and connects).
   Future<void> _connectToRemote(RemoteConfig remote) async {
-    // Fill form fields
+    // Fill form fields with endpoint first so the user can see what's about
+    // to be connected to (and the password field can be focused for re-entry).
     setState(() {
       _endpointController.text = remote.endpoint;
       _passwordController.text = remote.adminPassword ?? '';
       _errorMessage = null;
     });
 
-    // If the stored password is unavailable (e.g. secure storage corruption
-    // on Windows from a DPAPI key change), don't attempt to connect with no
-    // credentials — prompt the user to re-enter the password instead.
-    final password = remote.adminPassword;
+    // Resolve the password: use the in-memory [remote.adminPassword] if
+    // present, otherwise retry secure storage. On Android, the initial
+    // [RemoteConnectionHistory.load] may have failed to read the password
+    // from Keystore (e.g. cold start after a device reboot, before the user
+    // has unlocked the device). By the time the user taps a known-remote
+    // tile, the device is unlocked and the retry is very likely to succeed.
+    final password = await _getPasswordForRemote(remote);
+
     if (password == null || password.isEmpty) {
+      // The password is genuinely unrecoverable from secure storage —
+      // either the user explicitly removed it, or the Keystore is still
+      // unavailable despite retries. Pre-fill the endpoint (already done)
+      // and prompt for the password.
       setState(() {
+        _passwordController.text = '';
         _errorMessage =
             'Saved password unavailable. Please re-enter and click Connect.';
       });
@@ -552,6 +563,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
     }
 
     setState(() {
+      _passwordController.text = password;
       _isLoading = true;
       _errorMessage = null;
     });
@@ -575,6 +587,25 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
         _errorMessage = e.toString();
       });
     }
+  }
+
+  /// Resolve the admin password for a known-remote tap.
+  ///
+  /// First honors the in-memory value (if [RemoteConnectionHistory.load]
+  /// already populated it). If that's missing — typically because the
+  /// secure-storage read returned `null` due to transient Android Keystore
+  /// unavailability on startup — retries the secure-storage read a few
+  /// times before giving up. Returns `null` only when the password is
+  /// truly not in storage.
+  Future<String?> _getPasswordForRemote(RemoteConfig remote) async {
+    final cached = remote.adminPassword;
+    if (cached != null && cached.isNotEmpty) return cached;
+    // Retry: on Android the Keystore can be temporarily unavailable.
+    return SecureStorage().readWithRetry(
+      remote.endpoint,
+      maxAttempts: 3,
+      delay: const Duration(milliseconds: 500),
+    );
   }
 }
 

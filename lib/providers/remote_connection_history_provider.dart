@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -25,28 +26,54 @@ class RemoteConnectionHistory extends _$RemoteConnectionHistory {
   }
 
   /// Load persisted remotes from SharedPreferences.
-  /// Passwords are read from secure storage.
+  /// Passwords are read from secure storage with retry on transient Keystore
+  /// errors (Android: may be unavailable shortly after device reboot).
+  ///
+  /// If secure storage is unavailable for a remote, the remote is still
+  /// included in the list but with [RemoteConfig.adminPassword] set to null.
+  /// The UI will prompt the user to re-enter the password when they tap it.
   Future<void> load() async {
     state = const AsyncValue.loading();
     try {
       final prefs = await SharedPreferences.getInstance();
       final jsonList = prefs.getStringList(_prefsKey) ?? [];
       final remotes = <RemoteConfig>[];
+      var missingPasswordCount = 0;
       for (final jsonStr in jsonList) {
         final json = jsonDecode(jsonStr) as Map<String, dynamic>;
         var remote = RemoteConfig.fromJson(json);
-        // Read password from secure storage
-        final password = await _secureStorage.read(remote.endpoint);
         // Legacy migration: if old JSON had admin_password, move to secure storage
         final legacyPassword = json['admin_password'] as String?;
         if (legacyPassword != null) {
           await _secureStorage.write(remote.endpoint, legacyPassword);
           remote = remote.copyWith(adminPassword: legacyPassword);
-        } else if (password != null) {
-          remote = remote.copyWith(adminPassword: password);
+        } else {
+          // Read with retry. On Android the Keystore can be temporarily
+          // unavailable (e.g. just after device reboot, before first
+          // unlock); a few short retries usually recover the password.
+          final password = await _secureStorage.readWithRetry(
+            remote.endpoint,
+            maxAttempts: 3,
+            delay: const Duration(milliseconds: 500),
+          );
+          if (password != null) {
+            remote = remote.copyWith(adminPassword: password);
+          } else {
+            missingPasswordCount++;
+          }
         }
         remotes.add(remote);
       }
+      assert(() {
+        if (missingPasswordCount > 0) {
+          debugPrint(
+            '[RemoteConnectionHistory] Secure-storage password unavailable '
+            'for $missingPasswordCount remote(s); user will be prompted to '
+            're-enter the password on next connect attempt.',
+          );
+        }
+        return true;
+      }());
       state = AsyncValue.data(remotes);
     } catch (e, st) {
       state = AsyncValue.error(e, st);
