@@ -95,15 +95,73 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
                   ),
                   const SizedBox(height: 32),
 
-                  // Mode selector
-                  _buildModeSelector(theme),
-                  const SizedBox(height: 24),
+                  // Resume indicator — shown while the app is verifying
+                  // a previously saved remote connection on startup.
+                  Consumer(
+                    builder: (context, ref, _) {
+                      final connState = ref.watch(connectionNotifierProvider);
+                      if (!connState.isResuming) return const SizedBox.shrink();
 
-                  // Mode-specific content
-                  if (_selectedMode == 'default')
-                    _buildDefaultMode(theme)
-                  else
-                    _buildAdvancedMode(theme),
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 20),
+                        child: Card(
+                          elevation: 0,
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Row(
+                              children: [
+                                SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Text(
+                                  'Resuming last connection…',
+                                  style: Theme.of(context).textTheme.bodyMedium
+                                      ?.copyWith(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurface
+                                            .withValues(alpha: 0.7),
+                                      ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+
+                  // Mode selector and content (disabled during resume)
+                  Consumer(
+                    builder: (context, ref, _) {
+                      final isResuming = ref
+                          .watch(connectionNotifierProvider)
+                          .isResuming;
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _buildModeSelector(Theme.of(context)),
+                          const SizedBox(height: 24),
+                          if (_selectedMode == 'default')
+                            _buildDefaultMode(
+                              Theme.of(context),
+                              isResuming: isResuming,
+                            )
+                          else
+                            _buildAdvancedMode(
+                              Theme.of(context),
+                              isResuming: isResuming,
+                            ),
+                        ],
+                      );
+                    },
+                  ),
                 ],
               ),
             ),
@@ -149,7 +207,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
   }
 
   /// Default mode: one-click local daemon setup
-  Widget _buildDefaultMode(ThemeData theme) {
+  Widget _buildDefaultMode(ThemeData theme, {bool isResuming = false}) {
     return Card(
       elevation: 0,
       child: Padding(
@@ -191,7 +249,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
 
             // Start local mode button
             FilledButton(
-              onPressed: _isLoading
+              onPressed: (_isLoading || isResuming)
                   ? null
                   : () async {
                       final notifier = ref.read(
@@ -249,7 +307,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
   }
 
   /// Advanced mode: known remotes list + remote connection form
-  Widget _buildAdvancedMode(ThemeData theme) {
+  Widget _buildAdvancedMode(ThemeData theme, {bool isResuming = false}) {
     return Card(
       elevation: 0,
       child: Padding(
@@ -278,7 +336,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
             const SizedBox(height: 16),
 
             // Known remotes list (if any)
-            _buildKnownRemotes(theme),
+            _buildKnownRemotes(theme, isResuming: isResuming),
 
             // Divider between known remotes and form
             Consumer(
@@ -361,7 +419,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
 
             // Connect button
             FilledButton(
-              onPressed: _isLoading
+              onPressed: (_isLoading || isResuming)
                   ? null
                   : () async {
                       await _connectRemote();
@@ -388,10 +446,11 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
   }
 
   /// Scrollable list of known remotes.
-  Widget _buildKnownRemotes(ThemeData theme) {
+  Widget _buildKnownRemotes(ThemeData theme, {bool isResuming = false}) {
     return Consumer(
       builder: (context, ref, _) {
         final history = ref.watch(remoteConnectionHistoryProvider);
+        final connState = ref.watch(connectionNotifierProvider);
         return history.when(
           data: (remotes) {
             if (remotes.isEmpty) return const SizedBox.shrink();
@@ -405,8 +464,11 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: remotes
                         .map(
-                          (remote) =>
-                              _KnownRemoteTile(remote: remote, theme: theme),
+                          (remote) => _KnownRemoteTile(
+                            remote: remote,
+                            theme: theme,
+                            isResuming: connState.isResuming,
+                          ),
                         )
                         .toList(),
                   ),
@@ -520,8 +582,13 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
 class _KnownRemoteTile extends ConsumerWidget {
   final RemoteConfig remote;
   final ThemeData theme;
+  final bool isResuming;
 
-  const _KnownRemoteTile({required this.remote, required this.theme});
+  const _KnownRemoteTile({
+    required this.remote,
+    required this.theme,
+    this.isResuming = false,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -545,13 +612,16 @@ class _KnownRemoteTile extends ConsumerWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
-      onTap: () async {
-        final state = context.findAncestorStateOfType<ConnectScreenState>();
-        if (state != null) {
-          // Brief loading indicator on the tile
-          await state._connectToRemote(remote);
-        }
-      },
+      onTap: isResuming
+          ? null
+          : () async {
+              final state = context
+                  .findAncestorStateOfType<ConnectScreenState>();
+              if (state != null) {
+                // Brief loading indicator on the tile
+                await state._connectToRemote(remote);
+              }
+            },
       trailing: IconButton(
         icon: Icon(
           Icons.delete_outline,

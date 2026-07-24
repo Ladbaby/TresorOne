@@ -7,7 +7,7 @@ part of 'config_provider.dart';
 // **************************************************************************
 
 String _$runtimeConfigNotifierHash() =>
-    r'51d460e3aea234ed792d0d610a3f8158b84b53be';
+    r'48810be36ca31524d635b13e7256be4c34918d51';
 
 /// See also [RuntimeConfigNotifier].
 @ProviderFor(RuntimeConfigNotifier)
