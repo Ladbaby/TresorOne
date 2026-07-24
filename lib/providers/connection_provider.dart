@@ -30,34 +30,55 @@ class ConnectionState {
   final String? token;
   final bool isConnected;
 
+  /// True while the app is attempting to resume a previously saved
+  /// remote connection on startup (network verification in progress).
+  final bool isResuming;
+
   const ConnectionState({
     required this.config,
     this.token,
     this.isConnected = false,
+    this.isResuming = false,
   });
 
   /// Factory for a disconnected state.
-  factory ConnectionState.disconnected({required ConnectionConfig config}) {
-    return ConnectionState(config: config, token: null, isConnected: false);
+  factory ConnectionState.disconnected({
+    required ConnectionConfig config,
+    bool isResuming = false,
+  }) {
+    return ConnectionState(
+      config: config,
+      token: null,
+      isConnected: false,
+      isResuming: isResuming,
+    );
   }
 
   /// Factory for a connected state.
   factory ConnectionState.connected({
     required ConnectionConfig config,
     required String token,
+    bool isResuming = false,
   }) {
-    return ConnectionState(config: config, token: token, isConnected: true);
+    return ConnectionState(
+      config: config,
+      token: token,
+      isConnected: true,
+      isResuming: isResuming,
+    );
   }
 
   ConnectionState copyWith({
     ConnectionConfig? config,
     String? token,
     bool? isConnected,
+    bool? isResuming,
   }) {
     return ConnectionState(
       config: config ?? this.config,
       token: token ?? this.token,
       isConnected: isConnected ?? this.isConnected,
+      isResuming: isResuming ?? this.isResuming,
     );
   }
 }
@@ -197,6 +218,10 @@ class ConnectionNotifier extends _$ConnectionNotifier {
         return;
       }
 
+      // Remote mode: signal to UI that we're attempting to resume
+      // a connection (network verification may take time on slow networks).
+      state = state.copyWith(isResuming: true);
+
       // Remote mode: get password from secure storage, with fallbacks
       String? password = config.adminPassword;
 
@@ -227,6 +252,7 @@ class ConnectionNotifier extends _$ConnectionNotifier {
           config: config,
           token: password,
           isConnected: true,
+          isResuming: false,
         );
         _startHealthCheck();
         _refreshDataProviders();
@@ -239,6 +265,7 @@ class ConnectionNotifier extends _$ConnectionNotifier {
         // disconnected state and clear persisted data.
         state = ConnectionState.disconnected(
           config: const ConnectionConfig(host: '127.0.0.1', port: 11510),
+          isResuming: false,
         );
         await prefs.remove(_configKey);
         await prefs.remove(_tokenKey);

@@ -107,6 +107,7 @@ void main() {
 
       expect(state.isConnected, isTrue);
       expect(state.token, 'tok-123');
+      expect(state.isResuming, isFalse);
     });
 
     test('ConnectionState.disconnected factory sets correct values', () {
@@ -116,6 +117,7 @@ void main() {
 
       expect(state.isConnected, isFalse);
       expect(state.token, isNull);
+      expect(state.isResuming, isFalse);
     });
 
     test('loadPersisted with remote config verifies connection', () async {

@@ -6,7 +6,7 @@ part of 'rule_provider.dart';
 // RiverpodGenerator
 // **************************************************************************
 
-String _$rulesHash() => r'1c5987cec6d32d1fcf793607690ecc7b33803b37';
+String _$rulesHash() => r'48293685039b6bd132fac2df6f422f13cc37318c';
 
 /// See also [Rules].
 @ProviderFor(Rules)
