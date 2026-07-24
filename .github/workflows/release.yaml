@@ -180,7 +180,14 @@ jobs:
           cp android/init.gradle ~/.gradle/init.gradle
 
       - run: flutter pub get
-      - run: flutter build apk --release --dart-define=APP_VERSION=${{ github.event.inputs.version }}
+      - run: |
+          # Strip a leading "v" (e.g. v1.2.3 → 1.2.3) so Android's versionName
+          # matches what the About screen displays.
+          VERSION="${{ github.event.inputs.version }}"
+          VERSION="${VERSION#v}"
+          flutter build apk --release \
+            --dart-define=APP_VERSION=${{ github.event.inputs.version }} \
+            -PappVersion=$VERSION
 
       - name: Rename APK
         run: |
