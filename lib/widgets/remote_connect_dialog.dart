@@ -197,8 +197,8 @@ class RemoteConnectDialogState extends ConsumerState<RemoteConnectDialog> {
 
       if (mounted) {
         Navigator.of(context).pop();
-        // Navigate to dashboard home
-        context.go('/home');
+        // Navigate to dashboard
+        context.go('/downstreams');
       }
     } catch (e) {
       setState(() {
@@ -225,7 +225,7 @@ class RemoteConnectDialogState extends ConsumerState<RemoteConnectDialog> {
 
       if (mounted) {
         Navigator.of(context).pop();
-        context.go('/home');
+        context.go('/downstreams');
       }
     } catch (e) {
       setState(() {

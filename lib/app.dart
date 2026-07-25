@@ -14,7 +14,6 @@ import 'screens/about/about_screen.dart';
 import 'screens/aliases/alias_form.dart';
 import 'screens/aliases/alias_list.dart';
 import 'screens/connect_screen.dart';
-import 'screens/dashboard_home.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/downstreams/downstream_form.dart';
 import 'screens/downstreams/downstream_list.dart';
@@ -30,16 +29,13 @@ final GoRouter appRouter = GoRouter(
   redirect: (context, state) {
     final path = state.uri.path;
 
-    // For home, always stay (no provider reads needed)
-    if (path == '/home') return null;
-
-    // For connect, check if we should redirect to home
+    // For connect, check if we should redirect to dashboard
     if (path == '/connect') {
       final ref = ProviderScope.containerOf(context);
       final connState = ref.read(connectionNotifierProvider);
       final localState = ref.read(localModeNotifierProvider);
       if (connState.isConnected || localState.isRunning) {
-        return '/home';
+        return '/downstreams';
       }
       return null;
     }
@@ -77,17 +73,6 @@ final GoRouter appRouter = GoRouter(
         return DashboardScreen(navigationShell: navigationShell);
       },
       branches: [
-        StatefulShellBranch(
-          routes: [
-            GoRoute(
-              path: '/home',
-              pageBuilder: (context, state) => NoTransitionPage(
-                child: const DashboardHome(),
-                key: state.pageKey,
-              ),
-            ),
-          ],
-        ),
         StatefulShellBranch(
           routes: [
             GoRoute(
