@@ -73,7 +73,6 @@ lib/
 ├── screens/                 # Top-level pages
 │   ├── connect_screen.dart  # Connection form (remote/local mode selector)
 │   ├── dashboard_screen.dart # Tab-based dashboard shell
-│   ├── dashboard_home.dart  # Dashboard home (summary stats)
 │   ├── downstreams/         # Master-detail downstream list, detail pane, tabbed form
 │   ├── aliases/             # Alias list + form
 │   ├── rules/               # Rule list + form
