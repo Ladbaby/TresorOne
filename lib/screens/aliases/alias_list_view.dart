@@ -137,9 +137,12 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
         // column count is fixed, matching the FlClash-style responsive
         // grid shown in the reference screenshot.
         const targetTileWidth = 280.0;
+        // Column count is determined by available width, not by the number
+        // of options — this ensures option cards across all groups share
+        // the same width for a given screen size.
         final columns = (contentWidth / (targetTileWidth + spacing))
             .floor()
-            .clamp(1, options.length);
+            .clamp(1, 6);
         final tileMaxWidth = (contentWidth - spacing * (columns - 1)) / columns;
 
         return Wrap(
