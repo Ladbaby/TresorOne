@@ -279,7 +279,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
                               ref
                                   .read(connectionNotifierProvider)
                                   .isConnected) {
-                            context.go('/home');
+                            context.go('/downstreams');
                           } else if (localState.error != null) {
                             _errorMessage = localState.error;
                           }
@@ -516,7 +516,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
 
       // Only navigate if connection actually succeeded
       if (mounted && ref.read(connectionNotifierProvider).isConnected) {
-        context.go('/home');
+        context.go('/downstreams');
       } else {
         _errorMessage = 'Connection failed. Please check your credentials.';
       }
@@ -577,7 +577,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
 
       // Only navigate if connection actually succeeded
       if (mounted && ref.read(connectionNotifierProvider).isConnected) {
-        context.go('/home');
+        context.go('/downstreams');
       } else {
         _errorMessage = 'Connection failed. Please check your credentials.';
       }

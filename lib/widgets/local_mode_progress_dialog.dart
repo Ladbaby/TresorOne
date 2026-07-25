@@ -109,7 +109,7 @@ class LocalModeProgressDialog extends ConsumerWidget {
                 FilledButton(
                   onPressed: () {
                     Navigator.of(context).pop();
-                    context.go('/home');
+                    context.go('/downstreams');
                   },
                   style: FilledButton.styleFrom(
                     backgroundColor: context.accent,

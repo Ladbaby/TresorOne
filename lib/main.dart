@@ -72,13 +72,13 @@ class AppInitializer extends ConsumerWidget {
 
       if (conn.isConnected) {
         // Remote connection restored — go to dashboard
-        appRouter.go('/home');
+        appRouter.go('/downstreams');
         return;
       }
 
       // Local mode: if binary exists and daemon is running, navigate
       if (localState.isRunning) {
-        appRouter.go('/home');
+        appRouter.go('/downstreams');
         return;
       }
 
@@ -86,7 +86,7 @@ class AppInitializer extends ConsumerWidget {
       if (localState.hasBinary && conn.config.isLocalMode) {
         await ref.read(localModeNotifierProvider.notifier).start();
         if (context.mounted) {
-          appRouter.go('/home');
+          appRouter.go('/downstreams');
         }
       }
     });
