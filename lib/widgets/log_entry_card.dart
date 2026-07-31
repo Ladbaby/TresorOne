@@ -49,7 +49,7 @@ class LogEntryCard extends ConsumerWidget {
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [_buildHeader(context, muted), _buildBody(context, muted)],
+        children: [_buildHeader(context, muted), _buildBody(context, muted, ref)],
       ),
     );
 
@@ -104,7 +104,7 @@ class LogEntryCard extends ConsumerWidget {
     );
   }
 
-  Widget _buildBody(BuildContext c, Color muted) {
+  Widget _buildBody(BuildContext c, Color muted, WidgetRef ref) {
     if ((entry.level ?? '').toLowerCase() == 'debug') {
       return Padding(
         padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
@@ -132,7 +132,7 @@ class LogEntryCard extends ConsumerWidget {
       );
     }
     final theme = Theme.of(c);
-    final chips = _bodyChips(c, theme);
+    final chips = _bodyChips(c, theme, ref);
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
       child: Row(
@@ -146,7 +146,7 @@ class LogEntryCard extends ConsumerWidget {
     );
   }
 
-  List<Widget> _bodyChips(BuildContext context, ThemeData theme) {
+  List<Widget> _bodyChips(BuildContext context, ThemeData theme, WidgetRef ref) {
     final chips = <Widget>[];
     if (entry.model.isNotEmpty) {
       chips.add(
@@ -214,6 +214,39 @@ class LogEntryCard extends ConsumerWidget {
             style: theme.textTheme.bodySmall?.copyWith(color: Colors.red),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      );
+    }
+    final config = ref.read(runtimeConfigNotifierProvider).value;
+    final capturePayloads = config?.capturePayloads ?? false;
+    if (capturePayloads) {
+      // Show the cache-hit rate whenever the inspector is enabled. The
+      // block is supplied by the daemon only when it could extract a
+      // recognisable usage shape from the downstream response; if no
+      // cache-relevant field is present we render "cache N/A" instead
+      // of a misleading "0%".
+      final rate = entry.usage?.cacheHitRate();
+      final label = rate != null ? 'cache ${(rate * 100).round()}%' : 'cache N/A';
+      chips.add(
+        Tooltip(
+          message:
+              'Cache hit rate from the downstream\'s usage block. '
+              'Anthropic uses cache_read_input_tokens over the total '
+              'prompt; OpenAI/Gemini uses cached_tokens over input_tokens.',
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+            decoration: BoxDecoration(
+              color: context.accent.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Text(
+              label,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: context.accent,
+                fontFamily: 'monospace',
+              ),
+            ),
           ),
         ),
       );

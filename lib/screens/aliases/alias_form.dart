@@ -495,11 +495,15 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                           // previously shown here were redundant with the
                           // model icon on row 1 and replaced by the
                           // downstream's vendor icon for consistency).
+                          // The provider icon is softened 
+                          // so the primary model-id icon on row 1 stays
+                          // visually dominant.
                           Row(
                             children: [
                               ModelIcon(
                                 modelId: selected!.name,
                                 size: 16,
+                                opacity: 0.7,
                               ),
                               const SizedBox(width: 8),
                               Expanded(

@@ -45,9 +45,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const SizedBox(height: 16),
-            // Proxy Mode section
+            // Outbound Proxy section — controls how TresorOne forwards
+            // requests to downstream LLM providers when an HTTP proxy is
+            // involved.
             _SettingsSection(
-              title: 'Proxy Mode',
+              title: 'Outbound Proxy',
+              subtitle:
+                  'Controls how outbound requests to downstream LLM providers '
+                  'are routed through HTTP proxies.',
               child: _ProxyModeDropdown(configAsync: configAsync),
             ),
             const SizedBox(height: 16),
@@ -77,6 +82,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   'requests. Click a row in the Logs tab to inspect. '
                   'Capture is always taken before any plugin runs.',
               child: _CapturePayloadsToggle(configAsync: configAsync),
+            ),
+            const SizedBox(height: 16),
+            // Retry section — controls automatic retry behavior when a
+            // downstream returns an empty response.
+            _SettingsSection(
+              title: 'Retry',
+              subtitle:
+                  'When the downstream LLM returns an empty response '
+                  '(http-200 but no content generated, even if it has thinking '
+                  'contents). Uses exponential backoff with up to 3 retries. '
+                  'Note that it will not retry on non-http-200 responses, '
+                  'since most LLM Apps already have well-designed non-http-200 '
+                  'retry mechanisms.',
+              child: _RetryOnEmptyToggle(configAsync: configAsync),
             ),
             const SizedBox(height: 16),
             // Admin Password section
@@ -215,7 +234,19 @@ class _LogLevelDropdown extends ConsumerWidget {
 
   const _LogLevelDropdown({required this.configAsync});
 
+  /// Wire values sent to the daemon (must stay lowercase to match the
+  /// /api/log_level contract).
   static const _options = ['debug', 'info', 'warn', 'error'];
+
+  /// User-facing labels keyed by wire value. The labels describe what
+  /// each level captures (so users can pick an appropriate verbosity
+  /// without guessing at INFO/DEBUG semantics).
+  static const _labels = <String, String>{
+    'debug': 'Debug (traffic + system messages)',
+    'info': 'Info (traffic only)',
+    'warn': 'Warn',
+    'error': 'Error only',
+  };
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -237,7 +268,7 @@ class _LogLevelDropdown extends ConsumerWidget {
             items: _options.map((level) {
               return DropdownMenuItem(
                 value: level,
-                child: Text(level.toUpperCase()),
+                child: Text(_labels[level] ?? level),
               );
             }).toList(),
             onChanged: (value) {
@@ -273,9 +304,12 @@ class _CapturePayloadsToggle extends ConsumerWidget {
       ),
       data: (config) {
         final isConnected = ref.watch(connectionNotifierProvider).isConnected;
-        return CheckboxListTile(
+        // Use a SwitchListTile (instead of a CheckboxListTile) so this
+        // control matches the visual style of the Rules list's inline
+        // enable switch. The accent color is re-applied via state
+        // properties so it matches the rest of the app's theme.
+        return SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          controlAffinity: ListTileControlAffinity.leading,
           title: const Text('Enable payload capture'),
           subtitle: Text(
             config.capturePayloads
@@ -288,8 +322,64 @@ class _CapturePayloadsToggle extends ConsumerWidget {
               : (v) {
                   ref
                       .read(runtimeConfigNotifierProvider.notifier)
-                      .update(config.copyWith(capturePayloads: v ?? false));
+                      .update(config.copyWith(capturePayloads: v));
                 },
+          thumbColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) return context.accent;
+            return null;
+          }),
+          trackColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) {
+              return context.accent.withValues(alpha: 0.5);
+            }
+            return null;
+          }),
+        );
+      },
+    );
+  }
+}
+
+/// Retry-on-empty toggle. Persists via PUT /api/config. Mirrors the
+/// upstream web admin's "Retry on empty response" checkbox.
+class _RetryOnEmptyToggle extends ConsumerWidget {
+  final AsyncValue<RuntimeConfig> configAsync;
+
+  const _RetryOnEmptyToggle({required this.configAsync});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return configAsync.when(
+      loading: () => const CircularProgressIndicator(),
+      error: (e, _) => Text(
+        'Error: $e',
+        style: Theme.of(
+          context,
+        ).textTheme.bodyMedium?.copyWith(color: Colors.red),
+      ),
+      data: (config) {
+        final isConnected = ref.watch(connectionNotifierProvider).isConnected;
+        return SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Retry on empty response'),
+          value: config.retryOnEmpty,
+          onChanged: !isConnected
+              ? null
+              : (v) {
+                  ref
+                      .read(runtimeConfigNotifierProvider.notifier)
+                      .update(config.copyWith(retryOnEmpty: v));
+                },
+          thumbColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) return context.accent;
+            return null;
+          }),
+          trackColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) {
+              return context.accent.withValues(alpha: 0.5);
+            }
+            return null;
+          }),
         );
       },
     );

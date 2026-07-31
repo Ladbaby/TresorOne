@@ -52,6 +52,10 @@ class AliasService {
   }
 
   Future<Alias> update(Alias alias) async {
+    // The form-driven update flow only mutates per-option fields
+    // (downstream, output model, regex flag). The group-level announced
+    // names are managed exclusively by [updateAnnouncedNames] so the
+    // per-option edit form never accidentally wipes them out.
     final body = <String, dynamic>{
       'input_model_id': alias.inputModelId,
       'downstream_id': alias.downstreamId,
@@ -60,6 +64,37 @@ class AliasService {
     };
     final response = await _client.put(
       '${Constants.apiAliases}/${alias.id}',
+      body: body,
+    );
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      return Alias.fromJson(json);
+    }
+    throw ApiClient.parseError(response, prefix: 'Alias');
+  }
+
+  /// Update only the announced names on a regex alias group.
+  ///
+  /// The daemon stores announced_names at the group level (every sibling
+  /// row carries the same value), so the path is just the first option's
+  /// id — the daemon propagates the change to the rest of the group.
+  Future<Alias> updateAnnouncedNames({
+    required String optionId,
+    required String inputModelId,
+    required String downstreamId,
+    required String outputModelId,
+    required bool isRegex,
+    required List<String> announcedNames,
+  }) async {
+    final body = <String, dynamic>{
+      'input_model_id': inputModelId,
+      'downstream_id': downstreamId,
+      'output_model_id': outputModelId,
+      'is_regex': isRegex,
+      'announced_names': announcedNames,
+    };
+    final response = await _client.put(
+      '${Constants.apiAliases}/$optionId',
       body: body,
     );
     if (response.statusCode >= 200 && response.statusCode < 300) {

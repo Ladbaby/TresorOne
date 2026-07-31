@@ -1,9 +1,11 @@
 import 'package:json_annotation/json_annotation.dart';
 
+import 'usage_block.dart';
+
 part 'log_entry.g.dart';
 
 /// Represents a single log entry from Tresor.
-@JsonSerializable()
+@JsonSerializable(explicitToJson: true)
 class LogEntry {
   final int id;
   final DateTime timestamp;
@@ -32,6 +34,8 @@ class LogEntry {
   final String? level;
   @JsonKey(name: 'message', includeIfNull: false)
   final String? message;
+  @JsonKey(name: 'usage', includeIfNull: false)
+  final UsageBlock? usage;
 
   const LogEntry({
     required this.id,
@@ -49,6 +53,7 @@ class LogEntry {
     this.error,
     this.level,
     this.message,
+    this.usage,
   });
 
   factory LogEntry.fromJson(Map<String, dynamic> json) =>

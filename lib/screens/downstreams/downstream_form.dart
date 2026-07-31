@@ -60,6 +60,11 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
   bool _isFetchingModels = false;
   bool _isApiKeyVisible = false;
 
+  /// Whether the manual "Add model ID" row is visible. The row is
+  /// hidden by default to keep the Models tab compact; users reveal it
+  /// by tapping the "Add Model" button next to "Fetch Models".
+  bool _showManualModelEntry = false;
+
   /// Tabs for the form. Drives which section of the form is visible.
   /// Persisted in widget state for the lifetime of the screen only —
   /// the user picks where to start editing and that choice follows
@@ -307,7 +312,8 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
           subtitle: 'Models exposed by this downstream',
           tooltip:
               "Models client apps can access from this provider. Add IDs "
-              "manually or use 'Fetch from Provider' button.",
+              "manually via 'Add Model' or pull the supported list via "
+              "'Fetch Models'.",
         ),
         const SizedBox(height: 8),
         if (_modelIds.isNotEmpty)
@@ -328,41 +334,80 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
             }).toList(),
           ),
         const SizedBox(height: 12),
+        // "Add Model" reveals the manual ID entry row below; "Fetch
+        // Models" pulls the ID list from the upstream provider. Both
+        // sit on the same row so the Models tab stays compact.
         Row(
           children: [
             Expanded(
-              child: TextFormField(
-                controller: _modelIdController,
-                decoration: const InputDecoration(
-                  labelText: 'Add model ID',
-                  border: OutlineInputBorder(),
-                  hintText: 'e.g. gpt-4, claude-3-opus',
+              child: OutlinedButton.icon(
+                onPressed: _isFetchingModels
+                    ? null
+                    : () => setState(
+                        () => _showManualModelEntry =
+                            !_showManualModelEntry,
+                      ),
+                icon: Icon(
+                  _showManualModelEntry
+                      ? Icons.close
+                      : Icons.add_circle_outline,
+                  size: 18,
                 ),
-                onFieldSubmitted: (_) => _addModelId(),
+                label: Text(
+                  _showManualModelEntry ? 'Hide Add Model' : 'Add Model',
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: context.accent,
+                  side: BorderSide(
+                    color: context.accent.withValues(alpha: 0.5),
+                  ),
+                ),
               ),
             ),
             const SizedBox(width: 8),
-            FilledButton(onPressed: _addModelId, child: const Text('Add')),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _isFetchingModels ? null : _fetchFromProvider,
+                icon: _isFetchingModels
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.cloud_download_outlined, size: 18),
+                label: Text(
+                  _isFetchingModels ? 'Fetching models…' : 'Fetch Models',
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: context.accent,
+                  side: BorderSide(
+                    color: context.accent.withValues(alpha: 0.5),
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
-        const SizedBox(height: 12),
-        OutlinedButton.icon(
-          onPressed: _isFetchingModels ? null : _fetchFromProvider,
-          icon: _isFetchingModels
-              ? const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.cloud_download_outlined, size: 18),
-          label: Text(
-            _isFetchingModels ? 'Fetching models…' : 'Fetch from provider',
+        if (_showManualModelEntry) ...[
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: TextFormField(
+                  controller: _modelIdController,
+                  decoration: const InputDecoration(
+                    labelText: 'Add model ID',
+                    border: OutlineInputBorder(),
+                    hintText: 'e.g. gpt-4, claude-3-opus',
+                  ),
+                  onFieldSubmitted: (_) => _addModelId(),
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(onPressed: _addModelId, child: const Text('Add')),
+            ],
           ),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: context.accent,
-            side: BorderSide(color: context.accent.withValues(alpha: 0.5)),
-          ),
-        ),
+        ],
       ],
     );
   }

@@ -23,6 +23,25 @@ import 'screens/rules/rule_form.dart';
 import 'screens/rules/rule_list.dart';
 import 'screens/settings/settings_screen.dart';
 
+/// Build a [CustomTransitionPage] that fades its child into view. Used
+/// for the dashboard's tab branches so switching tabs cross-fades rather
+/// than sliding (which would feel jarring since all branches stay mounted
+/// in the [StatefulShellRoute.indexedStack]).
+CustomTransitionPage<T> _fadeTabPage<T>(
+  BuildContext context,
+  GoRouterState state,
+  Widget child,
+) {
+  return CustomTransitionPage<T>(
+    key: state.pageKey,
+    child: child,
+    transitionDuration: const Duration(milliseconds: 220),
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      return FadeTransition(opacity: animation, child: child);
+    },
+  );
+}
+
 /// App router configuration with auth redirect.
 final GoRouter appRouter = GoRouter(
   initialLocation: '/connect',
@@ -77,21 +96,22 @@ final GoRouter appRouter = GoRouter(
           routes: [
             GoRoute(
               path: '/downstreams',
-              pageBuilder: (context, state) => NoTransitionPage(
-                child: const DownstreamListScreen(),
-                key: state.pageKey,
+              pageBuilder: (context, state) => _fadeTabPage(
+                context,
+                state,
+                const DownstreamListScreen(),
               ),
               routes: [
                 GoRoute(
                   path: 'new',
-                  pageBuilder: (context, state) => NoTransitionPage(
+                  pageBuilder: (context, state) => MaterialPage(
                     child: const DownstreamFormScreen(),
                     key: state.pageKey,
                   ),
                 ),
                 GoRoute(
                   path: ':id',
-                  pageBuilder: (context, state) => NoTransitionPage(
+                  pageBuilder: (context, state) => MaterialPage(
                     child: DownstreamFormScreen(
                       existing:
                           state.extra as Downstream? ??
@@ -115,9 +135,10 @@ final GoRouter appRouter = GoRouter(
           routes: [
             GoRoute(
               path: '/aliases',
-              pageBuilder: (context, state) => NoTransitionPage(
-                child: const AliasListScreen(),
-                key: state.pageKey,
+              pageBuilder: (context, state) => _fadeTabPage(
+                context,
+                state,
+                const AliasListScreen(),
               ),
               routes: [
                 GoRoute(
@@ -127,7 +148,7 @@ final GoRouter appRouter = GoRouter(
                     // "add to existing group" mode: the input model id
                     // is pre-filled and locked.
                     final prefilled = state.uri.queryParameters['inputModel'];
-                    return NoTransitionPage(
+                    return MaterialPage(
                       child: AliasFormScreen(
                         prefilledInputModelId:
                             (prefilled != null && prefilled.isNotEmpty)
@@ -140,7 +161,7 @@ final GoRouter appRouter = GoRouter(
                 ),
                 GoRoute(
                   path: ':id',
-                  pageBuilder: (context, state) => NoTransitionPage(
+                  pageBuilder: (context, state) => MaterialPage(
                     child: AliasFormScreen(
                       existing:
                           state.extra as Alias? ??
@@ -166,21 +187,22 @@ final GoRouter appRouter = GoRouter(
           routes: [
             GoRoute(
               path: '/rules',
-              pageBuilder: (context, state) => NoTransitionPage(
-                child: const RuleListScreen(),
-                key: state.pageKey,
+              pageBuilder: (context, state) => _fadeTabPage(
+                context,
+                state,
+                const RuleListScreen(),
               ),
               routes: [
                 GoRoute(
                   path: 'new',
-                  pageBuilder: (context, state) => NoTransitionPage(
+                  pageBuilder: (context, state) => MaterialPage(
                     child: const RuleFormScreen(),
                     key: state.pageKey,
                   ),
                 ),
                 GoRoute(
                   path: ':id',
-                  pageBuilder: (context, state) => NoTransitionPage(
+                  pageBuilder: (context, state) => MaterialPage(
                     child: RuleFormScreen(
                       existing:
                           state.extra as Rule? ??
@@ -204,9 +226,10 @@ final GoRouter appRouter = GoRouter(
           routes: [
             GoRoute(
               path: '/settings',
-              pageBuilder: (context, state) => NoTransitionPage(
-                child: const SettingsScreen(),
-                key: state.pageKey,
+              pageBuilder: (context, state) => _fadeTabPage(
+                context,
+                state,
+                const SettingsScreen(),
               ),
             ),
           ],
@@ -215,9 +238,10 @@ final GoRouter appRouter = GoRouter(
           routes: [
             GoRoute(
               path: '/logs',
-              pageBuilder: (context, state) => NoTransitionPage(
-                child: const LogViewer(),
-                key: state.pageKey,
+              pageBuilder: (context, state) => _fadeTabPage(
+                context,
+                state,
+                const LogViewer(),
               ),
             ),
           ],
@@ -226,9 +250,10 @@ final GoRouter appRouter = GoRouter(
           routes: [
             GoRoute(
               path: '/about',
-              pageBuilder: (context, state) => NoTransitionPage(
-                child: const AboutScreen(),
-                key: state.pageKey,
+              pageBuilder: (context, state) => _fadeTabPage(
+                context,
+                state,
+                const AboutScreen(),
               ),
             ),
           ],
