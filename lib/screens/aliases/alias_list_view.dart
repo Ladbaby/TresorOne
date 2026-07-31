@@ -477,8 +477,9 @@ class _AliasOptionCard extends ConsumerWidget {
 /// Mirrors the Tresor web UI:
 /// - Header row with the label, a help tooltip, and a "+ Add Name" button.
 /// - Chip row with one pill per existing name; each chip has a `×` to
-///   remove it. The "+ Add Name" button hides when chips are present
-///   (matching the upstream behavior).
+///   remove it. The "+ Add Name" button is always visible in the
+///   header row (matching the upstream behavior); chips have their
+///   own per-chip "×" buttons for removal.
 /// - Inline text input row + Add + Cancel buttons, toggled by the
 ///   "+ Add Name" button. Hides itself when the user finishes or
 ///   cancels. Validation errors from the daemon are shown below the
@@ -647,8 +648,8 @@ class _AnnouncedNamesEditorState extends ConsumerState<_AnnouncedNamesEditor> {
                   children: [
                     Text(
                       '(Optional) Announced names',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                     const SizedBox(width: 6),
@@ -666,20 +667,21 @@ class _AnnouncedNamesEditorState extends ConsumerState<_AnnouncedNamesEditor> {
                   ],
                 ),
               ),
-              // "+ Add Name" hides when chips are already present (matches
-              // the upstream web UI). Users keep removing via per-chip "×".
-              if (!hasNames)
-                TextButton.icon(
-                  onPressed: _isSaving ? null : _startAdding,
-                  icon: const Icon(Icons.add, size: 16),
-                  label: const Text('Add Name'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: context.accent,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
+              // "+ Add Name" is always visible (matches the upstream Tresor
+              // web UI: the toggle in the header row stays visible whether
+              // or not chips exist). Once chips are present, users can
+              // still remove them via per-chip "×".
+              TextButton.icon(
+                onPressed: (_isSaving || _isAdding) ? null : _startAdding,
+                icon: const Icon(Icons.add, size: 16),
+                label: const Text('Add Name'),
+                style: TextButton.styleFrom(
+                  foregroundColor: context.accent,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
+              ),
             ],
           ),
           const SizedBox(height: 6),

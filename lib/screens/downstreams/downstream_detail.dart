@@ -43,6 +43,10 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
   String? _revealedApiKey; // last value the server returned via ?reveal=1
   bool _isFetchingModels = false;
   bool _isAddingModel = false;
+  // Manual add-model row is hidden by default to keep the section
+  // compact; users tap "Add Model" to reveal it. Mirrors the upstream
+  // Tresor web UI where the input row collapses until requested.
+  bool _showAddModelRow = false;
 
   // Known API format options — display label paired with the wire id.
   // Same list the form screen uses; kept here so the detail pane can
@@ -560,7 +564,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
             HelpIcon(
               message:
                   'Model IDs client apps can access through this provider. '
-                  'Click + to add one or × on a chip to remove it.',
+                  'Click "Add Model" or "Fetch Models", or × on a chip to remove it.',
             ),
             const Spacer(),
             OutlinedButton.icon(
@@ -586,6 +590,34 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
               ),
               onPressed: _isFetchingModels ? null : () => _fetchModels(ds),
             ),
+            const SizedBox(width: 8),
+            OutlinedButton.icon(
+              icon: Icon(
+                _showAddModelRow ? Icons.close : Icons.add,
+                size: 14,
+              ),
+              label: Text(
+                _showAddModelRow ? 'Cancel' : 'Add Model',
+                style: const TextStyle(fontSize: 12),
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: context.accent,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                side: BorderSide(color: context.accent.withValues(alpha: 0.5)),
+                minimumSize: Size.zero,
+              ),
+              onPressed: () {
+                setState(() {
+                  _showAddModelRow = !_showAddModelRow;
+                  if (!_showAddModelRow) {
+                    _addModelController.clear();
+                  }
+                });
+              },
+            ),
           ],
         ),
         const SizedBox(height: 8),
@@ -597,7 +629,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
               borderRadius: BorderRadius.circular(8),
             ),
             child: Text(
-              'No models configured. Add one below or click "Fetch Models".',
+              'No models configured. Click "Add Model" or "Fetch Models".',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
               ),
@@ -608,45 +640,50 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
             models: models,
             onRemove: (modelId) => _removeModel(ds, modelId),
           ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _addModelController,
-                decoration: const InputDecoration(
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                  hintText: 'Add model ID (e.g. gpt-4, claude-3-opus)',
-                  contentPadding: EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
+        if (_showAddModelRow) ...[
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _addModelController,
+                  autofocus: true,
+                  decoration: const InputDecoration(
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                    hintText: 'Add model ID (e.g. gpt-4, claude-3-opus)',
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
                   ),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontFamily: 'Consolas',
+                  ),
+                  onSubmitted: (_) => _addModel(ds),
                 ),
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontFamily: 'Consolas',
-                ),
-                onSubmitted: (_) => _addModel(ds),
               ),
-            ),
-            const SizedBox(width: 8),
-            FilledButton.icon(
-              onPressed: _isAddingModel ? null : () => _addModel(ds),
-              icon: _isAddingModel
-                  ? const SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Icon(Icons.add, size: 16),
-              label: const Text('Add'),
-              style: FilledButton.styleFrom(backgroundColor: context.accent),
-            ),
-          ],
-        ),
+              const SizedBox(width: 8),
+              FilledButton.icon(
+                onPressed: _isAddingModel ? null : () => _addModel(ds),
+                icon: _isAddingModel
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.add, size: 16),
+                label: const Text('Add'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: context.accent,
+                ),
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }
@@ -659,6 +696,10 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
       await ref.read(downstreamsProvider.notifier).addModelId(ds.id, id);
       if (!mounted) return;
       _addModelController.clear();
+      // Collapse the input row after a successful add so the user is
+      // returned to the compact view; they can re-open it if they want
+      // to add more.
+      setState(() => _showAddModelRow = false);
       _showSnack('Added $id');
     } catch (e) {
       if (!mounted) return;

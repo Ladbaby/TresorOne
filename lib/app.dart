@@ -42,6 +42,71 @@ CustomTransitionPage<T> _fadeTabPage<T>(
   );
 }
 
+/// Build a [CustomTransitionPage] that slides its child in from the right
+/// and slides the outgoing page to the left (a horizontal push). Used for
+/// the dashboard's sub-routes (form screens) so opening a form feels like
+/// drilling down into a detail page, while popping back slides in
+/// reverse. Mirrors the upstream web admin's modal animation.
+CustomTransitionPage<T> _slideSubRoutePage<T>(
+  BuildContext context,
+  GoRouterState state,
+  Widget child,
+) {
+  return CustomTransitionPage<T>(
+    key: state.pageKey,
+    child: child,
+    transitionDuration: const Duration(milliseconds: 240),
+    reverseTransitionDuration: const Duration(milliseconds: 220),
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      // The incoming page enters from the right; the outgoing page exits
+      // to the left (driven by `secondaryAnimation`). Both use a smooth
+      // easing curve so the motion reads as one continuous gesture.
+      final incoming = Tween<Offset>(
+        begin: const Offset(1, 0),
+        end: Offset.zero,
+      ).chain(CurveTween(curve: Curves.easeOutCubic)).animate(animation);
+      final outgoing =
+          Tween<Offset>(begin: Offset.zero, end: const Offset(-0.25, 0))
+              .chain(CurveTween(curve: Curves.easeOutCubic))
+              .animate(secondaryAnimation);
+      return SlideTransition(
+        position: outgoing,
+        child: SlideTransition(position: incoming, child: child),
+      );
+    },
+  );
+}
+
+/// Build a [CustomTransitionPage] that scales+fades its child into view
+/// from the bottom — the Material fullscreen-dialog transition. Used for
+/// the Log Inspect overlay so opening it feels like a modal sheet rather
+/// than a horizontal page push.
+CustomTransitionPage<T> _fullscreenDialogPage<T>(
+  BuildContext context,
+  GoRouterState state,
+  Widget child,
+) {
+  return CustomTransitionPage<T>(
+    key: state.pageKey,
+    child: child,
+    transitionDuration: const Duration(milliseconds: 240),
+    reverseTransitionDuration: const Duration(milliseconds: 200),
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOutCubic,
+      );
+      return FadeTransition(
+        opacity: curved,
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 0.92, end: 1).animate(curved),
+          child: child,
+        ),
+      );
+    },
+  );
+}
+
 /// App router configuration with auth redirect.
 final GoRouter appRouter = GoRouter(
   initialLocation: '/connect',
@@ -81,9 +146,10 @@ final GoRouter appRouter = GoRouter(
       path: '/logs/inspect/:id',
       pageBuilder: (context, state) {
         final id = int.tryParse(state.pathParameters['id'] ?? '') ?? 0;
-        return MaterialPage(
-          child: LogInspectScreen(logId: id),
-          fullscreenDialog: true,
+        return _fullscreenDialogPage(
+          context,
+          state,
+          LogInspectScreen(logId: id),
         );
       },
     ),
@@ -96,23 +162,23 @@ final GoRouter appRouter = GoRouter(
           routes: [
             GoRoute(
               path: '/downstreams',
-              pageBuilder: (context, state) => _fadeTabPage(
-                context,
-                state,
-                const DownstreamListScreen(),
-              ),
+              pageBuilder: (context, state) =>
+                  _fadeTabPage(context, state, const DownstreamListScreen()),
               routes: [
                 GoRoute(
                   path: 'new',
-                  pageBuilder: (context, state) => MaterialPage(
-                    child: const DownstreamFormScreen(),
-                    key: state.pageKey,
+                  pageBuilder: (context, state) => _slideSubRoutePage(
+                    context,
+                    state,
+                    const DownstreamFormScreen(),
                   ),
                 ),
                 GoRoute(
                   path: ':id',
-                  pageBuilder: (context, state) => MaterialPage(
-                    child: DownstreamFormScreen(
+                  pageBuilder: (context, state) => _slideSubRoutePage(
+                    context,
+                    state,
+                    DownstreamFormScreen(
                       existing:
                           state.extra as Downstream? ??
                           Downstream(
@@ -124,7 +190,6 @@ final GoRouter appRouter = GoRouter(
                             createdAt: DateTime.now(),
                           ),
                     ),
-                    key: state.pageKey,
                   ),
                 ),
               ],
@@ -135,11 +200,8 @@ final GoRouter appRouter = GoRouter(
           routes: [
             GoRoute(
               path: '/aliases',
-              pageBuilder: (context, state) => _fadeTabPage(
-                context,
-                state,
-                const AliasListScreen(),
-              ),
+              pageBuilder: (context, state) =>
+                  _fadeTabPage(context, state, const AliasListScreen()),
               routes: [
                 GoRoute(
                   path: 'new',
@@ -148,21 +210,24 @@ final GoRouter appRouter = GoRouter(
                     // "add to existing group" mode: the input model id
                     // is pre-filled and locked.
                     final prefilled = state.uri.queryParameters['inputModel'];
-                    return MaterialPage(
-                      child: AliasFormScreen(
+                    return _slideSubRoutePage(
+                      context,
+                      state,
+                      AliasFormScreen(
                         prefilledInputModelId:
                             (prefilled != null && prefilled.isNotEmpty)
                             ? prefilled
                             : null,
                       ),
-                      key: state.pageKey,
                     );
                   },
                 ),
                 GoRoute(
                   path: ':id',
-                  pageBuilder: (context, state) => MaterialPage(
-                    child: AliasFormScreen(
+                  pageBuilder: (context, state) => _slideSubRoutePage(
+                    context,
+                    state,
+                    AliasFormScreen(
                       existing:
                           state.extra as Alias? ??
                           Alias(
@@ -176,7 +241,6 @@ final GoRouter appRouter = GoRouter(
                             createdAt: DateTime.now(),
                           ),
                     ),
-                    key: state.pageKey,
                   ),
                 ),
               ],
@@ -187,23 +251,23 @@ final GoRouter appRouter = GoRouter(
           routes: [
             GoRoute(
               path: '/rules',
-              pageBuilder: (context, state) => _fadeTabPage(
-                context,
-                state,
-                const RuleListScreen(),
-              ),
+              pageBuilder: (context, state) =>
+                  _fadeTabPage(context, state, const RuleListScreen()),
               routes: [
                 GoRoute(
                   path: 'new',
-                  pageBuilder: (context, state) => MaterialPage(
-                    child: const RuleFormScreen(),
-                    key: state.pageKey,
+                  pageBuilder: (context, state) => _slideSubRoutePage(
+                    context,
+                    state,
+                    const RuleFormScreen(),
                   ),
                 ),
                 GoRoute(
                   path: ':id',
-                  pageBuilder: (context, state) => MaterialPage(
-                    child: RuleFormScreen(
+                  pageBuilder: (context, state) => _slideSubRoutePage(
+                    context,
+                    state,
+                    RuleFormScreen(
                       existing:
                           state.extra as Rule? ??
                           Rule(
@@ -215,7 +279,6 @@ final GoRouter appRouter = GoRouter(
                             createdAt: DateTime.now(),
                           ),
                     ),
-                    key: state.pageKey,
                   ),
                 ),
               ],
@@ -226,11 +289,8 @@ final GoRouter appRouter = GoRouter(
           routes: [
             GoRoute(
               path: '/settings',
-              pageBuilder: (context, state) => _fadeTabPage(
-                context,
-                state,
-                const SettingsScreen(),
-              ),
+              pageBuilder: (context, state) =>
+                  _fadeTabPage(context, state, const SettingsScreen()),
             ),
           ],
         ),
@@ -238,11 +298,8 @@ final GoRouter appRouter = GoRouter(
           routes: [
             GoRoute(
               path: '/logs',
-              pageBuilder: (context, state) => _fadeTabPage(
-                context,
-                state,
-                const LogViewer(),
-              ),
+              pageBuilder: (context, state) =>
+                  _fadeTabPage(context, state, const LogViewer()),
             ),
           ],
         ),
@@ -250,11 +307,8 @@ final GoRouter appRouter = GoRouter(
           routes: [
             GoRoute(
               path: '/about',
-              pageBuilder: (context, state) => _fadeTabPage(
-                context,
-                state,
-                const AboutScreen(),
-              ),
+              pageBuilder: (context, state) =>
+                  _fadeTabPage(context, state, const AboutScreen()),
             ),
           ],
         ),
