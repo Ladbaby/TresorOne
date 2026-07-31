@@ -11,6 +11,7 @@ import '../../models/rule.dart';
 import '../../providers/downstream_provider.dart';
 import '../../providers/plugin_provider.dart';
 import '../../providers/rule_provider.dart';
+import '../../utils/haptic_feedback.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/help_icon.dart';
 import '../../widgets/api_format_icons.dart';
@@ -109,9 +110,7 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
     final formDataAsync = ref.watch(_ruleFormDataProvider);
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(isNew ? 'New Rule' : 'Edit Rule'),
-      ),
+      appBar: AppBar(title: Text(isNew ? 'New Rule' : 'Edit Rule')),
       body: formDataAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, st) => EmptyState(
@@ -392,6 +391,7 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
       }
 
       if (mounted) {
+        feedBack();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -798,15 +798,9 @@ class _PipelineStepCardState extends State<_PipelineStepCard> {
               isDense: true,
             ),
             selectedItemBuilder: (context) => widget.plugins
-                .map(
-                  (p) => Text(
-                    p.id,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                )
+                .map((p) => Text(p.id, overflow: TextOverflow.ellipsis))
                 .toList(),
           ),
-
         ],
       ),
     );

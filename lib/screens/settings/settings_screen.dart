@@ -12,7 +12,9 @@ import '../../providers/accent_seed_provider.dart';
 import '../../providers/api_client_provider.dart';
 import '../../providers/config_provider.dart';
 import '../../providers/connection_provider.dart' hide ConnectionState;
+import '../../providers/haptic_feedback_provider.dart';
 import '../../providers/theme_provider.dart';
+import '../../utils/haptic_feedback.dart' show feedBack;
 
 /// Settings screen with proxy mode, log level, admin password, default tab,
 /// and theme toggle sections.
@@ -119,6 +121,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               subtitle:
                   'Choose the seed color used to generate the Material 3 theme.',
               child: const _AccentPicker(),
+            ),
+            const SizedBox(height: 16),
+            // Haptic Feedback section (local preference — not synced with server)
+            _SettingsSection(
+              title: 'Haptic Feedback',
+              subtitle:
+                  'Triggers a light vibration on common actions (swipe-to-delete, '
+                  'save buttons, successful operations). Make sure vibration is '
+                  'enabled in your device system settings.',
+              child: const _HapticFeedbackToggle(),
             ),
             const SizedBox(height: 16),
             // Theme section (local preference — not synced with server)
@@ -1019,6 +1031,31 @@ class _AccentSwatch extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Haptic-feedback toggle — local preference stored in SharedPreferences via
+/// [hapticFeedbackProvider]; does not affect server config. When the user
+/// flips the switch ON, a single confirmation pulse fires so they can feel
+/// the feedback they're enabling.
+class _HapticFeedbackToggle extends ConsumerWidget {
+  const _HapticFeedbackToggle();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final enabled = ref.watch(hapticFeedbackProvider);
+    return SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      value: enabled,
+      title: const Text('Enable haptic feedback'),
+      secondary: const Icon(Icons.vibration_outlined),
+      onChanged: (v) async {
+        await ref.read(hapticFeedbackProvider.notifier).setEnabled(v);
+        // Confirm the new setting with a single pulse so the user can
+        // immediately feel that haptics are now active.
+        if (v) feedBack();
+      },
     );
   }
 }

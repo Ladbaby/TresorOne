@@ -14,6 +14,7 @@ import '../../models/downstream.dart';
 import '../../providers/api_client_provider.dart';
 import '../../providers/downstream_provider.dart';
 import '../../services/downstream_service.dart';
+import '../../utils/haptic_feedback.dart';
 
 /// Phase 2 — Downstream Create/Edit screen with tabbed sections.
 ///
@@ -344,8 +345,7 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
                 onPressed: _isFetchingModels
                     ? null
                     : () => setState(
-                        () => _showManualModelEntry =
-                            !_showManualModelEntry,
+                        () => _showManualModelEntry = !_showManualModelEntry,
                       ),
                 icon: Icon(
                   _showManualModelEntry
@@ -630,6 +630,7 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
       }
 
       if (mounted) {
+        feedBack();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(

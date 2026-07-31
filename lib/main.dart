@@ -7,6 +7,7 @@ import 'package:window_manager/window_manager.dart';
 import 'app.dart';
 import 'providers/accent_seed_provider.dart';
 import 'providers/connection_provider.dart';
+import 'providers/haptic_feedback_provider.dart';
 import 'providers/local_mode_provider.dart';
 import 'providers/remote_connection_history_provider.dart';
 import 'providers/theme_provider.dart';
@@ -57,6 +58,9 @@ class AppInitializer extends ConsumerWidget {
 
       // Load persisted accent seed
       await ref.read(accentSeedProvider.notifier).loadPersisted();
+
+      // Load persisted haptic-feedback preference
+      await ref.read(hapticFeedbackProvider.notifier).loadPersisted();
 
       // Load known remotes
       ref.read(remoteConnectionHistoryProvider.notifier).load();

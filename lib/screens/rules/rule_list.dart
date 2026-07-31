@@ -8,6 +8,7 @@ import '../../models/rule.dart';
 import '../../providers/downstream_provider.dart';
 import '../../providers/plugin_provider.dart';
 import '../../providers/rule_provider.dart';
+import '../../utils/haptic_feedback.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/error_snackbar.dart';
@@ -149,7 +150,10 @@ class _RuleListScreenState extends ConsumerState<RuleListScreen> {
       ),
       floatingActionButton: FloatingActionButton(
         heroTag: 'rule_fab',
-        onPressed: () => context.push('/rules/new'),
+        onPressed: () {
+          feedBack();
+          context.push('/rules/new');
+        },
         tooltip: 'Add rule',
         child: const Icon(Icons.add),
       ),
@@ -262,8 +266,8 @@ class _RulesBody extends ConsumerWidget {
                           rule.matchDownstreams.isEmpty
                               ? 'All'
                               : rule.matchDownstreams
-                                  .map((id) => idToName[id] ?? id)
-                                  .join(', '),
+                                    .map((id) => idToName[id] ?? id)
+                                    .join(', '),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -327,6 +331,7 @@ class _RulesBody extends ConsumerWidget {
     try {
       await container.read(rulesProvider.notifier).delete(rule.id);
       if (context.mounted) {
+        feedBack();
         ScaffoldMessenger.of(context).showMaterialBanner(
           MaterialBanner(
             content: Text('"${rule.name}" deleted'),
@@ -361,8 +366,11 @@ class _RuleCard extends StatelessWidget {
   final ThemeData theme;
   final Map<String, String> idToName;
 
-  const _RuleCard(
-      {required this.rule, required this.theme, required this.idToName});
+  const _RuleCard({
+    required this.rule,
+    required this.theme,
+    required this.idToName,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -460,8 +468,8 @@ class _RuleCard extends StatelessWidget {
                       rule.matchDownstreams.isEmpty
                           ? 'All downstreams'
                           : rule.matchDownstreams
-                              .map((id) => idToName[id] ?? id)
-                              .join(', '),
+                                .map((id) => idToName[id] ?? id)
+                                .join(', '),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurface.withValues(
                           alpha: 0.7,
@@ -536,6 +544,7 @@ class _RuleCard extends StatelessWidget {
     try {
       await container.read(rulesProvider.notifier).delete(rule.id);
       if (context.mounted) {
+        feedBack();
         ScaffoldMessenger.of(context).showMaterialBanner(
           MaterialBanner(
             content: Text('"${rule.name}" deleted'),
