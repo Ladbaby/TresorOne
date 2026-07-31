@@ -12,12 +12,10 @@ import '../../providers/accent_seed_provider.dart';
 import '../../providers/api_client_provider.dart';
 import '../../providers/config_provider.dart';
 import '../../providers/connection_provider.dart' hide ConnectionState;
-import '../../providers/icon_provider.dart';
 import '../../providers/theme_provider.dart';
-import '../../widgets/connection_indicator.dart';
 
 /// Settings screen with proxy mode, log level, admin password, default tab,
-/// server info, and theme toggle sections.
+/// and theme toggle sections.
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
@@ -47,14 +45,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const SizedBox(height: 16),
-            // Connection indicator
-            Padding(
-              padding: const EdgeInsets.only(bottom: 24),
-              child: ConnectionIndicator(
-                host: connection.config.baseUrl,
-                isConnected: connection.isConnected,
-              ),
-            ),
             // Proxy Mode section
             _SettingsSection(
               title: 'Proxy Mode',
@@ -103,24 +93,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             _SettingsSection(
               title: 'Default Tab (local preference)',
               child: const _DefaultTabDropdown(),
-            ),
-            const SizedBox(height: 16),
-            const SizedBox(height: 16),
-            // Icon Index section — exposes the daemon's CDN icon catalog
-            // status and lets the user force a refresh after adding a
-            // brand-new model id that the cached index doesn't know yet.
-            _SettingsSection(
-              title: 'Model Icons',
-              subtitle:
-                  'CDN-backed icons for model IDs. Local fallback is used '
-                  'while offline or when the daemon is unreachable.',
-              child: const _IconIndexPanel(),
-            ),
-            const SizedBox(height: 16),
-            // Server Info section
-            _SettingsSection(
-              title: 'Server Info',
-              child: _ServerInfo(configAsync: configAsync),
             ),
             const SizedBox(height: 16),
             // Accent Color section (local preference — not synced with server)
@@ -396,8 +368,7 @@ class _ProxyApiKeysFieldState extends ConsumerState<_ProxyApiKeysField> {
           duration: Duration(seconds: 2),
         ),
       );
-      // Refresh the parent runtime config so the Server Info section
-      // (and any other consumers) see the new state.
+      // Refresh the parent runtime config so any consumers see the new state.
       await ref.read(runtimeConfigNotifierProvider.notifier).refresh();
     } catch (e) {
       if (!mounted) return;
@@ -775,201 +746,6 @@ class _DefaultTabDropdownState extends State<_DefaultTabDropdown> {
           }
         },
       ),
-    );
-  }
-}
-
-/// Server info — read-only display of runtime config and connection details.
-class _ServerInfo extends ConsumerWidget {
-  final AsyncValue<RuntimeConfig> configAsync;
-
-  const _ServerInfo({required this.configAsync});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final connection = ref.watch(connectionNotifierProvider);
-
-    if (!connection.isConnected) {
-      return Text(
-        'Not connected',
-        style: Theme.of(
-          context,
-        ).textTheme.bodyMedium?.copyWith(color: Colors.grey),
-      );
-    }
-
-    return configAsync.when(
-      loading: () => const CircularProgressIndicator(),
-      error: (e, _) => Text(
-        'Error loading config: $e',
-        style: Theme.of(
-          context,
-        ).textTheme.bodyMedium?.copyWith(color: Colors.red),
-      ),
-      data: (config) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _InfoRow(
-              label: 'Proxy Mode',
-              value: config.proxyMode.toUpperCase(),
-            ),
-            const SizedBox(height: 4),
-            _InfoRow(
-              label: 'Log Level',
-              value: (config.logLevel ?? 'info').toUpperCase(),
-            ),
-            const SizedBox(height: 4),
-            _InfoRow(
-              label: 'Auth Enabled',
-              value: config.adminPasswordSet ? 'Yes' : 'No',
-            ),
-            const SizedBox(height: 4),
-            _InfoRow(
-              label: 'Capture Payloads',
-              value: config.capturePayloads ? 'Yes' : 'No',
-            ),
-            const SizedBox(height: 4),
-            _InfoRow(label: 'Connection', value: connection.config.baseUrl),
-          ],
-        );
-      },
-    );
-  }
-}
-
-/// Icon index status + manual refresh. Lets the user surface the
-/// daemon's CDN icon catalog state without opening DevTools. A failed
-/// refresh is rendered inline (no dialog spam).
-class _IconIndexPanel extends ConsumerStatefulWidget {
-  const _IconIndexPanel();
-
-  @override
-  ConsumerState<_IconIndexPanel> createState() => _IconIndexPanelState();
-}
-
-class _IconIndexPanelState extends ConsumerState<_IconIndexPanel> {
-  bool _isRefreshing = false;
-  String? _toast;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final status = ref.watch(iconIndexInfoProvider);
-    final connection = ref.watch(connectionNotifierProvider);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (!connection.isConnected)
-          Text(
-            'Not connected',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-              fontStyle: FontStyle.italic,
-            ),
-          )
-        else if (status.ready) ...[
-          _InfoRow(label: 'Catalog version', value: status.version),
-          const SizedBox(height: 4),
-          _InfoRow(label: 'Slugs', value: status.slugCount.toString()),
-          if (status.lastError != null) ...[
-            const SizedBox(height: 4),
-            Text(
-              'Last error: ${status.lastError}',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.error,
-              ),
-            ),
-          ],
-        ] else
-          Text(
-            'Index not populated yet. Click Refresh to fetch the catalog.',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-              fontStyle: FontStyle.italic,
-            ),
-          ),
-        const SizedBox(height: 12),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            FilledButton.tonalIcon(
-              icon: _isRefreshing
-                  ? const SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.refresh, size: 16),
-              label: Text(_isRefreshing ? 'Refreshing…' : 'Refresh icons'),
-              onPressed: (connection.isConnected || _isRefreshing)
-                  ? () => _refresh()
-                  : null,
-            ),
-          ],
-        ),
-        if (_toast != null) ...[
-          const SizedBox(height: 8),
-          Text(
-            _toast!,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-
-  Future<void> _refresh() async {
-    setState(() {
-      _isRefreshing = true;
-      _toast = null;
-    });
-    try {
-      await ref.read(iconIndexInfoProvider.notifier).refresh();
-      final status = ref.read(iconIndexInfoProvider);
-      if (!mounted) return;
-      setState(() {
-        _toast = status.ready
-            ? 'Refreshed: ${status.slugCount} slugs available.'
-            : 'Refresh finished but the index is empty.';
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _toast = 'Refresh failed: $e');
-    } finally {
-      if (mounted) setState(() => _isRefreshing = false);
-    }
-  }
-}
-
-/// Single row of label-value pair for info display.
-class _InfoRow extends StatelessWidget {
-  final String label;
-  final String value;
-
-  const _InfoRow({required this.label, required this.value});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 100,
-          child: Text(
-            label,
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.bold),
-          ),
-        ),
-        Expanded(
-          child: Text(value, style: Theme.of(context).textTheme.bodyMedium),
-        ),
-      ],
     );
   }
 }

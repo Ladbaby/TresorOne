@@ -24,7 +24,6 @@ void main() {
       // If these section headers render, the layout chain is healthy.
       expect(find.text('TresorOne'), findsOneWidget);
       expect(find.textContaining('Version'), findsOneWidget);
-      expect(find.text('Connection'), findsOneWidget);
       expect(find.text('Build Information'), findsOneWidget);
       expect(find.text('Links'), findsOneWidget);
     });

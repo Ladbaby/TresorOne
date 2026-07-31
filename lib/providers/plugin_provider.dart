@@ -31,7 +31,9 @@ class Plugins extends _$Plugins {
 
     try {
       final list = await service.list();
-      state = AsyncValue.data(list);
+      final sorted = List<Plugin>.from(list)
+        ..sort((a, b) => a.id.compareTo(b.id));
+      state = AsyncValue.data(sorted);
     } catch (e, st) {
       state = AsyncValue.error(e, st);
     }

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/theme.dart';
 import '../../models/plugin.dart';
 import '../../models/rule.dart';
+import '../../providers/downstream_provider.dart';
 import '../../providers/plugin_provider.dart';
 import '../../providers/rule_provider.dart';
 import '../../widgets/confirm_dialog.dart';
@@ -157,14 +158,24 @@ class _RuleListScreenState extends ConsumerState<RuleListScreen> {
 }
 
 /// Rules list — DataTable on wide screens, card list on narrow.
-class _RulesBody extends StatelessWidget {
+class _RulesBody extends ConsumerWidget {
   final List<Rule> rules;
   final ThemeData theme;
 
   const _RulesBody({required this.rules, required this.theme});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final downstreamsAsync = ref.watch(downstreamsProvider);
+    final idToName = downstreamsAsync.when(
+      data: (ds) {
+        final map = <String, String>{};
+        for (final d in ds) map[d.id] = d.name;
+        return map;
+      },
+      loading: () => <String, String>{},
+      error: (_, __) => <String, String>{},
+    );
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth < 600) {
@@ -173,7 +184,7 @@ class _RulesBody extends StatelessWidget {
                 .map(
                   (r) => Padding(
                     padding: const EdgeInsets.only(bottom: 12),
-                    child: _RuleCard(rule: r, theme: theme),
+                    child: _RuleCard(rule: r, theme: theme, idToName: idToName),
                   ),
                 )
                 .toList(),
@@ -250,7 +261,9 @@ class _RulesBody extends StatelessWidget {
                         child: Text(
                           rule.matchDownstreams.isEmpty
                               ? 'All'
-                              : rule.matchDownstreams.join(', '),
+                              : rule.matchDownstreams
+                                  .map((id) => idToName[id] ?? id)
+                                  .join(', '),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -346,8 +359,10 @@ class _RulesBody extends StatelessWidget {
 class _RuleCard extends StatelessWidget {
   final Rule rule;
   final ThemeData theme;
+  final Map<String, String> idToName;
 
-  const _RuleCard({required this.rule, required this.theme});
+  const _RuleCard(
+      {required this.rule, required this.theme, required this.idToName});
 
   @override
   Widget build(BuildContext context) {
@@ -444,7 +459,9 @@ class _RuleCard extends StatelessWidget {
                     child: Text(
                       rule.matchDownstreams.isEmpty
                           ? 'All downstreams'
-                          : rule.matchDownstreams.join(', '),
+                          : rule.matchDownstreams
+                              .map((id) => idToName[id] ?? id)
+                              .join(', '),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurface.withValues(
                           alpha: 0.7,

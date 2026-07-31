@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme.dart';
+import '../../models/downstream.dart';
 import '../../models/plugin.dart';
 import '../../models/rule.dart';
 import '../../providers/downstream_provider.dart';
@@ -12,6 +13,7 @@ import '../../providers/plugin_provider.dart';
 import '../../providers/rule_provider.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/help_icon.dart';
+import '../../widgets/api_format_icons.dart';
 import '../../widgets/section_header.dart';
 
 /// Phase 4 — Rule Create/Edit screen.
@@ -59,18 +61,18 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
   final _selectedFormats = <String>{};
   final _selectedDownstreamFormats = <String>{};
   final _selectedDownstreams = <String>{};
+  Map<String, String>? _downstreamIdToName;
+  Map<String, String>? _downstreamNameToId;
 
   /// Pipeline steps
   late final List<PipelineStep> _steps;
 
-  // Common format options
-  static const _formatOptions = [
-    'openai',
-    'anthropic',
-    'openai_responses',
-    'gemini',
-    'ollama',
-    'lmstudio',
+  // API format options — display label paired with wire id (matches Downstream form)
+  static const _formatOptions = <_FormatOption>[
+    _FormatOption('openai', 'OpenAI'),
+    _FormatOption('openai_responses', 'OpenAI Responses'),
+    _FormatOption('anthropic', 'Anthropic'),
+    _FormatOption('gemini', 'Google Gemini'),
   ];
 
   @override
@@ -88,6 +90,7 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
         r.pipelineConfig,
       ).map((s) => s.copy()).toList();
     } else {
+      _pathController.text = '*';
       _steps = [PipelineStep()];
     }
   }
@@ -108,14 +111,6 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(isNew ? 'New Rule' : 'Edit Rule'),
-        actions: [
-          if (!_isLoading)
-            TextButton(
-              onPressed: _save,
-              style: TextButton.styleFrom(foregroundColor: context.accent),
-              child: const Text('Save'),
-            ),
-        ],
       ),
       body: formDataAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -126,10 +121,16 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
         ),
         data: (data) {
           final plugins = data['plugins'] as List<Plugin>;
-          final downstreams = data['downstreams'] as List<dynamic>;
+          final downstreams = data['downstreams'] as List<Downstream>;
           final downstreamNames = downstreams
-              .map<String>((d) => d.id.toString())
+              .map<String>((d) => d.name)
               .toList();
+          _downstreamIdToName = <String, String>{};
+          _downstreamNameToId = <String, String>{};
+          for (final d in downstreams) {
+            _downstreamIdToName![d.id] = d.name;
+            _downstreamNameToId![d.name] = d.id;
+          }
 
           return _buildForm(context, _formKey, isNew, plugins, downstreamNames);
         },
@@ -144,6 +145,9 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
     List<Plugin> plugins,
     List<String> downstreamNames,
   ) {
+    final displayDownstreams = _selectedDownstreams
+        .map((id) => _downstreamIdToName![id] ?? id)
+        .toSet();
     return Form(
       key: formKey,
       child: SingleChildScrollView(
@@ -211,7 +215,7 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
                 labelText: 'Pattern Model',
                 border: const OutlineInputBorder(),
                 prefixIcon: const Icon(Icons.model_training_outlined),
-                hintText: 'Optional, e.g. gpt-4o*',
+                hintText: '(Optional) e.g. gpt-4o*',
                 suffixIcon: Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: HelpIcon(
@@ -233,7 +237,7 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
                   'this format. Leave empty to match any.',
             ),
             const SizedBox(height: 8),
-            _MultiSelectChips(
+            _FormatChips(
               options: _formatOptions,
               selected: _selectedFormats,
               onToggle: (option) {
@@ -257,7 +261,7 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
                   'format. Leave empty to match any.',
             ),
             const SizedBox(height: 8),
-            _MultiSelectChips(
+            _FormatChips(
               options: _formatOptions,
               selected: _selectedDownstreamFormats,
               onToggle: (option) {
@@ -283,13 +287,14 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
             const SizedBox(height: 8),
             _MultiSelectChips(
               options: downstreamNames,
-              selected: _selectedDownstreams,
+              selected: displayDownstreams,
               onToggle: (option) {
+                final id = _downstreamNameToId![option] ?? option;
                 setState(() {
-                  if (_selectedDownstreams.contains(option)) {
-                    _selectedDownstreams.remove(option);
+                  if (_selectedDownstreams.contains(id)) {
+                    _selectedDownstreams.remove(id);
                   } else {
-                    _selectedDownstreams.add(option);
+                    _selectedDownstreams.add(id);
                   }
                 });
               },
@@ -300,7 +305,7 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
             SectionHeader(
               title: 'Pipeline Configuration',
               subtitle:
-                  'Define the processing pipeline. Each step uses a plugin with optional JSON config.',
+                  'Define the processing pipeline. Each step uses a plugin.',
               tooltip:
                   'Ordered list of plugins that transform the '
                   'request/response. Order matters.',
@@ -510,6 +515,68 @@ class _MultiSelectChips extends StatelessWidget {
   }
 }
 
+/// Pairs a wire-format id with its display label.
+class _FormatOption {
+  final String id;
+  final String label;
+  const _FormatOption(this.id, this.label);
+}
+
+/// Format selection chips with vendor icons (matches Downstream API tab style).
+class _FormatChips extends StatelessWidget {
+  final List<_FormatOption> options;
+  final Set<String> selected;
+  final void Function(String) onToggle;
+
+  const _FormatChips({
+    required this.options,
+    required this.selected,
+    required this.onToggle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (options.isEmpty) {
+      return Text(
+        'No options available',
+        style: Theme.of(
+          context,
+        ).textTheme.bodySmall?.copyWith(color: Colors.grey),
+      );
+    }
+
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: options.map((option) {
+        final format = option.id;
+        final isSelected = selected.contains(format);
+        return FilterChip(
+          key: ValueKey('$format-$isSelected'),
+          showCheckmark: false,
+          avatar: ApiFormatIcons(formats: [format], size: 18, spacing: 0),
+          label: Text(option.label),
+          labelStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: isSelected
+                ? Colors.white
+                : Theme.of(context).colorScheme.onSurface,
+            fontWeight: FontWeight.w600,
+          ),
+          selected: isSelected,
+          selectedColor: context.accent,
+          backgroundColor: Theme.of(context).colorScheme.surface,
+          side: BorderSide(
+            color: isSelected
+                ? context.accent
+                : Theme.of(context).colorScheme.outline,
+          ),
+          onSelected: (v) => onToggle(format),
+        );
+      }).toList(),
+    );
+  }
+}
+
 /// Pipeline configuration editor with add/remove steps.
 class _PipelineConfigEditor extends StatefulWidget {
   final List<PipelineStep> steps;
@@ -622,13 +689,11 @@ class _PipelineStepCard extends StatefulWidget {
 
 class _PipelineStepCardState extends State<_PipelineStepCard> {
   late String? _pluginId;
-  final _jsonController = TextEditingController();
 
   @override
   void initState() {
     super.initState();
     _pluginId = widget.step.pluginId;
-    _jsonController.text = widget.step.jsonConfig;
   }
 
   @override
@@ -637,20 +702,16 @@ class _PipelineStepCardState extends State<_PipelineStepCard> {
     if (oldWidget.step.pluginId != widget.step.pluginId) {
       _pluginId = widget.step.pluginId;
     }
-    if (oldWidget.step.jsonConfig != widget.step.jsonConfig) {
-      _jsonController.text = widget.step.jsonConfig;
-    }
   }
 
   @override
   void dispose() {
-    _jsonController.dispose();
     super.dispose();
   }
 
   void _notifyChanged() {
     widget.onChanged(
-      PipelineStep(pluginId: _pluginId, jsonConfig: _jsonController.text),
+      PipelineStep(pluginId: _pluginId, jsonConfig: widget.step.jsonConfig),
     );
   }
 
@@ -716,12 +777,14 @@ class _PipelineStepCardState extends State<_PipelineStepCard> {
             initialValue: _pluginId,
             hint: const Text('Select a plugin'),
             isDense: true,
+            isExpanded: true,
             items: widget.plugins.map((p) {
               return DropdownMenuItem(
                 value: p.id,
                 child: Text(
-                  p.description.isEmpty ? p.id : p.description,
+                  p.id,
                   style: Theme.of(context).textTheme.bodyMedium,
+                  overflow: TextOverflow.ellipsis,
                 ),
               );
             }).toList(),
@@ -731,27 +794,19 @@ class _PipelineStepCardState extends State<_PipelineStepCard> {
             },
             decoration: const InputDecoration(
               prefixIcon: Icon(Icons.extension, size: 20),
-              labelText: 'Plugin',
               border: OutlineInputBorder(),
               isDense: true,
             ),
+            selectedItemBuilder: (context) => widget.plugins
+                .map(
+                  (p) => Text(
+                    p.id,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                )
+                .toList(),
           ),
-          const SizedBox(height: 12),
 
-          // JSON config
-          TextFormField(
-            controller: _jsonController,
-            maxLines: 3,
-            decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.code, size: 20),
-              labelText: 'Config (JSON)',
-              border: OutlineInputBorder(),
-              hintText: '{}',
-              isDense: true,
-            ),
-            style: const TextStyle(fontFamily: 'Consolas'),
-            onFieldSubmitted: (_) => _notifyChanged(),
-          ),
         ],
       ),
     );

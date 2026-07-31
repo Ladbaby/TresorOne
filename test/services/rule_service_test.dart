@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tresor_one/models/rule.dart';
 import 'package:tresor_one/services/rule_service.dart';
 import 'package:tresor_one/core/http_client.dart';
 import 'package:http/http.dart' as http;
@@ -40,6 +43,56 @@ void main() {
       expect(result.first.id, 'r-1');
       expect(result.first.isEnabled, true);
     });
+  });
+
+  group('RuleService.create', () {
+    test(
+      'omits created_at from POST payload so Go RFC3339 parser is not triggered',
+      () async {
+        String? capturedBody;
+        when(
+          () => mockClient.post(
+            any(),
+            headers: any(named: 'headers'),
+            body: any(named: 'body'),
+          ),
+        ).thenAnswer((invocation) async {
+          capturedBody = invocation.namedArguments[#body] as String?;
+          return http.Response(
+            '{"id":"r-new","name":"Chat Rule","pattern_path":"/v1/chat","pattern_model":null,"match_format":[],"match_downstream_format":[],"match_downstreams":[],"pipeline_config":"[]","is_enabled":true,"created_at":"2026-07-31T09:00:19.551677Z"}',
+            200,
+          );
+        });
+
+        final rule = Rule(
+          id: '',
+          name: 'Chat Rule',
+          patternPath: '/v1/chat',
+          matchFormat: const [],
+          matchDownstreamFormat: const [],
+          matchDownstreams: const [],
+          pipelineConfig: '[]',
+          isEnabled: true,
+          // Local-time DateTime: without the fix this would serialize as
+          // "2026-07-31T09:00:19.551677" and break Go's RFC3339 parser.
+          createdAt: DateTime(2026, 7, 31, 9, 0, 19, 551, 677),
+        );
+
+        final result = await service.create(rule);
+
+        expect(result.id, 'r-new');
+        expect(capturedBody, isNotNull);
+        final decoded = jsonDecode(capturedBody!) as Map<String, dynamic>;
+        expect(
+          decoded.containsKey('created_at'),
+          isFalse,
+          reason:
+              'created_at must be omitted from the POST payload because the '
+              'Go server cannot parse Dart local-time ISO8601 strings. '
+              'The server assigns created_at server-side.',
+        );
+      },
+    );
   });
 
   group('RuleService.setEnabled', () {

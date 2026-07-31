@@ -29,9 +29,21 @@ class RuleService {
   }
 
   Future<Rule> create(Rule rule) async {
+    // Don't include `created_at`: the server assigns it server-side, and
+    // Dart's `toIso8601String()` produces a local-time string the Go
+    // server's strict time parser can't always handle.
     final response = await _client.post(
       Constants.apiRules,
-      body: rule.toJson(),
+      body: {
+        'name': rule.name,
+        'pattern_path': rule.patternPath,
+        if (rule.patternModel != null) 'pattern_model': rule.patternModel,
+        'match_format': rule.matchFormat,
+        'match_downstream_format': rule.matchDownstreamFormat,
+        'match_downstreams': rule.matchDownstreams,
+        'pipeline_config': rule.pipelineConfig,
+        'is_enabled': rule.isEnabled,
+      },
     );
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final json = jsonDecode(response.body) as Map<String, dynamic>;

@@ -38,7 +38,44 @@ class Alias {
     required this.createdAt,
   });
 
-  factory Alias.fromJson(Map<String, dynamic> json) => _$AliasFromJson(json);
+  /// Defensive JSON decoder. The generated [_$AliasFromJson] is strict:
+  /// it crashes on date strings the platform can't parse
+  /// (e.g. RFC3339 with a non-`Z` timezone offset or no offset at all).
+  /// This wrapper:
+  ///   - drops null array elements from `api_formats` instead of crashing
+  ///   - parses `created_at` with [DateTime.tryParse] and falls back to
+  ///     [DateTime.now] when the server's timestamp is malformed
+  ///   - falls back to empty lists when the fields are missing entirely
+  factory Alias.fromJson(Map<String, dynamic> json) {
+    final apiFormatsRaw = json['api_formats'] as List<dynamic>?;
+    final apiFormats =
+        apiFormatsRaw?.whereType<String>().toList(growable: false) ??
+        const <String>[];
+    final createdAtRaw = json['created_at'];
+    final createdAt = createdAtRaw is String
+        ? (DateTime.tryParse(createdAtRaw) ?? DateTime.now())
+        : DateTime.now();
+    return Alias(
+      id: (json['id'] as String?) ?? '',
+      inputModelId: (json['input_model_id'] as String?) ?? '',
+      downstreamId: (json['downstream_id'] as String?) ?? '',
+      downstreamName: json['downstream_name'] as String?,
+      outputModelId: (json['output_model_id'] as String?) ?? '',
+      apiFormats: apiFormats,
+      isActive: (json['is_active'] as bool?) ?? false,
+      isRegex: (json['is_regex'] as bool?) ?? false,
+      groupOrder: (json['group_order'] as num?)?.toInt() ?? 0,
+      createdAt: createdAt,
+    );
+  }
+
+  /// Reference to the generated strict decoder so it isn't flagged as
+  /// unused. We use the lenient [Alias.fromJson] above by default;
+  /// the generated helper stays available for callers that want the
+  /// strict behavior.
+  // ignore: unused_element
+  static Alias _strictDecoder(Map<String, dynamic> json) =>
+      _$AliasFromJson(json);
 
   Map<String, dynamic> toJson() => _$AliasToJson(this);
 
@@ -103,7 +140,28 @@ class AliasGroup {
     required this.options,
   });
 
-  factory AliasGroup.fromJson(Map<String, dynamic> json) =>
+  /// Defensive JSON decoder. Handles null [options] arrays and null
+  /// elements gracefully. Uses the lenient [Alias.fromJson] for each option.
+  factory AliasGroup.fromJson(Map<String, dynamic> json) {
+    final optionsRaw = json['options'] as List<dynamic>?;
+    final options = optionsRaw
+            ?.whereType<Map<String, dynamic>>()
+            .map((e) => Alias.fromJson(e))
+            .toList()
+        ?? const <Alias>[];
+    return AliasGroup(
+      inputModelId: (json['input_model_id'] as String?) ?? '',
+      activeId: json['active_id'] as String?,
+      options: options,
+    );
+  }
+
+  /// Reference to the generated strict decoder so it isn't flagged as
+  /// unused. We use the lenient [AliasGroup.fromJson] above by default;
+  /// the generated helper stays available for callers that want the
+  /// strict behavior.
+  // ignore: unused_element
+  static AliasGroup _strictDecoder(Map<String, dynamic> json) =>
       _$AliasGroupFromJson(json);
 
   Map<String, dynamic> toJson() => _$AliasGroupToJson(this);
