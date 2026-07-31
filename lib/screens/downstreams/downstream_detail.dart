@@ -6,6 +6,7 @@ import '../../core/constants.dart';
 import '../../core/theme.dart';
 import '../../models/downstream.dart';
 import '../../providers/downstream_provider.dart';
+import '../../utils/haptic_feedback.dart';
 import '../../widgets/api_format_icons.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/error_snackbar.dart';
@@ -187,7 +188,8 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
           const SizedBox(height: 20),
           _SectionLabel(
             label: 'API HOST',
-            tooltip: "Endpoint of the provider's API. Don't need to include '/v1' or '/v1beta' at tail.",
+            tooltip:
+                "Endpoint of the provider's API. Don't need to include '/v1' or '/v1beta' at tail.",
           ),
           const SizedBox(height: 8),
           _buildHostField(ds),
@@ -592,10 +594,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
             ),
             const SizedBox(width: 8),
             OutlinedButton.icon(
-              icon: Icon(
-                _showAddModelRow ? Icons.close : Icons.add,
-                size: 14,
-              ),
+              icon: Icon(_showAddModelRow ? Icons.close : Icons.add, size: 14),
               label: Text(
                 _showAddModelRow ? 'Cancel' : 'Add Model',
                 style: const TextStyle(fontSize: 12),
@@ -677,9 +676,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                       )
                     : const Icon(Icons.add, size: 16),
                 label: const Text('Add'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: context.accent,
-                ),
+                style: FilledButton.styleFrom(backgroundColor: context.accent),
               ),
             ],
           ),
@@ -718,6 +715,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
       destructive: true,
     );
     if (!confirmed || !mounted) return;
+    feedBack();
     try {
       await ref
           .read(downstreamsProvider.notifier)

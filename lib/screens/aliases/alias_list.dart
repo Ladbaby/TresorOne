@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../providers/alias_provider.dart';
+import '../../utils/haptic_feedback.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/help_icon.dart';
 import 'alias_list_view.dart';
@@ -79,7 +80,10 @@ class _AliasListScreenState extends ConsumerState<AliasListScreen> {
       ),
       floatingActionButton: FloatingActionButton(
         heroTag: 'alias_fab',
-        onPressed: () => context.push('/aliases/new'),
+        onPressed: () {
+          feedBack();
+          context.push('/aliases/new');
+        },
         tooltip: 'Add alias group',
         child: const Icon(Icons.add),
       ),

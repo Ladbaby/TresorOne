@@ -7,6 +7,7 @@ import '../../models/alias.dart';
 import '../../models/downstream.dart';
 import '../../providers/alias_provider.dart';
 import '../../providers/downstream_provider.dart';
+import '../../utils/haptic_feedback.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/model_icon.dart';
 import '../../widgets/section_header.dart';
@@ -347,6 +348,7 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
       }
 
       if (mounted) {
+        feedBack();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -495,7 +497,7 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                           // previously shown here were redundant with the
                           // model icon on row 1 and replaced by the
                           // downstream's vendor icon for consistency).
-                          // The provider icon is softened 
+                          // The provider icon is softened
                           // so the primary model-id icon on row 1 stays
                           // visually dominant.
                           Row(
