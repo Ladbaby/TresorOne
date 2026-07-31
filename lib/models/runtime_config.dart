@@ -19,6 +19,8 @@ class RuntimeConfig {
   final String? logLevel;
   @JsonKey(name: 'capture_payloads')
   final bool capturePayloads;
+  @JsonKey(name: 'retry_on_empty')
+  final bool retryOnEmpty;
 
   const RuntimeConfig({
     required this.proxyMode,
@@ -27,6 +29,7 @@ class RuntimeConfig {
     this.defaultTab,
     this.logLevel,
     this.capturePayloads = false,
+    this.retryOnEmpty = false,
   });
 
   factory RuntimeConfig.fromJson(Map<String, dynamic> json) =>
@@ -41,6 +44,7 @@ class RuntimeConfig {
     String? defaultTab,
     String? logLevel,
     bool? capturePayloads,
+    bool? retryOnEmpty,
   }) {
     return RuntimeConfig(
       proxyMode: proxyMode ?? this.proxyMode,
@@ -49,6 +53,7 @@ class RuntimeConfig {
       defaultTab: defaultTab ?? this.defaultTab,
       logLevel: logLevel ?? this.logLevel,
       capturePayloads: capturePayloads ?? this.capturePayloads,
+      retryOnEmpty: retryOnEmpty ?? this.retryOnEmpty,
     );
   }
 }

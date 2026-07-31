@@ -28,7 +28,18 @@ class ModelIcon extends ConsumerWidget {
   /// Pixel size for both width and height. Defaults to 20.
   final double size;
 
-  const ModelIcon({required this.modelId, this.size = 20, super.key});
+  /// Opacity multiplier applied to the rendered icon (0.0–1.0).
+  /// Defaults to 1.0 (fully opaque). Use a smaller value to de-emphasize
+  /// secondary icons — e.g. the provider icon that sits next to a
+  /// primary model-id icon on alias option cards.
+  final double opacity;
+
+  const ModelIcon({
+    required this.modelId,
+    this.size = 20,
+    this.opacity = 1.0,
+    super.key,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -67,6 +78,9 @@ class ModelIcon extends ConsumerWidget {
       );
     }
 
+    // Wrap the painted icon (svg or fallback glyph) in an Opacity so
+    // callers can soften secondary icons — the white rounded container
+    // stays fully opaque so the icon backdrop remains readable.
     return Container(
       width: size + 4,
       height: size + 4,
@@ -75,7 +89,10 @@ class ModelIcon extends ConsumerWidget {
         borderRadius: BorderRadius.circular(4),
       ),
       alignment: Alignment.center,
-      child: SizedBox(width: size, height: size, child: content),
+      child: Opacity(
+        opacity: opacity.clamp(0.0, 1.0),
+        child: SizedBox(width: size, height: size, child: content),
+      ),
     );
   }
 }

@@ -111,11 +111,24 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
         _buildHeader(theme, isRegexGroup),
         const SizedBox(height: 4),
 
-        // Expandable options grid
+        // Expandable body: regex groups also show the announced-names
+        // editor above the options grid (matches the upstream web UI
+        // layout where the editor sits inside the group card).
         if (widget.isExpanded)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: _buildOptionsGrid(context),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (isRegexGroup)
+                  _AnnouncedNamesEditor(
+                    inputModelId: widget.group.inputModelId,
+                    names: widget.group.announcedNames,
+                  ),
+                if (isRegexGroup) const SizedBox(height: 12),
+                _buildOptionsGrid(context),
+              ],
+            ),
           ),
 
         // Spacing between groups
@@ -426,11 +439,14 @@ class _AliasOptionCard extends ConsumerWidget {
               // (was: model-icon + API-format-icons + provider-name.
               // API-format icons are redundant with the icon column on
               // row 1 and Tresor shows the provider's icon here.)
+              // The provider icon is softened so the
+              // primary model-id icon on row 1 stays visually dominant.
               Row(
                 children: [
                   ModelIcon(
                     modelId: alias.downstreamName ?? alias.downstreamId,
                     size: 16,
+                    opacity: 0.7,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
@@ -452,5 +468,348 @@ class _AliasOptionCard extends ConsumerWidget {
         ),
       ),
     );
+  }
+}
+
+/// Inline editor for the "(Optional) Announced names" field on a regex
+/// alias group.
+///
+/// Mirrors the Tresor web UI:
+/// - Header row with the label, a help tooltip, and a "+ Add Name" button.
+/// - Chip row with one pill per existing name; each chip has a `×` to
+///   remove it. The "+ Add Name" button hides when chips are present
+///   (matching the upstream behavior).
+/// - Inline text input row + Add + Cancel buttons, toggled by the
+///   "+ Add Name" button. Hides itself when the user finishes or
+///   cancels. Validation errors from the daemon are shown below the
+///   input row in red and the local state is rolled back to the
+///   pre-edit snapshot.
+///
+/// The widget owns optimistic local state: edits are applied to the
+/// displayed list immediately, and the server is asked to persist the
+/// change via the alias provider. A failure rolls back to the snapshot
+/// and surfaces the error via a [SnackBar].
+class _AnnouncedNamesEditor extends ConsumerStatefulWidget {
+  final String inputModelId;
+  final List<String> names;
+
+  const _AnnouncedNamesEditor({
+    required this.inputModelId,
+    required this.names,
+  });
+
+  @override
+  ConsumerState<_AnnouncedNamesEditor> createState() =>
+      _AnnouncedNamesEditorState();
+}
+
+class _AnnouncedNamesEditorState extends ConsumerState<_AnnouncedNamesEditor> {
+  late List<String> _names;
+  final _inputController = TextEditingController();
+  final _inputFocusNode = FocusNode();
+  bool _isAdding = false;
+  bool _isSaving = false;
+  String? _errorText;
+
+  @override
+  void initState() {
+    super.initState();
+    _names = List<String>.from(widget.names);
+  }
+
+  @override
+  void didUpdateWidget(covariant _AnnouncedNamesEditor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // When the cached alias groups are refreshed (e.g. after a successful
+    // save), the parent passes us the canonical list. If we're not in the
+    // middle of an edit, snap to the new value so the UI matches the
+    // server-side state.
+    if (!_isSaving && !_isAdding && !_listsEqual(_names, widget.names)) {
+      _names = List<String>.from(widget.names);
+    }
+  }
+
+  @override
+  void dispose() {
+    _inputController.dispose();
+    _inputFocusNode.dispose();
+    super.dispose();
+  }
+
+  bool _listsEqual(List<String> a, List<String> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  void _startAdding() {
+    setState(() {
+      _isAdding = true;
+      _errorText = null;
+      _inputController.clear();
+    });
+    // Request focus on the next frame so the input is fully mounted.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _inputFocusNode.requestFocus();
+    });
+  }
+
+  void _cancelAdding() {
+    setState(() {
+      _isAdding = false;
+      _errorText = null;
+      _inputController.clear();
+    });
+  }
+
+  Future<void> _commitAdd() async {
+    final raw = _inputController.text.trim();
+    if (raw.isEmpty) {
+      setState(() => _errorText = 'Name must not be empty');
+      return;
+    }
+    if (_names.contains(raw)) {
+      setState(() => _errorText = '"$raw" is already in the list');
+      return;
+    }
+    final snapshot = List<String>.from(_names);
+    final next = [..._names, raw];
+    setState(() {
+      _names = next;
+      _isAdding = false;
+      _inputController.clear();
+      _errorText = null;
+      _isSaving = true;
+    });
+    await _persist(snapshot, next);
+  }
+
+  Future<void> _remove(String name) async {
+    final snapshot = List<String>.from(_names);
+    final next = _names.where((n) => n != name).toList();
+    setState(() {
+      _names = next;
+      _isSaving = true;
+    });
+    await _persist(snapshot, next);
+  }
+
+  Future<void> _persist(List<String> snapshot, List<String> next) async {
+    try {
+      await ref
+          .read(aliasesProvider.notifier)
+          .updateAnnouncedNames(inputModelId: widget.inputModelId, names: next);
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+    } catch (e) {
+      if (!mounted) return;
+      // Roll back to the snapshot and surface the error.
+      setState(() {
+        _names = snapshot;
+        _isSaving = false;
+        _errorText = e.toString();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to update announced names: $e'),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final hasNames = _names.isNotEmpty;
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      decoration: BoxDecoration(
+        // Subtle blue tint to match the upstream web UI's
+        // .alias-announced-names background.
+        color: colorScheme.primary.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: colorScheme.primary.withValues(alpha: 0.18)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header row: label + tooltip + Add Name button.
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Row(
+                  children: [
+                    Text(
+                      '(Optional) Announced names',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Tooltip(
+                      message:
+                        'The regex pattern will not appear in LLM Apps\' "Fetch Available Models" results (i.e., /v1/models results). Instead, you can specify concrete model IDs here that will appear in available models. (e.g., regex pattern "claude-sonnet.*" is not discoverable, but its announced names "claude-sonnet-4-6" and "claude-sonnet-5" are discoverable.)  Each name must match the regex pattern above, and must not collide with existing downstream model IDs or other aliases.',
+                      preferBelow: false,
+                      waitDuration: const Duration(milliseconds: 300),
+                      child: Icon(
+                        Icons.help_outline,
+                        size: 16,
+                        color: colorScheme.onSurface.withValues(alpha: 0.55),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              // "+ Add Name" hides when chips are already present (matches
+              // the upstream web UI). Users keep removing via per-chip "×".
+              if (!hasNames)
+                TextButton.icon(
+                  onPressed: _isSaving ? null : _startAdding,
+                  icon: const Icon(Icons.add, size: 16),
+                  label: const Text('Add Name'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: context.accent,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+
+          // Chips row.
+          if (hasNames)
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: _names.map((name) => _Chip(name: name)).toList(),
+            ),
+
+          // Inline input row.
+          if (_isAdding) ...[
+            const SizedBox(height: 8),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _inputController,
+                    focusNode: _inputFocusNode,
+                    autofocus: true,
+                    enabled: !_isSaving,
+                    style: const TextStyle(fontFamily: 'Consolas'),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      hintText: 'Type an announced name',
+                      border: const OutlineInputBorder(),
+                      errorText: _errorText,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 10,
+                      ),
+                    ),
+                    onSubmitted: (_) => _commitAdd(),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(
+                  onPressed: _isSaving ? null : _commitAdd,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: context.accent,
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                  child: const Text('Add'),
+                ),
+                const SizedBox(width: 4),
+                TextButton(
+                  onPressed: _isSaving ? null : _cancelAdding,
+                  child: const Text('Cancel'),
+                ),
+              ],
+            ),
+          ] else if (_errorText != null && !hasNames) ...[
+            const SizedBox(height: 8),
+            Text(
+              _errorText!,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colorScheme.error,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Single chip in the announced-names editor. Tapping the `×` removes the
+/// name from the parent editor's local state and triggers a save.
+class _Chip extends ConsumerWidget {
+  final String name;
+
+  const _Chip({required this.name});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final editor = _findEditor(context);
+    final isSaving = editor?._isSaving ?? false;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: context.accent,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      padding: const EdgeInsets.fromLTRB(10, 4, 4, 4),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            name,
+            style: theme.textTheme.bodySmall?.copyWith(
+              fontFamily: 'Consolas',
+              fontWeight: FontWeight.w600,
+              color: Colors.white,
+            ),
+          ),
+          const SizedBox(width: 4),
+          InkWell(
+            borderRadius: BorderRadius.circular(999),
+            onTap: isSaving ? null : () => editor?._remove(name),
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: Icon(
+                Icons.close,
+                size: 14,
+                color: Colors.white.withValues(alpha: 0.95),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Walk up the widget tree to find the enclosing [_AnnouncedNamesEditor]
+  /// state. Avoids coupling the chip to its parent via prop drilling.
+  _AnnouncedNamesEditorState? _findEditor(BuildContext context) {
+    _AnnouncedNamesEditorState? found;
+    context.visitAncestorElements((element) {
+      if (element is StatefulElement &&
+          element.state is _AnnouncedNamesEditorState) {
+        found = element.state as _AnnouncedNamesEditorState;
+        return false;
+      }
+      return true;
+    });
+    return found;
   }
 }

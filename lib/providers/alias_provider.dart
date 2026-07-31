@@ -1,5 +1,4 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../models/alias.dart';
@@ -110,6 +109,46 @@ class Aliases extends _$Aliases {
         }).toList();
         state = AsyncValue.data(updated);
       }
+    } catch (e, st) {
+      state = AsyncValue.error(e, st);
+    }
+  }
+
+  /// Update only the announced names of a regex alias group.
+  ///
+  /// The daemon stores announced_names at the group level (every sibling
+  /// row carries the same value). We PUT the first option's id with the
+  /// new list; the server propagates the change to all siblings and
+  /// returns the updated option. We then refresh the cached groups so the
+  /// UI reflects the new announced_names immediately.
+  Future<void> updateAnnouncedNames({
+    required String inputModelId,
+    required List<String> names,
+  }) async {
+    final client = ref.read(apiClientProvider);
+    final service = AliasService(client);
+
+    try {
+      final current = state.value;
+      if (current == null) return;
+      final group = current.firstWhere(
+        (g) => g.inputModelId == inputModelId,
+        orElse: () => throw StateError(
+          'No alias group found for input_model_id "$inputModelId"',
+        ),
+      );
+      if (group.options.isEmpty) return;
+      final firstOption = group.options.first;
+
+      await service.updateAnnouncedNames(
+        optionId: firstOption.id,
+        inputModelId: group.inputModelId,
+        downstreamId: firstOption.downstreamId,
+        outputModelId: firstOption.outputModelId,
+        isRegex: group.options.any((o) => o.isRegex),
+        announcedNames: names,
+      );
+      await refresh();
     } catch (e, st) {
       state = AsyncValue.error(e, st);
     }

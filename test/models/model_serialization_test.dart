@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tresor_one/models/downstream.dart';
 import 'package:tresor_one/models/alias.dart';
@@ -68,6 +70,96 @@ void main() {
       };
       final alias = Alias.fromJson(json);
       expect(alias.apiFormats, isEmpty);
+    });
+
+    test('AliasGroup round-trips announced_names', () {
+      // Server returns a group with announced_names (the field is
+      // group-level in the upstream Tresor schema). After round-tripping
+      // through toJson/fromJson, the list must match exactly.
+      final original = AliasGroup(
+        inputModelId: 'claude-opus.*',
+        activeId: 'al-1',
+        options: [
+          Alias(
+            id: 'al-1',
+            inputModelId: 'claude-opus.*',
+            downstreamId: 'anthropic',
+            downstreamName: 'Anthropic',
+            outputModelId: 'claude-opus-4',
+            isActive: true,
+            isRegex: true,
+            groupOrder: 0,
+            createdAt: DateTime(2026, 1, 1),
+          ),
+        ],
+        announcedNames: const ['claude-opus-5', 'claude-opus-2026'],
+      );
+
+      // Full JSON round-trip: encode to a wire-format string, then
+      // decode it back. This is what the HTTP client does in
+      // production, so it exercises the lenient decoder's behavior
+      // against the JSON value types real clients see.
+      final wire = jsonEncode(original.toJson());
+      final decoded = jsonDecode(wire) as Map<String, dynamic>;
+
+      expect(
+        decoded['announced_names'],
+        equals(['claude-opus-5', 'claude-opus-2026']),
+      );
+
+      final copied = AliasGroup.fromJson(decoded);
+      expect(copied.inputModelId, original.inputModelId);
+      expect(copied.activeId, original.activeId);
+      expect(copied.options, hasLength(1));
+      expect(copied.options.first.id, 'al-1');
+      expect(copied.announcedNames, original.announcedNames);
+    });
+
+    test('AliasGroup defaults announced_names to empty list when missing', () {
+      // Pre-feature daemons (or non-regex groups) won't return the field.
+      // The deserializer must still succeed and treat the missing field
+      // as an empty list.
+      final json = {
+        'input_model_id': 'gpt-4',
+        'active_id': null,
+        'options': <Map<String, dynamic>>[],
+      };
+      final group = AliasGroup.fromJson(json);
+      expect(group.announcedNames, isEmpty);
+    });
+
+    test(
+      'AliasGroup copyWith clears announcedNames when empty list provided',
+      () {
+        final group = AliasGroup(
+          inputModelId: 'claude-opus.*',
+          options: const [],
+          announcedNames: const ['claude-opus-5'],
+        );
+        final cleared = group.copyWith(announcedNames: const []);
+        expect(cleared.announcedNames, isEmpty);
+      },
+    );
+
+    test('AliasGroup equality considers announcedNames', () {
+      final a = AliasGroup(
+        inputModelId: 'claude-opus.*',
+        options: const [],
+        announcedNames: const ['x'],
+      );
+      final b = AliasGroup(
+        inputModelId: 'claude-opus.*',
+        options: const [],
+        announcedNames: const ['x'],
+      );
+      final c = AliasGroup(
+        inputModelId: 'claude-opus.*',
+        options: const [],
+        announcedNames: const ['y'],
+      );
+      expect(a, equals(b));
+      expect(a, isNot(equals(c)));
+      expect(a.hashCode, equals(b.hashCode));
     });
 
     test('Rule serializes and deserializes correctly', () {
@@ -197,6 +289,7 @@ void main() {
         defaultTab: 'Aliases',
         logLevel: 'info',
         capturePayloads: true,
+        retryOnEmpty: true,
       );
 
       final json = original.toJson();
@@ -207,6 +300,7 @@ void main() {
       expect(copied.adminPasswordSet, original.adminPasswordSet);
       expect(copied.logLevel, original.logLevel);
       expect(copied.capturePayloads, true);
+      expect(copied.retryOnEmpty, true);
     });
 
     test('RuntimeConfig defaults capturePayloads to false when missing', () {
@@ -216,6 +310,15 @@ void main() {
       final json = {'proxy_mode': 'auto', 'admin_password_set': false};
       final cfg = RuntimeConfig.fromJson(json);
       expect(cfg.capturePayloads, false);
+    });
+
+    test('RuntimeConfig defaults retryOnEmpty to false when missing', () {
+      // Old daemons (pre-retry-on-empty) don't return retry_on_empty.
+      // The deserializer should still succeed and treat the missing
+      // field as off.
+      final json = {'proxy_mode': 'auto', 'admin_password_set': false};
+      final cfg = RuntimeConfig.fromJson(json);
+      expect(cfg.retryOnEmpty, false);
     });
 
     test('LogInspect deserializes the v0.6.0+ schema', () {

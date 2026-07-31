@@ -42,6 +42,11 @@ AliasGroup _$AliasGroupFromJson(Map<String, dynamic> json) => AliasGroup(
   options: (json['options'] as List<dynamic>)
       .map((e) => Alias.fromJson(e as Map<String, dynamic>))
       .toList(),
+  announcedNames:
+      (json['announced_names'] as List<dynamic>?)
+          ?.map((e) => e as String)
+          .toList() ??
+      [],
 );
 
 Map<String, dynamic> _$AliasGroupToJson(AliasGroup instance) =>
@@ -49,4 +54,5 @@ Map<String, dynamic> _$AliasGroupToJson(AliasGroup instance) =>
       'input_model_id': instance.inputModelId,
       'active_id': instance.activeId,
       'options': instance.options,
+      'announced_names': instance.announcedNames,
     };

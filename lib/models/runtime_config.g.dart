@@ -18,6 +18,7 @@ RuntimeConfig _$RuntimeConfigFromJson(Map<String, dynamic> json) =>
       defaultTab: json['default_tab'] as String?,
       logLevel: json['log_level'] as String?,
       capturePayloads: json['capture_payloads'] as bool? ?? false,
+      retryOnEmpty: json['retry_on_empty'] as bool? ?? false,
     );
 
 Map<String, dynamic> _$RuntimeConfigToJson(RuntimeConfig instance) =>
@@ -28,4 +29,5 @@ Map<String, dynamic> _$RuntimeConfigToJson(RuntimeConfig instance) =>
       'default_tab': instance.defaultTab,
       'log_level': instance.logLevel,
       'capture_payloads': instance.capturePayloads,
+      'retry_on_empty': instance.retryOnEmpty,
     };

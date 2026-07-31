@@ -24,6 +24,9 @@ LogEntry _$LogEntryFromJson(Map<String, dynamic> json) => LogEntry(
   error: json['error'] as String?,
   level: json['level'] as String?,
   message: json['message'] as String?,
+  usage: json['usage'] == null
+      ? null
+      : UsageBlock.fromJson(json['usage'] as Map<String, dynamic>),
 );
 
 Map<String, dynamic> _$LogEntryToJson(LogEntry instance) => <String, dynamic>{
@@ -42,4 +45,5 @@ Map<String, dynamic> _$LogEntryToJson(LogEntry instance) => <String, dynamic>{
   'error': instance.error,
   if (instance.level case final value?) 'level': value,
   if (instance.message case final value?) 'message': value,
+  if (instance.usage?.toJson() case final value?) 'usage': value,
 };

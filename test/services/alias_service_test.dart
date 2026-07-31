@@ -149,4 +149,123 @@ void main() {
       ).called(1);
     });
   });
+
+  group('AliasService.updateAnnouncedNames', () {
+    test(
+      'PUTs announced_names to the option id and parses the response',
+      () async {
+        // The daemon propagates an announced_names update from the PUT
+        // target to every sibling row in the group, so the client only
+        // sends the new list once at the group's first option id.
+        String? capturedBody;
+        String? capturedUrl;
+        when(
+          () => mockClient.put(
+            any(),
+            headers: any(named: 'headers'),
+            body: any(named: 'body'),
+          ),
+        ).thenAnswer((invocation) async {
+          capturedUrl = invocation.positionalArguments[0].toString();
+          capturedBody = invocation.namedArguments[#body] as String?;
+          return http.Response(
+            '{"id":"al-1","input_model_id":"claude-opus.*","downstream_id":"anthropic","downstream_name":"Anthropic","output_model_id":"claude-opus-4","is_active":true,"is_regex":true,"group_order":0,"created_at":"2026-07-31T09:00:19.551677Z"}',
+            200,
+          );
+        });
+
+        final updated = await service.updateAnnouncedNames(
+          optionId: 'al-1',
+          inputModelId: 'claude-opus.*',
+          downstreamId: 'anthropic',
+          outputModelId: 'claude-opus-4',
+          isRegex: true,
+          announcedNames: const ['claude-opus-5', 'claude-opus-2026'],
+        );
+
+        // The server returns the updated option; the announced_names
+        // field is group-level so it doesn't appear on the Alias row.
+        expect(updated.id, 'al-1');
+        expect(updated.isRegex, true);
+        expect(capturedUrl, endsWith('/api/aliases/al-1'));
+        expect(capturedBody, isNotNull);
+        final decoded = jsonDecode(capturedBody!) as Map<String, dynamic>;
+        expect(decoded['input_model_id'], 'claude-opus.*');
+        expect(decoded['downstream_id'], 'anthropic');
+        expect(decoded['output_model_id'], 'claude-opus-4');
+        expect(decoded['is_regex'], true);
+        expect(decoded['announced_names'], [
+          'claude-opus-5',
+          'claude-opus-2026',
+        ]);
+      },
+    );
+
+    test('sends an empty announced_names list to clear them', () async {
+      // The client must be able to clear the list to its empty state,
+      // so the wire payload sends an empty list (not a missing key).
+      String? capturedBody;
+      when(
+        () => mockClient.put(
+          any(),
+          headers: any(named: 'headers'),
+          body: any(named: 'body'),
+        ),
+      ).thenAnswer((invocation) async {
+        capturedBody = invocation.namedArguments[#body] as String?;
+        return http.Response(
+          '{"id":"al-1","input_model_id":"claude-opus.*","downstream_id":"anthropic","output_model_id":"claude-opus-4","is_active":true,"is_regex":true,"group_order":0,"created_at":"2026-07-31T09:00:19.551677Z"}',
+          200,
+        );
+      });
+
+      await service.updateAnnouncedNames(
+        optionId: 'al-1',
+        inputModelId: 'claude-opus.*',
+        downstreamId: 'anthropic',
+        outputModelId: 'claude-opus-4',
+        isRegex: true,
+        announcedNames: const [],
+      );
+
+      final decoded = jsonDecode(capturedBody!) as Map<String, dynamic>;
+      expect(decoded['announced_names'], isEmpty);
+    });
+
+    test('raises a descriptive error on 400 (validation failure)', () async {
+      // The daemon rejects announced names that don't match the regex
+      // pattern. The service should surface that error so the UI can
+      // display it inline.
+      when(
+        () => mockClient.put(
+          any(),
+          headers: any(named: 'headers'),
+          body: any(named: 'body'),
+        ),
+      ).thenAnswer(
+        (_) async => http.Response(
+          '{"error":"announced name \\"gpt-4o\\" does not match regex pattern \\"claude-opus.*\\""}',
+          400,
+        ),
+      );
+
+      await expectLater(
+        service.updateAnnouncedNames(
+          optionId: 'al-1',
+          inputModelId: 'claude-opus.*',
+          downstreamId: 'anthropic',
+          outputModelId: 'claude-opus-4',
+          isRegex: true,
+          announcedNames: const ['gpt-4o'],
+        ),
+        throwsA(
+          isA<Exception>().having(
+            (e) => e.toString(),
+            'toString',
+            contains('does not match regex pattern'),
+          ),
+        ),
+      );
+    });
+  });
 }

@@ -126,6 +126,15 @@ class Alias {
 }
 
 /// Groups aliases by their input model ID.
+///
+/// [announcedNames] is the group-level set of extra input model IDs that
+/// the daemon will route to whichever option is currently active in the
+/// group. Only meaningful for regex groups (where [Alias.isRegex] is true
+/// on each option); the daemon rejects this field on non-regex groups.
+///
+/// The field is stored on every sibling row in the database (the daemon
+/// syncs it on create/update); the client only needs to round-trip it
+/// once at the group level.
 @JsonSerializable()
 class AliasGroup {
   @JsonKey(name: 'input_model_id')
@@ -133,26 +142,35 @@ class AliasGroup {
   @JsonKey(name: 'active_id')
   final String? activeId;
   final List<Alias> options;
+  @JsonKey(name: 'announced_names', defaultValue: <String>[])
+  final List<String> announcedNames;
 
   const AliasGroup({
     required this.inputModelId,
     this.activeId,
     required this.options,
+    this.announcedNames = const <String>[],
   });
 
   /// Defensive JSON decoder. Handles null [options] arrays and null
   /// elements gracefully. Uses the lenient [Alias.fromJson] for each option.
   factory AliasGroup.fromJson(Map<String, dynamic> json) {
     final optionsRaw = json['options'] as List<dynamic>?;
-    final options = optionsRaw
+    final options =
+        optionsRaw
             ?.whereType<Map<String, dynamic>>()
             .map((e) => Alias.fromJson(e))
-            .toList()
-        ?? const <Alias>[];
+            .toList() ??
+        const <Alias>[];
+    final announcedRaw = json['announced_names'] as List<dynamic>?;
+    final announcedNames =
+        announcedRaw?.whereType<String>().toList(growable: false) ??
+        const <String>[];
     return AliasGroup(
       inputModelId: (json['input_model_id'] as String?) ?? '',
       activeId: json['active_id'] as String?,
       options: options,
+      announcedNames: announcedNames,
     );
   }
 
@@ -165,4 +183,43 @@ class AliasGroup {
       _$AliasGroupFromJson(json);
 
   Map<String, dynamic> toJson() => _$AliasGroupToJson(this);
+
+  AliasGroup copyWith({
+    String? inputModelId,
+    Object? activeId = _sentinel,
+    List<Alias>? options,
+    List<String>? announcedNames,
+  }) {
+    return AliasGroup(
+      inputModelId: inputModelId ?? this.inputModelId,
+      activeId: identical(activeId, _sentinel)
+          ? this.activeId
+          : activeId as String?,
+      options: options ?? this.options,
+      announcedNames: announcedNames ?? this.announcedNames,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is AliasGroup &&
+        other.inputModelId == inputModelId &&
+        other.activeId == activeId &&
+        other.options == options &&
+        other.announcedNames == announcedNames;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    inputModelId,
+    activeId,
+    Object.hashAll(options),
+    Object.hashAll(announcedNames),
+  );
 }
+
+// Sentinel used by [AliasGroup.copyWith] so callers can explicitly clear
+// `activeId` (passing `null`) without colliding with the default
+// "don't change" sentinel used by `??`.
+const Object _sentinel = Object();
