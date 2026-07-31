@@ -390,7 +390,7 @@ class _AliasOptionCard extends ConsumerWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  ModelIcon(modelId: alias.outputModelId, size: 16),
+                  ModelIcon(modelId: alias.outputModelId, size: 22),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(

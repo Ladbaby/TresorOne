@@ -7,7 +7,6 @@ import '../../models/alias.dart';
 import '../../models/downstream.dart';
 import '../../providers/alias_provider.dart';
 import '../../providers/downstream_provider.dart';
-import '../../widgets/api_format_icons.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/model_icon.dart';
 import '../../widgets/section_header.dart';
@@ -15,7 +14,7 @@ import '../../widgets/section_header.dart';
 /// Phase 3 — Alias Create/Edit screen.
 ///
 /// Form for creating or editing an alias mapping from input model to downstream
-/// output model. Supports downstream selection, output model ID, and regex toggle.
+/// output model. Supports downstream selection and output model ID.
 ///
 /// The form supports three modes:
 /// - New alias group: no `existing` and no `prefilledInputModelId` — user types
@@ -45,7 +44,6 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
   bool _isLoading = false;
   String? _selectedDownstreamId;
   String? _selectedOutputModelId;
-  bool _isRegex = false;
 
   /// True when the input model id is fixed (edit mode or add-to-group).
   bool get _inputModelIsLocked =>
@@ -71,7 +69,6 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
       _inputModelController.text = a.inputModelId;
       _selectedDownstreamId = a.downstreamId;
       _selectedOutputModelId = a.outputModelId;
-      _isRegex = a.isRegex;
     } else if (widget.prefilledInputModelId != null &&
         widget.prefilledInputModelId!.isNotEmpty) {
       _inputModelController.text = widget.prefilledInputModelId!;
@@ -86,7 +83,6 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final isNew = widget.existing == null;
     final isAddToGroup =
         isNew && (widget.prefilledInputModelId?.isNotEmpty ?? false);
@@ -98,7 +94,7 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
           isNew ? (isAddToGroup ? 'Add to Group' : 'New Alias') : 'Edit Alias',
         ),
         actions: [
-          if (!_isLoading)
+          if (!isNew && !_isLoading)
             TextButton(
               onPressed: _save,
               style: TextButton.styleFrom(foregroundColor: context.accent),
@@ -252,47 +248,6 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                     selectedDownstreamId: _selectedDownstreamId,
                     downstreams: downstreams,
                   ),
-                  const SizedBox(height: 24),
-
-                  // Regex toggle
-                  SectionHeader(
-                    title: 'Regex Matching',
-                    subtitle: 'Use regular expression pattern matching',
-                    tooltip:
-                        "Treat Input Model ID as a regex to match "
-                        "multiple model names (e.g., claude-opus.* "
-                        "matches both claude-opus-4-7 and "
-                        "claude-opus-4-8).",
-                  ),
-                  const SizedBox(height: 8),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      border: Border.all(color: theme.colorScheme.outline),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Row(
-                      children: [
-                        Checkbox(
-                          value: _isRegex,
-                          onChanged: (v) {
-                            setState(() => _isRegex = v ?? false);
-                          },
-                        ),
-                        const Text('Use regex matching'),
-                        const SizedBox(width: 8),
-                        Tooltip(
-                          message:
-                              'Regex patterns use RE2 syntax. '
-                              'Invalid patterns will be rejected by the server.',
-                          child: const Icon(
-                            Icons.info_outline,
-                            color: Colors.grey,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
 
                   // Show downstream name when editing
                   if (!isNew && widget.existing?.downstreamName != null) ...[
@@ -379,7 +334,7 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
       downstreamName: widget.existing?.downstreamName,
       outputModelId: outputModelId ?? '',
       isActive: widget.existing?.isActive ?? false,
-      isRegex: _isRegex,
+      isRegex: widget.existing?.isRegex ?? false,
       groupOrder: widget.existing?.groupOrder ?? 0,
       createdAt: widget.existing?.createdAt ?? DateTime.now(),
     );
@@ -508,27 +463,18 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                           width: isSelected ? 1.5 : 1,
                         ),
                       ),
-                      child: Row(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          ModelIcon(modelId: id, size: 22),
-                          const SizedBox(width: 8),
-                          if (selected!.apiFormats.isNotEmpty) ...[
-                            // Tinted icon background stays legible on both
-                            // the active (accent-filled) and inactive
-                            // (neutral) cards.
-                            ApiFormatIcons(
-                              formats: selected.apiFormats,
-                              size: 22,
-                              spacing: 0,
-                            ),
-                            const SizedBox(width: 8),
-                          ],
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
+                          // Row 1: model icon + model id (matches the
+                          // _AliasOptionCard layout in alias_list_view).
+                          Row(
+                            children: [
+                              ModelIcon(modelId: id, size: 22),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
                                   id,
                                   style: theme.textTheme.titleSmall?.copyWith(
                                     fontFamily: 'Consolas',
@@ -540,20 +486,36 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
-                                const SizedBox(height: 2),
-                                Text(
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          // Row 2: provider icon + provider name (matches
+                          // _AliasOptionCard row 2 — the API-format icons
+                          // previously shown here were redundant with the
+                          // model icon on row 1 and replaced by the
+                          // downstream's vendor icon for consistency).
+                          Row(
+                            children: [
+                              ModelIcon(
+                                modelId: selected!.name,
+                                size: 16,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
                                   selected.name,
                                   style: theme.textTheme.bodySmall?.copyWith(
                                     color: isSelected
-                                        ? Colors.white.withValues(alpha: 0.95)
+                                        ? Colors.white.withValues(alpha: 0.85)
                                         : theme.colorScheme.onSurface
-                                              .withValues(alpha: 0.6),
+                                              .withValues(alpha: 0.65),
                                   ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
                         ],
                       ),

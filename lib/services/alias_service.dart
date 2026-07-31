@@ -32,10 +32,18 @@ class AliasService {
   }
 
   Future<Alias> create(Alias alias) async {
-    final response = await _client.post(
-      Constants.apiAliases,
-      body: alias.toJson(),
-    );
+    // Don't include `created_at`: the server assigns it server-side, and
+    // Dart's `toIso8601String()` produces a local-time string the Go
+    // server's strict time parser can't always handle.
+    final body = <String, dynamic>{
+      'input_model_id': alias.inputModelId,
+      'downstream_id': alias.downstreamId,
+      if (alias.downstreamName != null) 'downstream_name': alias.downstreamName,
+      'output_model_id': alias.outputModelId,
+      'api_formats': alias.apiFormats,
+      'is_regex': alias.isRegex,
+    };
+    final response = await _client.post(Constants.apiAliases, body: body);
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
       return Alias.fromJson(json);

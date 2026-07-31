@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tresor_one/models/alias.dart';
 import 'package:tresor_one/services/alias_service.dart';
 import 'package:tresor_one/core/http_client.dart';
 import 'package:http/http.dart' as http;
@@ -60,6 +63,56 @@ void main() {
       expect(result.id, 'al-2');
       expect(result.isActive, true);
     });
+  });
+
+  group('AliasService.create', () {
+    test(
+      'omits created_at from POST payload so Go RFC3339 parser is not triggered',
+      () async {
+        String? capturedBody;
+        when(
+          () => mockClient.post(
+            any(),
+            headers: any(named: 'headers'),
+            body: any(named: 'body'),
+          ),
+        ).thenAnswer((invocation) async {
+          capturedBody = invocation.namedArguments[#body] as String?;
+          return http.Response(
+            '{"id":"al-new","input_model_id":"gpt-4","downstream_id":"anthropic","downstream_name":"Anthropic","output_model_id":"claude-sonnet","is_active":false,"is_regex":false,"group_order":0,"created_at":"2026-07-31T09:00:19.551677Z"}',
+            200,
+          );
+        });
+
+        final alias = Alias(
+          id: '',
+          inputModelId: 'gpt-4',
+          downstreamId: 'anthropic',
+          downstreamName: 'Anthropic',
+          outputModelId: 'claude-sonnet',
+          isActive: false,
+          isRegex: false,
+          groupOrder: 0,
+          // Local-time DateTime: without the fix this would serialize as
+          // "2026-07-31T09:00:19.551677" and break Go's RFC3339 parser.
+          createdAt: DateTime(2026, 7, 31, 9, 0, 19, 551, 677),
+        );
+
+        final result = await service.create(alias);
+
+        expect(result.id, 'al-new');
+        expect(capturedBody, isNotNull);
+        final decoded = jsonDecode(capturedBody!) as Map<String, dynamic>;
+        expect(
+          decoded.containsKey('created_at'),
+          isFalse,
+          reason:
+              'created_at must be omitted from the POST payload because the '
+              'Go server cannot parse Dart local-time ISO8601 strings. '
+              'The server assigns created_at server-side.',
+        );
+      },
+    );
   });
 
   group('AliasService.reorderGroups', () {

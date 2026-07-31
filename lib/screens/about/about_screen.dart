@@ -4,8 +4,6 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants.dart';
 import '../../core/theme.dart';
-import '../../providers/connection_provider.dart';
-import '../../widgets/connection_indicator.dart';
 
 /// About screen showing app version, build info, and links to Tresor.
 class AboutScreen extends ConsumerWidget {
@@ -14,7 +12,6 @@ class AboutScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final connection = ref.watch(connectionNotifierProvider);
 
     return Scaffold(
       body: Center(
@@ -67,47 +64,6 @@ class AboutScreen extends ConsumerWidget {
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 32),
-
-              // Connection info card
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Connection',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: ConnectionIndicator(
-                              host: connection.config.baseUrl,
-                              isConnected: connection.isConnected,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            connection.config.isLocalMode
-                                ? 'Local mode'
-                                : 'Remote',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurface.withOpacity(
-                                0.5,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
 
               // Build info card
               Card(

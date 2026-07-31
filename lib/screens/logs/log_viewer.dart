@@ -5,7 +5,6 @@ import '../../core/theme.dart';
 import '../../models/log_entry.dart';
 import '../../providers/connection_provider.dart';
 import '../../providers/log_provider.dart';
-import '../../widgets/connection_indicator.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/log_entry_card.dart';
 
@@ -138,17 +137,12 @@ class _LogViewerState extends ConsumerState<LogViewer> {
   @override
   Widget build(BuildContext context) {
     final logState = ref.watch(logNotifierProvider);
-    final connection = ref.watch(connectionNotifierProvider);
     final filteredEntries = _filterEntries(logState.entries);
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Logs'),
         actions: [
-          ConnectionIndicator(
-            host: connection.config.baseUrl,
-            isConnected: connection.isConnected,
-          ),
           const SizedBox(width: 12),
           // Streaming indicator
           _StreamIndicator(isStreaming: logState.isStreaming),
