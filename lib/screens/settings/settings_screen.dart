@@ -53,10 +53,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             const SizedBox(height: 16),
             // Proxy Authentication (API keys) section
             _SettingsSection(
-              title: 'Proxy Authentication',
+              title: 'API Keys For TresorOne',
               subtitle:
-                  'API keys that clients must send (Authorization: Bearer or x-api-key). '
-                  'Leave empty to allow all traffic.',
+                  "API keys that you can use in LLM Apps (e.g., Claude Code, Codex, Cherry Studio) to access TresorOne. They are DIFFERENT from the API keys you specified in 'Downstreams' tab. They act as MAIN API keys: LLM Apps only need to know one of TresorOne's API keys, NOT any of the API key you specified in 'Downstreams' tab, to get access to downstream providers (Anthropic, OpenAI, etc.). Leave empty to allow LLM Apps to request TresorOne without any API key.",
               child: _ProxyApiKeysField(configAsync: configAsync),
             ),
             const SizedBox(height: 16),
@@ -73,7 +72,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             _SettingsSection(
               title: 'Payload Capture',
               subtitle:
-                  'When enabled, Tresor stores the raw incoming request and '
+                  'When enabled, TresorOne stores the raw incoming request and '
                   'downstream response bodies for the most recent 100 '
                   'requests. Click a row in the Logs tab to inspect. '
                   'Capture is always taken before any plugin runs.',
@@ -91,13 +90,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             const SizedBox(height: 16),
             // Default Tab section (local preference — not synced with server)
             _SettingsSection(
-              title: 'Default Tab (local preference)',
+              title: 'Default Tab',
               child: const _DefaultTabDropdown(),
             ),
             const SizedBox(height: 16),
             // Accent Color section (local preference — not synced with server)
             _SettingsSection(
-              title: 'Accent Color (local preference)',
+              title: 'Accent Color',
               subtitle:
                   'Choose the seed color used to generate the Material 3 theme.',
               child: const _AccentPicker(),
@@ -105,7 +104,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             const SizedBox(height: 16),
             // Theme section (local preference — not synced with server)
             _SettingsSection(
-              title: 'Theme (local preference)',
+              title: 'Theme',
               child: const _ThemeSelector(),
             ),
             const SizedBox(height: 32),

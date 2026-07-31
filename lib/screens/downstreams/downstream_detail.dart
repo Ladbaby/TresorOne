@@ -167,9 +167,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
           _SectionLabel(
             label: 'API FORMATS',
             tooltip:
-                'Which protocols this provider accepts (Claude Code uses '
-                "Anthropic, Codex uses OpenAI Responses, llama.cpp accepts "
-                "both OpenAI and Anthropic).",
+                "Which protocols this provider accepts (Claude models use 'Anthropic', OpenAI uses 'OpenAI Responses', llama.cpp accepts both 'OpenAI' and 'Anthropic').",
           ),
           const SizedBox(height: 8),
           _buildFormatChips(ds),
@@ -185,7 +183,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
           const SizedBox(height: 20),
           _SectionLabel(
             label: 'API HOST',
-            tooltip: "Endpoint of the provider's API. Must include the path.",
+            tooltip: "Endpoint of the provider's API. Don't need to include '/v1' or '/v1beta' at tail.",
           ),
           const SizedBox(height: 8),
           _buildHostField(ds),

@@ -244,7 +244,7 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
               padding: const EdgeInsets.only(right: 8),
               child: HelpIcon(
                 message:
-                    "Endpoint of the provider's API. Must include the path.",
+                    "Endpoint of the provider's API. Don't need to include '/v1' or '/v1beta' at tail.",
               ),
             ),
           ),
@@ -377,9 +377,7 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
           title: 'API Formats',
           subtitle: 'Select one or more compatible API formats',
           tooltip:
-              "Which protocols this provider accepts. Claude Code uses "
-              "'Anthropic', Codex uses 'OpenAI Responses', and llama.cpp "
-              "accepts both 'OpenAI' and 'Anthropic'.",
+              "Which protocols this provider accepts (Claude models use 'Anthropic', OpenAI uses 'OpenAI Responses', llama.cpp accepts both 'OpenAI' and 'Anthropic').",
         ),
         const SizedBox(height: 8),
         Wrap(
