@@ -20,6 +20,7 @@ ThemeData lightThemeFor(Color seed) => ThemeData(
   ),
   useMaterial3: true,
   fontFamily: 'Segoe UI',
+  pageTransitionsTheme: _sharedPageTransitions,
 );
 
 /// Dark theme built from a user-chosen accent [seed].
@@ -31,6 +32,7 @@ ThemeData darkThemeFor(Color seed) => ThemeData(
   ),
   useMaterial3: true,
   fontFamily: 'Segoe UI',
+  pageTransitionsTheme: _sharedPageTransitions,
 );
 
 /// Resolves the active Material 3 accent from the surrounding theme.
@@ -41,3 +43,23 @@ ThemeData darkThemeFor(Color seed) => ThemeData(
 extension AccentContext on BuildContext {
   Color get accent => Theme.of(this).colorScheme.primary;
 }
+
+/// Shared page-transition theme used by both [lightThemeFor] and
+/// [darkThemeFor]. Pinning every target platform to
+/// [FadeUpwardsPageTransitionsBuilder] keeps the animation consistent
+/// across Android, iOS, macOS, Windows, Linux, and Fuchsia — the default
+/// platform transition differs per OS (Cupertino slide on iOS,
+/// Predictive Back fade-through on Android), which would otherwise make
+/// the same screen feel different on each target.
+///
+/// See: https://docs.flutter.dev/ui/widgets/animation#routes-and-navigation
+const PageTransitionsTheme _sharedPageTransitions = PageTransitionsTheme(
+  builders: <TargetPlatform, PageTransitionsBuilder>{
+    TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),
+    TargetPlatform.iOS: FadeUpwardsPageTransitionsBuilder(),
+    TargetPlatform.macOS: FadeUpwardsPageTransitionsBuilder(),
+    TargetPlatform.windows: FadeUpwardsPageTransitionsBuilder(),
+    TargetPlatform.linux: FadeUpwardsPageTransitionsBuilder(),
+    TargetPlatform.fuchsia: FadeUpwardsPageTransitionsBuilder(),
+  },
+);

@@ -122,10 +122,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
             const SizedBox(height: 16),
             // Theme section (local preference — not synced with server)
-            _SettingsSection(
-              title: 'Theme',
-              child: const _ThemeSelector(),
-            ),
+            _SettingsSection(title: 'Theme', child: const _ThemeSelector()),
             const SizedBox(height: 32),
           ],
         ),
@@ -187,7 +184,28 @@ class _ProxyModeDropdown extends ConsumerWidget {
 
   const _ProxyModeDropdown({required this.configAsync});
 
+  /// Wire values sent to the daemon (must stay lowercase to match the
+  /// /api/config contract — the server stores the raw value as a string
+  /// and the outbound proxy package keys off these exact strings).
   static const _options = ['auto', 'env', 'windows', 'none'];
+
+  /// User-facing labels keyed by wire value. Matches the labels in the
+  /// upstream Tresor web UI's <option> tags (index.html #proxy-mode).
+  static const _labels = <String, String>{
+    'auto': 'Auto (default)',
+    'env': 'Environment Variables Only',
+    'windows': 'Windows System Proxy + Env Fallback',
+    'none': 'None (Direct Connection)',
+  };
+
+  /// Per-mode explanation shown beneath the dropdown, mirroring the
+  /// upstream web UI's proxyModeHelpTexts in app.js.
+  static const _helpTexts = <String, String>{
+    'auto': 'Auto-detect: Windows system proxy → env vars → direct',
+    'env': 'Use HTTP_PROXY/HTTPS_PROXY environment variables only',
+    'windows': 'Windows system proxy first, then env vars as fallback',
+    'none': 'Connect directly — no proxy used',
+  };
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -200,28 +218,45 @@ class _ProxyModeDropdown extends ConsumerWidget {
         ).textTheme.bodyMedium?.copyWith(color: Colors.red),
       ),
       data: (config) {
-        return DropdownButtonHideUnderline(
-          child: DropdownButton<String>(
-            value: _options.contains(config.proxyMode)
-                ? config.proxyMode
-                : null,
-            hint: const Text('Select mode'),
-            isDense: true,
-            isExpanded: true,
-            items: _options.map((mode) {
-              return DropdownMenuItem(
-                value: mode,
-                child: Text(mode.toUpperCase()),
-              );
-            }).toList(),
-            onChanged: (value) {
-              if (value != null) {
-                ref
-                    .read(runtimeConfigNotifierProvider.notifier)
-                    .update(config.copyWith(proxyMode: value));
-              }
-            },
-          ),
+        final selected = _options.contains(config.proxyMode)
+            ? config.proxyMode
+            : null;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            DropdownButtonHideUnderline(
+              child: DropdownButton<String>(
+                value: selected,
+                hint: const Text('Select mode'),
+                isDense: true,
+                isExpanded: true,
+                items: _options.map((mode) {
+                  return DropdownMenuItem(
+                    value: mode,
+                    child: Text(_labels[mode] ?? mode),
+                  );
+                }).toList(),
+                onChanged: (value) {
+                  if (value != null) {
+                    ref
+                        .read(runtimeConfigNotifierProvider.notifier)
+                        .update(config.copyWith(proxyMode: value));
+                  }
+                },
+              ),
+            ),
+            if (selected != null && _helpTexts[selected] != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                _helpTexts[selected]!,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.onSurface.withValues(alpha: 0.6),
+                ),
+              ),
+            ],
+          ],
         );
       },
     );
