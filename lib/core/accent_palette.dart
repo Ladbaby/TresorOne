@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'theme.dart' show tresorAccent;
+import 'brand_colors.dart';
 
 /// Preset accent seeds available in Settings. Each entry pairs a Material 3
 /// seed color with a human-readable label. The first entry is the brand

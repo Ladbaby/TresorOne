@@ -24,9 +24,8 @@ class HapticFeedbackNotifier extends Notifier<bool> {
 
   /// Load persisted preference from SharedPreferences.
   ///
-  /// Called once at startup from [AppInitializer.build] in `main.dart`,
-  /// alongside `themeModeProvider.loadPersisted` and
-  /// `accentSeedProvider.loadPersisted`.
+  /// Called once at startup from `main.dart`,
+  /// alongside `themeSettingsProvider.notifier.loadPersisted`.
   Future<void> loadPersisted() async {
     final prefs = await SharedPreferences.getInstance();
     final value = prefs.getBool(_prefsKey) ?? false;

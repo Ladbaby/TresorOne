@@ -3,7 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants.dart';
-import '../../core/theme.dart';
+import '../../core/brand_colors.dart';
+import '../../core/theme.dart' show AccentContext;
 
 /// About screen showing app version, build info, and links to Tresor.
 class AboutScreen extends ConsumerWidget {

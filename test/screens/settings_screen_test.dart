@@ -61,7 +61,8 @@ void main() {
     expect(find.text('Retry'), findsOneWidget);
     expect(find.text('Admin Password'), findsOneWidget);
     expect(find.text('Theme'), findsOneWidget);
-    expect(find.text('Accent Color'), findsOneWidget);
+    // Accent Color merged into Theme entry
+    expect(find.text('Accent Color'), findsNothing);
     expect(find.text('Haptic Feedback'), findsOneWidget);
     expect(find.text('Default Tab'), findsOneWidget);
 
@@ -73,8 +74,8 @@ void main() {
     // Verify chevron icons exist (indicates navigation)
     expect(
       find.byIcon(Icons.chevron_right),
-      findsNWidgets(12),
-    ); // 2 More + 10 Settings
+      findsNWidgets(11),
+    ); // 2 More + 9 Settings (Accent Color merged into Theme)
   });
 
   testWidgets('SettingsScreen desktop layout has no More section', (
@@ -116,7 +117,7 @@ void main() {
     expect(find.text('Outbound Proxy'), findsOneWidget);
     expect(find.text('API Keys'), findsOneWidget);
 
-    // Only 10 chevron icons (settings only, no More section)
-    expect(find.byIcon(Icons.chevron_right), findsNWidgets(10));
+    // Only 9 chevron icons (settings only, no More section, Accent Color merged)
+    expect(find.byIcon(Icons.chevron_right), findsNWidgets(9));
   });
 }

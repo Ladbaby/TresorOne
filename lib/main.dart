@@ -5,12 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'app.dart';
-import 'providers/accent_seed_provider.dart';
 import 'providers/connection_provider.dart';
 import 'providers/haptic_feedback_provider.dart';
 import 'providers/local_mode_provider.dart';
 import 'providers/remote_connection_history_provider.dart';
-import 'providers/theme_provider.dart';
+import 'providers/theme_settings_provider.dart';
 import 'widgets/system_tray_widget.dart';
 
 void main() async {
@@ -63,11 +62,8 @@ class AppInitializer extends ConsumerWidget {
       // Load persisted connection config
       await ref.read(connectionNotifierProvider.notifier).loadPersisted();
 
-      // Load persisted theme preference
-      ref.read(themeModeProvider.notifier).loadPersisted();
-
-      // Load persisted accent seed
-      await ref.read(accentSeedProvider.notifier).loadPersisted();
+      // Load persisted theme settings (replaces themeModeProvider + accentSeedProvider)
+      await ref.read(themeSettingsProvider.notifier).loadPersisted();
 
       // Load persisted haptic-feedback preference
       await ref.read(hapticFeedbackProvider.notifier).loadPersisted();

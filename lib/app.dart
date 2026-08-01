@@ -6,10 +6,9 @@ import 'core/theme.dart';
 import 'models/alias.dart';
 import 'models/downstream.dart';
 import 'models/rule.dart';
-import 'providers/accent_seed_provider.dart';
 import 'providers/connection_provider.dart';
 import 'providers/local_mode_provider.dart';
-import 'providers/theme_provider.dart';
+import 'providers/theme_settings_provider.dart';
 import 'screens/about/about_screen.dart';
 import 'screens/aliases/alias_form.dart';
 import 'screens/aliases/alias_list.dart';
@@ -339,14 +338,6 @@ final GoRouter appRouter = GoRouter(
                       _slideSubRoutePage(context, state, const ThemePage()),
                 ),
                 GoRoute(
-                  path: 'accent-color',
-                  pageBuilder: (context, state) => _slideSubRoutePage(
-                    context,
-                    state,
-                    const AccentColorPage(),
-                  ),
-                ),
-                GoRoute(
                   path: 'haptic-feedback',
                   pageBuilder: (context, state) => _slideSubRoutePage(
                     context,
@@ -407,7 +398,7 @@ final GoRouter appRouter = GoRouter(
 /// Root widget: auth gate + mode selector
 ///
 /// StatelessWidget (NOT ConsumerWidget) — MaterialApp.router must never be
-/// recreated. If TresorApp were a ConsumerWidget watching themeModeProvider,
+/// recreated. If TresorApp were a ConsumerWidget watching themeSettingsProvider,
 /// every theme change would recreate MaterialApp.router, which destroys the
 /// entire Navigator subtree (all route widgets, all ProviderScope descendants,
 /// all navigationShell Navigators).
@@ -415,10 +406,12 @@ final GoRouter appRouter = GoRouter(
 /// Theme changes are handled by passing a `builder:` to MaterialApp.router
 /// that wraps the navigator's child with a `Theme` widget. MaterialApp.router
 /// itself is constructed exactly once, so the navigator subtree is stable.
-/// A Consumer inside the builder watches themeModeProvider, so only the
+/// A Consumer inside the builder watches themeSettingsProvider, so only the
 /// Theme wrapper rebuilds when the user changes theme — not the router.
 /// `Theme.of(context)` in descendants (Scaffold/AppBar/Material/etc.) picks
 /// up the closest Theme ancestor, which is now this injected one.
+/// Text scaling is applied via a `MediaQuery` wrapper so all text widgets
+/// (including non-theme widgets) respect the user's text scale preference.
 class TresorApp extends StatelessWidget {
   const TresorApp({super.key});
 
@@ -431,18 +424,22 @@ class TresorApp extends StatelessWidget {
       builder: (context, child) {
         return Consumer(
           builder: (context, ref, _) {
-            final themeMode = ref.watch(themeModeProvider);
-            final seed = ref.watch(accentSeedProvider);
-            final isDark = switch (themeMode) {
+            final props = ref.watch(themeSettingsProvider);
+            final isDark = switch (props.themeMode) {
               ThemeMode.dark => true,
               ThemeMode.light => false,
               ThemeMode.system =>
                 MediaQuery.platformBrightnessOf(context) == Brightness.dark,
             };
             final activeTheme = isDark
-                ? darkThemeFor(seed)
-                : lightThemeFor(seed);
-            return Theme(data: activeTheme, child: child!);
+                ? darkThemeFor(props)
+                : lightThemeFor(props);
+            return MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: TextScaler.linear(props.textScaleFactor),
+              ),
+              child: Theme(data: activeTheme, child: child!),
+            );
           },
         );
       },
