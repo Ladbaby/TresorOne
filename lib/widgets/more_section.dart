@@ -3,9 +3,6 @@ import 'package:flutter/material.dart';
 import '../core/theme.dart';
 
 /// Section header for grouped settings, with a subtle divider above.
-///
-/// Mirrors FlClash's [ListHeader] pattern — title rendered with accent
-/// color and bold weight, optional subtitle in muted body text.
 class MoreSectionHeader extends StatelessWidget {
   final String title;
   final String? subtitle;
@@ -52,9 +49,7 @@ class MoreSectionHeader extends StatelessWidget {
 
 /// Tappable list item for navigating to secondary pages.
 ///
-/// Renders a ListTile with icon, label, optional subtitle, and a trailing
-/// chevron — matching FlClash's [ListItem.open] pattern adapted to
-/// TresorOne's design language.
+/// Renders a ListTile with icon, label, optional subtitle, and a trailing chevron
 class MoreNavigationItem extends StatelessWidget {
   final String label;
   final String? subtitle;
