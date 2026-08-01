@@ -101,8 +101,7 @@ class Aliases extends _$Aliases {
           final updatedOptions = group.options
               .map((a) => a.copyWith(isActive: a.id == activated.id))
               .toList();
-          return AliasGroup(
-            inputModelId: group.inputModelId,
+          return group.copyWith(
             activeId: activated.id,
             options: updatedOptions,
           );
