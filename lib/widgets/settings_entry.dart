@@ -6,8 +6,6 @@ import '../core/theme.dart';
 ///
 /// Displays an icon, title, optional subtitle, and a trailing chevron.
 /// Tapping navigates to the target page via [onTap].
-///
-/// Mimics FlClash's [ListItem] pattern adapted to TresorOne's design language.
 class SettingsEntry extends StatelessWidget {
   final String title;
   final String? subtitle;

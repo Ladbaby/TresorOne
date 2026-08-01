@@ -12,7 +12,7 @@ import '../../widgets/model_icon.dart';
 
 /// Phase 3 — Aliases List View.
 ///
-/// Collapsible-section style (inspired by FlClash): groups rendered as
+/// Collapsible-section style: groups rendered as
 /// expandable cards in a single scrollable list. Tapping a group header
 /// toggles its alias options. Expanded groups show a responsive grid of
 /// option cards sized to fill the available width.
@@ -148,8 +148,7 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
         final contentWidth = constraints.maxWidth;
         const spacing = 8.0;
         // Target tile width — tiles expand to fill the row once the
-        // column count is fixed, matching the FlClash-style responsive
-        // grid shown in the reference screenshot.
+        // column count is fixed
         const targetTileWidth = 280.0;
         // Column count is determined by available width, not by the number
         // of options — this ensures option cards across all groups share

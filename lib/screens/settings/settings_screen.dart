@@ -8,7 +8,7 @@ import '../../widgets/more_section.dart';
 import '../../widgets/settings_entry.dart';
 import 'settings_pages.dart';
 
-/// Settings screen with FlClash-style flat list layout.
+/// Settings screen with flat list layout.
 ///
 /// On mobile: "More" section at top (Logs, About), followed by all settings
 /// as entry tiles that navigate to sub-pages.
