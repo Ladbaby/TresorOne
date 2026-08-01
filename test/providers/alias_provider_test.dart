@@ -1,0 +1,292 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
+import 'package:mocktail/mocktail.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tresor_one/core/http_client.dart';
+import 'package:tresor_one/models/alias.dart';
+import 'package:tresor_one/providers/alias_provider.dart';
+import 'package:tresor_one/providers/api_client_provider.dart';
+
+class MockHttpClient extends Mock implements http.Client {}
+
+void main() {
+  group('Aliases.activate', () {
+    late MockHttpClient mockClient;
+    late ProviderContainer container;
+
+    setUpAll(() {
+      registerFallbackValue(Uri.parse('http://127.0.0.1:11510/test'));
+      registerFallbackValue(<String, String>{});
+    });
+
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+      mockClient = MockHttpClient();
+      final apiClient = ApiClient(
+        client: mockClient,
+        baseUrl: 'http://127.0.0.1:11510',
+      );
+      container = ProviderContainer(
+        overrides: [apiClientProvider.overrideWithValue(apiClient)],
+      );
+    });
+
+    tearDown(() {
+      SharedPreferences.resetStatic();
+      container.dispose();
+    });
+
+    /// Regression test for the bug where toggling the active option in a
+    /// regex alias group wiped the cached `announcedNames` because the
+    /// optimistic local update reconstructed the `AliasGroup` without that
+    /// field (it lives only on `AliasGroup`, never on `Alias`, and the
+    /// activate endpoint returns a bare `Alias`).
+    test(
+      'preserves announcedNames when hot-switching the active option',
+      () async {
+        final initialGroups = <AliasGroup>[
+          AliasGroup(
+            inputModelId: 'claude-opus.*',
+            activeId: 'al-1',
+            announcedNames: const ['claude-opus-4', 'claude-opus-5'],
+            options: [
+              Alias(
+                id: 'al-1',
+                inputModelId: 'claude-opus.*',
+                downstreamId: 'anthropic',
+                outputModelId: 'claude-opus-4-20250514',
+                isActive: true,
+                isRegex: true,
+                groupOrder: 0,
+                createdAt: DateTime.utc(2026, 1, 1),
+              ),
+              Alias(
+                id: 'al-2',
+                inputModelId: 'claude-opus.*',
+                downstreamId: 'anthropic',
+                outputModelId: 'claude-opus-4',
+                isActive: false,
+                isRegex: true,
+                groupOrder: 1,
+                createdAt: DateTime.utc(2026, 1, 1),
+              ),
+            ],
+          ),
+        ];
+
+        // Prime the cache directly so we don't depend on a network round-trip.
+        container.read(aliasesProvider.notifier).state = AsyncValue.data(
+          initialGroups,
+        );
+
+        // The activate endpoint returns the now-active Alias row.
+        when(
+          () => mockClient.put(any(), headers: any(named: 'headers')),
+        ).thenAnswer(
+          (_) async => http.Response(
+            jsonEncode({
+              'id': 'al-2',
+              'input_model_id': 'claude-opus.*',
+              'downstream_id': 'anthropic',
+              'output_model_id': 'claude-opus-4',
+              'is_active': true,
+              'is_regex': true,
+              'group_order': 1,
+              'created_at': '2026-01-01T00:00:00Z',
+            }),
+            200,
+          ),
+        );
+
+        await container.read(aliasesProvider.notifier).activate('al-2');
+
+        final result = container.read(aliasesProvider);
+        expect(result, isA<AsyncData<List<AliasGroup>>>());
+
+        final groups = result.value!;
+        expect(groups, hasLength(1));
+
+        // Primary assertion: announcedNames must survive the optimistic update.
+        expect(
+          groups.first.announcedNames,
+          ['claude-opus-4', 'claude-opus-5'],
+          reason:
+              'announcedNames live on the group, not the option — activating '
+              'an option must not wipe them from the cached state.',
+        );
+
+        // Secondary assertions: the active marker moved correctly.
+        expect(groups.first.activeId, 'al-2');
+        final al1 = groups.first.options.firstWhere((a) => a.id == 'al-1');
+        final al2 = groups.first.options.firstWhere((a) => a.id == 'al-2');
+        expect(al1.isActive, isFalse);
+        expect(al2.isActive, isTrue);
+      },
+    );
+
+    test('surfaces service errors as AsyncValue.error without mutating cache '
+        'to a data state', () async {
+      final initialGroups = <AliasGroup>[
+        AliasGroup(
+          inputModelId: 'gpt-4',
+          activeId: 'al-1',
+          announcedNames: const ['gpt-4o', 'gpt-4-turbo'],
+          options: [
+            Alias(
+              id: 'al-1',
+              inputModelId: 'gpt-4',
+              downstreamId: 'openai',
+              outputModelId: 'gpt-4o',
+              isActive: true,
+              groupOrder: 0,
+              createdAt: DateTime.utc(2026, 1, 1),
+            ),
+          ],
+        ),
+      ];
+
+      container.read(aliasesProvider.notifier).state = AsyncValue.data(
+        initialGroups,
+      );
+
+      when(
+        () => mockClient.put(any(), headers: any(named: 'headers')),
+      ).thenAnswer((_) async => http.Response('Internal Server Error', 500));
+
+      await container.read(aliasesProvider.notifier).activate('al-1');
+
+      final result = container.read(aliasesProvider);
+      expect(result, isA<AsyncError<List<AliasGroup>>>());
+      // The cached data should not still be present as AsyncData — the
+      // existing error-path behavior is to surface the error to the UI.
+      // The point of this test is just that we don't regress by leaving
+      // data in place while also throwing.
+      expect(result.hasValue, isFalse);
+    });
+
+    test(
+      'preserves announcedNames across multiple sequential activations',
+      () async {
+        final initialGroups = <AliasGroup>[
+          AliasGroup(
+            inputModelId: 'claude-sonnet.*',
+            activeId: 'al-1',
+            announcedNames: const ['claude-sonnet-4-6', 'claude-sonnet-5'],
+            options: [
+              Alias(
+                id: 'al-1',
+                inputModelId: 'claude-sonnet.*',
+                downstreamId: 'anthropic',
+                outputModelId: 'claude-sonnet-4-20250514',
+                isActive: true,
+                isRegex: true,
+                groupOrder: 0,
+                createdAt: DateTime.utc(2026, 1, 1),
+              ),
+              Alias(
+                id: 'al-2',
+                inputModelId: 'claude-sonnet.*',
+                downstreamId: 'anthropic',
+                outputModelId: 'claude-sonnet-4',
+                isActive: false,
+                isRegex: true,
+                groupOrder: 1,
+                createdAt: DateTime.utc(2026, 1, 1),
+              ),
+              Alias(
+                id: 'al-3',
+                inputModelId: 'claude-sonnet.*',
+                downstreamId: 'openrouter',
+                outputModelId: 'claude-sonnet-3.5',
+                isActive: false,
+                isRegex: true,
+                groupOrder: 2,
+                createdAt: DateTime.utc(2026, 1, 1),
+              ),
+            ],
+          ),
+        ];
+
+        container.read(aliasesProvider.notifier).state = AsyncValue.data(
+          initialGroups,
+        );
+
+        // First activation: al-2.
+        when(
+          () => mockClient.put(any(), headers: any(named: 'headers')),
+        ).thenAnswer(
+          (_) async => http.Response(
+            jsonEncode({
+              'id': 'al-2',
+              'input_model_id': 'claude-sonnet.*',
+              'downstream_id': 'anthropic',
+              'output_model_id': 'claude-sonnet-4',
+              'is_active': true,
+              'is_regex': true,
+              'group_order': 1,
+              'created_at': '2026-01-01T00:00:00Z',
+            }),
+            200,
+          ),
+        );
+
+        await container.read(aliasesProvider.notifier).activate('al-2');
+
+        var state = container.read(aliasesProvider).value!;
+        expect(state.first.activeId, 'al-2');
+        expect(state.first.announcedNames, [
+          'claude-sonnet-4-6',
+          'claude-sonnet-5',
+        ]);
+
+        // Second activation: al-3 (different downstream).
+        when(
+          () => mockClient.put(any(), headers: any(named: 'headers')),
+        ).thenAnswer(
+          (_) async => http.Response(
+            jsonEncode({
+              'id': 'al-3',
+              'input_model_id': 'claude-sonnet.*',
+              'downstream_id': 'openrouter',
+              'output_model_id': 'claude-sonnet-3.5',
+              'is_active': true,
+              'is_regex': true,
+              'group_order': 2,
+              'created_at': '2026-01-01T00:00:00Z',
+            }),
+            200,
+          ),
+        );
+
+        await container.read(aliasesProvider.notifier).activate('al-3');
+
+        state = container.read(aliasesProvider).value!;
+        expect(state.first.activeId, 'al-3');
+        expect(
+          state.first.announcedNames,
+          ['claude-sonnet-4-6', 'claude-sonnet-5'],
+          reason:
+              'announcedNames must survive every activate() call, not '
+              'just the first one.',
+        );
+
+        // And the per-option active flags are still consistent.
+        expect(
+          state.first.options.firstWhere((a) => a.id == 'al-3').isActive,
+          isTrue,
+        );
+        expect(
+          state.first.options.firstWhere((a) => a.id == 'al-2').isActive,
+          isFalse,
+        );
+        expect(
+          state.first.options.firstWhere((a) => a.id == 'al-1').isActive,
+          isFalse,
+        );
+      },
+    );
+  });
+}
