@@ -49,7 +49,8 @@ class _SectionHeader extends StatelessWidget {
   }
 }
 
-/// Selectable card
+/// Selectable card matching FlClash CommonCard styling.
+/// Uses OutlinedButton for proper hover/press states.
 /// Unselected: surfaceContainerLow bg + surfaceContainerHighest border.
 /// Selected: secondaryContainer bg + primary border.
 class _SelectableCard extends StatelessWidget {
@@ -67,35 +68,20 @@ class _SelectableCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final bgColor = selected ? scheme.secondaryContainer : scheme.surfaceContainerLow;
-    final borderColor = selected ? scheme.primary : scheme.surfaceContainerHighest;
     final fgColor = selected ? scheme.onSecondaryContainer : scheme.onSurfaceVariant;
 
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        decoration: BoxDecoration(
-          color: bgColor,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: borderColor, width: 1.5),
-        ),
-        child: _ColorTheme(
-          color: fgColor,
-          child: child,
-        ),
+    return OutlinedButton(
+      onPressed: onTap,
+      style: OutlinedButton.styleFrom(
+        padding: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        backgroundColor: bgColor,
+        foregroundColor: fgColor,
+        side: BorderSide(color: selected ? scheme.primary : scheme.surfaceContainerHighest, width: 1.5),
       ),
+      child: child,
     );
   }
-}
-
-/// Inherited widget to propagate foreground color to descendants.
-class _ColorTheme extends InheritedWidget {
-  final Color color;
-
-  const _ColorTheme({required this.color, required super.child});
-
-  @override
-  bool updateShouldNotify(_ColorTheme old) => color != old.color;
 }
 
 /// Circular color swatch showing primary/secondary/tertiary preview.
@@ -813,7 +799,7 @@ class ThemeControl extends ConsumerWidget {
     );
 
     const items = [
-      _ThemeModeOption(ThemeMode.system, Icons.auto_awesome, 'System'),
+      _ThemeModeOption(ThemeMode.system, Icons.auto_mode, 'Auto'),
       _ThemeModeOption(ThemeMode.light, Icons.light_mode, 'Light'),
       _ThemeModeOption(ThemeMode.dark, Icons.dark_mode, 'Dark'),
     ];
@@ -834,8 +820,11 @@ class ThemeControl extends ConsumerWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
               mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.start,
               children: [
-                Flexible(child: Icon(item.icon)),
+                Flexible(
+                  child: Icon(item.icon, color: Theme.of(context).colorScheme.primary),
+                ),
                 const SizedBox(width: 8),
                 Flexible(child: Text(item.label)),
               ],
