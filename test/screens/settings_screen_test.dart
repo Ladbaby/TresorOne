@@ -8,15 +8,21 @@ import 'package:tresor_one/screens/settings/settings_screen.dart';
 import '../../test_helpers.dart';
 
 void main() {
-  testWidgets('SettingsScreen mobile layout has More section at top', (tester) async {
+  testWidgets('SettingsScreen mobile layout has More section at top', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          connectionNotifierProvider.overrideWith((ref) => ConnectionState.connected(
-            config: ConnectionConfig.local(),
-            token: 'test-token',
-          )),
-          localModeNotifierProvider.overrideWith((ref) => LocalModeState.initial()),
+          connectionNotifierProvider.overrideWith(
+            (ref) => ConnectionState.connected(
+              config: ConnectionConfig.local(),
+              token: 'test-token',
+            ),
+          ),
+          localModeNotifierProvider.overrideWith(
+            (ref) => LocalModeState.initial(),
+          ),
         ],
         child: MaterialApp(
           home: MediaQuery(
@@ -32,14 +38,20 @@ void main() {
     // More section header should be first visible text
     expect(find.text('More'), findsOneWidget);
     // More section subtitle
-    expect(find.textContaining('not shown in the bottom navigation'), findsOneWidget);
+    expect(
+      find.textContaining('not shown in the bottom navigation'),
+      findsOneWidget,
+    );
     // Logs entry in More section
     expect(find.text('Logs'), findsOneWidget);
     // About entry in More section
     expect(find.text('About'), findsOneWidget);
 
     // Settings section header should appear after More
-    expect(find.text('Settings'), findsNWidgets(2)); // One in AppBar title, one in section header
+    expect(
+      find.text('Settings'),
+      findsNWidgets(2),
+    ); // One in AppBar title, one in section header
 
     // All setting entries should be present
     expect(find.text('Outbound Proxy'), findsOneWidget);
@@ -59,18 +71,27 @@ void main() {
     expect(moreIndex, lessThan(settingsIndex));
 
     // Verify chevron icons exist (indicates navigation)
-    expect(find.byIcon(Icons.chevron_right), findsNWidgets(12)); // 2 More + 10 Settings
+    expect(
+      find.byIcon(Icons.chevron_right),
+      findsNWidgets(12),
+    ); // 2 More + 10 Settings
   });
 
-  testWidgets('SettingsScreen desktop layout has no More section', (tester) async {
+  testWidgets('SettingsScreen desktop layout has no More section', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          connectionNotifierProvider.overrideWith((ref) => ConnectionState.connected(
-            config: ConnectionConfig.local(),
-            token: 'test-token',
-          )),
-          localModeNotifierProvider.overrideWith((ref) => LocalModeState.initial()),
+          connectionNotifierProvider.overrideWith(
+            (ref) => ConnectionState.connected(
+              config: ConnectionConfig.local(),
+              token: 'test-token',
+            ),
+          ),
+          localModeNotifierProvider.overrideWith(
+            (ref) => LocalModeState.initial(),
+          ),
         ],
         child: MaterialApp(
           home: MediaQuery(
@@ -86,7 +107,10 @@ void main() {
     // More section should NOT appear on desktop
     expect(find.text('More'), findsNothing);
     // Settings section header should be first
-    expect(find.text('Settings'), findsNWidgets(2)); // One in AppBar title, one in section header
+    expect(
+      find.text('Settings'),
+      findsNWidgets(2),
+    ); // One in AppBar title, one in section header
 
     // All setting entries should still be present
     expect(find.text('Outbound Proxy'), findsOneWidget);

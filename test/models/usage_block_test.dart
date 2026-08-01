@@ -48,18 +48,20 @@ void main() {
       expect(usage.cacheHitRate(), isNull);
     });
 
-    test('OpenAI path takes precedence when both OpenAI and Anthropic present',
-        () {
-      // Mixed/unusual shape: cached_tokens set → use OpenAI formula.
-      final usage = UsageBlock(
-        inputTokens: 200,
-        cacheReadTokens: 50,
-        cachedTokens: 80,
-      );
-      final rate = usage.cacheHitRate();
-      expect(rate, isNotNull);
-      expect(rate!, closeTo(80 / 200, 0.0001));
-    });
+    test(
+      'OpenAI path takes precedence when both OpenAI and Anthropic present',
+      () {
+        // Mixed/unusual shape: cached_tokens set → use OpenAI formula.
+        final usage = UsageBlock(
+          inputTokens: 200,
+          cacheReadTokens: 50,
+          cachedTokens: 80,
+        );
+        final rate = usage.cacheHitRate();
+        expect(rate, isNotNull);
+        expect(rate!, closeTo(80 / 200, 0.0001));
+      },
+    );
 
     test('LogEntry round-trips usage block', () {
       final json = {

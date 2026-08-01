@@ -49,7 +49,10 @@ class LogEntryCard extends ConsumerWidget {
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [_buildHeader(context, muted), _buildBody(context, muted, ref)],
+        children: [
+          _buildHeader(context, muted),
+          _buildBody(context, muted, ref),
+        ],
       ),
     );
 
@@ -146,7 +149,11 @@ class LogEntryCard extends ConsumerWidget {
     );
   }
 
-  List<Widget> _bodyChips(BuildContext context, ThemeData theme, WidgetRef ref) {
+  List<Widget> _bodyChips(
+    BuildContext context,
+    ThemeData theme,
+    WidgetRef ref,
+  ) {
     final chips = <Widget>[];
     if (entry.model.isNotEmpty) {
       chips.add(
@@ -227,7 +234,9 @@ class LogEntryCard extends ConsumerWidget {
       // cache-relevant field is present we render "cache N/A" instead
       // of a misleading "0%".
       final rate = entry.usage?.cacheHitRate();
-      final label = rate != null ? 'cache ${(rate * 100).round()}%' : 'cache N/A';
+      final label = rate != null
+          ? 'cache ${(rate * 100).round()}%'
+          : 'cache N/A';
       chips.add(
         Tooltip(
           message:

@@ -7,11 +7,7 @@ class MoreSectionHeader extends StatelessWidget {
   final String title;
   final String? subtitle;
 
-  const MoreSectionHeader({
-    required this.title,
-    this.subtitle,
-    super.key,
-  });
+  const MoreSectionHeader({required this.title, this.subtitle, super.key});
 
   @override
   Widget build(BuildContext context) {

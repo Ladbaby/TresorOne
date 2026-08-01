@@ -48,10 +48,14 @@ class ProxyModeControl extends ConsumerWidget {
       loading: () => const CircularProgressIndicator(),
       error: (e, _) => Text(
         'Error: $e',
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.red),
+        style: Theme.of(
+          context,
+        ).textTheme.bodyMedium?.copyWith(color: Colors.red),
       ),
       data: (config) {
-        final selected = _options.contains(config.proxyMode) ? config.proxyMode : null;
+        final selected = _options.contains(config.proxyMode)
+            ? config.proxyMode
+            : null;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -61,10 +65,19 @@ class ProxyModeControl extends ConsumerWidget {
                 hint: const Text('Select mode'),
                 isDense: true,
                 isExpanded: true,
-                items: _options.map((mode) => DropdownMenuItem(value: mode, child: Text(_labels[mode] ?? mode))).toList(),
+                items: _options
+                    .map(
+                      (mode) => DropdownMenuItem(
+                        value: mode,
+                        child: Text(_labels[mode] ?? mode),
+                      ),
+                    )
+                    .toList(),
                 onChanged: (value) {
                   if (value != null) {
-                    ref.read(runtimeConfigNotifierProvider.notifier).update(config.copyWith(proxyMode: value));
+                    ref
+                        .read(runtimeConfigNotifierProvider.notifier)
+                        .update(config.copyWith(proxyMode: value));
                   }
                 },
               ),
@@ -74,7 +87,9 @@ class ProxyModeControl extends ConsumerWidget {
               Text(
                 _helpTexts[selected]!,
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.onSurface.withValues(alpha: 0.6),
                 ),
               ),
             ],
@@ -105,7 +120,9 @@ class LogLevelControl extends ConsumerWidget {
       loading: () => const CircularProgressIndicator(),
       error: (e, _) => Text(
         'Error: $e',
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.red),
+        style: Theme.of(
+          context,
+        ).textTheme.bodyMedium?.copyWith(color: Colors.red),
       ),
       data: (config) {
         return DropdownButtonHideUnderline(
@@ -114,10 +131,19 @@ class LogLevelControl extends ConsumerWidget {
             hint: const Text('Select level'),
             isDense: true,
             isExpanded: true,
-            items: _options.map((level) => DropdownMenuItem(value: level, child: Text(_labels[level] ?? level))).toList(),
+            items: _options
+                .map(
+                  (level) => DropdownMenuItem(
+                    value: level,
+                    child: Text(_labels[level] ?? level),
+                  ),
+                )
+                .toList(),
             onChanged: (value) {
               if (value != null) {
-                ref.read(runtimeConfigNotifierProvider.notifier).setLogLevel(value);
+                ref
+                    .read(runtimeConfigNotifierProvider.notifier)
+                    .setLogLevel(value);
               }
             },
           ),
@@ -139,7 +165,9 @@ class PayloadCaptureControl extends ConsumerWidget {
       loading: () => const CircularProgressIndicator(),
       error: (e, _) => Text(
         'Error: $e',
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.red),
+        style: Theme.of(
+          context,
+        ).textTheme.bodyMedium?.copyWith(color: Colors.red),
       ),
       data: (config) {
         final isConnected = ref.watch(connectionNotifierProvider).isConnected;
@@ -152,15 +180,20 @@ class PayloadCaptureControl extends ConsumerWidget {
                 : 'Disabled — log rows are not clickable.',
           ),
           value: config.capturePayloads,
-          onChanged: !isConnected ? null : (v) {
-            ref.read(runtimeConfigNotifierProvider.notifier).update(config.copyWith(capturePayloads: v));
-          },
+          onChanged: !isConnected
+              ? null
+              : (v) {
+                  ref
+                      .read(runtimeConfigNotifierProvider.notifier)
+                      .update(config.copyWith(capturePayloads: v));
+                },
           thumbColor: WidgetStateProperty.resolveWith((states) {
             if (states.contains(WidgetState.selected)) return context.accent;
             return null;
           }),
           trackColor: WidgetStateProperty.resolveWith((states) {
-            if (states.contains(WidgetState.selected)) return context.accent.withValues(alpha: 0.5);
+            if (states.contains(WidgetState.selected))
+              return context.accent.withValues(alpha: 0.5);
             return null;
           }),
         );
@@ -181,7 +214,9 @@ class RetryControl extends ConsumerWidget {
       loading: () => const CircularProgressIndicator(),
       error: (e, _) => Text(
         'Error: $e',
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.red),
+        style: Theme.of(
+          context,
+        ).textTheme.bodyMedium?.copyWith(color: Colors.red),
       ),
       data: (config) {
         final isConnected = ref.watch(connectionNotifierProvider).isConnected;
@@ -189,15 +224,20 @@ class RetryControl extends ConsumerWidget {
           contentPadding: EdgeInsets.zero,
           title: const Text('Retry on empty response'),
           value: config.retryOnEmpty,
-          onChanged: !isConnected ? null : (v) {
-            ref.read(runtimeConfigNotifierProvider.notifier).update(config.copyWith(retryOnEmpty: v));
-          },
+          onChanged: !isConnected
+              ? null
+              : (v) {
+                  ref
+                      .read(runtimeConfigNotifierProvider.notifier)
+                      .update(config.copyWith(retryOnEmpty: v));
+                },
           thumbColor: WidgetStateProperty.resolveWith((states) {
             if (states.contains(WidgetState.selected)) return context.accent;
             return null;
           }),
           trackColor: WidgetStateProperty.resolveWith((states) {
-            if (states.contains(WidgetState.selected)) return context.accent.withValues(alpha: 0.5);
+            if (states.contains(WidgetState.selected))
+              return context.accent.withValues(alpha: 0.5);
             return null;
           }),
         );
@@ -213,7 +253,8 @@ class ProxyApiKeysControl extends ConsumerStatefulWidget {
   const ProxyApiKeysControl({required this.configAsync});
 
   @override
-  ConsumerState<ProxyApiKeysControl> createState() => _ProxyApiKeysControlState();
+  ConsumerState<ProxyApiKeysControl> createState() =>
+      _ProxyApiKeysControlState();
 }
 
 class _ProxyApiKeysControlState extends ConsumerState<ProxyApiKeysControl> {
@@ -244,7 +285,10 @@ class _ProxyApiKeysControlState extends ConsumerState<ProxyApiKeysControl> {
 
   Future<void> _save() async {
     if (!ref.read(connectionNotifierProvider).isConnected) return;
-    final cleaned = _keys.map((k) => k.trim()).where((k) => k.isNotEmpty).toList();
+    final cleaned = _keys
+        .map((k) => k.trim())
+        .where((k) => k.isNotEmpty)
+        .toList();
     if (cleaned.length != _keys.where((k) => k.trim().isNotEmpty).length) {
       setState(() => _keys = cleaned);
     }
@@ -254,13 +298,19 @@ class _ProxyApiKeysControlState extends ConsumerState<ProxyApiKeysControl> {
       if (!mounted) return;
       setState(() => _keys = List.of(cleaned));
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Proxy API keys saved'), duration: Duration(seconds: 2)),
+        const SnackBar(
+          content: Text('Proxy API keys saved'),
+          duration: Duration(seconds: 2),
+        ),
       );
       await ref.read(runtimeConfigNotifierProvider.notifier).refresh();
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to save proxy keys: $e'), backgroundColor: Theme.of(context).colorScheme.error),
+        SnackBar(
+          content: Text('Failed to save proxy keys: $e'),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
       );
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -269,7 +319,10 @@ class _ProxyApiKeysControlState extends ConsumerState<ProxyApiKeysControl> {
 
   Future<RuntimeConfig> _putProxyKeys(List<String> keys) async {
     final client = ref.read(apiClientProvider);
-    final response = await client.put('/api/config', body: {'proxy_api_keys': keys});
+    final response = await client.put(
+      '/api/config',
+      body: {'proxy_api_keys': keys},
+    );
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
       return RuntimeConfig.fromJson(json);
@@ -283,8 +336,14 @@ class _ProxyApiKeysControlState extends ConsumerState<ProxyApiKeysControl> {
     final isConnected = ref.watch(connectionNotifierProvider).isConnected;
 
     return widget.configAsync.when(
-      loading: () => const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Center(child: CircularProgressIndicator())),
-      error: (e, _) => Text('Error: $e', style: theme.textTheme.bodyMedium?.copyWith(color: Colors.red)),
+      loading: () => const Padding(
+        padding: EdgeInsets.symmetric(vertical: 8),
+        child: Center(child: CircularProgressIndicator()),
+      ),
+      error: (e, _) => Text(
+        'Error: $e',
+        style: theme.textTheme.bodyMedium?.copyWith(color: Colors.red),
+      ),
       data: (config) {
         _ensureInitialized(config.proxyApiKeys);
         return Column(
@@ -301,52 +360,71 @@ class _ProxyApiKeysControlState extends ConsumerState<ProxyApiKeysControl> {
                   ),
                 ),
               )
-            else ...List.generate(_keys.length, (i) {
-              final controller = _controllerFor(i);
-              return Padding(
-                key: ValueKey('proxy-key-$i'),
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: controller,
-                        enabled: isConnected && !_isSaving,
-                        decoration: const InputDecoration(hintText: 'API key', border: OutlineInputBorder(), isDense: true),
-                        onChanged: (v) => _keys[i] = v,
+            else
+              ...List.generate(_keys.length, (i) {
+                final controller = _controllerFor(i);
+                return Padding(
+                  key: ValueKey('proxy-key-$i'),
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: controller,
+                          enabled: isConnected && !_isSaving,
+                          decoration: const InputDecoration(
+                            hintText: 'API key',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                          onChanged: (v) => _keys[i] = v,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    IconButton(
-                      icon: const Icon(Icons.close, size: 20),
-                      tooltip: 'Remove key',
-                      onPressed: (isConnected && !_isSaving)
-                          ? () => setState(() {
-                              _keys.removeAt(i);
-                              for (final k in _controllers.keys.where((k) => k >= i).toList()) {
-                                _controllers.remove(k)?.dispose();
-                              }
-                            })
-                          : null,
-                    ),
-                  ],
-                ),
-              );
-            }),
+                      const SizedBox(width: 8),
+                      IconButton(
+                        icon: const Icon(Icons.close, size: 20),
+                        tooltip: 'Remove key',
+                        onPressed: (isConnected && !_isSaving)
+                            ? () => setState(() {
+                                _keys.removeAt(i);
+                                for (final k
+                                    in _controllers.keys
+                                        .where((k) => k >= i)
+                                        .toList()) {
+                                  _controllers.remove(k)?.dispose();
+                                }
+                              })
+                            : null,
+                      ),
+                    ],
+                  ),
+                );
+              }),
             const SizedBox(height: 4),
             Row(
               children: [
                 TextButton.icon(
-                  onPressed: (isConnected && !_isSaving) ? () => setState(() => _keys.add('')) : null,
+                  onPressed: (isConnected && !_isSaving)
+                      ? () => setState(() => _keys.add(''))
+                      : null,
                   icon: const Icon(Icons.add, size: 18),
                   label: const Text('Add API Key'),
                 ),
                 const Spacer(),
                 FilledButton(
                   onPressed: (isConnected && !_isSaving) ? _save : null,
-                  style: FilledButton.styleFrom(backgroundColor: context.accent),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: context.accent,
+                  ),
                   child: _isSaving
-                      ? const SizedBox(height: 16, width: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      ? const SizedBox(
+                          height: 16,
+                          width: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
                       : const Text('Save'),
                 ),
               ],
@@ -365,7 +443,8 @@ class AdminPasswordControl extends ConsumerStatefulWidget {
   const AdminPasswordControl({required this.configAsync});
 
   @override
-  ConsumerState<AdminPasswordControl> createState() => _AdminPasswordControlState();
+  ConsumerState<AdminPasswordControl> createState() =>
+      _AdminPasswordControlState();
 }
 
 class _AdminPasswordControlState extends ConsumerState<AdminPasswordControl> {
@@ -388,11 +467,21 @@ class _AdminPasswordControlState extends ConsumerState<AdminPasswordControl> {
 
     if (!clear) {
       if (newPassword.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Password cannot be empty'), duration: Duration(seconds: 2)));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Password cannot be empty'),
+            duration: Duration(seconds: 2),
+          ),
+        );
         return;
       }
       if (newPassword != _confirmController.text.trim()) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Passwords do not match'), duration: Duration(seconds: 2)));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Passwords do not match'),
+            duration: Duration(seconds: 2),
+          ),
+        );
         return;
       }
     }
@@ -400,21 +489,33 @@ class _AdminPasswordControlState extends ConsumerState<AdminPasswordControl> {
     setState(() => _isSaving = true);
     try {
       if (clear) {
-        await ref.read(connectionNotifierProvider.notifier).changeAdminPassword('');
+        await ref
+            .read(connectionNotifierProvider.notifier)
+            .changeAdminPassword('');
       } else {
-        await ref.read(connectionNotifierProvider.notifier).changeAdminPassword(newPassword);
+        await ref
+            .read(connectionNotifierProvider.notifier)
+            .changeAdminPassword(newPassword);
       }
       if (!mounted) return;
       _passwordController.clear();
       _confirmController.clear();
       setState(() => _clearRequested = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(clear ? 'Password cleared' : 'Password updated successfully'), duration: const Duration(seconds: 3)),
+        SnackBar(
+          content: Text(
+            clear ? 'Password cleared' : 'Password updated successfully',
+          ),
+          duration: const Duration(seconds: 3),
+        ),
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to update password: $e'), backgroundColor: Theme.of(context).colorScheme.error),
+        SnackBar(
+          content: Text('Failed to update password: $e'),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
       );
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -437,7 +538,11 @@ class _AdminPasswordControlState extends ConsumerState<AdminPasswordControl> {
                 controller: _passwordController,
                 obscureText: true,
                 enabled: isConnected && !_isSaving,
-                decoration: const InputDecoration(hintText: 'New password', border: OutlineInputBorder(), isDense: true),
+                decoration: const InputDecoration(
+                  hintText: 'New password',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
               ),
             ),
             const SizedBox(width: 12),
@@ -446,7 +551,11 @@ class _AdminPasswordControlState extends ConsumerState<AdminPasswordControl> {
                 controller: _confirmController,
                 obscureText: true,
                 enabled: isConnected && !_isSaving,
-                decoration: const InputDecoration(hintText: 'Confirm password', border: OutlineInputBorder(), isDense: true),
+                decoration: const InputDecoration(
+                  hintText: 'Confirm password',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
               ),
             ),
             const SizedBox(width: 12),
@@ -454,7 +563,14 @@ class _AdminPasswordControlState extends ConsumerState<AdminPasswordControl> {
               onPressed: (_isSaving || !isConnected) ? null : _save,
               style: FilledButton.styleFrom(backgroundColor: context.accent),
               child: _isSaving
-                  ? const SizedBox(height: 16, width: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  ? const SizedBox(
+                      height: 16,
+                      width: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
                   : const Text('Change'),
             ),
           ],
@@ -463,8 +579,15 @@ class _AdminPasswordControlState extends ConsumerState<AdminPasswordControl> {
           const SizedBox(height: 8),
           Row(
             children: [
-              Checkbox(value: _clearRequested, onChanged: _isSaving ? null : (v) => setState(() => _clearRequested = v ?? false)),
-              const Expanded(child: Text('Clear password (allow login without password)')),
+              Checkbox(
+                value: _clearRequested,
+                onChanged: _isSaving
+                    ? null
+                    : (v) => setState(() => _clearRequested = v ?? false),
+              ),
+              const Expanded(
+                child: Text('Clear password (allow login without password)'),
+              ),
             ],
           ),
         ],
@@ -479,9 +602,12 @@ class ThemeControl extends ConsumerWidget {
 
   String _themeModeLabel(ThemeMode mode) {
     switch (mode) {
-      case ThemeMode.light: return 'Light';
-      case ThemeMode.dark: return 'Dark';
-      case ThemeMode.system: return 'System';
+      case ThemeMode.light:
+        return 'Light';
+      case ThemeMode.dark:
+        return 'Dark';
+      case ThemeMode.system:
+        return 'System';
     }
   }
 
@@ -490,9 +616,21 @@ class ThemeControl extends ConsumerWidget {
     final currentMode = ref.watch(themeModeProvider);
     return SegmentedButton<ThemeMode>(
       segments: const <ButtonSegment<ThemeMode>>[
-        ButtonSegment(value: ThemeMode.light, label: Text('Light'), icon: Icon(Icons.wb_sunny_outlined)),
-        ButtonSegment(value: ThemeMode.dark, label: Text('Dark'), icon: Icon(Icons.nightlight_outlined)),
-        ButtonSegment(value: ThemeMode.system, label: Text('System'), icon: Icon(Icons.devices_outlined)),
+        ButtonSegment(
+          value: ThemeMode.light,
+          label: Text('Light'),
+          icon: Icon(Icons.wb_sunny_outlined),
+        ),
+        ButtonSegment(
+          value: ThemeMode.dark,
+          label: Text('Dark'),
+          icon: Icon(Icons.nightlight_outlined),
+        ),
+        ButtonSegment(
+          value: ThemeMode.system,
+          label: Text('System'),
+          icon: Icon(Icons.devices_outlined),
+        ),
       ],
       selected: {currentMode},
       onSelectionChanged: (selected) async {
@@ -500,7 +638,10 @@ class ThemeControl extends ConsumerWidget {
         await ref.read(themeModeProvider.notifier).setThemeMode(mode);
         if (!context.mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Theme set to ${_themeModeLabel(mode)}'), duration: const Duration(seconds: 2)),
+          SnackBar(
+            content: Text('Theme set to ${_themeModeLabel(mode)}'),
+            duration: const Duration(seconds: 2),
+          ),
         );
       },
     );
@@ -540,7 +681,12 @@ class _AccentSwatch extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
-  const _AccentSwatch({required this.color, required this.label, required this.selected, required this.onTap});
+  const _AccentSwatch({
+    required this.color,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -565,14 +711,24 @@ class _AccentSwatch extends StatelessWidget {
                     Container(
                       width: 40,
                       height: 40,
-                      decoration: BoxDecoration(color: color, shape: BoxShape.circle, border: Border.all(color: borderColor, width: 2)),
+                      decoration: BoxDecoration(
+                        color: color,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: borderColor, width: 2),
+                      ),
                     ),
-                    if (selected) Icon(Icons.check, size: 20, color: scheme.onPrimary),
+                    if (selected)
+                      Icon(Icons.check, size: 20, color: scheme.onPrimary),
                   ],
                 ),
               ),
               const SizedBox(height: 4),
-              Text(label, style: Theme.of(context).textTheme.bodySmall, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center),
+              Text(
+                label,
+                style: Theme.of(context).textTheme.bodySmall,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+              ),
             ],
           ),
         ),
@@ -611,7 +767,14 @@ class DefaultTabControl extends StatefulWidget {
 
 class _DefaultTabControlState extends State<DefaultTabControl> {
   static const String _prefsKey = 'default_tab';
-  static const _tabs = ['Downstreams', 'Aliases', 'Rules', 'Plugins', 'Logs', 'Settings'];
+  static const _tabs = [
+    'Downstreams',
+    'Aliases',
+    'Rules',
+    'Plugins',
+    'Logs',
+    'Settings',
+  ];
   String? _currentTab;
 
   @override
@@ -635,7 +798,9 @@ class _DefaultTabControlState extends State<DefaultTabControl> {
         value: _currentTab,
         isDense: true,
         isExpanded: true,
-        items: _tabs.map((tab) => DropdownMenuItem(value: tab, child: Text(tab))).toList(),
+        items: _tabs
+            .map((tab) => DropdownMenuItem(value: tab, child: Text(tab)))
+            .toList(),
         onChanged: (value) async {
           if (value != null) {
             final ctx = context;
@@ -644,7 +809,10 @@ class _DefaultTabControlState extends State<DefaultTabControl> {
             if (!mounted) return;
             setState(() => _currentTab = value);
             ScaffoldMessenger.of(ctx).showSnackBar(
-              SnackBar(content: Text('Default tab set to $value'), duration: const Duration(seconds: 2)),
+              SnackBar(
+                content: Text('Default tab set to $value'),
+                duration: const Duration(seconds: 2),
+              ),
             );
           }
         },
@@ -667,10 +835,7 @@ abstract class SettingsSubPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(title),
-        automaticallyImplyLeading: true,
-      ),
+      appBar: AppBar(title: Text(title), automaticallyImplyLeading: true),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: buildContent(context, ref),
@@ -764,7 +929,8 @@ class ThemePage extends SettingsSubPage {
   String get title => 'Theme';
 
   @override
-  Widget buildContent(BuildContext context, WidgetRef ref) => const ThemeControl();
+  Widget buildContent(BuildContext context, WidgetRef ref) =>
+      const ThemeControl();
 }
 
 class AccentColorPage extends SettingsSubPage {
@@ -774,7 +940,8 @@ class AccentColorPage extends SettingsSubPage {
   String get title => 'Accent Color';
 
   @override
-  Widget buildContent(BuildContext context, WidgetRef ref) => const AccentColorControl();
+  Widget buildContent(BuildContext context, WidgetRef ref) =>
+      const AccentColorControl();
 }
 
 class HapticFeedbackPage extends SettingsSubPage {
@@ -784,7 +951,8 @@ class HapticFeedbackPage extends SettingsSubPage {
   String get title => 'Haptic Feedback';
 
   @override
-  Widget buildContent(BuildContext context, WidgetRef ref) => const HapticFeedbackControl();
+  Widget buildContent(BuildContext context, WidgetRef ref) =>
+      const HapticFeedbackControl();
 }
 
 class DefaultTabPage extends SettingsSubPage {
@@ -794,5 +962,6 @@ class DefaultTabPage extends SettingsSubPage {
   String get title => 'Default Tab';
 
   @override
-  Widget buildContent(BuildContext context, WidgetRef ref) => const DefaultTabControl();
+  Widget buildContent(BuildContext context, WidgetRef ref) =>
+      const DefaultTabControl();
 }
