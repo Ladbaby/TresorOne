@@ -19,6 +19,210 @@ import '../../providers/theme_settings_provider.dart';
 import '../../utils/haptic_feedback.dart' show feedBack;
 
 // ============================================================================
+// Theme Page Private Widgets
+// ============================================================================
+
+/// Section header with icon
+class _SectionHeader extends StatelessWidget {
+  final String label;
+  final IconData icon;
+
+  const _SectionHeader({required this.label, required this.icon});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Row(
+      children: [
+        Icon(icon, color: scheme.onSurfaceVariant, size: 20),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            label,
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Selectable card
+/// Unselected: surfaceContainerLow bg + surfaceContainerHighest border.
+/// Selected: secondaryContainer bg + primary border.
+class _SelectableCard extends StatelessWidget {
+  final bool selected;
+  final VoidCallback onTap;
+  final Widget child;
+
+  const _SelectableCard({
+    required this.selected,
+    required this.onTap,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final bgColor = selected ? scheme.secondaryContainer : scheme.surfaceContainerLow;
+    final borderColor = selected ? scheme.primary : scheme.surfaceContainerHighest;
+    final fgColor = selected ? scheme.onSecondaryContainer : scheme.onSurfaceVariant;
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        decoration: BoxDecoration(
+          color: bgColor,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: borderColor, width: 1.5),
+        ),
+        child: _ColorTheme(
+          color: fgColor,
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+/// Inherited widget to propagate foreground color to descendants.
+class _ColorTheme extends InheritedWidget {
+  final Color color;
+
+  const _ColorTheme({required this.color, required super.child});
+
+  @override
+  bool updateShouldNotify(_ColorTheme old) => color != old.color;
+}
+
+/// Circular color swatch showing primary/secondary/tertiary preview.
+class _ColorSchemeSwatch extends StatelessWidget {
+  final Color seedColor;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _ColorSchemeSwatch({
+    required this.seedColor,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = ColorScheme.fromSeed(
+      seedColor: seedColor,
+      brightness: Theme.of(context).brightness,
+    );
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          width: 72,
+          height: 72,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              InkWell(
+                onTap: onTap,
+                borderRadius: BorderRadius.circular(36),
+                child: ClipOval(
+                  child: SizedBox(
+                    width: 72,
+                    height: 72,
+                    child: CustomPaint(
+                      painter: _SchemeSplitPainter(
+                        primary: scheme.primary,
+                        secondary: scheme.secondary,
+                        tertiary: scheme.tertiary,
+                      ),
+                      child: Container(),
+                    ),
+                  ),
+                ),
+              ),
+              if (selected)
+                _SelectIcon(),
+            ],
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          label,
+          style: Theme.of(context).textTheme.bodySmall,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+        ),
+      ],
+    );
+  }
+}
+
+/// Draws the primary/secondary/tertiary split inside a circle.
+/// Primary takes full height (left column), secondary + tertiary split right.
+class _SchemeSplitPainter extends CustomPainter {
+  final Color primary, secondary, tertiary;
+
+  _SchemeSplitPainter({
+    required this.primary,
+    required this.secondary,
+    required this.tertiary,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final midX = size.width / 2;
+    final midY = size.height / 2;
+
+    // Left half: primary
+    canvas.drawPath(
+      Path()..addRect(Rect.fromLTWH(0, 0, midX, size.height)),
+      Paint()..color = primary,
+    );
+
+    // Right top: secondary
+    canvas.drawPath(
+      Path()..addRect(Rect.fromLTWH(midX, 0, midX, midY)),
+      Paint()..color = secondary,
+    );
+
+    // Right bottom: tertiary
+    canvas.drawPath(
+      Path()..addRect(Rect.fromLTWH(midX, midY, midX, midY)),
+      Paint()..color = tertiary,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_SchemeSplitPainter old) =>
+      primary != old.primary ||
+      secondary != old.secondary ||
+      tertiary != old.tertiary;
+}
+
+/// Circular checkmark indicator
+class _SelectIcon extends StatelessWidget {
+  const _SelectIcon();
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Theme.of(context).colorScheme.inversePrimary,
+      shape: const CircleBorder(),
+      child: Container(
+        padding: const EdgeInsets.all(4),
+        child: const Icon(Icons.check, size: 16),
+      ),
+    );
+  }
+}
+
+// ============================================================================
 // Control Widgets (extracted from settings_screen.dart)
 // ============================================================================
 
@@ -598,60 +802,57 @@ class _AdminPasswordControlState extends ConsumerState<AdminPasswordControl> {
   }
 }
 
-/// Theme selector — reads from unified themeSettingsProvider.
+/// Theme selector
 class ThemeControl extends ConsumerWidget {
   const ThemeControl();
-
-  String _themeModeLabel(ThemeMode mode) {
-    switch (mode) {
-      case ThemeMode.light:
-        return 'Light';
-      case ThemeMode.dark:
-        return 'Dark';
-      case ThemeMode.system:
-        return 'System';
-    }
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final currentMode = ref.watch(
       themeSettingsProvider.select((state) => state.themeMode),
     );
-    return SegmentedButton<ThemeMode>(
-      segments: const <ButtonSegment<ThemeMode>>[
-        ButtonSegment(
-          value: ThemeMode.light,
-          label: Text('Light'),
-          icon: Icon(Icons.wb_sunny_outlined),
-        ),
-        ButtonSegment(
-          value: ThemeMode.dark,
-          label: Text('Dark'),
-          icon: Icon(Icons.nightlight_outlined),
-        ),
-        ButtonSegment(
-          value: ThemeMode.system,
-          label: Text('System'),
-          icon: Icon(Icons.devices_outlined),
-        ),
-      ],
-      selected: {currentMode},
-      onSelectionChanged: (selected) async {
-        final mode = selected.first;
-        await ref
-            .read(themeSettingsProvider.notifier)
-            .setThemeMode(mode);
-        if (!context.mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Theme set to ${_themeModeLabel(mode)}'),
-            duration: const Duration(seconds: 2),
+
+    const items = [
+      _ThemeModeOption(ThemeMode.system, Icons.auto_awesome, 'System'),
+      _ThemeModeOption(ThemeMode.light, Icons.light_mode, 'Light'),
+      _ThemeModeOption(ThemeMode.dark, Icons.dark_mode, 'Dark'),
+    ];
+
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.start,
+      spacing: 16,
+      children: items.map((item) {
+        final selected = item.mode == currentMode;
+        return _SelectableCard(
+          selected: selected,
+          onTap: () {
+            ref
+                .read(themeSettingsProvider.notifier)
+                .setThemeMode(item.mode);
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(child: Icon(item.icon)),
+                const SizedBox(width: 8),
+                Flexible(child: Text(item.label)),
+              ],
+            ),
           ),
         );
-      },
+      }).toList(),
     );
   }
+}
+
+class _ThemeModeOption {
+  final ThemeMode mode;
+  final IconData icon;
+  final String label;
+
+  const _ThemeModeOption(this.mode, this.icon, this.label);
 }
 
 /// Accent color picker — reads from unified themeSettingsProvider.
@@ -945,78 +1146,79 @@ class ThemePage extends SettingsSubPage {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // === Appearance ===
-        Text(
-          'Theme mode',
-          style: Theme.of(context).textTheme.titleSmall,
-        ),
+        // === Theme Mode ===
+        const _SectionHeader(label: 'Theme Mode', icon: Icons.brightness_high),
         const SizedBox(height: 12),
         const ThemeControl(),
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
 
-        // Pure black
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Pure black mode'),
-          subtitle: Text(
-            'OLED optimization — forces surface to pure black',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
-            ),
-          ),
-          value: props.pureBlack,
-          onChanged: (value) {
-            ref.read(themeSettingsProvider.notifier).setPureBlack(value);
-          },
-        ),
-        const SizedBox(height: 24),
-
-        // === Accent Color ===
-        Text(
-          'Theme Color',
-          style: Theme.of(context).textTheme.titleSmall,
-        ),
-        const SizedBox(height: 8),
-        Text(
-          'Material 3 theme seed color',
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
-          ),
-        ),
+        // === Pure Black Mode ===
         const SizedBox(height: 12),
-        Wrap(
-          alignment: WrapAlignment.start,
-          spacing: 16,
-          runSpacing: 12,
-          children: accentPresets.map((entry) {
-            final selected = entry.color.toARGB32() == currentArgb;
-            return _AccentSwatch(
-              color: entry.color,
-              label: entry.label,
-              selected: selected,
-              onTap: () async {
-                if (selected) return;
-                await ref
-                    .read(themeSettingsProvider.notifier)
-                    .setPrimaryColor(entry.color.toARGB32());
-              },
-            );
-          }).toList(),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 0),
+          child: Row(
+            children: [
+              const Icon(Icons.contrast, size: 20),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Pure Black Mode',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Switch(
+                value: props.pureBlack,
+                onChanged: (value) {
+                  ref.read(themeSettingsProvider.notifier).setPureBlack(value);
+                },
+              ),
+            ],
+          ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
+
+        // === Theme Color ===
+        const _SectionHeader(label: 'Theme Color', icon: Icons.palette),
+        const SizedBox(height: 12),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: LayoutBuilder(
+            builder: (_, constraints) {
+              final columns = (constraints.maxWidth / 96).ceil().clamp(3, 6);
+              final itemWidth =
+                  (constraints.maxWidth - (columns - 1) * 16) / columns;
+              return Wrap(
+                spacing: 16,
+                runSpacing: 16,
+                alignment: WrapAlignment.start,
+                children: accentPresets.map((entry) {
+                  final selected = entry.color.toARGB32() == currentArgb;
+                  return SizedBox(
+                    width: itemWidth,
+                    child: _ColorSchemeSwatch(
+                      seedColor: entry.color,
+                      label: entry.label,
+                      selected: selected,
+                      onTap: () async {
+                        if (selected) return;
+                        await ref
+                            .read(themeSettingsProvider.notifier)
+                            .setPrimaryColor(entry.color.toARGB32());
+                      },
+                    ),
+                  );
+                }).toList(),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 16),
 
         // === Text Size ===
-        Text(
-          'Text Size',
-          style: Theme.of(context).textTheme.titleSmall,
-        ),
-        const SizedBox(height: 8),
-        Text(
-          'Adjust text scaling (0.8x–1.4x)',
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
-          ),
-        ),
+        const _SectionHeader(label: 'Text Size', icon: Icons.text_fields),
         const SizedBox(height: 12),
         Row(
           children: [
@@ -1040,149 +1242,105 @@ class ThemePage extends SettingsSubPage {
             ),
           ],
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 32),
       ],
     );
   }
 }
 
-/// Scheme variant selector.
-class _SchemeVariantControl extends ConsumerWidget {
-  const _SchemeVariantControl();
+/// Simple HSL color picker dialog (no external packages).
+class _ColorPickerDialog extends StatefulWidget {
+  const _ColorPickerDialog();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final currentVariant = ref.watch(
-      themeSettingsProvider.select((state) => state.schemeVariant),
-    );
-    return SegmentedButton<SchemeVariant>(
-      segments: SchemeVariant.displayOrder
-          .map((v) => ButtonSegment(value: v, label: Text(v.label)))
-          .toList(),
-      selected: {SchemeVariant.fromString(currentVariant)},
-      onSelectionChanged: (selected) {
-        ref
-            .read(themeSettingsProvider.notifier)
-            .setSchemeVariant(selected.first.name);
-      },
-    );
-  }
+  State<_ColorPickerDialog> createState() => _ColorPickerDialogState();
 }
 
-/// Saved color swatch with select/remove actions.
-class _SavedColorSwatch extends StatelessWidget {
-  final Color color;
-  final bool selected;
-  final VoidCallback onSelect;
-  final VoidCallback onRemove;
+class _ColorPickerDialogState extends State<_ColorPickerDialog> {
+  double _hue = 160;
+  double _saturation = 0.7;
+  double _value = 0.8;
 
-  const _SavedColorSwatch({
-    required this.color,
-    required this.selected,
-    required this.onSelect,
-    required this.onRemove,
-  });
+  Color get _pickedColor {
+    // Convert HSV to RGB directly (avoids HSLColor API quirks)
+    final h = _hue / 360;
+    final s = _saturation;
+    final v = _value;
+    final i = (h * 6).floor();
+    final f = h * 6 - i;
+    final p = v * (1 - s);
+    final q = v * (1 - s * f);
+    final t = v * (1 - s * (1 - f));
+    late Color rgb;
+    switch (i % 6) {
+      case 0: rgb = Color.fromRGBO((v * 255).toInt(), (t * 255).toInt(), (p * 255).toInt(), 1);
+      case 1: rgb = Color.fromRGBO((q * 255).toInt(), (v * 255).toInt(), (p * 255).toInt(), 1);
+      case 2: rgb = Color.fromRGBO((p * 255).toInt(), (v * 255).toInt(), (t * 255).toInt(), 1);
+      case 3: rgb = Color.fromRGBO((p * 255).toInt(), (q * 255).toInt(), (v * 255).toInt(), 1);
+      case 4: rgb = Color.fromRGBO((t * 255).toInt(), (p * 255).toInt(), (v * 255).toInt(), 1);
+      case 5: rgb = Color.fromRGBO((v * 255).toInt(), (p * 255).toInt(), (q * 255).toInt(), 1);
+    }
+    return rgb;
+  }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final borderColor = selected ? scheme.onSurface : scheme.outlineVariant;
-    return SizedBox(
-      width: 48,
-      height: 48,
-      child: Stack(
-        alignment: Alignment.center,
+    return AlertDialog(
+      title: const Text('Pick a Color'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          InkWell(
-            onTap: onSelect,
-            borderRadius: BorderRadius.circular(8),
-            child: Container(
-              decoration: BoxDecoration(
-                color: color,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: borderColor, width: 2),
-              ),
-              child: selected
-                  ? Icon(Icons.check, size: 20, color: scheme.onPrimary)
-                  : null,
+          // Preview swatch
+          Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(
+              color: _pickedColor,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: scheme.outlineVariant),
             ),
           ),
-          Positioned(
-            top: 0,
-            right: 0,
-            child: InkWell(
-              onTap: onRemove,
-              borderRadius: BorderRadius.circular(6),
-              child: Container(
-                padding: const EdgeInsets.all(2),
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Icon(
-                  Icons.close,
-                  size: 14,
-                  color: scheme.onSurface,
-                ),
-              ),
-            ),
+          const SizedBox(height: 16),
+          // Hue slider
+          Text('Hue: ${_hue.toStringAsFixed(0)}\u00b0',
+              style: Theme.of(context).textTheme.bodySmall),
+          Slider(
+            value: _hue,
+            min: 0,
+            max: 360,
+            onChanged: (v) => setState(() => _hue = v),
+          ),
+          // Saturation slider
+          Text('Saturation: ${(_saturation * 100).toStringAsFixed(0)}%',
+              style: Theme.of(context).textTheme.bodySmall),
+          Slider(
+            value: _saturation,
+            min: 0,
+            max: 1,
+            onChanged: (v) => setState(() => _saturation = v),
+          ),
+          // Value (brightness) slider
+          Text('Brightness: ${(_value * 100).toStringAsFixed(0)}%',
+              style: Theme.of(context).textTheme.bodySmall),
+          Slider(
+            value: _value,
+            min: 0,
+            max: 1,
+            onChanged: (v) => setState(() => _value = v),
           ),
         ],
       ),
-    );
-  }
-}
-
-/// Live color scheme preview.
-class _ColorSchemePreview extends ConsumerWidget {
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final props = ref.watch(themeSettingsProvider);
-    final seed = props.primaryColor != null
-        ? Color(props.primaryColor!)
-        : tresorAccent;
-    final scheme = ColorScheme.fromSeed(
-      seedColor: seed,
-      brightness: props.themeMode == ThemeMode.dark
-          ? Brightness.dark
-          : props.themeMode == ThemeMode.light
-              ? Brightness.light
-              : MediaQuery.platformBrightnessOf(context),
-      dynamicSchemeVariant:
-          SchemeVariant.fromString(props.schemeVariant).dynamicVariant,
-    ).toPureBlack(props.pureBlack);
-
-    final roles = [
-      ('Primary', scheme.primary, scheme.onPrimary),
-      ('Secondary', scheme.secondary, scheme.onSecondary),
-      ('Tertiary', scheme.tertiary, scheme.onTertiary),
-      ('Error', scheme.error, scheme.onError),
-      ('Surface', scheme.surface, scheme.onSurface),
-      ('Outline', scheme.outline, scheme.surface),
-    ];
-
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: roles.map((role) {
-        final (label, bg, fg) = role;
-        return Container(
-          width: 80,
-          height: 36,
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            label,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: fg,
-              fontSize: 10,
-            ),
-          ),
-        );
-      }).toList(),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _pickedColor),
+          child: const Text('Add'),
+        ),
+      ],
     );
   }
 }
