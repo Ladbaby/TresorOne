@@ -9,6 +9,7 @@ import '../providers/connection_provider.dart';
 import '../providers/local_mode_provider.dart';
 import '../providers/remote_connection_history_provider.dart';
 import '../widgets/confirm_dialog.dart';
+import '../widgets/custom_window_title_bar.dart';
 import '../widgets/local_mode_progress_dialog.dart';
 
 /// Phase 1 — Connection & Authentication screen.
@@ -59,115 +60,129 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24.0),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Branding
-                  SizedBox(
-                    width: 80,
-                    height: 80,
-                    child: Image.asset(
-                      'assets/images/logo_TresorOne.png',
-                      fit: BoxFit.contain,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Tresor One',
-                    style: theme.textTheme.displaySmall?.copyWith(
-                      color: context.accent,
-                      fontWeight: FontWeight.bold,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                  Text(
-                    'LLM Gateway Admin',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 32),
-
-                  // Resume indicator — shown while the app is verifying
-                  // a previously saved remote connection on startup.
-                  Consumer(
-                    builder: (context, ref, _) {
-                      final connState = ref.watch(connectionNotifierProvider);
-                      if (!connState.isResuming) return const SizedBox.shrink();
-
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 20),
-                        child: Card(
-                          elevation: 0,
-                          child: Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: Row(
-                              children: [
-                                SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Text(
-                                  'Resuming last connection…',
-                                  style: Theme.of(context).textTheme.bodyMedium
-                                      ?.copyWith(
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .onSurface
-                                            .withValues(alpha: 0.7),
-                                      ),
-                                ),
-                              ],
-                            ),
+      body: Column(
+        children: [
+          const CustomWindowTitleBar(),
+          Expanded(
+            child: SafeArea(
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(24.0),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // Branding
+                        SizedBox(
+                          width: 80,
+                          height: 80,
+                          child: Image.asset(
+                            'assets/images/logo_TresorOne.png',
+                            fit: BoxFit.contain,
                           ),
                         ),
-                      );
-                    },
-                  ),
-
-                  // Mode selector and content (disabled during resume)
-                  Consumer(
-                    builder: (context, ref, _) {
-                      final isResuming = ref
-                          .watch(connectionNotifierProvider)
-                          .isResuming;
-                      return Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _buildModeSelector(Theme.of(context)),
-                          const SizedBox(height: 24),
-                          if (_selectedMode == 'default')
-                            _buildDefaultMode(
-                              Theme.of(context),
-                              isResuming: isResuming,
-                            )
-                          else
-                            _buildAdvancedMode(
-                              Theme.of(context),
-                              isResuming: isResuming,
+                        const SizedBox(height: 8),
+                        Text(
+                          'Tresor One',
+                          style: theme.textTheme.displaySmall?.copyWith(
+                            color: context.accent,
+                            fontWeight: FontWeight.bold,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                        Text(
+                          'LLM Gateway Admin',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onSurface.withValues(
+                              alpha: 0.6,
                             ),
-                        ],
-                      );
-                    },
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 32),
+
+                        // Resume indicator — shown while the app is verifying
+                        // a previously saved remote connection on startup.
+                        Consumer(
+                          builder: (context, ref, _) {
+                            final connState = ref.watch(
+                              connectionNotifierProvider,
+                            );
+                            if (!connState.isResuming)
+                              return const SizedBox.shrink();
+
+                            return Padding(
+                              padding: const EdgeInsets.only(bottom: 20),
+                              child: Card(
+                                elevation: 0,
+                                child: Padding(
+                                  padding: const EdgeInsets.all(12),
+                                  child: Row(
+                                    children: [
+                                      SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Text(
+                                        'Resuming last connection…',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodyMedium
+                                            ?.copyWith(
+                                              color: Theme.of(context)
+                                                  .colorScheme
+                                                  .onSurface
+                                                  .withValues(alpha: 0.7),
+                                            ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+
+                        // Mode selector and content (disabled during resume)
+                        Consumer(
+                          builder: (context, ref, _) {
+                            final isResuming = ref
+                                .watch(connectionNotifierProvider)
+                                .isResuming;
+                            return Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _buildModeSelector(Theme.of(context)),
+                                const SizedBox(height: 24),
+                                if (_selectedMode == 'default')
+                                  _buildDefaultMode(
+                                    Theme.of(context),
+                                    isResuming: isResuming,
+                                  )
+                                else
+                                  _buildAdvancedMode(
+                                    Theme.of(context),
+                                    isResuming: isResuming,
+                                  ),
+                              ],
+                            );
+                          },
+                        ),
+                      ],
+                    ),
                   ),
-                ],
+                ),
               ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }

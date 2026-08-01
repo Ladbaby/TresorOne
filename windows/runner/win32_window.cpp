@@ -16,6 +16,18 @@ namespace {
 #define DWMWA_USE_IMMERSIVE_DARK_MODE 20
 #endif
 
+/// Window attribute that enables rounded corners on Windows 11.
+///
+/// Redefined in case the developer's machine has a Windows SDK older than
+/// version 10.0.22000.0 (when this attribute was introduced).
+/// See: https://learn.microsoft.com/windows/win32/api/dwmapi/ne-dwmapi-dwmwindowattribute
+#ifndef DWMWA_WINDOW_CORNER_PREFERENCE
+#define DWMWA_WINDOW_CORNER_PREFERENCE 33
+#endif
+
+/// Value for DWMWA_WINDOW_CORNER_PREFERENCE: round the corners.
+constexpr DWORD kCornerPreferenceRound = 2;
+
 constexpr const wchar_t kWindowClassName[] = L"FLUTTER_RUNNER_WIN32_WINDOW";
 
 /// Registry key for app theme preference.
@@ -285,4 +297,10 @@ void Win32Window::UpdateTheme(HWND const window) {
     DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE,
                           &enable_dark_mode, sizeof(enable_dark_mode));
   }
+
+  // Enable rounded corners on Windows 11. DwmSetWindowAttribute returns
+  // E_NOTIMPL on older OS versions where the attribute is ignored silently.
+  DwmSetWindowAttribute(window, DWMWA_WINDOW_CORNER_PREFERENCE,
+                        &kCornerPreferenceRound,
+                        sizeof(kCornerPreferenceRound));
 }

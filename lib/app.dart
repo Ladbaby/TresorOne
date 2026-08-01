@@ -301,8 +301,11 @@ final GoRouter appRouter = GoRouter(
                 ),
                 GoRoute(
                   path: 'api-keys',
-                  pageBuilder: (context, state) =>
-                      _slideSubRoutePage(context, state, const ProxyApiKeysPage()),
+                  pageBuilder: (context, state) => _slideSubRoutePage(
+                    context,
+                    state,
+                    const ProxyApiKeysPage(),
+                  ),
                 ),
                 GoRoute(
                   path: 'log-level',
@@ -311,8 +314,11 @@ final GoRouter appRouter = GoRouter(
                 ),
                 GoRoute(
                   path: 'payload-capture',
-                  pageBuilder: (context, state) =>
-                      _slideSubRoutePage(context, state, const PayloadCapturePage()),
+                  pageBuilder: (context, state) => _slideSubRoutePage(
+                    context,
+                    state,
+                    const PayloadCapturePage(),
+                  ),
                 ),
                 GoRoute(
                   path: 'retry',
@@ -321,8 +327,11 @@ final GoRouter appRouter = GoRouter(
                 ),
                 GoRoute(
                   path: 'admin-password',
-                  pageBuilder: (context, state) =>
-                      _slideSubRoutePage(context, state, const AdminPasswordPage()),
+                  pageBuilder: (context, state) => _slideSubRoutePage(
+                    context,
+                    state,
+                    const AdminPasswordPage(),
+                  ),
                 ),
                 GoRoute(
                   path: 'theme',
@@ -331,18 +340,27 @@ final GoRouter appRouter = GoRouter(
                 ),
                 GoRoute(
                   path: 'accent-color',
-                  pageBuilder: (context, state) =>
-                      _slideSubRoutePage(context, state, const AccentColorPage()),
+                  pageBuilder: (context, state) => _slideSubRoutePage(
+                    context,
+                    state,
+                    const AccentColorPage(),
+                  ),
                 ),
                 GoRoute(
                   path: 'haptic-feedback',
-                  pageBuilder: (context, state) =>
-                      _slideSubRoutePage(context, state, const HapticFeedbackPage()),
+                  pageBuilder: (context, state) => _slideSubRoutePage(
+                    context,
+                    state,
+                    const HapticFeedbackPage(),
+                  ),
                 ),
                 GoRoute(
                   path: 'default-tab',
-                  pageBuilder: (context, state) =>
-                      _slideSubRoutePage(context, state, const DefaultTabPage()),
+                  pageBuilder: (context, state) => _slideSubRoutePage(
+                    context,
+                    state,
+                    const DefaultTabPage(),
+                  ),
                 ),
                 // More section entries pushed from Settings on mobile.
                 GoRoute(

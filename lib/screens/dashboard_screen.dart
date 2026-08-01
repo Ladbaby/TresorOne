@@ -7,6 +7,7 @@ import '../providers/connection_provider.dart';
 import '../providers/local_mode_provider.dart';
 import '../providers/remote_connection_history_provider.dart';
 import '../widgets/connection_indicator.dart';
+import '../widgets/custom_window_title_bar.dart';
 import '../widgets/known_remotes_header.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/local_mode_progress_dialog.dart';
@@ -34,8 +35,6 @@ const List<DashboardTab> _mobilePrimaryTabs = [
   DashboardTab.rules,
   DashboardTab.settings,
 ];
-
-
 
 /// Main dashboard shell widget with responsive navigation.
 ///
@@ -491,6 +490,7 @@ class _DashboardDesktopLayoutState
     return Scaffold(
       body: Column(
         children: [
+          const CustomWindowTitleBar(),
           const _ReconnectBanner(),
           Expanded(
             child: Row(
@@ -567,6 +567,7 @@ class _DashboardTabletLayoutState
       ),
       body: Column(
         children: [
+          const CustomWindowTitleBar(),
           const _ReconnectBanner(),
           Expanded(
             child: Row(

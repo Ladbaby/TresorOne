@@ -19,6 +19,16 @@ void main() async {
 
   if (isDesktop) {
     await windowManager.ensureInitialized();
+    if (Platform.isWindows || Platform.isLinux) {
+      // Hide the OS-native title bar so our CustomWindowTitleBar can render
+      // in its place. macOS is excluded — its traffic-light buttons live in
+      // the native title bar and removing decorations there breaks UX.
+      try {
+        await windowManager.setAsFrameless();
+      } catch (e) {
+        debugPrint('[main] setAsFrameless failed: $e');
+      }
+    }
     try {
       await windowManager.setPreventClose(true);
     } catch (e) {

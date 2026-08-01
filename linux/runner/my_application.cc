@@ -52,6 +52,11 @@ static void my_application_activate(GApplication* application) {
     gtk_window_set_title(window, "TresorOne");
   }
 
+  // Hide the native title bar / window decorations so the Flutter
+  // CustomWindowTitleBar can render its own themed title bar instead.
+  // setAsFrameless() in Dart handles Windows; this is the Linux equivalent.
+  gtk_window_set_decorated(GTK_WINDOW(window), FALSE);
+
   gtk_window_set_default_size(window, 1280, 720);
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();

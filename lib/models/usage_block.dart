@@ -72,8 +72,7 @@ class UsageBlock {
   ///   had to be processed one way or another, and the cached
   ///   portion reflects hits.
   double? cacheHitRate() {
-    final hasAnyCacheField =
-        cacheReadTokens != null || cachedTokens != null;
+    final hasAnyCacheField = cacheReadTokens != null || cachedTokens != null;
     if (!hasAnyCacheField) return null;
 
     final cached = cachedTotal;
