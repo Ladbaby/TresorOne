@@ -142,6 +142,7 @@ class _LogViewerState extends ConsumerState<LogViewer> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Logs'),
+        automaticallyImplyLeading: true,
         actions: [
           const SizedBox(width: 12),
           // Streaming indicator

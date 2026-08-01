@@ -22,6 +22,7 @@ import 'screens/logs/log_viewer.dart';
 import 'screens/rules/rule_form.dart';
 import 'screens/rules/rule_list.dart';
 import 'screens/settings/settings_screen.dart';
+import 'screens/settings/settings_pages.dart';
 
 /// Build a [CustomTransitionPage] that fades its child into view. Used
 /// for the dashboard's tab branches so switching tabs cross-fades rather
@@ -291,6 +292,70 @@ final GoRouter appRouter = GoRouter(
               path: '/settings',
               pageBuilder: (context, state) =>
                   _fadeTabPage(context, state, const SettingsScreen()),
+              routes: [
+                // Settings sub-pages — pushed from SettingsScreen entries.
+                GoRoute(
+                  path: 'proxy-mode',
+                  pageBuilder: (context, state) =>
+                      _slideSubRoutePage(context, state, const ProxyModePage()),
+                ),
+                GoRoute(
+                  path: 'api-keys',
+                  pageBuilder: (context, state) =>
+                      _slideSubRoutePage(context, state, const ProxyApiKeysPage()),
+                ),
+                GoRoute(
+                  path: 'log-level',
+                  pageBuilder: (context, state) =>
+                      _slideSubRoutePage(context, state, const LogLevelPage()),
+                ),
+                GoRoute(
+                  path: 'payload-capture',
+                  pageBuilder: (context, state) =>
+                      _slideSubRoutePage(context, state, const PayloadCapturePage()),
+                ),
+                GoRoute(
+                  path: 'retry',
+                  pageBuilder: (context, state) =>
+                      _slideSubRoutePage(context, state, const RetryPage()),
+                ),
+                GoRoute(
+                  path: 'admin-password',
+                  pageBuilder: (context, state) =>
+                      _slideSubRoutePage(context, state, const AdminPasswordPage()),
+                ),
+                GoRoute(
+                  path: 'theme',
+                  pageBuilder: (context, state) =>
+                      _slideSubRoutePage(context, state, const ThemePage()),
+                ),
+                GoRoute(
+                  path: 'accent-color',
+                  pageBuilder: (context, state) =>
+                      _slideSubRoutePage(context, state, const AccentColorPage()),
+                ),
+                GoRoute(
+                  path: 'haptic-feedback',
+                  pageBuilder: (context, state) =>
+                      _slideSubRoutePage(context, state, const HapticFeedbackPage()),
+                ),
+                GoRoute(
+                  path: 'default-tab',
+                  pageBuilder: (context, state) =>
+                      _slideSubRoutePage(context, state, const DefaultTabPage()),
+                ),
+                // More section entries pushed from Settings on mobile.
+                GoRoute(
+                  path: 'logs',
+                  pageBuilder: (context, state) =>
+                      _slideSubRoutePage(context, state, const LogViewer()),
+                ),
+                GoRoute(
+                  path: 'about',
+                  pageBuilder: (context, state) =>
+                      _slideSubRoutePage(context, state, const AboutScreen()),
+                ),
+              ],
             ),
           ],
         ),

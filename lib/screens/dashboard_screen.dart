@@ -35,11 +35,7 @@ const List<DashboardTab> _mobilePrimaryTabs = [
   DashboardTab.settings,
 ];
 
-/// Mobile secondary tabs accessed via overflow menu.
-const List<DashboardTab> _mobileSecondaryTabs = [
-  DashboardTab.logs,
-  DashboardTab.about,
-];
+
 
 /// Main dashboard shell widget with responsive navigation.
 ///
@@ -644,25 +640,6 @@ class _DashboardMobileLayoutState
           ),
           const SizedBox(width: 8),
           _buildMobileModeToggle(context, ref, connection, localMode),
-          PopupMenuButton<DashboardTab>(
-            icon: const Icon(Icons.more_vert),
-            itemBuilder: (_) => _mobileSecondaryTabs.map((tab) {
-              return PopupMenuItem(
-                value: tab,
-                child: Row(
-                  children: [
-                    Icon(tab.icon, size: 20, color: context.accent),
-                    const SizedBox(width: 8),
-                    Text(tab.label),
-                  ],
-                ),
-              );
-            }).toList(),
-            onSelected: (tab) {
-              final index = DashboardTab.values.indexOf(tab);
-              _onTabChanged(index);
-            },
-          ),
           const SizedBox(width: 8),
         ],
       ),
