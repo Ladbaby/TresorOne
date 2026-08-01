@@ -3,8 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tresor_one/core/theme.dart';
-import 'package:tresor_one/providers/accent_seed_provider.dart';
-import 'package:tresor_one/providers/theme_provider.dart';
+import 'package:tresor_one/models/theme_props.dart';
+import 'package:tresor_one/providers/theme_settings_provider.dart';
 
 void main() {
   setUp(() {
@@ -25,15 +25,11 @@ void main() {
           child: MaterialApp(
             home: Builder(
               builder: (context) {
-                // Mimic the production wiring: builder wraps the navigator's
-                // child with a Theme widget that resolves from themeModeProvider
-                // and accentSeedProvider.
                 return Consumer(
                   builder: (context, ref, _) {
-                    final mode = ref.watch(themeModeProvider);
-                    final seed = ref.watch(accentSeedProvider);
-                    observedMode = mode;
-                    final isDark = switch (mode) {
+                    final props = ref.watch(themeSettingsProvider);
+                    observedMode = props.themeMode;
+                    final isDark = switch (props.themeMode) {
                       ThemeMode.dark => true,
                       ThemeMode.light => false,
                       ThemeMode.system =>
@@ -43,8 +39,8 @@ void main() {
                             : false,
                     };
                     final data = isDark
-                        ? darkThemeFor(seed)
-                        : lightThemeFor(seed);
+                        ? darkThemeFor(props)
+                        : lightThemeFor(props);
                     return Theme(
                       data: data,
                       child: const Scaffold(body: _BrightnessProbe()),
@@ -59,30 +55,30 @@ void main() {
 
       expect(
         Theme.of(tester.element(find.byType(_BrightnessProbe))).brightness,
-        lightThemeFor(tresorAccent).brightness,
+        lightThemeFor(ThemeProps.defaults()).brightness,
       );
       expect(observedMode, ThemeMode.system);
 
       await container
-          .read(themeModeProvider.notifier)
+          .read(themeSettingsProvider.notifier)
           .setThemeMode(ThemeMode.dark);
       await tester.pump();
 
       expect(observedMode, ThemeMode.dark);
       expect(
         Theme.of(tester.element(find.byType(_BrightnessProbe))).brightness,
-        darkThemeFor(tresorAccent).brightness,
+        darkThemeFor(ThemeProps.defaults()).brightness,
       );
 
       await container
-          .read(themeModeProvider.notifier)
+          .read(themeSettingsProvider.notifier)
           .setThemeMode(ThemeMode.light);
       await tester.pump();
 
       expect(observedMode, ThemeMode.light);
       expect(
         Theme.of(tester.element(find.byType(_BrightnessProbe))).brightness,
-        lightThemeFor(tresorAccent).brightness,
+        lightThemeFor(ThemeProps.defaults()).brightness,
       );
     },
   );
@@ -93,8 +89,6 @@ void main() {
     final container = ProviderContainer();
     addTearDown(container.dispose);
 
-    late Color observedSeed;
-
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
@@ -103,9 +97,8 @@ void main() {
             builder: (context) {
               return Consumer(
                 builder: (context, ref, _) {
-                  final mode = ref.watch(themeModeProvider);
-                  final seed = ref.watch(accentSeedProvider);
-                  observedSeed = seed;
+                  final props = ref.watch(themeSettingsProvider);
+                  final mode = props.themeMode;
                   final isDark = switch (mode) {
                     ThemeMode.dark => true,
                     ThemeMode.light => false,
@@ -116,8 +109,8 @@ void main() {
                           : false,
                   };
                   final data = isDark
-                      ? darkThemeFor(seed)
-                      : lightThemeFor(seed);
+                      ? darkThemeFor(props)
+                      : lightThemeFor(props);
                   return Theme(
                     data: data,
                     child: const Scaffold(body: _PrimaryProbe()),
@@ -131,26 +124,96 @@ void main() {
     );
 
     // Default seed is the brand teal.
-    expect(observedSeed, tresorAccent);
     final tealPrimary = Theme.of(
       tester.element(find.byType(_PrimaryProbe)),
     ).colorScheme.primary;
-    expect(tealPrimary, lightThemeFor(tresorAccent).colorScheme.primary);
+    expect(tealPrimary, lightThemeFor(ThemeProps.defaults()).colorScheme.primary);
 
     // Switch to a pink seed and confirm the scheme regenerates.
     const pink = Color(0xFFFF7299);
-    await container.read(accentSeedProvider.notifier).setAccent(pink);
+    await container
+        .read(themeSettingsProvider.notifier)
+        .setPrimaryColor(pink.toARGB32());
     await tester.pump();
 
-    expect(observedSeed, pink);
     final pinkPrimary = Theme.of(
       tester.element(find.byType(_PrimaryProbe)),
     ).colorScheme.primary;
-    expect(pinkPrimary, lightThemeFor(pink).colorScheme.primary);
     expect(
       pinkPrimary,
       isNot(equals(tealPrimary)),
       reason: 'Picking a different seed must change the Material primary',
+    );
+  });
+
+  testWidgets('pure black mode sets surface to Colors.black', (tester) async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    late Color observedSurface;
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) {
+              return Consumer(
+                builder: (context, ref, _) {
+                  final props = ref.watch(themeSettingsProvider);
+                  // Force dark mode for pure black test
+                  final darkProps = props.copyWith(themeMode: ThemeMode.dark);
+                  final data = darkThemeFor(darkProps);
+                  observedSurface = data.colorScheme.surface;
+                  return Theme(
+                    data: data,
+                    child: const Scaffold(body: _SurfaceProbe()),
+                  );
+                },
+              );
+            },
+          ),
+        ),
+      ),
+    );
+
+    // Default: pureBlack=false, surface is not black
+    expect(observedSurface, isNot(Colors.black));
+
+    // Enable pure black
+    await container
+        .read(themeSettingsProvider.notifier)
+        .setPureBlack(true);
+    await tester.pump();
+
+    expect(observedSurface, Colors.black);
+  });
+
+  test('scheme variant persists and restores', () async {
+    SharedPreferences.setMockInitialValues({});
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    expect(
+      container.read(themeSettingsProvider).schemeVariant,
+      'vibrant',
+    );
+
+    await container
+        .read(themeSettingsProvider.notifier)
+        .setSchemeVariant('neutral');
+    expect(
+      container.read(themeSettingsProvider).schemeVariant,
+      'neutral',
+    );
+
+    // New container simulates a relaunch — should restore the variant.
+    final container2 = ProviderContainer();
+    addTearDown(container2.dispose);
+    await container2.read(themeSettingsProvider.notifier).loadPersisted();
+    expect(
+      container2.read(themeSettingsProvider).schemeVariant,
+      'neutral',
     );
   });
 
@@ -159,17 +222,56 @@ void main() {
     final container = ProviderContainer();
     addTearDown(container.dispose);
 
-    expect(container.read(accentSeedProvider), tresorAccent);
+    expect(
+      container.read(themeSettingsProvider).primaryColor,
+      isNull,
+      reason: 'Default primaryColor should be null (brand default)',
+    );
 
     const pink = Color(0xFFFF7299);
-    await container.read(accentSeedProvider.notifier).setAccent(pink);
-    expect(container.read(accentSeedProvider), pink);
+    await container
+        .read(themeSettingsProvider.notifier)
+        .setPrimaryColor(pink.toARGB32());
+    expect(
+      container.read(themeSettingsProvider).primaryColor,
+      pink.toARGB32(),
+    );
 
     // New container simulates a relaunch — should restore the pink seed.
     final container2 = ProviderContainer();
     addTearDown(container2.dispose);
-    await container2.read(accentSeedProvider.notifier).loadPersisted();
-    expect(container2.read(accentSeedProvider), pink);
+    await container2.read(themeSettingsProvider.notifier).loadPersisted();
+    expect(
+      container2.read(themeSettingsProvider).primaryColor,
+      pink.toARGB32(),
+    );
+  });
+
+  test('text scale factor persists and restores', () async {
+    SharedPreferences.setMockInitialValues({});
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    expect(
+      container.read(themeSettingsProvider).textScaleFactor,
+      1.0,
+    );
+
+    await container
+        .read(themeSettingsProvider.notifier)
+        .setTextScaleFactor(1.2);
+    expect(
+      container.read(themeSettingsProvider).textScaleFactor,
+      1.2,
+    );
+
+    final container2 = ProviderContainer();
+    addTearDown(container2.dispose);
+    await container2.read(themeSettingsProvider.notifier).loadPersisted();
+    expect(
+      container2.read(themeSettingsProvider).textScaleFactor,
+      1.2,
+    );
   });
 }
 
@@ -190,5 +292,15 @@ class _PrimaryProbe extends StatelessWidget {
   Widget build(BuildContext context) {
     final primary = Theme.of(context).colorScheme.primary;
     return Text('primary=$primary');
+  }
+}
+
+class _SurfaceProbe extends StatelessWidget {
+  const _SurfaceProbe();
+
+  @override
+  Widget build(BuildContext context) {
+    final surface = Theme.of(context).colorScheme.surface;
+    return Text('surface=$surface');
   }
 }

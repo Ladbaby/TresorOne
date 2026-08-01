@@ -45,7 +45,7 @@ class DashboardScreen extends StatefulWidget {
   final StatefulNavigationShell? navigationShell;
 
   // Static GlobalKeys survive widget recreation (e.g., when TresorApp
-  // rebuilds due to themeModeProvider changes, creating a new MaterialApp
+  // rebuilds due to themeSettingsProvider changes, creating a new MaterialApp
   // and new DashboardScreen instances). Static keys ensure Flutter matches
   // the new layout widgets to existing elements, preserving State.
   static final _desktopKey = GlobalKey();

@@ -5,15 +5,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/accent_palette.dart';
+import '../../core/brand_colors.dart';
+import '../../core/color_scheme_extension.dart';
 import '../../core/http_client.dart';
+import '../../core/scheme_variant.dart';
 import '../../core/theme.dart';
 import '../../models/runtime_config.dart';
-import '../../providers/accent_seed_provider.dart';
 import '../../providers/api_client_provider.dart';
 import '../../providers/config_provider.dart';
 import '../../providers/connection_provider.dart' hide ConnectionState;
 import '../../providers/haptic_feedback_provider.dart';
-import '../../providers/theme_provider.dart';
+import '../../providers/theme_settings_provider.dart';
 import '../../utils/haptic_feedback.dart' show feedBack;
 
 // ============================================================================
@@ -596,7 +598,7 @@ class _AdminPasswordControlState extends ConsumerState<AdminPasswordControl> {
   }
 }
 
-/// Theme selector.
+/// Theme selector — reads from unified themeSettingsProvider.
 class ThemeControl extends ConsumerWidget {
   const ThemeControl();
 
@@ -613,7 +615,9 @@ class ThemeControl extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final currentMode = ref.watch(themeModeProvider);
+    final currentMode = ref.watch(
+      themeSettingsProvider.select((state) => state.themeMode),
+    );
     return SegmentedButton<ThemeMode>(
       segments: const <ButtonSegment<ThemeMode>>[
         ButtonSegment(
@@ -635,7 +639,9 @@ class ThemeControl extends ConsumerWidget {
       selected: {currentMode},
       onSelectionChanged: (selected) async {
         final mode = selected.first;
-        await ref.read(themeModeProvider.notifier).setThemeMode(mode);
+        await ref
+            .read(themeSettingsProvider.notifier)
+            .setThemeMode(mode);
         if (!context.mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -648,26 +654,29 @@ class ThemeControl extends ConsumerWidget {
   }
 }
 
-/// Accent color picker.
+/// Accent color picker — reads from unified themeSettingsProvider.
 class AccentColorControl extends ConsumerWidget {
   const AccentColorControl();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final current = ref.watch(accentSeedProvider);
+    final props = ref.watch(themeSettingsProvider);
+    final currentArgb = props.primaryColor ?? tresorAccent.toARGB32();
     return Wrap(
       alignment: WrapAlignment.start,
       spacing: 16,
       runSpacing: 12,
       children: accentPresets.map((entry) {
-        final selected = entry.color.toARGB32() == current.toARGB32();
+        final selected = entry.color.toARGB32() == currentArgb;
         return _AccentSwatch(
           color: entry.color,
           label: entry.label,
           selected: selected,
           onTap: () async {
             if (selected) return;
-            await ref.read(accentSeedProvider.notifier).setAccent(entry.color);
+            await ref
+                .read(themeSettingsProvider.notifier)
+                .setPrimaryColor(entry.color.toARGB32());
           },
         );
       }).toList(),
@@ -929,19 +938,253 @@ class ThemePage extends SettingsSubPage {
   String get title => 'Theme';
 
   @override
-  Widget buildContent(BuildContext context, WidgetRef ref) =>
-      const ThemeControl();
+  Widget buildContent(BuildContext context, WidgetRef ref) {
+    final props = ref.watch(themeSettingsProvider);
+    final currentArgb = props.primaryColor ?? tresorAccent.toARGB32();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // === Appearance ===
+        Text(
+          'Theme mode',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        const SizedBox(height: 12),
+        const ThemeControl(),
+        const SizedBox(height: 20),
+
+        // Pure black
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Pure black mode'),
+          subtitle: Text(
+            'OLED optimization — forces surface to pure black',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+            ),
+          ),
+          value: props.pureBlack,
+          onChanged: (value) {
+            ref.read(themeSettingsProvider.notifier).setPureBlack(value);
+          },
+        ),
+        const SizedBox(height: 24),
+
+        // === Accent Color ===
+        Text(
+          'Theme Color',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Material 3 theme seed color',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          alignment: WrapAlignment.start,
+          spacing: 16,
+          runSpacing: 12,
+          children: accentPresets.map((entry) {
+            final selected = entry.color.toARGB32() == currentArgb;
+            return _AccentSwatch(
+              color: entry.color,
+              label: entry.label,
+              selected: selected,
+              onTap: () async {
+                if (selected) return;
+                await ref
+                    .read(themeSettingsProvider.notifier)
+                    .setPrimaryColor(entry.color.toARGB32());
+              },
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: 20),
+
+        // === Text Size ===
+        Text(
+          'Text Size',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Adjust text scaling (0.8x–1.4x)',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: Slider(
+                min: 0.8,
+                max: 1.4,
+                divisions: 6,
+                value: props.textScaleFactor,
+                onChanged: (value) {
+                  ref
+                      .read(themeSettingsProvider.notifier)
+                      .setTextScaleFactor(value);
+                },
+              ),
+            ),
+            const SizedBox(width: 12),
+            Text(
+              '${props.textScaleFactor.toStringAsFixed(1)}x',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ],
+        ),
+        const SizedBox(height: 24),
+      ],
+    );
+  }
 }
 
-class AccentColorPage extends SettingsSubPage {
-  const AccentColorPage();
+/// Scheme variant selector.
+class _SchemeVariantControl extends ConsumerWidget {
+  const _SchemeVariantControl();
 
   @override
-  String get title => 'Accent Color';
+  Widget build(BuildContext context, WidgetRef ref) {
+    final currentVariant = ref.watch(
+      themeSettingsProvider.select((state) => state.schemeVariant),
+    );
+    return SegmentedButton<SchemeVariant>(
+      segments: SchemeVariant.displayOrder
+          .map((v) => ButtonSegment(value: v, label: Text(v.label)))
+          .toList(),
+      selected: {SchemeVariant.fromString(currentVariant)},
+      onSelectionChanged: (selected) {
+        ref
+            .read(themeSettingsProvider.notifier)
+            .setSchemeVariant(selected.first.name);
+      },
+    );
+  }
+}
+
+/// Saved color swatch with select/remove actions.
+class _SavedColorSwatch extends StatelessWidget {
+  final Color color;
+  final bool selected;
+  final VoidCallback onSelect;
+  final VoidCallback onRemove;
+
+  const _SavedColorSwatch({
+    required this.color,
+    required this.selected,
+    required this.onSelect,
+    required this.onRemove,
+  });
 
   @override
-  Widget buildContent(BuildContext context, WidgetRef ref) =>
-      const AccentColorControl();
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final borderColor = selected ? scheme.onSurface : scheme.outlineVariant;
+    return SizedBox(
+      width: 48,
+      height: 48,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          InkWell(
+            onTap: onSelect,
+            borderRadius: BorderRadius.circular(8),
+            child: Container(
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: borderColor, width: 2),
+              ),
+              child: selected
+                  ? Icon(Icons.check, size: 20, color: scheme.onPrimary)
+                  : null,
+            ),
+          ),
+          Positioned(
+            top: 0,
+            right: 0,
+            child: InkWell(
+              onTap: onRemove,
+              borderRadius: BorderRadius.circular(6),
+              child: Container(
+                padding: const EdgeInsets.all(2),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Icon(
+                  Icons.close,
+                  size: 14,
+                  color: scheme.onSurface,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Live color scheme preview.
+class _ColorSchemePreview extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final props = ref.watch(themeSettingsProvider);
+    final seed = props.primaryColor != null
+        ? Color(props.primaryColor!)
+        : tresorAccent;
+    final scheme = ColorScheme.fromSeed(
+      seedColor: seed,
+      brightness: props.themeMode == ThemeMode.dark
+          ? Brightness.dark
+          : props.themeMode == ThemeMode.light
+              ? Brightness.light
+              : MediaQuery.platformBrightnessOf(context),
+      dynamicSchemeVariant:
+          SchemeVariant.fromString(props.schemeVariant).dynamicVariant,
+    ).toPureBlack(props.pureBlack);
+
+    final roles = [
+      ('Primary', scheme.primary, scheme.onPrimary),
+      ('Secondary', scheme.secondary, scheme.onSecondary),
+      ('Tertiary', scheme.tertiary, scheme.onTertiary),
+      ('Error', scheme.error, scheme.onError),
+      ('Surface', scheme.surface, scheme.onSurface),
+      ('Outline', scheme.outline, scheme.surface),
+    ];
+
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: roles.map((role) {
+        final (label, bg, fg) = role;
+        return Container(
+          width: 80,
+          height: 36,
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: fg,
+              fontSize: 10,
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
 }
 
 class HapticFeedbackPage extends SettingsSubPage {

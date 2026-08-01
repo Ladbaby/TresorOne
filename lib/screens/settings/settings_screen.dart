@@ -145,16 +145,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
     items.add(
       SettingsEntry(
-        title: 'Accent Color',
-        subtitle: 'M3 theme seed color',
-        icon: Icons.color_lens,
-        onTap: () => context.push<SettingsSubPage>('/settings/accent-color'),
-      ),
-    );
-    items.add(const Divider(height: 1));
-
-    items.add(
-      SettingsEntry(
         title: 'Haptic Feedback',
         subtitle: 'Touch vibration',
         icon: Icons.vibration,
