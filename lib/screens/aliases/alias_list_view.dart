@@ -31,6 +31,7 @@ class _AliasListViewState extends ConsumerState<AliasListView> {
   final _collapsedGroups = <String>{};
 
   void _toggleGroup(String inputModelId) {
+    feedBack();
     setState(() {
       if (_collapsedGroups.contains(inputModelId)) {
         _collapsedGroups.remove(inputModelId);
@@ -396,6 +397,7 @@ class _AliasOptionCard extends ConsumerWidget {
       child: InkWell(
         onTap: () {
           if (!isActive) {
+            feedBack();
             ref.read(aliasesProvider.notifier).activate(alias.id);
           }
         },

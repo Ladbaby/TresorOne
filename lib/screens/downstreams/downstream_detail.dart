@@ -781,6 +781,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
       destructive: true,
     );
     if (!confirmed || !mounted) return;
+    feedBack();
 
     try {
       await ref.read(downstreamsProvider.notifier).delete(ds.id);
@@ -957,7 +958,10 @@ class _ModelChip extends ConsumerWidget {
           ),
           const SizedBox(width: 2),
           IconButton(
-            onPressed: onRemove,
+            onPressed: () {
+              feedBack();
+              onRemove();
+            },
             icon: Icon(
               Icons.close,
               size: 16,
@@ -977,7 +981,10 @@ class _ModelChip extends ConsumerWidget {
         extentRatio: 0.25,
         children: [
           SlidableAction(
-            onPressed: (_) => onRemove(),
+            onPressed: (_) {
+              feedBack();
+              onRemove();
+            },
             backgroundColor: theme.colorScheme.error,
             foregroundColor: Colors.white,
             icon: Icons.delete_outline,

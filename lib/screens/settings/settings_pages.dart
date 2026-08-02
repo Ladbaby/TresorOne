@@ -6,9 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/accent_palette.dart';
 import '../../core/brand_colors.dart';
-import '../../core/color_scheme_extension.dart';
 import '../../core/http_client.dart';
-import '../../core/scheme_variant.dart';
 import '../../core/theme.dart';
 import '../../models/runtime_config.dart';
 import '../../providers/api_client_provider.dart';
@@ -1232,103 +1230,6 @@ class ThemePage extends SettingsSubPage {
           ],
         ),
         const SizedBox(height: 32),
-      ],
-    );
-  }
-}
-
-/// Simple HSL color picker dialog (no external packages).
-class _ColorPickerDialog extends StatefulWidget {
-  const _ColorPickerDialog();
-
-  @override
-  State<_ColorPickerDialog> createState() => _ColorPickerDialogState();
-}
-
-class _ColorPickerDialogState extends State<_ColorPickerDialog> {
-  double _hue = 160;
-  double _saturation = 0.7;
-  double _value = 0.8;
-
-  Color get _pickedColor {
-    // Convert HSV to RGB directly (avoids HSLColor API quirks)
-    final h = _hue / 360;
-    final s = _saturation;
-    final v = _value;
-    final i = (h * 6).floor();
-    final f = h * 6 - i;
-    final p = v * (1 - s);
-    final q = v * (1 - s * f);
-    final t = v * (1 - s * (1 - f));
-    late Color rgb;
-    switch (i % 6) {
-      case 0: rgb = Color.fromRGBO((v * 255).toInt(), (t * 255).toInt(), (p * 255).toInt(), 1);
-      case 1: rgb = Color.fromRGBO((q * 255).toInt(), (v * 255).toInt(), (p * 255).toInt(), 1);
-      case 2: rgb = Color.fromRGBO((p * 255).toInt(), (v * 255).toInt(), (t * 255).toInt(), 1);
-      case 3: rgb = Color.fromRGBO((p * 255).toInt(), (q * 255).toInt(), (v * 255).toInt(), 1);
-      case 4: rgb = Color.fromRGBO((t * 255).toInt(), (p * 255).toInt(), (v * 255).toInt(), 1);
-      case 5: rgb = Color.fromRGBO((v * 255).toInt(), (p * 255).toInt(), (q * 255).toInt(), 1);
-    }
-    return rgb;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return AlertDialog(
-      title: const Text('Pick a Color'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Preview swatch
-          Container(
-            width: 64,
-            height: 64,
-            decoration: BoxDecoration(
-              color: _pickedColor,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: scheme.outlineVariant),
-            ),
-          ),
-          const SizedBox(height: 16),
-          // Hue slider
-          Text('Hue: ${_hue.toStringAsFixed(0)}\u00b0',
-              style: Theme.of(context).textTheme.bodySmall),
-          Slider(
-            value: _hue,
-            min: 0,
-            max: 360,
-            onChanged: (v) => setState(() => _hue = v),
-          ),
-          // Saturation slider
-          Text('Saturation: ${(_saturation * 100).toStringAsFixed(0)}%',
-              style: Theme.of(context).textTheme.bodySmall),
-          Slider(
-            value: _saturation,
-            min: 0,
-            max: 1,
-            onChanged: (v) => setState(() => _saturation = v),
-          ),
-          // Value (brightness) slider
-          Text('Brightness: ${(_value * 100).toStringAsFixed(0)}%',
-              style: Theme.of(context).textTheme.bodySmall),
-          Slider(
-            value: _value,
-            min: 0,
-            max: 1,
-            onChanged: (v) => setState(() => _value = v),
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, _pickedColor),
-          child: const Text('Add'),
-        ),
       ],
     );
   }

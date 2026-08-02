@@ -104,39 +104,6 @@ class ThemeSettingsNotifier extends Notifier<ThemeProps> {
     await persist();
   }
 
-  /// Add a custom color to saved list and persist.
-  Future<void> addSavedColor(int color) async {
-    if (state.primaryColors.contains(color)) return;
-    state = state.copyWith(
-      primaryColors: List.of(state.primaryColors)..add(color),
-    );
-    await persist();
-  }
-
-  /// Remove a custom color from saved list and persist.
-  /// If the removed color was the active seed, reset to brand default.
-  Future<void> removeSavedColor(int color) async {
-    final newColors = List<int>.from(state.primaryColors)
-      ..remove(color);
-    int? newSeed = state.primaryColor;
-    if (state.primaryColor == color) {
-      newSeed = newColors.contains(tresorAccent.toARGB32())
-          ? tresorAccent.toARGB32()
-          : null;
-    }
-    state = state.copyWith(
-      primaryColors: newColors,
-      primaryColor: newSeed,
-    );
-    await persist();
-  }
-
-  /// Select a saved color as the active seed and persist.
-  Future<void> selectSavedColor(int color) async {
-    state = state.copyWith(primaryColor: color);
-    await persist();
-  }
-
   ThemeMode _parseThemeMode(String? value) {
     if (value == null) return ThemeMode.system;
     switch (value) {

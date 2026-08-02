@@ -4,12 +4,12 @@ import 'brand_colors.dart';
 
 /// Preset accent seeds available in Settings. Each entry pairs a Material 3
 /// seed color with a human-readable label. The first entry is the brand
-/// default so it shows up selected out of the box.
+/// default (rendered as "Auto" in the UI) so it shows up selected out of
+/// the box. Custom colors are intentionally not offered — the picker
+/// would let users dial in any hue, which defeats the curation goal.
 const List<({Color color, String label})> accentPresets = [
-  (color: tresorAccent, label: 'Teal'),
+  (color: tresorAccent, label: 'Auto'),
   (color: Color(0xFF1E88E5), label: 'Blue'),
-  (color: Color(0xFFFF7299), label: 'Pink'),
-  (color: Color(0xFF5E35B1), label: 'Deep Purple'),
 ];
 
 /// Look up the display label for a preset color, falling back to a hex

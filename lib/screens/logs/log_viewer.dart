@@ -29,23 +29,14 @@ class _LogViewerState extends ConsumerState<LogViewer> {
   // Auto-scroll toggle
   bool _autoScroll = true;
 
-  // Track whether initial fetch has been triggered
-  bool _hasFetched = false;
-
   @override
   void initState() {
     super.initState();
-    // Start SSE stream and fetch recent logs when entering the tab
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final connection = ref.read(connectionNotifierProvider);
-      if (connection.isConnected) {
-        ref.read(logNotifierProvider.notifier).fetchRecent(limit: 1000);
-        ref.read(logNotifierProvider.notifier).startStream();
-        setState(() {
-          _hasFetched = true;
-        });
-      }
-    });
+    // The LogNotifier now self-starts the SSE stream and backfills on
+    // every reconnect (see build()), so we no longer kick off a fetch
+    // here. The _hasFetched gate just tracks whether the provider has
+    // produced its first emission so the UI can show a spinner until
+    // then.
 
     // Listen for scroll to detect when user scrolls up (disable auto-scroll)
     _scrollController.addListener(_onScroll);
@@ -195,13 +186,15 @@ class _LogViewerState extends ConsumerState<LogViewer> {
   }
 
   Widget _buildLogContent(LogState logState, List<LogEntry> filteredEntries) {
-    // Show loading spinner during initial fetch
-    if (!_hasFetched) {
+    // Show loading spinner during initial fetch — once the first
+    // entries arrive (either from the REST backfill or a live SSE push),
+    // the spinner yields to the list view.
+    final connection = ref.read(connectionNotifierProvider);
+    if (connection.isConnected && logState.entries.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
 
     // Show disconnected state
-    final connection = ref.read(connectionNotifierProvider);
     if (!connection.isConnected) {
       return EmptyState(
         title: 'Not connected',

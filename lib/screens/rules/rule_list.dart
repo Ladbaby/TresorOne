@@ -585,6 +585,7 @@ class _InlineToggle extends ConsumerWidget {
     return Switch(
       value: enabled,
       onChanged: (_) {
+        feedBack();
         ref.read(rulesProvider.notifier).setEnabled(ruleId, !enabled);
       },
       thumbColor: WidgetStateProperty.resolveWith((states) {
