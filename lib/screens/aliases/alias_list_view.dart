@@ -373,13 +373,23 @@ class _AliasOptionCard extends ConsumerWidget {
     final theme = Theme.of(context);
     final isActive = alias.isActive;
 
+    // In dark mode [context.accent] (`colorScheme.primary`) is still a
+    // bright saturated seed color, so painting it as a card background
+    // looks like a neon sticker on a near-black surface. We swap to
+    // `accentSurface`/`onAccentSurface` (Material 3's
+    // primaryContainer/onPrimaryContainer role pair), which the
+    // framework generates as a darker tint of the same seed with a
+    // light-tint foreground — the card stays tonally consistent with
+    // the user's accent in either brightness.
     final bgColor = isActive
-        ? context.accent
+        ? context.accentSurface
         : colorScheme.surfaceContainerHighest.withValues(alpha: 0.3);
     final borderColor = isActive
-        ? context.accent
+        ? context.accentSurface
         : colorScheme.outline.withValues(alpha: 0.2);
-    final textColor = isActive ? Colors.white : colorScheme.onSurface;
+    final textColor = isActive
+        ? context.onAccentSurface
+        : colorScheme.onSurface;
 
     return Material(
       color: Colors.transparent,
@@ -429,7 +439,7 @@ class _AliasOptionCard extends ConsumerWidget {
                         Icons.close,
                         size: 16,
                         color: isActive
-                            ? Colors.white.withValues(alpha: 0.95)
+                            ? context.onAccentSurface.withValues(alpha: 0.95)
                             : colorScheme.onSurface.withValues(alpha: 0.55),
                       ),
                     ),
@@ -456,7 +466,7 @@ class _AliasOptionCard extends ConsumerWidget {
                       alias.downstreamName ?? alias.downstreamId,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: isActive
-                            ? Colors.white.withValues(alpha: 0.85)
+                            ? context.onAccentSurface.withValues(alpha: 0.85)
                             : colorScheme.onSurface.withValues(alpha: 0.65),
                       ),
                       maxLines: 1,
@@ -769,7 +779,11 @@ class _Chip extends ConsumerWidget {
 
     return Container(
       decoration: BoxDecoration(
-        color: context.accent,
+        // Use `accentSurface`/`onAccentSurface` so the chip stays a
+        // dark, tonally-consistent tint of the user's accent in dark
+        // mode instead of the bright `colorScheme.primary` (which
+        // looks like a neon pill against the dark surface).
+        color: context.accentSurface,
         borderRadius: BorderRadius.circular(999),
       ),
       padding: const EdgeInsets.fromLTRB(10, 4, 4, 4),
@@ -781,7 +795,7 @@ class _Chip extends ConsumerWidget {
             style: theme.textTheme.bodySmall?.copyWith(
               fontFamily: 'Consolas',
               fontWeight: FontWeight.w600,
-              color: Colors.white,
+              color: context.onAccentSurface,
             ),
           ),
           const SizedBox(width: 4),
@@ -793,7 +807,7 @@ class _Chip extends ConsumerWidget {
               child: Icon(
                 Icons.close,
                 size: 14,
-                color: Colors.white.withValues(alpha: 0.95),
+                color: context.onAccentSurface.withValues(alpha: 0.95),
               ),
             ),
           ),

@@ -436,14 +436,23 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
               avatar: ApiFormatIcons(formats: [format], size: 18, spacing: 0),
               label: Text(option.label),
               labelStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: isSelected ? Colors.white : theme.colorScheme.onSurface,
+                // Selected chips use the dark-mode-aware accent
+                // surface roles so the chip stays tonally consistent
+                // with the user's seed color in dark mode instead of
+                // rendering as a bright neon pill against the dark
+                // surface.
+                color: isSelected
+                    ? context.onAccentSurface
+                    : theme.colorScheme.onSurface,
                 fontWeight: FontWeight.w600,
               ),
               selected: isSelected,
-              selectedColor: context.accent,
+              selectedColor: context.accentSurface,
               backgroundColor: theme.colorScheme.surface,
               side: BorderSide(
-                color: isSelected ? context.accent : theme.colorScheme.outline,
+                color: isSelected
+                    ? context.accentSurface
+                    : theme.colorScheme.outline,
               ),
               onSelected: (selected) {
                 setState(() {
