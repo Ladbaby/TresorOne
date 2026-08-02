@@ -60,23 +60,35 @@ class ConnectionState {
   /// remote connection on startup (network verification in progress).
   final bool isResuming;
 
+  /// True while a reconnect attempt is in flight (either triggered by
+  /// the health-check failure handler or by the user clicking the banner's
+  /// Reconnect button). The UI watches this so the Reconnect button can
+  /// show a spinner + "Reconnecting…" label and disable itself until the
+  /// attempt resolves. Also acts as a re-entrancy guard so concurrent
+  /// triggers (e.g. auto-reconnect on window focus racing with a manual
+  /// click) only fire one network round-trip.
+  final bool isReconnecting;
+
   const ConnectionState({
     required this.config,
     this.token,
     this.isConnected = false,
     this.isResuming = false,
+    this.isReconnecting = false,
   });
 
   /// Factory for a disconnected state.
   factory ConnectionState.disconnected({
     required ConnectionConfig config,
     bool isResuming = false,
+    bool isReconnecting = false,
   }) {
     return ConnectionState(
       config: config,
       token: null,
       isConnected: false,
       isResuming: isResuming,
+      isReconnecting: isReconnecting,
     );
   }
 
@@ -85,12 +97,14 @@ class ConnectionState {
     required ConnectionConfig config,
     required String token,
     bool isResuming = false,
+    bool isReconnecting = false,
   }) {
     return ConnectionState(
       config: config,
       token: token,
       isConnected: true,
       isResuming: isResuming,
+      isReconnecting: isReconnecting,
     );
   }
 
@@ -99,12 +113,14 @@ class ConnectionState {
     String? token,
     bool? isConnected,
     bool? isResuming,
+    bool? isReconnecting,
   }) {
     return ConnectionState(
       config: config ?? this.config,
       token: token ?? this.token,
       isConnected: isConnected ?? this.isConnected,
       isResuming: isResuming ?? this.isResuming,
+      isReconnecting: isReconnecting ?? this.isReconnecting,
     );
   }
 }
@@ -115,7 +131,6 @@ class ConnectionNotifier extends _$ConnectionNotifier {
   static const String _tokenKey = 'auth_token';
 
   Timer? _healthCheckTimer;
-  bool _isReconnecting = false;
   final _secureStorage = SecureStorage();
 
   /// Get the secure storage key for the current config's admin password.
@@ -555,7 +570,7 @@ class ConnectionNotifier extends _$ConnectionNotifier {
         _stopHealthCheck();
         return;
       }
-      if (_isReconnecting) return;
+      if (state.isReconnecting) return;
       try {
         final response = await http
             .get(Uri.parse('${state.config.baseUrl}${Constants.apiHealth}'))
@@ -579,14 +594,14 @@ class ConnectionNotifier extends _$ConnectionNotifier {
   /// [disconnect] also calls [disconnect] on data providers, which can
   /// trigger the health check's error path again.
   Future<void> _handleHealthCheckFailure() async {
-    if (_isReconnecting) return;
-    _isReconnecting = true;
+    if (state.isReconnecting) return;
+    state = state.copyWith(isReconnecting: true);
     try {
       if (!await _tryReLogin()) {
         await disconnect();
       }
     } finally {
-      _isReconnecting = false;
+      state = state.copyWith(isReconnecting: false);
     }
   }
 
@@ -594,12 +609,12 @@ class ConnectionNotifier extends _$ConnectionNotifier {
   /// the connection using stored credentials without leaving the dashboard.
   /// Returns true if reconnection succeeded.
   Future<bool> tryReconnect() async {
-    if (_isReconnecting) return false;
-    _isReconnecting = true;
+    if (state.isReconnecting) return false;
+    state = state.copyWith(isReconnecting: true);
     try {
       return await _tryReLogin();
     } finally {
-      _isReconnecting = false;
+      state = state.copyWith(isReconnecting: false);
     }
   }
 

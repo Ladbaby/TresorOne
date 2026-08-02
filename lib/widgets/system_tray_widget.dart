@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../providers/connection_provider.dart';
 import '../providers/local_mode_provider.dart';
 
 /// Root-level widget that manages system tray and window lifecycle.
@@ -85,6 +86,42 @@ class _SystemTrayWidgetState extends ConsumerState<SystemTrayWidget>
   void onWindowClose() async {
     // User clicked the X button — hide to tray instead of closing
     await windowManager.hide();
+  }
+
+  @override
+  void onWindowFocus() {
+    // Fires when the window gains focus (alt-tab, click on taskbar).
+    // Auto-reconnect if the connection has dropped while the window was
+    // hidden — gives the user a seamless experience when they bring the
+    // app back to the foreground. No-op when already connected or when
+    // a reconnect attempt is already in flight.
+    _maybeAutoReconnect();
+  }
+
+  @override
+  void onWindowRestore() {
+    // Fires when the window is restored from minimized to maximized.
+    _maybeAutoReconnect();
+  }
+
+  @override
+  void onWindowShow() {
+    // Fires when the window is shown (covers the tray-restore path that
+    // uses `windowManager.show()` to bring the window back from tray).
+    _maybeAutoReconnect();
+  }
+
+  /// Trigger an auto-reconnect if the connection is down. Reads the
+  /// current connection state synchronously and short-circuits when
+  /// already connected or already reconnecting — the latter is the
+  /// re-entrancy guard so concurrent focus events (e.g. fast alt-tab)
+  /// don't fire duplicate network round-trips.
+  void _maybeAutoReconnect() {
+    if (!mounted) return;
+    final conn = ref.read(connectionNotifierProvider);
+    if (conn.isConnected || conn.isReconnecting) return;
+    // Fire-and-forget — the notifier's own flag prevents re-entry.
+    ref.read(connectionNotifierProvider.notifier).tryReconnect();
   }
 
   // ── TrayListener ─────────────────────────────────────────────────

@@ -37,9 +37,9 @@ class _SectionHeader extends StatelessWidget {
         Flexible(
           child: Text(
             label,
-            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
+            style: Theme.of(
+              context,
+            ).textTheme.titleSmall?.copyWith(color: scheme.onSurfaceVariant),
           ),
         ),
       ],
@@ -65,8 +65,12 @@ class _SelectableCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final bgColor = selected ? scheme.secondaryContainer : scheme.surfaceContainerLow;
-    final fgColor = selected ? scheme.onSecondaryContainer : scheme.onSurfaceVariant;
+    final bgColor = selected
+        ? scheme.secondaryContainer
+        : scheme.surfaceContainerLow;
+    final fgColor = selected
+        ? scheme.onSecondaryContainer
+        : scheme.onSurfaceVariant;
 
     return OutlinedButton(
       onPressed: onTap,
@@ -75,7 +79,10 @@ class _SelectableCard extends StatelessWidget {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         backgroundColor: bgColor,
         foregroundColor: fgColor,
-        side: BorderSide(color: selected ? scheme.primary : scheme.surfaceContainerHighest, width: 1.5),
+        side: BorderSide(
+          color: selected ? scheme.primary : scheme.surfaceContainerHighest,
+          width: 1.5,
+        ),
       ),
       child: child,
     );
@@ -130,8 +137,7 @@ class _ColorSchemeSwatch extends StatelessWidget {
                   ),
                 ),
               ),
-              if (selected)
-                _SelectIcon(),
+              if (selected) _SelectIcon(),
             ],
           ),
         ),
@@ -810,9 +816,7 @@ class ThemeControl extends ConsumerWidget {
         return _SelectableCard(
           selected: selected,
           onTap: () {
-            ref
-                .read(themeSettingsProvider.notifier)
-                .setThemeMode(item.mode);
+            ref.read(themeSettingsProvider.notifier).setThemeMode(item.mode);
           },
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -821,7 +825,10 @@ class ThemeControl extends ConsumerWidget {
               mainAxisAlignment: MainAxisAlignment.start,
               children: [
                 Flexible(
-                  child: Icon(item.icon, color: Theme.of(context).colorScheme.primary),
+                  child: Icon(
+                    item.icon,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
                 ),
                 const SizedBox(width: 8),
                 Flexible(child: Text(item.label)),
@@ -1255,4 +1262,95 @@ class DefaultTabPage extends SettingsSubPage {
   @override
   Widget buildContent(BuildContext context, WidgetRef ref) =>
       const DefaultTabControl();
+}
+
+// ============================================================================
+// Merged Settings Pages
+// ============================================================================
+
+/// Basic Configuration — proxy, log level, payload capture, retry.
+class BasicConfigurationPage extends SettingsSubPage {
+  const BasicConfigurationPage();
+
+  @override
+  String get title => 'Basic Configuration';
+
+  @override
+  Widget buildContent(BuildContext context, WidgetRef ref) {
+    final configAsync = ref.watch(runtimeConfigNotifierProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _SectionHeader(
+          label: 'Outbound Proxy',
+          icon: Icons.network_check,
+        ),
+        const SizedBox(height: 8),
+        ProxyModeControl(configAsync: configAsync),
+        const SizedBox(height: 20),
+
+        const _SectionHeader(label: 'Log Level', icon: Icons.info_outline),
+        const SizedBox(height: 8),
+        LogLevelControl(configAsync: configAsync),
+        const SizedBox(height: 20),
+
+        const _SectionHeader(label: 'Payload Capture', icon: Icons.download),
+        const SizedBox(height: 8),
+        PayloadCaptureControl(configAsync: configAsync),
+        const SizedBox(height: 20),
+
+        const _SectionHeader(label: 'Retry', icon: Icons.replay),
+        const SizedBox(height: 8),
+        RetryControl(configAsync: configAsync),
+      ],
+    );
+  }
+}
+
+/// Authentication — API keys, admin password.
+class AuthenticationPage extends SettingsSubPage {
+  const AuthenticationPage();
+
+  @override
+  String get title => 'Authentication';
+
+  @override
+  Widget buildContent(BuildContext context, WidgetRef ref) {
+    final configAsync = ref.watch(runtimeConfigNotifierProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _SectionHeader(label: 'API Keys', icon: Icons.token),
+        const SizedBox(height: 8),
+        ProxyApiKeysControl(configAsync: configAsync),
+        const SizedBox(height: 20),
+
+        const _SectionHeader(label: 'Admin Password', icon: Icons.password),
+        const SizedBox(height: 8),
+        AdminPasswordControl(configAsync: configAsync),
+      ],
+    );
+  }
+}
+
+/// Application — haptic feedback, default tab.
+class ApplicationPage extends SettingsSubPage {
+  const ApplicationPage();
+
+  @override
+  String get title => 'Application';
+
+  @override
+  Widget buildContent(BuildContext context, WidgetRef ref) {
+    return const Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        HapticFeedbackControl(),
+        SizedBox(height: 20),
+        _SectionHeader(label: 'Default Tab', icon: Icons.tab),
+        SizedBox(height: 8),
+        DefaultTabControl(),
+      ],
+    );
+  }
 }

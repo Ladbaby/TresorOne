@@ -6,6 +6,7 @@ import '../core/theme.dart';
 import '../providers/connection_provider.dart';
 import '../providers/local_mode_provider.dart';
 import '../providers/remote_connection_history_provider.dart';
+import '../utils/haptic_feedback.dart';
 import '../widgets/connection_indicator.dart';
 import '../widgets/custom_window_title_bar.dart';
 import '../widgets/known_remotes_header.dart';
@@ -94,6 +95,12 @@ class _ReconnectBanner extends ConsumerWidget {
 
     if (connection.isConnected) return const SizedBox.shrink();
 
+    // Drives the inline spinner + "Reconnecting…" label, and disables
+    // the button so the user can't double-tap during a retry (the
+    // notifier's own re-entrancy guard would no-op anyway, but disabling
+    // gives immediate visual feedback).
+    final isReconnecting = connection.isReconnecting;
+
     return MaterialBanner(
       backgroundColor: Theme.of(context).colorScheme.errorContainer,
       elevation: 0,
@@ -113,15 +120,30 @@ class _ReconnectBanner extends ConsumerWidget {
       ),
       actions: [
         TextButton(
-          onPressed: () async {
-            final success = await ref
-                .read(connectionNotifierProvider.notifier)
-                .tryReconnect();
-            if (!success && context.mounted) {
-              context.pushReplacement('/connect');
-            }
-          },
-          child: Text('Reconnect', style: TextStyle(color: context.accent)),
+          onPressed: isReconnecting
+              ? null
+              : () async {
+                  final success = await ref
+                      .read(connectionNotifierProvider.notifier)
+                      .tryReconnect();
+                  if (!success && context.mounted) {
+                    context.pushReplacement('/connect');
+                  }
+                },
+          child: isReconnecting
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                    const SizedBox(width: 8),
+                    const Text('Reconnecting…'),
+                  ],
+                )
+              : Text('Reconnect', style: TextStyle(color: context.accent)),
         ),
         TextButton(
           onPressed: () =>
@@ -199,6 +221,7 @@ Widget _buildSidebar(
                           ),
                         ),
                         onTap: () {
+                          feedBack();
                           navigationShell?.goBranch(index);
                         },
                         horizontalTitleGap: 12,
@@ -614,6 +637,7 @@ class _DashboardMobileLayout extends ConsumerStatefulWidget {
 class _DashboardMobileLayoutState
     extends ConsumerState<_DashboardMobileLayout> {
   void _onTabChanged(int index) {
+    feedBack();
     widget.navigationShell?.goBranch(index);
   }
 
