@@ -16,8 +16,9 @@ ThemeData lightThemeFor(ThemeProps props) => ThemeData(
         ? Color(props.primaryColor!)
         : tresorAccent,
     brightness: Brightness.light,
-    dynamicSchemeVariant: SchemeVariant.fromString(props.schemeVariant)
-        .dynamicVariant,
+    dynamicSchemeVariant: SchemeVariant.fromString(
+      props.schemeVariant,
+    ).dynamicVariant,
   ).toPureBlack(props.pureBlack),
   useMaterial3: true,
   fontFamily: 'Segoe UI',
@@ -32,8 +33,9 @@ ThemeData darkThemeFor(ThemeProps props) => ThemeData(
         ? Color(props.primaryColor!)
         : tresorAccent,
     brightness: Brightness.dark,
-    dynamicSchemeVariant: SchemeVariant.fromString(props.schemeVariant)
-        .dynamicVariant,
+    dynamicSchemeVariant: SchemeVariant.fromString(
+      props.schemeVariant,
+    ).dynamicVariant,
   ).toPureBlack(props.pureBlack),
   useMaterial3: true,
   fontFamily: 'Segoe UI',
@@ -43,6 +45,22 @@ ThemeData darkThemeFor(ThemeProps props) => ThemeData(
 /// Resolves the active Material 3 accent from the surrounding theme.
 extension AccentContext on BuildContext {
   Color get accent => Theme.of(this).colorScheme.primary;
+
+  /// Background color for an accent-tinted surface (a card, chip, etc.).
+  ///
+  /// The bare [accent] (`colorScheme.primary`) is a bright, saturated
+  /// seed color in both light and dark modes, so painting it as a
+  /// background leaves dark-mode cards looking like neon stickers on a
+  /// near-black surface — washed-out and unreadable. Material 3 solves
+  /// this with [ColorScheme.primaryContainer], which the framework
+  /// generates as a darker, desaturated tint of the same seed so the
+  /// surface stays tonally consistent with the user's accent in either
+  /// brightness. The matching [onAccentSurface] foreground is the
+  /// light variant of the seed used for text on top of it.
+  Color get accentSurface => Theme.of(this).colorScheme.primaryContainer;
+
+  /// Foreground (text/icon) color that pairs with [accentSurface].
+  Color get onAccentSurface => Theme.of(this).colorScheme.onPrimaryContainer;
 }
 
 const PageTransitionsTheme _sharedPageTransitions = PageTransitionsTheme(

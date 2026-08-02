@@ -275,17 +275,21 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
           avatar: ApiFormatIcons(formats: [option.id], size: 18, spacing: 0),
           label: Text(option.label),
           labelStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            // Use the dark-mode-aware accent surface roles so the
+            // selected chip stays a darker, tonally-consistent tint of
+            // the user's seed color in dark mode rather than a bright
+            // neon pill.
             color: isSelected
-                ? Colors.white
+                ? context.onAccentSurface
                 : Theme.of(context).colorScheme.onSurface,
             fontWeight: FontWeight.w600,
           ),
           selected: isSelected,
-          selectedColor: context.accent,
+          selectedColor: context.accentSurface,
           backgroundColor: Theme.of(context).colorScheme.surface,
           side: BorderSide(
             color: isSelected
-                ? context.accent
+                ? context.accentSurface
                 : Theme.of(context).colorScheme.outline,
           ),
           onSelected: (value) {
