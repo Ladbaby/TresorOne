@@ -777,17 +777,19 @@ class _ToolResultBlockView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    // Success uses a fixed green palette (matches the web admin's Inspect
-    // modal) so the semantic state stays consistent regardless of theme.
-    // Error keeps Material's Colors.red for now.
+    // Success uses a fixed green palette and error a fixed red palette
+    // (both modeled on the web admin's Inspect modal). Each tint scales
+    // with brightness so dark mode stays legible instead of rendering as a
+    // near-white wash over the dark surface.
+    final isDark = theme.brightness == Brightness.dark;
     final Color accent;
     final Color background;
     if (isError) {
-      accent = Color(0xFFdc3545);
-      background = const Color(0xFFfdf3f4);
+      accent = isDark ? const Color(0xFFFF6B7A) : const Color(0xFFdc3545);
+      background = isDark ? const Color(0x33dc3545) : const Color(0xFFfdf3f4);
     } else {
-      accent = const Color(0xFF056046);
-      background = const Color(0xFFF4FBF5);
+      accent = isDark ? const Color(0xFF5BD8A0) : const Color(0xFF056046);
+      background = isDark ? const Color(0x33056046) : const Color(0xFFF4FBF5);
     }
     return Container(
       decoration: BoxDecoration(
