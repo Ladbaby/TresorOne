@@ -1,10 +1,13 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'app.dart';
+import 'models/theme_props.dart';
 import 'providers/connection_provider.dart';
 import 'providers/haptic_feedback_provider.dart';
 import 'providers/local_mode_provider.dart';
@@ -35,13 +38,68 @@ void main() async {
     }
   }
 
+  // Pre-load theme settings BEFORE runApp so the very first frame already
+  // reflects the user's saved theme. Without this, the connect screen
+  // would render with the brand teal + system theme on the first frame and
+  // then flash to the user's saved theme once AppInitializer's
+  // postFrameCallback resolves loadPersisted(). Mirrors the migration
+  // logic in ThemeSettingsNotifier.loadPersisted for legacy keys.
+  final initialTheme = await _loadInitialTheme();
+
   runApp(
     ProviderScope(
+      overrides: [
+        themeSettingsProvider.overrideWith(
+          () => ThemeSettingsNotifier.withInitial(initialTheme),
+        ),
+      ],
       child: isDesktop
           ? SystemTrayWidget(child: AppInitializer(child: const TresorApp()))
           : const AppInitializer(child: TresorApp()),
     ),
   );
+}
+
+/// Read the persisted theme (or migrate legacy keys) synchronously enough
+/// to seed [themeSettingsProvider] before `runApp`. SharedPreferences is
+/// the only async step — after `WidgetsFlutterBinding.ensureInitialized()`
+/// the platform channel is ready, so the first call is fast.
+Future<ThemeProps> _loadInitialTheme() async {
+  final prefs = await SharedPreferences.getInstance();
+  final jsonStr = prefs.getString('theme_settings');
+  if (jsonStr != null) {
+    try {
+      return ThemeProps.fromJson(
+        jsonDecode(jsonStr) as Map<String, dynamic>,
+      );
+    } catch (_) {
+      // Corrupted JSON — fall through to legacy migration
+    }
+  }
+  final legacyMode = prefs.getString('theme_mode');
+  final legacySeed = prefs.getInt('accent_seed');
+  return ThemeProps(
+    themeMode: _parseLegacyMode(legacyMode),
+    primaryColor: legacySeed,
+    primaryColors: legacySeed != null
+        ? [legacySeed]
+        : const [0xFF00897B],
+    schemeVariant: 'vibrant',
+    pureBlack: false,
+    textScaleFactor: 1.0,
+  );
+}
+
+/// Map the legacy `theme_mode` string to a [ThemeMode].
+ThemeMode _parseLegacyMode(String? value) {
+  switch (value) {
+    case 'light':
+      return ThemeMode.light;
+    case 'dark':
+      return ThemeMode.dark;
+    default:
+      return ThemeMode.system;
+  }
 }
 
 /// Application widget that initializes providers on startup.

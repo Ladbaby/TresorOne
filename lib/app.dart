@@ -353,6 +353,32 @@ final GoRouter appRouter = GoRouter(
                     const DefaultTabPage(),
                   ),
                 ),
+                // Merged settings groups — single list item per group,
+                // each opens a page with the constituent controls.
+                GoRoute(
+                  path: 'basic-configuration',
+                  pageBuilder: (context, state) => _slideSubRoutePage(
+                    context,
+                    state,
+                    const BasicConfigurationPage(),
+                  ),
+                ),
+                GoRoute(
+                  path: 'authentication',
+                  pageBuilder: (context, state) => _slideSubRoutePage(
+                    context,
+                    state,
+                    const AuthenticationPage(),
+                  ),
+                ),
+                GoRoute(
+                  path: 'application',
+                  pageBuilder: (context, state) => _slideSubRoutePage(
+                    context,
+                    state,
+                    const ApplicationPage(),
+                  ),
+                ),
                 // More section entries pushed from Settings on mobile.
                 GoRoute(
                   path: 'logs',
@@ -435,9 +461,9 @@ class TresorApp extends StatelessWidget {
                 ? darkThemeFor(props)
                 : lightThemeFor(props);
             return MediaQuery(
-              data: MediaQuery.of(context).copyWith(
-                textScaler: TextScaler.linear(props.textScaleFactor),
-              ),
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: TextScaler.linear(props.textScaleFactor)),
               child: Theme(data: activeTheme, child: child!),
             );
           },

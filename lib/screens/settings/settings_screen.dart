@@ -72,63 +72,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       ),
     );
 
-    // Each setting is a clean ListTile entry that pushes a sub-page.
+    // Merged groups: each opens a sub-page listing its constituent controls.
     items.add(
       SettingsEntry(
-        title: 'Outbound Proxy',
-        subtitle: 'Proxy routing mode',
-        icon: Icons.network_check,
-        onTap: () => context.push<SettingsSubPage>('/settings/proxy-mode'),
+        title: 'Basic Configuration',
+        subtitle: 'Proxy, log level, payload capture, retry',
+        icon: Icons.settings_input_component,
+        onTap: () =>
+            context.push<SettingsSubPage>('/settings/basic-configuration'),
       ),
     );
     items.add(const Divider(height: 1));
 
     items.add(
       SettingsEntry(
-        title: 'API Keys',
-        subtitle: 'Keys for LLM Apps to access TresorOne',
-        icon: Icons.token,
-        onTap: () => context.push<SettingsSubPage>('/settings/api-keys'),
-      ),
-    );
-    items.add(const Divider(height: 1));
-
-    items.add(
-      SettingsEntry(
-        title: 'Log Level',
-        subtitle: 'Verbosity level',
-        icon: Icons.info_outline,
-        onTap: () => context.push<SettingsSubPage>('/settings/log-level'),
-      ),
-    );
-    items.add(const Divider(height: 1));
-
-    items.add(
-      SettingsEntry(
-        title: 'Payload Capture',
-        subtitle: 'Request/response bodies',
-        icon: Icons.download,
-        onTap: () => context.push<SettingsSubPage>('/settings/payload-capture'),
-      ),
-    );
-    items.add(const Divider(height: 1));
-
-    items.add(
-      SettingsEntry(
-        title: 'Retry',
-        subtitle: 'Empty response retries',
-        icon: Icons.replay,
-        onTap: () => context.push<SettingsSubPage>('/settings/retry'),
-      ),
-    );
-    items.add(const Divider(height: 1));
-
-    items.add(
-      SettingsEntry(
-        title: 'Admin Password',
-        subtitle: 'Daemon authentication',
-        icon: Icons.password,
-        onTap: () => context.push<SettingsSubPage>('/settings/admin-password'),
+        title: 'Authentication',
+        subtitle: 'API keys and admin password',
+        icon: Icons.lock_outline,
+        onTap: () => context.push<SettingsSubPage>('/settings/authentication'),
       ),
     );
     items.add(const Divider(height: 1));
@@ -145,20 +106,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
     items.add(
       SettingsEntry(
-        title: 'Haptic Feedback',
-        subtitle: 'Touch vibration',
-        icon: Icons.vibration,
-        onTap: () => context.push<SettingsSubPage>('/settings/haptic-feedback'),
-      ),
-    );
-    items.add(const Divider(height: 1));
-
-    items.add(
-      SettingsEntry(
-        title: 'Default Tab',
-        subtitle: 'Startup tab selection',
-        icon: Icons.tab,
-        onTap: () => context.push<SettingsSubPage>('/settings/default-tab'),
+        title: 'Application',
+        subtitle: 'Haptic feedback and default tab',
+        icon: Icons.apps,
+        onTap: () => context.push<SettingsSubPage>('/settings/application'),
       ),
     );
 

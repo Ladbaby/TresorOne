@@ -21,8 +21,22 @@ class ThemeSettingsNotifier extends Notifier<ThemeProps> {
   static const String _legacyModeKey = 'theme_mode';
   static const String _legacySeedKey = 'accent_seed';
 
+  /// Optional pre-loaded value used by `main()` to seed the provider
+  /// before `runApp` so the first frame already reflects the persisted
+  /// theme (no default-theme flash on the connect screen). When `null`
+  /// (the default constructor), `build()` returns the brand defaults.
+  final ThemeProps? _initial;
+
+  ThemeSettingsNotifier() : _initial = null;
+
+  /// Construct a notifier that starts from [initial] instead of the
+  /// brand default. Used by `main()` to avoid the default-theme flash
+  /// on the connect screen — the very first frame already renders with
+  /// the user's saved theme (dark/light, accent color, etc.).
+  ThemeSettingsNotifier.withInitial(this._initial);
+
   @override
-  ThemeProps build() => ThemeProps.defaults();
+  ThemeProps build() => _initial ?? ThemeProps.defaults();
 
   /// Load persisted settings from SharedPreferences.
   ///
