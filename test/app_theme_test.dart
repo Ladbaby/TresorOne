@@ -189,6 +189,67 @@ void main() {
     expect(observedSurface, Colors.black);
   });
 
+  testWidgets(
+    'pure black toggle is a no-op when active theme is light',
+    (tester) async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      late Color observedSurface;
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) {
+                return Consumer(
+                  builder: (context, ref, _) {
+                    final props = ref.watch(themeSettingsProvider);
+                    // Force light mode
+                    final lightProps = props.copyWith(
+                      themeMode: ThemeMode.light,
+                    );
+                    final data = lightThemeFor(lightProps);
+                    observedSurface = data.colorScheme.surface;
+                    return Theme(
+                      data: data,
+                      child: const Scaffold(body: _SurfaceProbe()),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ),
+      );
+
+      final baselineSurface = observedSurface;
+      expect(baselineSurface, isNot(Colors.black));
+
+      // Enable pure black while in light mode — surface must stay unchanged.
+      await container
+          .read(themeSettingsProvider.notifier)
+          .setPureBlack(true);
+      await tester.pump();
+
+      expect(
+        observedSurface,
+        baselineSurface,
+        reason:
+            'Pure black must not recolor the light theme; it is dark-only.',
+      );
+
+      // Sanity check: the preference is persisted, so it will take effect
+      // the next time the user switches to a dark theme (verified by the
+      // existing 'pure black mode sets surface to Colors.black' test).
+      expect(
+        container.read(themeSettingsProvider).pureBlack,
+        isTrue,
+      );
+    },
+  );
+
   test('scheme variant persists and restores', () async {
     SharedPreferences.setMockInitialValues({});
     final container = ProviderContainer();
