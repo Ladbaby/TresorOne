@@ -37,20 +37,27 @@ void main() {
   });
 
   group('StatusBadge', () {
-    testWidgets('shows Enabled in green', (tester) async {
+    testWidgets('renders without text when enabled', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(home: Scaffold(body: StatusBadge(enabled: true))),
       );
 
-      expect(find.text('Enabled'), findsOneWidget);
+      // The badge is now a colored dot — no text label, so the literal
+      // strings "Enabled" / "Disabled" never appear in the UI.
+      expect(find.text('Enabled'), findsNothing);
+      expect(find.text('Disabled'), findsNothing);
+      // The semantic label is announced by TalkBack/VoiceOver instead.
+      expect(find.bySemanticsLabel('Rule enabled'), findsOneWidget);
     });
 
-    testWidgets('shows Disabled in grey', (tester) async {
+    testWidgets('renders without text when disabled', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(home: Scaffold(body: StatusBadge(enabled: false))),
       );
 
-      expect(find.text('Disabled'), findsOneWidget);
+      expect(find.text('Enabled'), findsNothing);
+      expect(find.text('Disabled'), findsNothing);
+      expect(find.bySemanticsLabel('Rule disabled'), findsOneWidget);
     });
   });
 

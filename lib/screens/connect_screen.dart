@@ -8,6 +8,7 @@ import '../models/remote_config.dart';
 import '../providers/connection_provider.dart';
 import '../providers/local_mode_provider.dart';
 import '../providers/remote_connection_history_provider.dart';
+import '../utils/haptic_feedback.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/custom_window_title_bar.dart';
 import '../widgets/local_mode_progress_dialog.dart';
@@ -214,6 +215,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
       ],
       selected: {_selectedMode},
       onSelectionChanged: (selected) {
+        feedBack();
         setState(() {
           _selectedMode = selected.first;
           _errorMessage = null;
@@ -684,6 +686,7 @@ class _KnownRemoteTile extends ConsumerWidget {
             destructive: true,
           );
           if (confirmed) {
+            feedBack();
             ref
                 .read(remoteConnectionHistoryProvider.notifier)
                 .remove(remote.endpoint);

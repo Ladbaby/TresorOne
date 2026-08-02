@@ -58,11 +58,33 @@ class LogNotifier extends _$LogNotifier {
       dispose();
       _isStreaming = false;
     }
+    // If the connection is up and we are not yet streaming, the Logs tab
+    // was mounted (or remounted after reconnect) and the user expects
+    // live entries to populate on their own. Kick off the stream and a
+    // fresh backfill so the tab "refreshes itself" without manual action.
+    // The guard uses _isStreaming (which is only cleared via stopStream /
+    // the disconnect branch above) so we don't restart on every reactive
+    // build pass — only the first time streaming is needed.
+    if (connection.isConnected && !_isStreaming) {
+      // Defer to a microtask so we don't mutate state during build().
+      // ref.read is safe inside a Notifier, but the actual fetch/stream
+      // startup uses async APIs that should not run synchronously here.
+      Future.microtask(() async {
+        await fetchRecent(limit: 1000);
+        await startStream();
+      });
+    }
     return LogState(isStreaming: _isStreaming);
   }
 
   /// Fetch recent logs.
   Future<void> fetchRecent({int limit = 100}) async {
+    // Guard against writing to state after teardown. If a microtask from
+    // a prior build() call is still pending when the notifier is being
+    // torn down (e.g. disconnect fires between schedule and run), we
+    // must not overwrite state with stale entries.
+    if (_disposed) return;
+
     final connection = ref.read(connectionNotifierProvider);
     if (!connection.isConnected) return;
 
@@ -71,9 +93,13 @@ class LogNotifier extends _$LogNotifier {
 
     try {
       final entries = await service.getRecent(limit: limit);
+      // Re-check after the await — the notifier may have been torn down
+      // while the request was in flight.
+      if (_disposed) return;
       // Only update entries, preserve streaming state
       state = state.copyWith(entries: entries);
     } catch (e) {
+      if (_disposed) return;
       // Only update entries on error, preserve streaming state
       state = state.copyWith(entries: []);
     }
@@ -84,7 +110,9 @@ class LogNotifier extends _$LogNotifier {
     final connection = ref.read(connectionNotifierProvider);
     if (!connection.isConnected) return;
 
-    // Stop existing stream
+    // Stop existing stream. stopStream() also clears _disposed (set by
+    // the disconnect branch in build()), so the stream listener below
+    // is allowed to write entries again.
     await stopStream();
 
     final client = ref.read(apiClientProvider);
