@@ -47,7 +47,7 @@ class _SectionHeader extends StatelessWidget {
   }
 }
 
-/// Selectable card matching FlClash CommonCard styling.
+/// Selectable card matching
 /// Uses OutlinedButton for proper hover/press states.
 /// Unselected: surfaceContainerLow bg + surfaceContainerHighest border.
 /// Selected: secondaryContainer bg + primary border.
