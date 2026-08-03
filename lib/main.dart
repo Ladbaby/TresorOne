@@ -10,6 +10,7 @@ import 'app.dart';
 import 'models/theme_props.dart';
 import 'providers/connection_provider.dart';
 import 'providers/haptic_feedback_provider.dart';
+import 'providers/auto_launch_provider.dart';
 import 'providers/local_mode_provider.dart';
 import 'providers/remote_connection_history_provider.dart';
 import 'providers/theme_settings_provider.dart';
@@ -125,6 +126,10 @@ class AppInitializer extends ConsumerWidget {
 
       // Load persisted haptic-feedback preference
       await ref.read(hapticFeedbackProvider.notifier).loadPersisted();
+
+      // Load persisted auto-launch preference (desktop only) is handled
+      // inside AutoLaunchNotifier.loadPersisted() which guards on Platform.
+      await ref.read(autoLaunchProvider.notifier).loadPersisted();
 
       // Load known remotes
       ref.read(remoteConnectionHistoryProvider.notifier).load();

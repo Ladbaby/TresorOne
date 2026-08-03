@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -13,6 +15,7 @@ import '../../providers/api_client_provider.dart';
 import '../../providers/config_provider.dart';
 import '../../providers/connection_provider.dart' hide ConnectionState;
 import '../../providers/haptic_feedback_provider.dart';
+import '../../providers/auto_launch_provider.dart';
 import '../../providers/theme_settings_provider.dart';
 import '../../utils/haptic_feedback.dart' show feedBack;
 
@@ -961,6 +964,33 @@ class HapticFeedbackControl extends ConsumerWidget {
   }
 }
 
+/// Auto-launch toggle — only shown on desktop platforms.
+///
+/// Registers the app for OS-level auto-start (Windows scheduled task,
+/// macOS LaunchAtLogin, Linux .desktop autostart file) via `launch_at_startup`.
+class AutoLaunchControl extends ConsumerWidget {
+  const AutoLaunchControl();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isDesktop =
+        Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+    if (!isDesktop) return const SizedBox.shrink();
+
+    final enabled = ref.watch(autoLaunchProvider);
+    return SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      value: enabled,
+      title: const Text('Auto Launch'),
+      subtitle: const Text('Start TresorOne automatically when logging in'),
+      secondary: const Icon(Icons.play_arrow_rounded),
+      onChanged: (v) {
+        ref.read(autoLaunchProvider.notifier).setEnabled(v);
+      },
+    );
+  }
+}
+
 /// Default tab dropdown.
 class DefaultTabControl extends StatefulWidget {
   const DefaultTabControl();
@@ -1346,6 +1376,8 @@ class ApplicationPage extends SettingsSubPage {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         HapticFeedbackControl(),
+        SizedBox(height: 20),
+        AutoLaunchControl(),
         SizedBox(height: 20),
         _SectionHeader(label: 'Default Tab', icon: Icons.tab),
         SizedBox(height: 8),
