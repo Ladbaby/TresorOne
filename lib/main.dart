@@ -11,6 +11,7 @@ import 'models/theme_props.dart';
 import 'providers/connection_provider.dart';
 import 'providers/haptic_feedback_provider.dart';
 import 'providers/auto_launch_provider.dart';
+import 'providers/silent_launch_provider.dart';
 import 'providers/local_mode_provider.dart';
 import 'providers/remote_connection_history_provider.dart';
 import 'providers/theme_settings_provider.dart';
@@ -31,6 +32,18 @@ void main() async {
       } catch (e) {
         debugPrint('[main] setAsFrameless failed: $e');
       }
+      // `setAsFrameless()` strips the OS-native title bar (and its
+      // built-in resize affordance) but the platform default for
+      // frameless windows is *non-resizable*. Without this call the
+      // user sees no resize cursor at the window border and cannot
+      // drag the edge to resize. We re-enable resizing here so the
+      // `DragToResizeArea` overlay in `app.dart` can hand off drag
+      // gestures to the native resizer.
+      try {
+        await windowManager.setResizable(true);
+      } catch (e) {
+        debugPrint('[main] setResizable failed: $e');
+      }
     }
     try {
       await windowManager.setPreventClose(true);
@@ -46,12 +59,16 @@ void main() async {
   // postFrameCallback resolves loadPersisted(). Mirrors the migration
   // logic in ThemeSettingsNotifier.loadPersisted for legacy keys.
   final initialTheme = await _loadInitialTheme();
+  final initialSilentLaunch = await _loadInitialSilentLaunch();
 
   runApp(
     ProviderScope(
       overrides: [
         themeSettingsProvider.overrideWith(
           () => ThemeSettingsNotifier.withInitial(initialTheme),
+        ),
+        silentLaunchProvider.overrideWith(
+          () => SilentLaunchNotifier.withInitial(initialSilentLaunch),
         ),
       ],
       child: isDesktop
@@ -70,9 +87,7 @@ Future<ThemeProps> _loadInitialTheme() async {
   final jsonStr = prefs.getString('theme_settings');
   if (jsonStr != null) {
     try {
-      return ThemeProps.fromJson(
-        jsonDecode(jsonStr) as Map<String, dynamic>,
-      );
+      return ThemeProps.fromJson(jsonDecode(jsonStr) as Map<String, dynamic>);
     } catch (_) {
       // Corrupted JSON — fall through to legacy migration
     }
@@ -82,13 +97,18 @@ Future<ThemeProps> _loadInitialTheme() async {
   return ThemeProps(
     themeMode: _parseLegacyMode(legacyMode),
     primaryColor: legacySeed,
-    primaryColors: legacySeed != null
-        ? [legacySeed]
-        : const [0xFF00897B],
+    primaryColors: legacySeed != null ? [legacySeed] : const [0xFF00897B],
     schemeVariant: 'vibrant',
     pureBlack: false,
     textScaleFactor: 1.0,
   );
+}
+
+/// Read the persisted silent-launch preference synchronously enough
+/// to seed [silentLaunchProvider] before `runApp`.
+Future<bool> _loadInitialSilentLaunch() async {
+  final prefs = await SharedPreferences.getInstance();
+  return prefs.getBool('silent_launch_enabled') ?? false;
 }
 
 /// Map the legacy `theme_mode` string to a [ThemeMode].
@@ -131,6 +151,9 @@ class AppInitializer extends ConsumerWidget {
       // inside AutoLaunchNotifier.loadPersisted() which guards on Platform.
       await ref.read(autoLaunchProvider.notifier).loadPersisted();
 
+      // Load persisted silent-launch preference
+      await ref.read(silentLaunchProvider.notifier).loadPersisted();
+
       // Load known remotes
       ref.read(remoteConnectionHistoryProvider.notifier).load();
 
@@ -161,6 +184,18 @@ class AppInitializer extends ConsumerWidget {
         if (context.mounted) {
           appRouter.go('/downstreams');
         }
+      }
+
+      // Apply silent-launch on desktop. The controller handles the
+      // tray-readiness wait and per-call error handling so a stale
+      // HWND or in-flight route pop can't crash the isolate.
+      final isDesktop =
+          Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+      if (isDesktop) {
+        final isSilent = ref.read(silentLaunchProvider);
+        await ref
+            .read(windowStateControllerProvider)
+            .applyWindowState(hide: isSilent);
       }
     });
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:window_manager/window_manager.dart';
 
 import 'core/theme.dart';
 import 'models/alias.dart';
@@ -460,11 +461,40 @@ class TresorApp extends StatelessWidget {
             final activeTheme = isDark
                 ? darkThemeFor(props)
                 : lightThemeFor(props);
+            // Wrap the navigator subtree in a [DragToResizeArea] so the
+            // user can drag the window border to resize. The platform
+            // native title bar (and its built-in resize affordance) was
+            // removed in main.dart via `setAsFrameless()` so our custom
+            // [CustomWindowTitleBar] could render in its place; without
+            // this overlay, the window has no drag-to-resize UX and the
+            // OS pointer does not change shape at the border. We use
+            // the default `resizeEdgeColor: Colors.transparent` (the OS
+            // resize cursor is the only visual indicator) so the chrome
+            // stays visually clean.
+            //
+            // We deliberately omit [ResizeEdge.top] from the enabled
+            // edges so the 32px [CustomWindowTitleBar] stays a full
+            // drag-to-move zone. Vertical resizing is still possible
+            // via the bottom edge and the three corners, which is the
+            // standard interaction for a frameless window with a
+            // custom title bar.
             return MediaQuery(
               data: MediaQuery.of(
                 context,
               ).copyWith(textScaler: TextScaler.linear(props.textScaleFactor)),
-              child: Theme(data: activeTheme, child: child!),
+              child: DragToResizeArea(
+                resizeEdgeSize: 6,
+                enableResizeEdges: const [
+                  ResizeEdge.bottom,
+                  ResizeEdge.left,
+                  ResizeEdge.right,
+                  ResizeEdge.bottomLeft,
+                  ResizeEdge.bottomRight,
+                  ResizeEdge.topLeft,
+                  ResizeEdge.topRight,
+                ],
+                child: Theme(data: activeTheme, child: child!),
+              ),
             );
           },
         );

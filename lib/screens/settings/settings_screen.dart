@@ -107,7 +107,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     items.add(
       SettingsEntry(
         title: 'Application',
-        subtitle: 'Haptic feedback and default tab',
+        subtitle: 'Haptic feedback, auto & silent launch',
         icon: Icons.apps,
         onTap: () => context.push<SettingsSubPage>('/settings/application'),
       ),
