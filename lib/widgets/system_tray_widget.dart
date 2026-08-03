@@ -8,6 +8,7 @@ import 'package:window_manager/window_manager.dart';
 
 import '../providers/connection_provider.dart';
 import '../providers/local_mode_provider.dart';
+import '../providers/tray_ready_provider.dart';
 
 /// Root-level widget that manages system tray and window lifecycle.
 ///
@@ -75,8 +76,18 @@ class _SystemTrayWidgetState extends ConsumerState<SystemTrayWidget>
       );
 
       _trayReady = true;
+      // Flip the Riverpod flag so callers (silent-launch toggle,
+      // startup silent-launch path) can wait for the tray icon before
+      // hiding the window — otherwise the user has no UI surface to
+      // recover with.
+      if (mounted) {
+        // ignore: use_build_context_synchronously
+        ref.read(trayReadyProvider.notifier).state = true;
+      }
     } catch (e) {
       debugPrint('[SystemTray] Failed to initialize tray: $e');
+      // Don't flip the flag on failure — callers' timeout fallback will
+      // handle the missing tray.
     }
   }
 
@@ -131,6 +142,7 @@ class _SystemTrayWidgetState extends ConsumerState<SystemTrayWidget>
     // Left-click on tray icon → restore window
     windowManager.show();
     windowManager.focus();
+    windowManager.setSkipTaskbar(false);
   }
 
   @override
@@ -151,6 +163,7 @@ class _SystemTrayWidgetState extends ConsumerState<SystemTrayWidget>
       case 'Show TresorOne':
         await windowManager.show();
         await windowManager.focus();
+        await windowManager.setSkipTaskbar(false);
         break;
       case 'Exit':
         await _handleExit();

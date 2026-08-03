@@ -43,16 +43,18 @@ class Aliases extends _$Aliases {
     }
   }
 
-  Future<void> create(Alias alias) async {
+  Future<Alias?> create(Alias alias) async {
     final client = ref.read(apiClientProvider);
     final service = AliasService(client);
 
     try {
-      await service.create(alias);
+      final created = await service.create(alias);
       _kickIconRefresh();
       await refresh();
+      return created;
     } catch (e, st) {
       state = AsyncValue.error(e, st);
+      return null;
     }
   }
 

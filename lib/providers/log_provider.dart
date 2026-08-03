@@ -74,7 +74,23 @@ class LogNotifier extends _$LogNotifier {
         await startStream();
       });
     }
-    return LogState(isStreaming: _isStreaming);
+    // Preserve the existing buffer when the provider rebuilds. The
+    // build() method runs reactively on every connection state change
+    // (health check, reconnect toggle, etc.), and a previous version
+    // returned a fresh `LogState(isStreaming: _isStreaming)` here which
+    // silently wiped the buffered entries to []. That made it look like
+    // the log was "not refreshing" — the stream was emitting entries
+    // correctly, but each build pass threw them away.
+    //
+    // Use [stateOrNull] so the first build (where [state] would throw
+    // "Tried to read the state of an uninitialized provider") gets a
+    // fresh `LogState` instead. On subsequent rebuilds the existing
+    // state is preserved, which keeps the buffered entries intact.
+    final current = stateOrNull;
+    if (current == null) {
+      return LogState(isStreaming: _isStreaming);
+    }
+    return current.copyWith(isStreaming: _isStreaming);
   }
 
   /// Fetch recent logs.

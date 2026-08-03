@@ -16,6 +16,7 @@ import '../../providers/config_provider.dart';
 import '../../providers/connection_provider.dart' hide ConnectionState;
 import '../../providers/haptic_feedback_provider.dart';
 import '../../providers/auto_launch_provider.dart';
+import '../../providers/silent_launch_provider.dart';
 import '../../providers/theme_settings_provider.dart';
 import '../../utils/haptic_feedback.dart' show feedBack;
 
@@ -991,6 +992,66 @@ class AutoLaunchControl extends ConsumerWidget {
   }
 }
 
+/// Silent-launch toggle — only shown on desktop platforms.
+///
+/// When enabled, the app starts hidden (window not shown) and runs only
+/// in the system tray. Users can later show the window by clicking the
+/// tray icon or the "Show TresorOne" tray menu item.
+///
+/// When toggled at runtime, the window state changes immediately.
+class SilentLaunchControl extends ConsumerStatefulWidget {
+  const SilentLaunchControl();
+
+  @override
+  ConsumerState<SilentLaunchControl> createState() => _SilentLaunchControlState();
+}
+
+class _SilentLaunchControlState extends ConsumerState<SilentLaunchControl> {
+  bool _isSaving = false;
+
+  Future<void> _onChanged(bool value) async {
+    if (_isSaving) return;
+    setState(() => _isSaving = true);
+    try {
+      // Only persist the preference here. The window is hidden on the
+      // *next* app launch (see AppInitializer in main.dart), so the
+      // user never sees their settings screen disappear on them —
+      // which previously looked like a crash.
+      await ref.read(silentLaunchProvider.notifier).setEnabled(value);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            value
+                ? 'Silent Launch enabled. The window will hide on next start.'
+                : 'Silent Launch disabled. The window will show on next start.',
+          ),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDesktop =
+        Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+    if (!isDesktop) return const SizedBox.shrink();
+
+    final enabled = ref.watch(silentLaunchProvider);
+    return SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      value: enabled,
+      title: const Text('Silent Launch'),
+      subtitle: const Text('Start hidden in the system tray'),
+      secondary: const Icon(Icons.visibility_off),
+      onChanged: _isSaving ? null : _onChanged,
+    );
+  }
+}
+
 /// Default tab dropdown.
 class DefaultTabControl extends StatefulWidget {
   const DefaultTabControl();
@@ -1363,7 +1424,7 @@ class AuthenticationPage extends SettingsSubPage {
   }
 }
 
-/// Application — haptic feedback, default tab.
+/// Application — haptic feedback, auto launch, silent launch, default tab.
 class ApplicationPage extends SettingsSubPage {
   const ApplicationPage();
 
@@ -1378,6 +1439,8 @@ class ApplicationPage extends SettingsSubPage {
         HapticFeedbackControl(),
         SizedBox(height: 20),
         AutoLaunchControl(),
+        SizedBox(height: 20),
+        SilentLaunchControl(),
         SizedBox(height: 20),
         _SectionHeader(label: 'Default Tab', icon: Icons.tab),
         SizedBox(height: 8),
