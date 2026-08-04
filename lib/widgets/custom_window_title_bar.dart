@@ -62,16 +62,19 @@ class _CustomWindowTitleBarState extends State<CustomWindowTitleBar>
 
   @override
   void onWindowMaximize() {
+    if (!mounted) return;
     setState(() => _isMaximized = true);
   }
 
   @override
   void onWindowUnmaximize() {
+    if (!mounted) return;
     setState(() => _isMaximized = false);
   }
 
   @override
   void onWindowRestore() {
+    if (!mounted) return;
     setState(() => _isMaximized = false);
   }
 
