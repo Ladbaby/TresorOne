@@ -23,6 +23,18 @@ void main() async {
 
   if (isDesktop) {
     await windowManager.ensureInitialized();
+
+    // window_manager 0.5.1 only creates its native ITaskbarList3 COM object
+    // inside waitUntilReadyToShow(). Without this, every setSkipTaskbar()
+    // call dereferences a null COM pointer and crashes the process — the
+    // tray-restore path (onTrayIconMouseDown) always hits it, which is why
+    // reopening the window from the tray after closing hard-crashed the app.
+    try {
+      await windowManager.waitUntilReadyToShow();
+    } catch (e) {
+      debugPrint('[main] waitUntilReadyToShow failed: $e');
+    }
+
     if (Platform.isWindows || Platform.isLinux) {
       // Hide the OS-native title bar so our CustomWindowTitleBar can render
       // in its place. macOS is excluded — its traffic-light buttons live in

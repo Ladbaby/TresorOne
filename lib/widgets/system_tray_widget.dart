@@ -8,6 +8,7 @@ import 'package:window_manager/window_manager.dart';
 
 import '../providers/connection_provider.dart';
 import '../providers/local_mode_provider.dart';
+import '../providers/silent_launch_provider.dart';
 import '../providers/tray_ready_provider.dart';
 
 /// Root-level widget that manages system tray and window lifecycle.
@@ -96,7 +97,11 @@ class _SystemTrayWidgetState extends ConsumerState<SystemTrayWidget>
   @override
   void onWindowClose() async {
     // User clicked the X button — hide to tray instead of closing
-    await windowManager.hide();
+    try {
+      await windowManager.hide();
+    } catch (e) {
+      debugPrint('[SystemTray] hide on close failed: $e');
+    }
   }
 
   @override
@@ -112,13 +117,6 @@ class _SystemTrayWidgetState extends ConsumerState<SystemTrayWidget>
   @override
   void onWindowRestore() {
     // Fires when the window is restored from minimized to maximized.
-    _maybeAutoReconnect();
-  }
-
-  @override
-  void onWindowShow() {
-    // Fires when the window is shown (covers the tray-restore path that
-    // uses `windowManager.show()` to bring the window back from tray).
     _maybeAutoReconnect();
   }
 
@@ -139,10 +137,22 @@ class _SystemTrayWidgetState extends ConsumerState<SystemTrayWidget>
 
   @override
   void onTrayIconMouseDown() {
-    // Left-click on tray icon → restore window
-    windowManager.show();
-    windowManager.focus();
-    windowManager.setSkipTaskbar(false);
+    // Left-click on tray icon → restore window. Delegated to
+    // WindowStateController so the show → focus → setSkipTaskbar(false)
+    // sequence is serialized and each native call is error-handled.
+    unawaited(_restoreFromTray());
+  }
+
+  /// Restore the window from the tray via the shared, error-safe
+  /// [WindowStateController] (see silent_launch_provider.dart).
+  Future<void> _restoreFromTray() async {
+    try {
+      await ref
+          .read(windowStateControllerProvider)
+          .applyWindowState(hide: false);
+    } catch (e, st) {
+      debugPrint('[SystemTray] restore from tray failed: $e\n$st');
+    }
   }
 
   @override
@@ -161,9 +171,7 @@ class _SystemTrayWidgetState extends ConsumerState<SystemTrayWidget>
 
     switch (label) {
       case 'Show TresorOne':
-        await windowManager.show();
-        await windowManager.focus();
-        await windowManager.setSkipTaskbar(false);
+        await _restoreFromTray();
         break;
       case 'Exit':
         await _handleExit();
