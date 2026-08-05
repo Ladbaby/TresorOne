@@ -1,0 +1,210 @@
+import 'package:flutter/material.dart' hide ConnectionState;
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tresor_one/main.dart';
+import 'package:tresor_one/models/connection_config.dart';
+import 'package:tresor_one/providers/connection_provider.dart';
+import 'package:tresor_one/providers/local_mode_provider.dart';
+import 'package:tresor_one/providers/silent_launch_provider.dart';
+import 'package:tresor_one/providers/tray_ready_provider.dart';
+
+/// Records every method call dispatched to the `window_manager`
+/// platform channel so tests can assert on the order of operations.
+/// Mirrors the spy pattern used in silent_launch_control_test.dart.
+class _WindowManagerSpy {
+  final List<String> calls = [];
+  void reset() => calls.clear();
+}
+
+/// Test seam: simulates the local-mode "already connected" state that
+/// the real [ConnectionNotifier.loadPersisted] reproduces on every
+/// local-mode restart (switchToLocal persists the admin password into
+/// the config JSON, so loadPersisted reloads it as connected). Mirrors
+/// the `_TestConnectionNotifier` pattern in dashboard_screen_test.dart
+/// but starts from a connected state and disables network work.
+class _TestConnectedLocalConnectionNotifier extends ConnectionNotifier {
+  _TestConnectedLocalConnectionNotifier();
+
+  @override
+  ConnectionState build() => ConnectionState(
+        config: ConnectionConfig(
+          host: '127.0.0.1',
+          port: 11510,
+          useTls: false,
+          adminPassword: 'local-test-password',
+          isLocalMode: true,
+        ),
+        token: 'local-test-password',
+        isConnected: true,
+      );
+
+  @override
+  Future<void> loadPersisted() async {
+    // No-op: simulate a fully-restored connected state without hitting
+    // SharedPreferences or the network. In production, loadPersisted
+    // re-reads the admin password from the config JSON.
+  }
+
+  @override
+  Future<bool> tryReconnect() async => false;
+}
+
+/// Test seam: stubs out the local-mode notifier so its fire-and-forget
+/// `checkBinary()` call (which touches the filesystem) is a no-op and
+/// `start()` can't spawn a real daemon process. Production code uses the
+/// real LocalModeNotifier; this subclass is only used to keep the test
+/// hermetic.
+class _StubLocalModeNotifier extends LocalModeNotifier {
+  @override
+  LocalModeState build() => const LocalModeState();
+
+  @override
+  Future<void> checkBinary() async {}
+
+  @override
+  Future<void> start() async {}
+}
+
+void main() {
+  // window_manager dispatches every method call over this channel.
+  const channel = MethodChannel('window_manager');
+
+  late _WindowManagerSpy spy;
+
+  setUp(() {
+    spy = _WindowManagerSpy();
+
+    TestDefaultBinaryMessengerBinding
+        .instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (MethodCall call) async {
+      spy.calls.add(call.method);
+      switch (call.method) {
+        case 'hide':
+        case 'show':
+        case 'focus':
+        case 'setSkipTaskbar':
+        case 'setAsFrameless':
+        case 'setPreventClose':
+        case 'setIcon':
+        case 'setToolTip':
+          return null;
+        case 'isVisible':
+        case 'isMaximized':
+        case 'isMinimized':
+        case 'isFocused':
+          return true;
+      }
+      return null;
+    });
+  });
+
+  tearDown(() {
+    TestDefaultBinaryMessengerBinding
+        .instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null);
+  });
+
+  // Pump AppInitializer wrapped in a minimal Material host so the
+  // addPostFrameCallback fires. The postFrameCallback then calls
+  // appRouter.go('/downstreams') when conn.isConnected is true, but
+  // since MaterialApp.router is not mounted the GoRouter has no
+  // listeners and the go() call is a no-op.
+  Future<void> pumpInitializer(
+    WidgetTester tester, {
+    required ProviderContainer container,
+  }) async {
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          home: Scaffold(body: AppInitializer(child: SizedBox())),
+        ),
+      ),
+    );
+    // Fire the first-frame post-frame callback. pumpAndSettle drains
+    // the awaits inside the callback up to the next pending timer.
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets(
+      'AppInitializer applies silent-launch hide even when connection '
+      'is connected (local-mode restart case)', (tester) async {
+    SharedPreferences.setMockInitialValues({'silent_launch_enabled': true});
+
+    final container = ProviderContainer(
+      overrides: [
+        silentLaunchProvider.overrideWith(
+          () => SilentLaunchNotifier.withInitial(true),
+        ),
+        connectionNotifierProvider.overrideWith(
+          () => _TestConnectedLocalConnectionNotifier(),
+        ),
+        localModeNotifierProvider.overrideWith(_StubLocalModeNotifier.new),
+        trayReadyProvider.overrideWith((ref) => true),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await pumpInitializer(tester, container: container);
+
+    // The whole point of this test: silent launch must run despite
+    // the connection being connected. The previous bug placed the
+    // silent-launch block after the `conn.isConnected` early return,
+    // so local-mode restart (which reloads as connected) skipped it.
+    expect(spy.calls, contains('hide'),
+        reason:
+            'Silent launch must hide the window on startup; the connected '
+            'state must not short-circuit the silent-launch apply block');
+    expect(spy.calls, contains('setSkipTaskbar'),
+        reason: 'After hiding, skip-taskbar must be enabled so the hidden '
+            'window does not leave a taskbar entry flicker');
+    expect(spy.calls.indexOf('hide'),
+        lessThan(spy.calls.indexOf('setSkipTaskbar')),
+        reason: 'Skip-taskbar must come after hide');
+    expect(spy.calls, isNot(contains('show')),
+        reason:
+            'Startup must not call show() — the window is hidden, not shown');
+  });
+
+  testWidgets(
+      'AppInitializer does not call windowManager.hide when silent-launch '
+      'is disabled', (tester) async {
+    SharedPreferences.setMockInitialValues({'silent_launch_enabled': false});
+
+    final container = ProviderContainer(
+      overrides: [
+        silentLaunchProvider.overrideWith(
+          () => SilentLaunchNotifier.withInitial(false),
+        ),
+        connectionNotifierProvider.overrideWith(
+          () => _TestConnectedLocalConnectionNotifier(),
+        ),
+        localModeNotifierProvider.overrideWith(_StubLocalModeNotifier.new),
+        trayReadyProvider.overrideWith((ref) => true),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          home: Scaffold(body: AppInitializer(child: SizedBox())),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(spy.calls, isNot(contains('hide')),
+        reason:
+            'When silent-launch is disabled, the startup path must not '
+            'hide the window — it must remain visible');
+    // When silent-launch is disabled, applyWindowState(hide: false)
+    // explicitly calls show() + focus() + setSkipTaskbar(false). This
+    // is intentional: it guarantees the window is in a known visible
+    // state even on platforms where the native runner's first-frame
+    // callback had a race. We assert hide is NOT called instead.
+  });
+}

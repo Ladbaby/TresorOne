@@ -77,7 +77,7 @@ class SilentLaunchNotifier extends Notifier<bool> {
 class WindowStateController {
   /// Maximum time to wait for the tray icon before giving up on a
   /// hide operation.
-  static const Duration defaultTrayReadyTimeout = Duration(milliseconds: 1500);
+  static const Duration defaultTrayReadyTimeout = Duration(milliseconds: 5000);
 
   final Ref ref;
   final Duration trayReadyTimeout;
