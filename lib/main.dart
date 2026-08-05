@@ -150,6 +150,24 @@ class AppInitializer extends ConsumerWidget {
     // Defer async initialization to after the first frame to avoid
     // "modifying a provider during build" errors in Riverpod.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      // Apply silent-launch FIRST, before any loadPersisted() awaits or
+      // early-return navigation. The provider value was seeded pre-runApp
+      // from SharedPreferences in main() (SilentLaunchNotifier.withInitial),
+      // so this synchronous read is already authoritative — no await needed.
+      // This must come before the connection early-returns: local-mode
+      // restart reproduces a "connected" state (switchToLocal persists the
+      // admin password in the config JSON, which loadPersisted reloads), and
+      // those returns used to skip the silent-launch block entirely, leaving
+      // the window visible on every fresh start.
+      final isDesktop =
+          Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+      if (isDesktop) {
+        final isSilent = ref.read(silentLaunchProvider);
+        await ref
+            .read(windowStateControllerProvider)
+            .applyWindowState(hide: isSilent);
+      }
+
       // Load persisted connection config
       await ref.read(connectionNotifierProvider.notifier).loadPersisted();
 
@@ -196,18 +214,6 @@ class AppInitializer extends ConsumerWidget {
         if (context.mounted) {
           appRouter.go('/downstreams');
         }
-      }
-
-      // Apply silent-launch on desktop. The controller handles the
-      // tray-readiness wait and per-call error handling so a stale
-      // HWND or in-flight route pop can't crash the isolate.
-      final isDesktop =
-          Platform.isWindows || Platform.isLinux || Platform.isMacOS;
-      if (isDesktop) {
-        final isSilent = ref.read(silentLaunchProvider);
-        await ref
-            .read(windowStateControllerProvider)
-            .applyWindowState(hide: isSilent);
       }
     });
 
