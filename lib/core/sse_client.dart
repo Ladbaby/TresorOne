@@ -167,7 +167,18 @@ class SseClient {
           request.headers.set('Cache-Control', 'no-cache');
           request.headers.set('Connection', 'keep-alive');
 
-          final response = await request.flush();
+          // Use `request.close()` here, NOT `request.flush()`.
+          // `HttpClientRequest` extends `IOSink`, whose `flush()`
+          // returns `Future<this>` (the request itself) — not the
+          // server's response. Calling `flush()` and treating the
+          // result as `HttpClientResponse` causes a
+          // `NoSuchMethodError: 'statusCode'` on every connect
+          // attempt, which is silently caught by the `.catchError`
+          // below and triggers an endless reconnect loop with no
+          // log entries ever delivered to the UI.
+          // `close()` is the correct way to finalize an SSE request
+          // and obtain the response future.
+          final response = await request.close();
           await _parseStream(response);
         })
         .catchError((e) {
@@ -237,6 +248,7 @@ class SseClient {
               });
             }
           },
+          cancelOnError: true,
         );
   }
 
