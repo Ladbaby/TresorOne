@@ -91,5 +91,74 @@ void main() {
       );
       expect(payloads, isEmpty);
     });
+
+    test('dispatches a frame delivered with CRLF line endings — '
+        'regression for "logs are not refreshing" on Windows', () {
+      // The Go server (`fmt.Fprintln`) and dart:io HTTP reads can
+      // deliver SSE frames with `\r\n` line endings. A previous
+      // version of the parser split on `\n` only and saw each
+      // blank-line terminator as `'\r'`, so frames accumulated in
+      // the buffer and were never dispatched. The new parser
+      // collapses CRLF up front so blank lines match again.
+      final parser = SseParser();
+      final payloads = parser.feed(
+        'data: {"id":11,"timestamp":"2026-08-03T12:00:00Z",'
+        '"method":"POST","path":"/v1/chat/completions",'
+        '"model":"gpt-4","status":200,"duration":1.234}\r\n\r\n',
+      );
+      expect(payloads, hasLength(1));
+      expect(payloads.single['id'], 11);
+    });
+
+    test('dispatches a frame delivered with bare CR line endings', () {
+      // Per the SSE spec, CR alone is a valid line terminator. This
+      // is rare in practice but the parser should still emit frames.
+      final parser = SseParser();
+      final payloads = parser.feed(
+        'data: {"id":12,"timestamp":"2026-08-03T12:00:01Z",'
+        '"method":"POST","path":"/v1/chat/completions",'
+        '"model":"gpt-4","status":200,"duration":0.5}\r\r',
+      );
+      expect(payloads, hasLength(1));
+      expect(payloads.single['id'], 12);
+    });
+
+    test('handles a stream that mixes LF, CRLF, and CR terminators', () {
+      // Real-world servers are inconsistent about line endings.
+      // Each event should still dispatch in order.
+      final parser = SseParser();
+      final payloads = parser.feed(
+        'data: {"id":13,"timestamp":"t","method":"M","path":"P",'
+        '"model":"m","status":200,"duration":1.0}\n\n'
+        'data: {"id":14,"timestamp":"t","method":"M","path":"P",'
+        '"model":"m","status":200,"duration":1.0}\r\n\r\n'
+        'data: {"id":15,"timestamp":"t","method":"M","path":"P",'
+        '"model":"m","status":200,"duration":1.0}\r\r',
+      );
+      expect(payloads.map((p) => p['id']), [13, 14, 15]);
+    });
+
+    test('carries partial line across a CRLF chunk boundary', () {
+      // Regression guard: when a chunk boundary falls mid-line, the
+      // unfinished data line must be deferred into the next call,
+      // and the next chunk's CRLF line endings must close the frame
+      // correctly. Equivalent to the existing LF-only partial-line
+      // test (#4) but with CRLF terminators on chunk 2.
+      final parser = SseParser();
+
+      // First chunk: ends mid-data-line with no terminator — the
+      // line stays in `_pendingLine` for chunk 2 to continue.
+      final p1 = parser.feed('data: {"id":20,"tim');
+      expect(p1, isEmpty);
+
+      // Second chunk: completes the JSON and terminates the frame
+      // using CRLF + a blank-line CRLF.
+      final p2 = parser.feed(
+        'estamp":"t","method":"M","path":"P",'
+        '"model":"m","status":200,"duration":1.0}\r\n\r\n',
+      );
+      expect(p2, hasLength(1));
+      expect(p2.single['id'], 20);
+    });
   });
 }
