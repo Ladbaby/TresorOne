@@ -13,6 +13,8 @@ import 'api_client_provider.dart';
 part 'log_provider.g.dart';
 
 /// Log buffer state with SSE subscription.
+
+/// Log buffer state with SSE subscription.
 class LogState {
   final List<LogEntry> entries;
   final bool isStreaming;
