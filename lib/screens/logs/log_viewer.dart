@@ -9,7 +9,7 @@ import '../../widgets/empty_state.dart';
 import '../../widgets/log_entry_card.dart';
 
 /// Log viewer screen with live SSE stream, filter bar, color-coded rows,
-/// and auto-scroll toggle.
+/// and a Pause / Resume button (mirrors the Tresor web UI).
 class LogViewer extends ConsumerStatefulWidget {
   const LogViewer({super.key});
 
@@ -26,8 +26,11 @@ class _LogViewerState extends ConsumerState<LogViewer> {
   // behavior of the Tresor web UI's single search box).
   String _filterQuery = '';
 
-  // Auto-scroll toggle
-  bool _autoScroll = true;
+  // Pause / Resume toggle. Default is "live" (matching the Tresor web
+  // UI's ⏸ Pause button). When paused, the SSE stream keeps emitting
+  // entries and the buffer keeps filling — the pause only controls
+  // auto-scroll displacement and shows the "N new entries" banner.
+  bool _paused = false;
 
   @override
   void initState() {
@@ -38,7 +41,8 @@ class _LogViewerState extends ConsumerState<LogViewer> {
     // produced its first emission so the UI can show a spinner until
     // then.
 
-    // Listen for scroll to detect when user scrolls up (disable auto-scroll)
+    // Listen for scroll to detect when user scrolls up (pause) or
+    // back to the bottom (resume).
     _scrollController.addListener(_onScroll);
   }
 
@@ -49,44 +53,50 @@ class _LogViewerState extends ConsumerState<LogViewer> {
     final position = _scrollController.position;
     final isAtBottom = position.pixels >= position.maxScrollExtent;
 
-    // If user scrolls up while auto-scroll is on, disable it. Defer the
+    // If user scrolls up while the feed is live, pause it. Defer the
     // setState to the next frame so we don't mutate state during a
     // scroll notification (which can trip Flutter's mouse-tracker
     // `_debugDuringDeviceUpdate` assertion and leave the ListView in a
     // state that swallows subsequent pointer events).
-    if (_autoScroll &&
+    if (!_paused &&
         !isAtBottom &&
         position.pixels < position.maxScrollExtent - 50) {
-      _scheduleAutoScrollChange(false);
+      _schedulePauseChange(true);
       return;
     }
 
     if (isAtBottom) {
-      _scheduleAutoScrollChange(true);
+      _schedulePauseChange(false);
       ref.read(logNotifierProvider.notifier).setAutoScroll(true);
       ref.read(logNotifierProvider.notifier).scrollToBottom();
     }
   }
 
-  bool _autoScrollChangeScheduled = false;
-  bool? _pendingAutoScroll;
+  bool _pauseChangeScheduled = false;
+  bool? _pendingPaused;
 
-  void _scheduleAutoScrollChange(bool value) {
-    _pendingAutoScroll = value;
-    if (_autoScrollChangeScheduled) return;
-    _autoScrollChangeScheduled = true;
+  void _schedulePauseChange(bool value) {
+    _pendingPaused = value;
+    if (_pauseChangeScheduled) return;
+    _pauseChangeScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _autoScrollChangeScheduled = false;
+      _pauseChangeScheduled = false;
       if (!mounted) return;
-      final pending = _pendingAutoScroll;
-      _pendingAutoScroll = null;
-      if (pending == null || pending == _autoScroll) return;
+      final pending = _pendingPaused;
+      _pendingPaused = null;
+      // `pending` may have been cleared by another scheduled change,
+      // and we want a stable local that survives the closure so the
+      // analyzer can prove it is non-null past the guard below.
+      final bool? target = pending;
+      if (target == null || target == _paused) return;
       setState(() {
-        _autoScroll = pending;
+        _paused = target;
       });
-      if (pending == false) {
-        ref.read(logNotifierProvider.notifier).setAutoScroll(false);
-      }
+      // The provider tracks `autoScroll` (true = live/scroll-locked).
+      // We invert it here so the UI's `_paused` semantics match the
+      // Tresor web UI (default state is "Pause" because the feed is
+      // live by default).
+      ref.read(logNotifierProvider.notifier).setAutoScroll(!target);
     });
   }
 
@@ -136,22 +146,28 @@ class _LogViewerState extends ConsumerState<LogViewer> {
         automaticallyImplyLeading: true,
         actions: [
           const SizedBox(width: 12),
-          // Streaming indicator
-          _StreamIndicator(isStreaming: logState.isStreaming),
+          // Streaming indicator (mirrors the Tresor web UI badge:
+          // "● Live" / "⏸ Paused" / "✗ Offline").
+          _StreamIndicator(isStreaming: logState.isStreaming, paused: _paused),
           const SizedBox(width: 12),
-          // Auto-scroll toggle
+          // Pause / Resume toggle. Mirrors the Tresor web UI's
+          // ⏸ Pause / ▶ Resume button (default state: "Pause", feed
+          // is live). When paused, the SSE stream keeps filling the
+          // buffer and the "N new entries" banner counts up instead
+          // of displacing the user's scroll position.
           IconButton(
             icon: Icon(
-              _autoScroll ? Icons.arrow_downward : Icons.pause_circle_outline,
-              color: _autoScroll ? context.accent : Colors.grey,
+              _paused ? Icons.play_arrow : Icons.pause,
+              color: _paused ? Colors.grey : context.accent,
             ),
-            tooltip: _autoScroll ? 'Auto-scroll on' : 'Auto-scroll off',
+            tooltip: _paused ? 'Resume' : 'Pause',
             onPressed: () {
+              final nextPaused = !_paused;
               setState(() {
-                _autoScroll = !_autoScroll;
+                _paused = nextPaused;
               });
-              ref.read(logNotifierProvider.notifier).toggleAutoScroll();
-              if (_autoScroll) {
+              ref.read(logNotifierProvider.notifier).setAutoScroll(!nextPaused);
+              if (!nextPaused) {
                 ref.read(logNotifierProvider.notifier).scrollToBottom();
               }
             },
@@ -215,16 +231,16 @@ class _LogViewerState extends ConsumerState<LogViewer> {
               icon: Icons.article_outlined,
             ),
           ),
-          // New entries banner when auto-scroll is off
-          if (!_autoScroll && logState.newEntryCount > 0)
+          // New entries banner appears when the feed is paused.
+          if (_paused && logState.newEntryCount > 0)
             _NewEntriesBanner(
               count: logState.newEntryCount,
               onScroll: () {
                 ref.read(logNotifierProvider.notifier).scrollToBottom();
                 setState(() {
-                  _autoScroll = true;
+                  _paused = false;
                 });
-                ref.read(logNotifierProvider.notifier).toggleAutoScroll();
+                ref.read(logNotifierProvider.notifier).setAutoScroll(true);
 
                 if (_scrollController.hasClients) {
                   _scrollController.animateTo(
@@ -249,16 +265,16 @@ class _LogViewerState extends ConsumerState<LogViewer> {
                 LogEntryCard(entry: filteredEntries[i]),
           ),
         ),
-        // New entries banner when auto-scroll is off
-        if (!_autoScroll && logState.newEntryCount > 0)
+        // New entries banner appears when the feed is paused.
+        if (_paused && logState.newEntryCount > 0)
           _NewEntriesBanner(
             count: logState.newEntryCount,
             onScroll: () {
               ref.read(logNotifierProvider.notifier).scrollToBottom();
               setState(() {
-                _autoScroll = true;
+                _paused = false;
               });
-              ref.read(logNotifierProvider.notifier).toggleAutoScroll();
+              ref.read(logNotifierProvider.notifier).setAutoScroll(true);
 
               if (_scrollController.hasClients) {
                 _scrollController.animateTo(
@@ -333,11 +349,15 @@ class _LogFilterBar extends StatelessWidget {
   }
 }
 
-/// Streaming connection indicator with animated dot.
+/// Streaming connection indicator with animated dot. Greens when
+/// the feed is live and connected; greys when the user has paused
+/// the feed or the connection is dropped (mirrors the Tresor web
+/// UI's `● Live` / `⏸ Paused` / `✗ Offline` badge states).
 class _StreamIndicator extends StatefulWidget {
   final bool isStreaming;
+  final bool paused;
 
-  const _StreamIndicator({required this.isStreaming});
+  const _StreamIndicator({required this.isStreaming, this.paused = false});
 
   @override
   State<_StreamIndicator> createState() => _StreamIndicatorState();
@@ -359,15 +379,18 @@ class _StreamIndicatorState extends State<_StreamIndicator>
       begin: 0.4,
       end: 1.0,
     ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
-    if (widget.isStreaming) _controller.repeat(reverse: true);
+    // Pulse only when the feed is both connected AND not paused.
+    if (widget.isStreaming && !widget.paused) _controller.repeat(reverse: true);
   }
 
   @override
   void didUpdateWidget(_StreamIndicator oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.isStreaming && !oldWidget.isStreaming) {
+    final active = widget.isStreaming && !widget.paused;
+    final wasActive = oldWidget.isStreaming && !oldWidget.paused;
+    if (active && !wasActive) {
       _controller.repeat(reverse: true);
-    } else if (!widget.isStreaming && oldWidget.isStreaming) {
+    } else if (!active && wasActive) {
       _controller.stop();
     }
   }
@@ -380,6 +403,11 @@ class _StreamIndicatorState extends State<_StreamIndicator>
 
   @override
   Widget build(BuildContext context) {
+    // Live + not paused: pulse green accent. Everything else greys
+    // out so users see at a glance whether the feed is being shown
+    // in real time or held in the buffer.
+    final active = widget.isStreaming && !widget.paused;
+    final tint = active ? context.accent : Colors.grey;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -391,27 +419,22 @@ class _StreamIndicatorState extends State<_StreamIndicator>
               child: Container(
                 width: 8,
                 height: 8,
-                decoration: BoxDecoration(
-                  color: widget.isStreaming ? context.accent : Colors.grey,
-                  shape: BoxShape.circle,
-                ),
+                decoration: BoxDecoration(color: tint, shape: BoxShape.circle),
               ),
             );
           },
         ),
         const SizedBox(width: 4),
         Text(
-          widget.isStreaming ? 'Live' : 'Paused',
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: widget.isStreaming ? context.accent : Colors.grey,
-          ),
+          widget.isStreaming ? (widget.paused ? 'Paused' : 'Live') : 'Offline',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tint),
         ),
       ],
     );
   }
 }
 
-/// Banner shown at bottom when new entries arrive but auto-scroll is off.
+/// Banner shown at bottom when new entries arrive while the feed is paused.
 class _NewEntriesBanner extends StatelessWidget {
   final int count;
   final VoidCallback onScroll;

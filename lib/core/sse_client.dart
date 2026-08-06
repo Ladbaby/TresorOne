@@ -41,8 +41,18 @@ class SseParser {
   List<Map<String, dynamic>> feed(String chunk) {
     final out = <Map<String, dynamic>>[];
 
-    // Prepend leftover text from previous chunk to handle split lines
-    final text = _pendingLine + chunk;
+    // Prepend leftover text from previous chunk to handle split lines.
+    // The SSE spec permits LF, CRLF, or CR line terminators; Go's
+    // `fmt.Fprintln` emits LF on Unix but CRLF on Windows, and raw
+    // TCP reads from `dart:io HttpClient` can hand either to us
+    // depending on the host. Collapse every recognized terminator
+    // to plain LF so the existing split/parse logic (which only
+    // knows about `\n`) just works. Per the SSE spec a `data:`
+    // field cannot contain a raw CR or LF (lines are separated,
+    // not embedded), so collapsing is safe.
+    final text = (_pendingLine + chunk)
+        .replaceAll('\r\n', '\n')
+        .replaceAll('\r', '\n');
     _pendingLine = '';
 
     final parts = text.split('\n');
@@ -51,7 +61,11 @@ class SseParser {
       _pendingLine = parts.removeLast();
     }
 
-    for (final line in parts) {
+    for (final rawLine in parts) {
+      // Terminators were already collapsed to plain LF above; what
+      // remains is exactly one logical line from the SSE frame.
+      final line = rawLine;
+
       // Per the SSE spec, a leading ':' marks a comment line
       // (used by servers as keep-alive heartbeats). Ignore them.
       if (line.startsWith(':')) {
