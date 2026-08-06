@@ -108,9 +108,9 @@ void main() {
             textScaleFactor: 1.0,
           ),
         ).colorScheme.primary;
-        final defaultTeal = darkThemeFor(ThemeProps.defaults())
-            .colorScheme
-            .primary;
+        final defaultTeal = darkThemeFor(
+          ThemeProps.defaults(),
+        ).colorScheme.primary;
         final observedPrimary = Theme.of(
           tester.element(find.byType(_PrimaryProbe)),
         ).colorScheme.primary;
@@ -172,8 +172,7 @@ void main() {
       expect(a, b);
     });
 
-    test('JSON decoding of corrupt theme_settings throws (main() catches)',
-        () {
+    test('JSON decoding of corrupt theme_settings throws (main() catches)', () {
       // main() catches JSON parse errors and falls through to legacy
       // migration. We mirror that contract here: any non-JSON blob
       // should throw a FormatException at jsonDecode time.

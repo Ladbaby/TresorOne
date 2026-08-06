@@ -29,16 +29,16 @@ class _TestConnectedLocalConnectionNotifier extends ConnectionNotifier {
 
   @override
   ConnectionState build() => ConnectionState(
-        config: ConnectionConfig(
-          host: '127.0.0.1',
-          port: 11510,
-          useTls: false,
-          adminPassword: 'local-test-password',
-          isLocalMode: true,
-        ),
-        token: 'local-test-password',
-        isConnected: true,
-      );
+    config: ConnectionConfig(
+      host: '127.0.0.1',
+      port: 11510,
+      useTls: false,
+      adminPassword: 'local-test-password',
+      isLocalMode: true,
+    ),
+    token: 'local-test-password',
+    isConnected: true,
+  );
 
   @override
   Future<void> loadPersisted() async {
@@ -76,33 +76,31 @@ void main() {
   setUp(() {
     spy = _WindowManagerSpy();
 
-    TestDefaultBinaryMessengerBinding
-        .instance.defaultBinaryMessenger
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (MethodCall call) async {
-      spy.calls.add(call.method);
-      switch (call.method) {
-        case 'hide':
-        case 'show':
-        case 'focus':
-        case 'setSkipTaskbar':
-        case 'setAsFrameless':
-        case 'setPreventClose':
-        case 'setIcon':
-        case 'setToolTip':
+          spy.calls.add(call.method);
+          switch (call.method) {
+            case 'hide':
+            case 'show':
+            case 'focus':
+            case 'setSkipTaskbar':
+            case 'setAsFrameless':
+            case 'setPreventClose':
+            case 'setIcon':
+            case 'setToolTip':
+              return null;
+            case 'isVisible':
+            case 'isMaximized':
+            case 'isMinimized':
+            case 'isFocused':
+              return true;
+          }
           return null;
-        case 'isVisible':
-        case 'isMaximized':
-        case 'isMinimized':
-        case 'isFocused':
-          return true;
-      }
-      return null;
-    });
+        });
   });
 
   tearDown(() {
-    TestDefaultBinaryMessengerBinding
-        .instance.defaultBinaryMessenger
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, null);
   });
 
@@ -128,8 +126,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets(
-      'AppInitializer applies silent-launch hide even when connection '
+  testWidgets('AppInitializer applies silent-launch hide even when connection '
       'is connected (local-mode restart case)', (tester) async {
     SharedPreferences.setMockInitialValues({'silent_launch_enabled': true});
 
@@ -153,58 +150,138 @@ void main() {
     // the connection being connected. The previous bug placed the
     // silent-launch block after the `conn.isConnected` early return,
     // so local-mode restart (which reloads as connected) skipped it.
-    expect(spy.calls, contains('hide'),
-        reason:
-            'Silent launch must hide the window on startup; the connected '
-            'state must not short-circuit the silent-launch apply block');
-    expect(spy.calls, contains('setSkipTaskbar'),
-        reason: 'After hiding, skip-taskbar must be enabled so the hidden '
-            'window does not leave a taskbar entry flicker');
-    expect(spy.calls.indexOf('hide'),
-        lessThan(spy.calls.indexOf('setSkipTaskbar')),
-        reason: 'Skip-taskbar must come after hide');
-    expect(spy.calls, isNot(contains('show')),
-        reason:
-            'Startup must not call show() — the window is hidden, not shown');
+    expect(
+      spy.calls,
+      contains('hide'),
+      reason:
+          'Silent launch must hide the window on startup; the connected '
+          'state must not short-circuit the silent-launch apply block',
+    );
+    expect(
+      spy.calls,
+      contains('setSkipTaskbar'),
+      reason:
+          'After hiding, skip-taskbar must be enabled so the hidden '
+          'window does not leave a taskbar entry flicker',
+    );
+    expect(
+      spy.calls.indexOf('hide'),
+      lessThan(spy.calls.indexOf('setSkipTaskbar')),
+      reason: 'Skip-taskbar must come after hide',
+    );
+    expect(
+      spy.calls,
+      isNot(contains('show')),
+      reason: 'Startup must not call show() — the window is hidden, not shown',
+    );
   });
 
   testWidgets(
-      'AppInitializer does not call windowManager.hide when silent-launch '
-      'is disabled', (tester) async {
-    SharedPreferences.setMockInitialValues({'silent_launch_enabled': false});
+    'AppInitializer does not call windowManager.hide when silent-launch '
+    'is disabled',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({'silent_launch_enabled': false});
+
+      final container = ProviderContainer(
+        overrides: [
+          silentLaunchProvider.overrideWith(
+            () => SilentLaunchNotifier.withInitial(false),
+          ),
+          connectionNotifierProvider.overrideWith(
+            () => _TestConnectedLocalConnectionNotifier(),
+          ),
+          localModeNotifierProvider.overrideWith(_StubLocalModeNotifier.new),
+          trayReadyProvider.overrideWith((ref) => true),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(
+            home: Scaffold(body: AppInitializer(child: SizedBox())),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        spy.calls,
+        isNot(contains('hide')),
+        reason:
+            'When silent-launch is disabled, the startup path must not '
+            'hide the window — it must remain visible',
+      );
+      // When silent-launch is disabled, applyWindowState(hide: false)
+      // explicitly calls show() + focus() + setSkipTaskbar(false). This
+      // is intentional: it guarantees the window is in a known visible
+      // state even on platforms where the native runner's first-frame
+      // callback had a race. We assert hide is NOT called instead.
+    },
+  );
+
+  testWidgets('AppInitializer re-shows the window when silent-launch is on but '
+      'the tray never becomes ready (no-UI-surface fallback)', (tester) async {
+    // Now that the native runner skips the first-frame show entirely
+    // when silent-launch is enabled (see main()'s
+    // prepareSilentLaunchWindow call), the post-frame
+    // `applyWindowState(hide:true)` block is no longer a safety net
+    // against an ever-visible window. If the tray flag never flips,
+    // `applyWindowState` returns false without hiding — which is the
+    // desired behavior on Windows/Linux where the window is already
+    // hidden. But if for any reason it fails, we MUST re-show the
+    // window rather than strand the user with no UI surface at all.
+    //
+    // Mirrors the production race by using a short-timeout controller
+    // (50 ms vs the real 5 s) and leaving the tray flag at its default
+    // `false` value (do NOT override it).
+    SharedPreferences.setMockInitialValues({'silent_launch_enabled': true});
 
     final container = ProviderContainer(
       overrides: [
         silentLaunchProvider.overrideWith(
-          () => SilentLaunchNotifier.withInitial(false),
+          () => SilentLaunchNotifier.withInitial(true),
         ),
         connectionNotifierProvider.overrideWith(
           () => _TestConnectedLocalConnectionNotifier(),
         ),
         localModeNotifierProvider.overrideWith(_StubLocalModeNotifier.new),
-        trayReadyProvider.overrideWith((ref) => true),
+        windowStateControllerProvider.overrideWith(
+          (ref) => WindowStateController(
+            ref,
+            trayReadyTimeout: const Duration(milliseconds: 50),
+          ),
+        ),
+        // trayReadyProvider intentionally left at default false.
       ],
     );
     addTearDown(container.dispose);
 
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: const MaterialApp(
-          home: Scaffold(body: AppInitializer(child: SizedBox())),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await pumpInitializer(tester, container: container);
 
-    expect(spy.calls, isNot(contains('hide')),
-        reason:
-            'When silent-launch is disabled, the startup path must not '
-            'hide the window — it must remain visible');
-    // When silent-launch is disabled, applyWindowState(hide: false)
-    // explicitly calls show() + focus() + setSkipTaskbar(false). This
-    // is intentional: it guarantees the window is in a known visible
-    // state even on platforms where the native runner's first-frame
-    // callback had a race. We assert hide is NOT called instead.
+    // The defensive hide() in applyWindowState(hide:true) is skipped
+    // because the tray never became ready — that's the whole point of
+    // the tray-ready gate (never strand a user with no recovery icon).
+    expect(
+      spy.calls,
+      isNot(contains('hide')),
+      reason:
+          'Tray never became ready — applyWindowState(hide:true) '
+          'must not call windowManager.hide, otherwise the user would '
+          'be stranded with a hidden window and no tray icon to recover',
+    );
+
+    // The new safety net in AppInitializer must re-show the window so
+    // the user has a UI surface.
+    expect(
+      spy.calls,
+      contains('show'),
+      reason:
+          'When silent-launch is enabled but the tray is not ready, '
+          'the window is already hidden by the native runner (pre-'
+          'first-frame) — AppInitializer must re-show it so the user '
+          'has a recovery surface.',
+    );
   });
 }

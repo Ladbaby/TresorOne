@@ -35,7 +35,8 @@ class AutoLaunchNotifier extends Notifier<bool> {
 
     // Sync OS-level registration on startup (skip in debug to avoid
     // polluting autostart during development)
-    if (!kDebugMode && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
+    if (!kDebugMode &&
+        (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
       await _syncOsRegistration(value);
     }
   }

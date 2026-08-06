@@ -151,39 +151,36 @@ void main() {
       expect(button.onPressed, isNull);
     });
 
-    testWidgets(
-      'flips from Reconnect to Reconnecting… when state changes',
-      (tester) async {
-        final notifier = _TestConnectionNotifier(
-          ConnectionState.disconnected(
-            config: const ConnectionConfig(host: '127.0.0.1', port: 11510),
-          ),
-        );
-        final container = ProviderContainer(
-          overrides: [
-            connectionNotifierProvider.overrideWith(() => notifier),
-          ],
-        );
-        addTearDown(container.dispose);
+    testWidgets('flips from Reconnect to Reconnecting… when state changes', (
+      tester,
+    ) async {
+      final notifier = _TestConnectionNotifier(
+        ConnectionState.disconnected(
+          config: const ConnectionConfig(host: '127.0.0.1', port: 11510),
+        ),
+      );
+      final container = ProviderContainer(
+        overrides: [connectionNotifierProvider.overrideWith(() => notifier)],
+      );
+      addTearDown(container.dispose);
 
-        await tester.pumpWidget(
-          UncontrolledProviderScope(
-            container: container,
-            child: const MaterialApp(home: Scaffold(body: _BannerProbe())),
-          ),
-        );
-        await tester.pump();
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: Scaffold(body: _BannerProbe())),
+        ),
+      );
+      await tester.pump();
 
-        expect(find.text('Reconnect'), findsOneWidget);
+      expect(find.text('Reconnect'), findsOneWidget);
 
-        // Trigger the in-flight state.
-        notifier.debugSetReconnecting(true);
-        await tester.pump();
+      // Trigger the in-flight state.
+      notifier.debugSetReconnecting(true);
+      await tester.pump();
 
-        expect(find.text('Reconnect'), findsNothing);
-        expect(find.text('Reconnecting…'), findsOneWidget);
-        expect(find.byType(CircularProgressIndicator), findsOneWidget);
-      },
-    );
+      expect(find.text('Reconnect'), findsNothing);
+      expect(find.text('Reconnecting…'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    });
   });
 }

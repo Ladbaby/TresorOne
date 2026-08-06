@@ -1,4 +1,4 @@
-#include "my_application.h"
+﻿#include "my_application.h"
 
 #include <flutter_linux/flutter_linux.h>
 #ifdef GDK_WINDOWING_X11
@@ -10,13 +10,49 @@
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
+
+  // Whether the first painted Flutter frame should result in showing the
+  // GTK toplevel window. Defaults to TRUE (legacy behavior). Dart sets
+  // this to FALSE via the "tresorone/window" MethodChannel when silent
+  // launch is enabled, so the window never paints visible at launch.
+  // See first_frame_cb below.
+  gboolean show_on_first_frame;
+
+  // Custom MethodChannel used to coordinate native first-frame visibility
+  // with Dart's startup flow. Owned by the application; freed in dispose.
+  FlMethodChannel* window_control_channel;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
-  gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
+  if (self->show_on_first_frame) {
+    gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
+  }
+}
+
+// Implements the "tresorone/window" MethodChannel. Dart invokes
+// setShowOnFirstFrame(bool) before runApp() to tell the runner whether
+// to surface the window on its first painted frame.
+static void window_control_method_call_cb(FlMethodChannel* channel,
+                                          FlMethodCall* method_call,
+                                          gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  const gchar* name = fl_method_call_get_name(method_call);
+  FlValue* args = fl_method_call_get_args(method_call);
+
+  if (g_strcmp0(name, "setShowOnFirstFrame") == 0) {
+    if (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_BOOL) {
+      self->show_on_first_frame = fl_value_get_bool(args);
+      fl_method_call_respond_success(method_call, nullptr, nullptr);
+      return;
+    }
+    fl_method_call_respond_error(method_call, "BadArgs",
+                                 "Expected bool argument", nullptr);
+    return;
+  }
+  fl_method_call_respond_not_implemented(method_call, nullptr);
 }
 
 // Implements GApplication::activate.
@@ -80,6 +116,20 @@ static void my_application_activate(GApplication* application) {
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
 
+  // Register the custom "tresorone/window" MethodChannel so Dart can tell
+  // the native runner not to show the window on the first frame when
+  // silent launch is enabled. Uses the engine's binary messenger from
+  // the FlView (Flutter Linux embedding API; available since Flutter 3.10).
+  FlEngine* engine = fl_view_get_engine(view);
+  FlBinaryMessenger* messenger = fl_engine_get_binary_messenger(engine);
+  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+  self->window_control_channel = fl_method_channel_new(
+      messenger, "tresorone/window", FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(self->window_control_channel,
+                                            window_control_method_call_cb,
+                                            g_object_ref(self),
+                                            g_object_unref);
+
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
 
@@ -131,6 +181,7 @@ static void my_application_shutdown(GApplication* application) {
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
+  g_clear_object(&self->window_control_channel);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
 
@@ -143,7 +194,13 @@ static void my_application_class_init(MyApplicationClass* klass) {
   G_OBJECT_CLASS(klass)->dispose = my_application_dispose;
 }
 
-static void my_application_init(MyApplication* self) {}
+static void my_application_init(MyApplication* self) {
+  // Default to TRUE so a Dart that fails to invoke the custom channel
+  // (e.g. crash before main(), or silent launch preference read error)
+  // still surfaces UI -- fail-open, not fail-closed.
+  self->show_on_first_frame = TRUE;
+  self->window_control_channel = nullptr;
+}
 
 MyApplication* my_application_new() {
   // Set the program name to the application ID, which helps various systems

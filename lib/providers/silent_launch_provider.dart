@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
@@ -83,7 +84,7 @@ class WindowStateController {
   final Duration trayReadyTimeout;
 
   WindowStateController(this.ref, {Duration? trayReadyTimeout})
-      : trayReadyTimeout = trayReadyTimeout ?? defaultTrayReadyTimeout;
+    : trayReadyTimeout = trayReadyTimeout ?? defaultTrayReadyTimeout;
 
   /// Apply the window state for [hide]. Returns `true` when the
   /// requested state was actually applied, `false` when the hide was
@@ -156,3 +157,54 @@ class WindowStateController {
 final windowStateControllerProvider = Provider<WindowStateController>((ref) {
   return WindowStateController(ref);
 });
+
+/// Channel name shared between Dart and the native Windows / Linux runners
+/// for first-frame visibility coordination. The handler on the native side
+/// gates the unconditional first-frame `Show()` that the upstream
+/// `flutter create` template registers (see windows/runner/flutter_window.cpp
+/// `OnCreate` and linux/runner/my_application.cc `first_frame_cb`).
+const String _windowControlChannelName = 'tresorone/window';
+
+/// Tell the native runner to skip showing the window on the first painted
+/// Flutter frame when silent launch is enabled. MUST run BEFORE
+/// `runApp()` — once the first frame fires it is too late, the OS has
+/// already mapped the window as `WS_VISIBLE`.
+///
+/// On Windows/Linux the native runner unconditionally shows the window on
+/// its first frame; this helper tells it not to (and defensively calls
+/// `hide()` so the win32 HWND is `SW_HIDE` even if the flag arrived late).
+///
+/// On macOS the runner hides the window natively at launch (`orderOut`)
+/// and Dart decides visibility later via the existing
+/// `WindowStateController.applyWindowState` path; this helper is a no-op
+/// there.
+///
+/// [isWindowsOrLinux] is injectable so unit tests on Linux CI can force
+/// the Windows code path without needing platform plugins. The default
+/// is `false` because it must be a constant; callers from `main()` must
+/// pass `Platform.isWindows || Platform.isLinux` explicitly.
+Future<void> prepareSilentLaunchWindow({
+  required bool silent,
+  bool isWindowsOrLinux = false,
+}) async {
+  if (!silent) return;
+  // macOS: the runner hides the window natively at launch
+  // (MainFlutterWindow.awakeFromNib) and Dart's applyWindowState decides
+  // visibility. No native flag to set on this platform.
+  if (!isWindowsOrLinux) return;
+  // Defensive: window_manager's hide is a no-op if the HWND is already
+  // hidden, but if the custom-channel invocation below loses a race we
+  // still want the window off-screen.
+  try {
+    await windowManager.hide();
+  } catch (e) {
+    debugPrint('[SilentLaunch] defensive hide failed: $e');
+  }
+  try {
+    await const MethodChannel(
+      _windowControlChannelName,
+    ).invokeMethod<bool>('setShowOnFirstFrame', false);
+  } catch (e) {
+    debugPrint('[SilentLaunch] setShowOnFirstFrame failed: $e');
+  }
+}
