@@ -73,6 +73,21 @@ void main() async {
   final initialTheme = await _loadInitialTheme();
   final initialSilentLaunch = await _loadInitialSilentLaunch();
 
+  // Coordinate first-frame window visibility with the native runner
+  // BEFORE runApp. On Windows/Linux the native runner unconditionally
+  // shows the window on the first painted Flutter frame
+  // (flutter_window.cpp / my_application.cc) — without this the window
+  // flashes the connect screen even when the user has enabled silent
+  // launch, and the post-frame `applyWindowState(hide:true)` can only
+  // hide it after a visible delay. macOS hides the window natively at
+  // launch, so this helper is a no-op there.
+  if (isDesktop) {
+    await prepareSilentLaunchWindow(
+      silent: initialSilentLaunch,
+      isWindowsOrLinux: Platform.isWindows || Platform.isLinux,
+    );
+  }
+
   runApp(
     ProviderScope(
       overrides: [
@@ -150,22 +165,31 @@ class AppInitializer extends ConsumerWidget {
     // Defer async initialization to after the first frame to avoid
     // "modifying a provider during build" errors in Riverpod.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      // Apply silent-launch FIRST, before any loadPersisted() awaits or
-      // early-return navigation. The provider value was seeded pre-runApp
-      // from SharedPreferences in main() (SilentLaunchNotifier.withInitial),
-      // so this synchronous read is already authoritative — no await needed.
-      // This must come before the connection early-returns: local-mode
-      // restart reproduces a "connected" state (switchToLocal persists the
-      // admin password in the config JSON, which loadPersisted reloads), and
-      // those returns used to skip the silent-launch block entirely, leaving
-      // the window visible on every fresh start.
+      // Apply silent-launch AFTER the native runner has been told to skip
+      // the first-frame show (see main()'s prepareSilentLaunchWindow call).
+      // On Windows/Linux the window is already hidden by the time we get
+      // here; this block now mostly serves to flip `setSkipTaskbar(true)`
+      // once the tray is ready, plus a safety re-show if the tray never
+      // becomes available (so the user is never stranded with a hidden
+      // window and no recovery surface).
       final isDesktop =
           Platform.isWindows || Platform.isLinux || Platform.isMacOS;
       if (isDesktop) {
         final isSilent = ref.read(silentLaunchProvider);
-        await ref
+        final applied = await ref
             .read(windowStateControllerProvider)
             .applyWindowState(hide: isSilent);
+        if (isSilent && !applied) {
+          // Tray never became ready — the window is already hidden
+          // pre-first-frame, so re-show it rather than stranding the user
+          // with no UI surface and no recovery icon.
+          debugPrint(
+            '[main] Silent launch: tray not ready — showing window instead',
+          );
+          await ref
+              .read(windowStateControllerProvider)
+              .applyWindowState(hide: false);
+        }
       }
 
       // Load persisted connection config

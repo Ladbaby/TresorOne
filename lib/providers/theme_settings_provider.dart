@@ -12,9 +12,10 @@ import '../models/theme_props.dart';
 ///
 /// Persists as JSON under SharedPreferences key [ThemeSettingsNotifier._prefsKey].
 /// On first load, migrates legacy keys (`theme_mode`, `accent_seed`) if present.
-final themeSettingsProvider = NotifierProvider<ThemeSettingsNotifier, ThemeProps>(
-  ThemeSettingsNotifier.new,
-);
+final themeSettingsProvider =
+    NotifierProvider<ThemeSettingsNotifier, ThemeProps>(
+      ThemeSettingsNotifier.new,
+    );
 
 class ThemeSettingsNotifier extends Notifier<ThemeProps> {
   static const String _prefsKey = 'theme_settings';

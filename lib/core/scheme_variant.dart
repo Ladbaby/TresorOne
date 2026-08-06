@@ -20,8 +20,7 @@ enum SchemeVariant {
   const SchemeVariant(this.label);
 
   /// Look up by enum name (lowercase). Falls back to [vibrant].
-  static SchemeVariant fromString(String name) =>
-      _byName[name] ?? vibrant;
+  static SchemeVariant fromString(String name) => _byName[name] ?? vibrant;
 
   /// The corresponding Flutter [DynamicSchemeVariant].
   DynamicSchemeVariant get dynamicVariant => _variantMap[this]!;

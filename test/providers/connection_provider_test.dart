@@ -250,23 +250,20 @@ void main() {
       expect(flipped.isReconnecting, isFalse);
     });
 
-    test(
-      'connected and disconnected factories accept isReconnecting',
-      () {
-        final connected = ConnectionState.connected(
-          config: const ConnectionConfig(host: 'test', port: 80),
-          token: 'tok',
-          isReconnecting: true,
-        );
-        expect(connected.isReconnecting, isTrue);
+    test('connected and disconnected factories accept isReconnecting', () {
+      final connected = ConnectionState.connected(
+        config: const ConnectionConfig(host: 'test', port: 80),
+        token: 'tok',
+        isReconnecting: true,
+      );
+      expect(connected.isReconnecting, isTrue);
 
-        final disconnected = ConnectionState.disconnected(
-          config: const ConnectionConfig(host: 'test', port: 80),
-          isReconnecting: true,
-        );
-        expect(disconnected.isReconnecting, isTrue);
-      },
-    );
+      final disconnected = ConnectionState.disconnected(
+        config: const ConnectionConfig(host: 'test', port: 80),
+        isReconnecting: true,
+      );
+      expect(disconnected.isReconnecting, isTrue);
+    });
 
     test(
       'tryReconnect second call returns false when first is in flight',

@@ -1003,7 +1003,8 @@ class SilentLaunchControl extends ConsumerStatefulWidget {
   const SilentLaunchControl();
 
   @override
-  ConsumerState<SilentLaunchControl> createState() => _SilentLaunchControlState();
+  ConsumerState<SilentLaunchControl> createState() =>
+      _SilentLaunchControlState();
 }
 
 class _SilentLaunchControlState extends ConsumerState<SilentLaunchControl> {
