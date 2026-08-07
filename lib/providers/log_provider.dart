@@ -48,6 +48,11 @@ class LogNotifier extends _$LogNotifier {
   SseClient? _sseClient;
   StreamSubscription<LogEntry>? _subscription;
   bool _isStreaming = false;
+  // True when the user has explicitly paused the feed via the
+  // Pause/Resume button. Gates build()'s auto-start microtask so a
+  // reconnect (or reactive rebuild) does not silently restart the
+  // stream while the user wants it stopped. Reset only by resumeStream().
+  bool _userPaused = false;
   bool _disposed = false;
 
   @override
@@ -66,8 +71,11 @@ class LogNotifier extends _$LogNotifier {
     // fresh backfill so the tab "refreshes itself" without manual action.
     // The guard uses _isStreaming (which is only cleared via stopStream /
     // the disconnect branch above) so we don't restart on every reactive
-    // build pass — only the first time streaming is needed.
-    if (connection.isConnected && !_isStreaming) {
+    // build pass — only the first time streaming is needed. The
+    // _userPaused flag blocks the auto-start when the user has explicitly
+    // paused the feed via the Pause/Resume button, so reconnects don't
+    // silently resume streaming.
+    if (connection.isConnected && !_isStreaming && !_userPaused) {
       // Defer to a microtask so we don't mutate state during build().
       // ref.read is safe inside a Notifier, but the actual fetch/stream
       // startup uses async APIs that should not run synchronously here.
@@ -188,6 +196,33 @@ class LogNotifier extends _$LogNotifier {
     _isStreaming = false;
     _disposed = false;
     state = state.copyWith(isStreaming: false);
+  }
+
+  /// Pause the SSE stream (user-initiated). Stops the SSE client so no
+  /// new entries arrive while paused. Sets [_userPaused] so build()'s
+  /// auto-start microtask stays blocked across reconnects until the
+  /// user calls [resumeStream]. Resets [newEntryCount] since the
+  /// stream is no longer producing anything to count.
+  Future<void> pauseStream() async {
+    _userPaused = true;
+    await stopStream();
+    state = state.copyWith(newEntryCount: 0);
+  }
+
+  /// Resume the SSE stream after a user-initiated pause. Clears
+  /// [_userPaused] so build()'s auto-start guard is re-enabled, then
+  /// starts a fresh SSE stream. Does NOT call [fetchRecent] — the SSE
+  /// stream will deliver any entries that arrived during the pause,
+  /// and the listener's id-based deduplication handles overlap with
+  /// the existing buffer without wiping the user's scroll position.
+  /// No-op if the connection is not currently up; build()'s auto-start
+  /// guard will pick up the resume on the next reactive build once
+  /// the connection returns.
+  Future<void> resumeStream() async {
+    _userPaused = false;
+    final connection = ref.read(connectionNotifierProvider);
+    if (!connection.isConnected) return;
+    await startStream();
   }
 
   /// Clear the in-memory buffer.

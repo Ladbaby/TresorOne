@@ -27,82 +27,22 @@ class _LogViewerState extends ConsumerState<LogViewer> {
   String _filterQuery = '';
 
   // Pause / Resume toggle. Default is "live" (matching the Tresor web
-  // UI's ⏸ Pause button). When paused, the SSE stream keeps emitting
-  // entries and the buffer keeps filling — the pause only controls
-  // auto-scroll displacement and shows the "N new entries" banner.
+  // UI's ⏸ Pause button). When paused, the SSE stream is fully stopped
+  // — no new entries arrive until the user clicks Resume.
   bool _paused = false;
 
   @override
   void initState() {
     super.initState();
-    // The LogNotifier now self-starts the SSE stream and backfills on
-    // every reconnect (see build()), so we no longer kick off a fetch
-    // here. The _hasFetched gate just tracks whether the provider has
-    // produced its first emission so the UI can show a spinner until
-    // then.
-
-    // Listen for scroll to detect when user scrolls up (pause) or
-    // back to the bottom (resume).
-    _scrollController.addListener(_onScroll);
-  }
-
-  void _onScroll() {
-    if (!_scrollController.hasClients) return;
-    if (!mounted) return;
-
-    final position = _scrollController.position;
-    final isAtBottom = position.pixels >= position.maxScrollExtent;
-
-    // If user scrolls up while the feed is live, pause it. Defer the
-    // setState to the next frame so we don't mutate state during a
-    // scroll notification (which can trip Flutter's mouse-tracker
-    // `_debugDuringDeviceUpdate` assertion and leave the ListView in a
-    // state that swallows subsequent pointer events).
-    if (!_paused &&
-        !isAtBottom &&
-        position.pixels < position.maxScrollExtent - 50) {
-      _schedulePauseChange(true);
-      return;
-    }
-
-    if (isAtBottom) {
-      _schedulePauseChange(false);
-      ref.read(logNotifierProvider.notifier).setAutoScroll(true);
-      ref.read(logNotifierProvider.notifier).scrollToBottom();
-    }
-  }
-
-  bool _pauseChangeScheduled = false;
-  bool? _pendingPaused;
-
-  void _schedulePauseChange(bool value) {
-    _pendingPaused = value;
-    if (_pauseChangeScheduled) return;
-    _pauseChangeScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _pauseChangeScheduled = false;
-      if (!mounted) return;
-      final pending = _pendingPaused;
-      _pendingPaused = null;
-      // `pending` may have been cleared by another scheduled change,
-      // and we want a stable local that survives the closure so the
-      // analyzer can prove it is non-null past the guard below.
-      final bool? target = pending;
-      if (target == null || target == _paused) return;
-      setState(() {
-        _paused = target;
-      });
-      // The provider tracks `autoScroll` (true = live/scroll-locked).
-      // We invert it here so the UI's `_paused` semantics match the
-      // Tresor web UI (default state is "Pause" because the feed is
-      // live by default).
-      ref.read(logNotifierProvider.notifier).setAutoScroll(!target);
-    });
+    // The LogNotifier self-starts the SSE stream and backfills on
+    // every reconnect (see log_provider.dart build()). Pause is now
+    // an explicit user action via the Pause/Resume button — manual
+    // scrolling no longer changes the feed state, so there is no
+    // scroll listener to attach here.
   }
 
   @override
   void dispose() {
-    _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     _filterController.dispose();
     // Stop SSE stream when leaving the tab
@@ -152,23 +92,32 @@ class _LogViewerState extends ConsumerState<LogViewer> {
           const SizedBox(width: 12),
           // Pause / Resume toggle. Mirrors the Tresor web UI's
           // ⏸ Pause / ▶ Resume button (default state: "Pause", feed
-          // is live). When paused, the SSE stream keeps filling the
-          // buffer and the "N new entries" banner counts up instead
-          // of displacing the user's scroll position.
+          // is live). When paused, the SSE stream is fully stopped
+          // so no new entries arrive until the user clicks Resume.
+          // Resume does not jump the scroll position — the user may
+          // be reading older entries and just wants the feed to
+          // resume streaming in place.
           IconButton(
             icon: Icon(
               _paused ? Icons.play_arrow : Icons.pause,
               color: _paused ? Colors.grey : context.accent,
             ),
             tooltip: _paused ? 'Resume' : 'Pause',
-            onPressed: () {
+            onPressed: () async {
               final nextPaused = !_paused;
               setState(() {
                 _paused = nextPaused;
               });
-              ref.read(logNotifierProvider.notifier).setAutoScroll(!nextPaused);
-              if (!nextPaused) {
-                ref.read(logNotifierProvider.notifier).scrollToBottom();
+              final notifier = ref.read(logNotifierProvider.notifier);
+              if (nextPaused) {
+                // Stop fetching — no new entries arrive until resume.
+                await notifier.pauseStream();
+              } else {
+                // Resume fetching. Do NOT jump the scroll position —
+                // the user may be reading older entries and just wants
+                // the feed to start streaming again from where they
+                // are. New entries will appear at the top of the list.
+                await notifier.resumeStream();
               }
             },
           ),
@@ -231,26 +180,6 @@ class _LogViewerState extends ConsumerState<LogViewer> {
               icon: Icons.article_outlined,
             ),
           ),
-          // New entries banner appears when the feed is paused.
-          if (_paused && logState.newEntryCount > 0)
-            _NewEntriesBanner(
-              count: logState.newEntryCount,
-              onScroll: () {
-                ref.read(logNotifierProvider.notifier).scrollToBottom();
-                setState(() {
-                  _paused = false;
-                });
-                ref.read(logNotifierProvider.notifier).setAutoScroll(true);
-
-                if (_scrollController.hasClients) {
-                  _scrollController.animateTo(
-                    _scrollController.position.maxScrollExtent,
-                    duration: const Duration(milliseconds: 300),
-                    curve: Curves.easeOut,
-                  );
-                }
-              },
-            ),
         ],
       );
     }
@@ -265,26 +194,6 @@ class _LogViewerState extends ConsumerState<LogViewer> {
                 LogEntryCard(entry: filteredEntries[i]),
           ),
         ),
-        // New entries banner appears when the feed is paused.
-        if (_paused && logState.newEntryCount > 0)
-          _NewEntriesBanner(
-            count: logState.newEntryCount,
-            onScroll: () {
-              ref.read(logNotifierProvider.notifier).scrollToBottom();
-              setState(() {
-                _paused = false;
-              });
-              ref.read(logNotifierProvider.notifier).setAutoScroll(true);
-
-              if (_scrollController.hasClients) {
-                _scrollController.animateTo(
-                  _scrollController.position.maxScrollExtent,
-                  duration: const Duration(milliseconds: 300),
-                  curve: Curves.easeOut,
-                );
-              }
-            },
-          ),
       ],
     );
   }
@@ -426,46 +335,10 @@ class _StreamIndicatorState extends State<_StreamIndicator>
         ),
         const SizedBox(width: 4),
         Text(
-          widget.isStreaming ? (widget.paused ? 'Paused' : 'Live') : 'Offline',
+          widget.paused ? 'Paused' : (widget.isStreaming ? 'Live' : 'Offline'),
           style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tint),
         ),
       ],
-    );
-  }
-}
-
-/// Banner shown at bottom when new entries arrive while the feed is paused.
-class _NewEntriesBanner extends StatelessWidget {
-  final int count;
-  final VoidCallback onScroll;
-
-  const _NewEntriesBanner({required this.count, required this.onScroll});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        border: Border(
-          top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
-        ),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(
-            '$count new entry${count == 1 ? '' : 'ies'}',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          const SizedBox(width: 8),
-          IconButton(
-            icon: const Icon(Icons.arrow_downward, size: 16),
-            onPressed: onScroll,
-          ),
-        ],
-      ),
     );
   }
 }
