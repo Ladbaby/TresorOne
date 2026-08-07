@@ -45,14 +45,17 @@ static void window_control_method_call_cb(FlMethodChannel* channel,
   if (g_strcmp0(name, "setShowOnFirstFrame") == 0) {
     if (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_BOOL) {
       self->show_on_first_frame = fl_value_get_bool(args);
-      fl_method_call_respond_success(method_call, nullptr, nullptr);
+      g_autoptr(GError) error = nullptr;
+      fl_method_call_respond_success(method_call, nullptr, &error);
       return;
     }
+    g_autoptr(GError) error = nullptr;
     fl_method_call_respond_error(method_call, "BadArgs",
-                                 "Expected bool argument", nullptr);
+                                  "Expected bool argument", nullptr, &error);
     return;
   }
-  fl_method_call_respond_not_implemented(method_call, nullptr);
+  g_autoptr(GError) error = nullptr;
+  fl_method_call_respond_not_implemented(method_call, &error);
 }
 
 // Implements GApplication::activate.
