@@ -13,6 +13,14 @@ class LogService {
   LogService(this._client);
 
   /// Fetch recent log entries.
+  ///
+  /// Malformed entries (missing required string fields, null numerics
+  /// from placeholder system-message entries, etc.) are skipped rather
+  /// than thrown, so a single bad row in the server's recent buffer
+  /// doesn't prevent the rest of the history from populating the Logs
+  /// tab. The Live SSE stream is already permissive (see
+  /// [SseClient._parseStream]); this matches that policy on the REST
+  /// initial-backfill path.
   Future<List<LogEntry>> getRecent({int limit = 100}) async {
     final response = await _client.get(
       Constants.apiLogs,
@@ -20,9 +28,16 @@ class LogService {
     );
     if (response.statusCode == 200) {
       final list = jsonDecode(response.body) as List<dynamic>;
-      return list
-          .map((j) => LogEntry.fromJson(j as Map<String, dynamic>))
-          .toList();
+      final entries = <LogEntry>[];
+      for (final j in list) {
+        if (j is! Map<String, dynamic>) continue;
+        try {
+          entries.add(LogEntry.fromJson(j));
+        } catch (_) {
+          // Skip the malformed entry; keep going.
+        }
+      }
+      return entries;
     }
     throw ApiClient.parseError(response, prefix: 'Log');
   }

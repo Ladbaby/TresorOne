@@ -351,4 +351,78 @@ void main() {
       expect(inspect.response.truncated, false);
     });
   });
+
+  group('LogEntry.fromJson defensive parsing', () {
+    test('tolerates null id, status, and duration (placeholder '
+        'system-message entries)', () {
+      // Tresor occasionally emits debug / system-message entries
+      // that lack the usual request fields. The decoder must not
+      // throw on these — a single malformed frame would otherwise
+      // crash the SSE stream and freeze the Logs tab. See
+      // `_idFromJson`, `_intFromJson`, `_durationFromJson` in
+      // lib/models/log_entry.dart and the matching try/catch in
+      // lib/core/sse_client.dart.
+      final json = {
+        'id': null,
+        'timestamp': '2026-08-03T12:00:00Z',
+        'method': 'INFO',
+        'path': 'system',
+        'model': 'debug',
+        'status': null,
+        'duration': null,
+        'level': 'debug',
+        'message': 'alias match: model → downstream',
+      };
+
+      final entry = LogEntry.fromJson(json);
+
+      expect(entry.id, 0);
+      expect(entry.status, 0);
+      expect(entry.duration, 0.0);
+      expect(entry.level, 'debug');
+      expect(entry.message, 'alias match: model → downstream');
+    });
+
+    test('tolerates missing id / status / duration keys entirely', () {
+      final json = {
+        'timestamp': '2026-08-03T12:00:00Z',
+        'method': 'INFO',
+        'path': 'system',
+        'model': 'debug',
+        'level': 'debug',
+        'message': 'something happened',
+      };
+
+      final entry = LogEntry.fromJson(json);
+
+      expect(entry.id, 0);
+      expect(entry.status, 0);
+      expect(entry.duration, 0.0);
+    });
+
+    test('parses stringified numeric fields defensively', () {
+      // The server returns numeric fields today; if a future
+      // refactor changes them to strings, the tolerant converters
+      // should not throw. We don't make assumptions about the
+      // unit for stringified `duration` (the wire format numbers
+      // are milliseconds; a stringified one is ambiguous), so we
+      // only assert it parses to a finite number.
+      final json = {
+        'id': '42',
+        'timestamp': '2026-08-03T12:00:00Z',
+        'method': 'POST',
+        'path': '/v1/chat/completions',
+        'model': 'gpt-4',
+        'status': '200',
+        'duration': '1234',
+      };
+
+      final entry = LogEntry.fromJson(json);
+
+      expect(entry.id, 42);
+      expect(entry.status, 200);
+      expect(entry.duration.isFinite, isTrue);
+      expect(entry.duration, greaterThan(0));
+    });
+  });
 }
