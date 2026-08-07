@@ -221,8 +221,22 @@ class SseClient {
           (chunk) {
             if (_controller.isClosed) return;
             for (final payload in _parser.feed(chunk)) {
-              if (!_controller.isClosed) {
+              if (_controller.isClosed) return;
+              // Defensively tolerate a single malformed entry.
+              // The server occasionally emits placeholder entries
+              // (debug / system messages) that lack fields like
+              // `method`, `path`, `model`, or `duration`. Without
+              // the try/catch here, one such frame aborts
+              // `LogEntry.fromJson`, the exception escapes the
+              // stream listener, and the entire SSE stream dies
+              // — the user sees a frozen Logs tab that never
+              // updates again. We swallow and continue so the
+              // live stream stays alive even when individual
+              // entries are incomplete.
+              try {
                 _controller.add(LogEntry.fromJson(payload));
+              } catch (_) {
+                // Skip this entry; let the stream keep flowing.
               }
             }
           },

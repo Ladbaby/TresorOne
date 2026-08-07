@@ -7,6 +7,7 @@ part 'log_entry.g.dart';
 /// Represents a single log entry from Tresor.
 @JsonSerializable(explicitToJson: true)
 class LogEntry {
+  @JsonKey(name: 'id', fromJson: _idFromJson)
   final int id;
   final DateTime timestamp;
   final String method;
@@ -22,6 +23,7 @@ class LogEntry {
   final String? aliasGroup;
   @JsonKey(name: 'rule_ids')
   final List<String> ruleIds;
+  @JsonKey(name: 'status', fromJson: _intFromJson)
   final int status;
   @JsonKey(
     name: 'duration',
@@ -71,8 +73,43 @@ class LogEntry {
   int get hashCode => Object.hash(id, timestamp);
 }
 
+/// Parse a JSON value into an `int`, tolerating `null`, missing keys,
+/// or stringified numbers. Tresor occasionally emits a `null` for fields
+/// like `id`, `status`, or `duration` for placeholder / system-message
+/// log entries that have not yet completed. Throwing here would crash
+/// the SSE stream and freeze the Logs tab forever.
+///
+/// We prefer `0` to throwing so the stream stays alive and the entry
+/// still renders (the UI surfaces `0` as a placeholder; the entry's
+/// `message` / `level` fields, if present, give it context).
+int _idFromJson(dynamic json) {
+  if (json == null) return 0;
+  if (json is num) return json.toInt();
+  if (json is String) return int.tryParse(json) ?? 0;
+  return 0;
+}
+
+/// Same defensive parsing as `_idFromJson`, for `status`.
+int _intFromJson(dynamic json) {
+  if (json == null) return 0;
+  if (json is num) return json.toInt();
+  if (json is String) return int.tryParse(json) ?? 0;
+  return 0;
+}
+
 /// Convert raw duration from milliseconds (API) to seconds (model).
-double _durationFromJson(dynamic json) => (json as num).toDouble() / 1000.0;
+///
+/// Tolerates `null` / missing values (treated as 0) so the SSE stream
+/// keeps flowing when the server emits a placeholder entry without a
+/// duration. Without this, a single `null` value aborts the entire
+/// frame's deserialization and freezes the Logs tab until the user
+/// reconnects manually.
+double _durationFromJson(dynamic json) {
+  if (json == null) return 0.0;
+  if (json is num) return json.toDouble() / 1000.0;
+  if (json is String) return double.tryParse(json) ?? 0.0;
+  return 0.0;
+}
 
 /// Convert duration from seconds (model) to milliseconds (API).
 double _durationToJson(double value) => value * 1000.0;

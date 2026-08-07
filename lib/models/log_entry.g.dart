@@ -7,7 +7,7 @@ part of 'log_entry.dart';
 // **************************************************************************
 
 LogEntry _$LogEntryFromJson(Map<String, dynamic> json) => LogEntry(
-  id: (json['id'] as num).toInt(),
+  id: _idFromJson(json['id']),
   timestamp: DateTime.parse(json['timestamp'] as String),
   method: json['method'] as String,
   path: json['path'] as String,
@@ -19,7 +19,7 @@ LogEntry _$LogEntryFromJson(Map<String, dynamic> json) => LogEntry(
   ruleIds:
       (json['rule_ids'] as List<dynamic>?)?.map((e) => e as String).toList() ??
       const [],
-  status: (json['status'] as num).toInt(),
+  status: _intFromJson(json['status']),
   duration: _durationFromJson(json['duration']),
   error: json['error'] as String?,
   level: json['level'] as String?,
