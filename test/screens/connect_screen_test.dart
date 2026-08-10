@@ -10,7 +10,7 @@ void main() {
         const ProviderScope(child: MaterialApp(home: ConnectScreen())),
       );
 
-      expect(find.text('Tresor One'), findsOneWidget);
+      expect(find.text('TresorOne'), findsOneWidget);
       expect(find.text('LLM Gateway Admin'), findsOneWidget);
       expect(find.text('Default'), findsOneWidget);
       expect(find.text('Advanced'), findsOneWidget);

@@ -1,4 +1,4 @@
-// Widget smoke test for Tresor One app.
+// Widget smoke test for TresorOne app.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,7 +12,7 @@ void main() {
       const ProviderScope(child: AppInitializer(child: TresorApp())),
     );
 
-    // Verify that the app shows the Tresor One branding.
-    expect(find.text('Tresor One'), findsOneWidget);
+    // Verify that the app shows the TresorOne branding.
+    expect(find.text('TresorOne'), findsOneWidget);
   });
 }
