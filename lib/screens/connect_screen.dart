@@ -86,7 +86,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'Tresor One',
+                          'TresorOne',
                           style: theme.textTheme.displaySmall?.copyWith(
                             color: context.accent,
                             fontWeight: FontWeight.bold,
