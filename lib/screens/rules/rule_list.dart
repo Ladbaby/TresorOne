@@ -13,6 +13,7 @@ import '../../widgets/confirm_dialog.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/error_snackbar.dart';
 import '../../widgets/help_icon.dart';
+import '../../widgets/model_icon.dart';
 import '../../widgets/status_badge.dart';
 
 /// Phase 4 — Rules screen.
@@ -251,12 +252,36 @@ class _RulesBody extends ConsumerWidget {
                     ),
                     DataCell(
                       ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 120),
-                        child: Text(
-                          rule.patternModel ?? '—',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                        // Tight cap: the cell shows one pill plus a
+                        // small +N hint. Without this the DataTable
+                        // row grew tall enough to overlap the next
+                        // section.
+                        constraints: const BoxConstraints(maxWidth: 140),
+                        child: rule.patternModels.isEmpty
+                            ? Text(
+                                '—',
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: theme.colorScheme.onSurface.withValues(
+                                    alpha: 0.4,
+                                  ),
+                                ),
+                              )
+                            : Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Flexible(
+                                    child: _PatternModelPill(
+                                      modelId: rule.patternModels.first,
+                                    ),
+                                  ),
+                                  if (rule.patternModels.length > 1) ...[
+                                    const SizedBox(width: 4),
+                                    _PatternModelOverflowCount(
+                                      count: rule.patternModels.length - 1,
+                                    ),
+                                  ],
+                                ],
+                              ),
                       ),
                     ),
                     DataCell(
@@ -429,9 +454,10 @@ class _RuleCard extends StatelessWidget {
               ),
               const SizedBox(height: 4),
 
-              // Model
-              if (rule.patternModel != null)
+              // Models
+              if (rule.patternModels.isNotEmpty)
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Icon(
                       Icons.model_training_outlined,
@@ -440,15 +466,21 @@ class _RuleCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 4),
                     Expanded(
-                      child: Text(
-                        rule.patternModel!,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurface.withValues(
-                            alpha: 0.7,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: _PatternModelPill(
+                              modelId: rule.patternModels.first,
+                            ),
                           ),
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                          if (rule.patternModels.length > 1) ...[
+                            const SizedBox(width: 6),
+                            _PatternModelOverflowCount(
+                              count: rule.patternModels.length - 1,
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                   ],
@@ -709,6 +741,68 @@ class _PluginCard extends StatelessWidget {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Compact model pill used inside the rule list. Mirrors the new
+/// `.model-tag .model-icon` style in the Tresor web popup (commit
+/// 838b9a1): 18 px icon with the new ModelIcon defaults (white bg,
+/// radius 6, no border) plus a monospace model id inside a fully
+/// rounded pill surface. The pill itself only ever contains the
+/// model id — an overflow count is rendered as a separate sibling
+/// element so it doesn't read as part of the id.
+class _PatternModelPill extends StatelessWidget {
+  final String modelId;
+  const _PatternModelPill({required this.modelId});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ModelIcon(modelId: modelId, size: 18),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              modelId,
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontFamily: 'Consolas',
+                fontWeight: FontWeight.w600,
+              ),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Compact "+N" indicator shown next to a [_PatternModelPill] when a
+/// rule has more pattern models than the cell renders. Rendered as
+/// a small subdued text element, never inside the pill itself.
+class _PatternModelOverflowCount extends StatelessWidget {
+  final int count;
+  const _PatternModelOverflowCount({required this.count});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Text(
+      '+$count',
+      style: theme.textTheme.bodySmall?.copyWith(
+        fontWeight: FontWeight.w600,
+        color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
       ),
     );
   }

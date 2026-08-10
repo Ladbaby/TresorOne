@@ -15,6 +15,7 @@ import '../../utils/haptic_feedback.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/help_icon.dart';
 import '../../widgets/api_format_icons.dart';
+import '../../widgets/model_icon.dart';
 import '../../widgets/section_header.dart';
 
 /// Phase 4 — Rule Create/Edit screen.
@@ -54,7 +55,6 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _pathController = TextEditingController();
-  final _modelController = TextEditingController();
 
   bool _isLoading = false;
 
@@ -62,6 +62,7 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
   final _selectedFormats = <String>{};
   final _selectedDownstreamFormats = <String>{};
   final _selectedDownstreams = <String>{};
+  final _selectedPatternModels = <String>{};
   Map<String, String>? _downstreamIdToName;
   Map<String, String>? _downstreamNameToId;
 
@@ -83,7 +84,7 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
       final r = widget.existing!;
       _nameController.text = r.name;
       _pathController.text = r.patternPath;
-      _modelController.text = r.patternModel ?? '';
+      _selectedPatternModels.addAll(r.patternModels);
       _selectedFormats.addAll(r.matchFormat);
       _selectedDownstreamFormats.addAll(r.matchDownstreamFormat);
       _selectedDownstreams.addAll(r.matchDownstreams);
@@ -100,7 +101,6 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
   void dispose() {
     _nameController.dispose();
     _pathController.dispose();
-    _modelController.dispose();
     super.dispose();
   }
 
@@ -131,7 +131,24 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
             _downstreamNameToId![d.name] = d.id;
           }
 
-          return _buildForm(context, _formKey, isNew, plugins, downstreamNames);
+          // Pool of known model IDs for the pattern-model multi-select.
+          // Union of every downstream's `outputModelIds`, sorted
+          // alphabetically and deduped. Empty list means the form
+          // shows the "no models registered" empty state — the user
+          // can still save the rule with an empty selection, which
+          // the server treats as "match any model".
+          final knownModelIds = <String>{
+            for (final d in downstreams) ...d.outputModelIds,
+          }.toList()..sort();
+
+          return _buildForm(
+            context,
+            _formKey,
+            isNew,
+            plugins,
+            downstreamNames,
+            knownModelIds,
+          );
         },
       ),
     );
@@ -143,6 +160,7 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
     bool isNew,
     List<Plugin> plugins,
     List<String> downstreamNames,
+    List<String> knownModelIds,
   ) {
     final displayDownstreams = _selectedDownstreams
         .map((id) => _downstreamIdToName![id] ?? id)
@@ -207,23 +225,28 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
             ),
             const SizedBox(height: 16),
 
-            // Pattern Model
-            TextFormField(
-              controller: _modelController,
-              decoration: InputDecoration(
-                labelText: 'Pattern Model',
-                border: const OutlineInputBorder(),
-                prefixIcon: const Icon(Icons.model_training_outlined),
-                hintText: '(Optional) e.g. gpt-4o*',
-                suffixIcon: Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: HelpIcon(
-                    message:
-                        'Only apply this rule when the request targets '
-                        'this model. Leave empty to match any model.',
-                  ),
-                ),
-              ),
+            // Pattern Models
+            SectionHeader(
+              title: 'Pattern Models',
+              subtitle:
+                  'Only apply when the request targets one of these models',
+              tooltip:
+                  'Limit this rule to specific models. Leave empty '
+                  'to match any model.',
+            ),
+            const SizedBox(height: 8),
+            _PatternModelChips(
+              options: knownModelIds,
+              selected: _selectedPatternModels,
+              onToggle: (option) {
+                setState(() {
+                  if (_selectedPatternModels.contains(option)) {
+                    _selectedPatternModels.remove(option);
+                  } else {
+                    _selectedPatternModels.add(option);
+                  }
+                });
+              },
             ),
             const SizedBox(height: 32),
 
@@ -287,6 +310,7 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
             _MultiSelectChips(
               options: downstreamNames,
               selected: displayDownstreams,
+              iconBuilder: (name) => ModelIcon(modelId: name, size: 18),
               onToggle: (option) {
                 final id = _downstreamNameToId![option] ?? option;
                 setState(() {
@@ -372,9 +396,7 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
       id: widget.existing?.id ?? '',
       name: _nameController.text.trim(),
       patternPath: _pathController.text.trim(),
-      patternModel: _modelController.text.trim().isEmpty
-          ? null
-          : _modelController.text.trim(),
+      patternModels: List.unmodifiable(_selectedPatternModels),
       matchFormat: List.unmodifiable(_selectedFormats),
       matchDownstreamFormat: List.unmodifiable(_selectedDownstreamFormats),
       matchDownstreams: List.unmodifiable(_selectedDownstreams),
@@ -463,16 +485,23 @@ String _serializePipelineConfig(List<PipelineStep> steps) {
 
 // --- Reusable widgets ---
 
-/// Multi-select chips widget.
+/// Multi-select chips widget. When [iconBuilder] is provided, each
+/// chip uses the returned widget as its avatar — used by the
+/// "Match Downstreams" picker so each downstream renders a vendor
+/// `ModelIcon` next to its name (mirrors `_FormatChips` and the new
+/// `_PatternModelChips` style introduced alongside the
+/// `pattern_models` rename).
 class _MultiSelectChips extends StatelessWidget {
   final List<String> options;
   final Set<String> selected;
   final void Function(String) onToggle;
+  final Widget Function(String option)? iconBuilder;
 
   const _MultiSelectChips({
     required this.options,
     required this.selected,
     required this.onToggle,
+    this.iconBuilder,
   });
 
   @override
@@ -493,6 +522,8 @@ class _MultiSelectChips extends StatelessWidget {
         final isSelected = selected.contains(option);
         return FilterChip(
           key: ValueKey('$option-$isSelected'),
+          showCheckmark: iconBuilder == null,
+          avatar: iconBuilder?.call(option),
           label: Text(option),
           labelStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
             color: isSelected
@@ -571,6 +602,85 @@ class _FormatChips extends StatelessWidget {
                 : Theme.of(context).colorScheme.outline,
           ),
           onSelected: (v) => onToggle(format),
+        );
+      }).toList(),
+    );
+  }
+}
+
+/// Pattern Models multi-select. Each chip carries a [ModelIcon] avatar
+/// so the user can identify a provider/model at a glance — mirrors the
+/// `_FormatChips` style and the new `.model-tag .model-icon` pill in
+/// the Tresor web popup (commit 838b9a1).
+///
+/// Renders every option *plus* every selected model that isn't in
+/// [options]. The latter case covers an existing rule whose pattern
+/// models reference a model id that the current downstreams no longer
+/// advertise (e.g. a downstream was removed since the rule was saved).
+/// Without this, the pre-selected state would silently disappear in
+/// the edit view. Unselected "orphan" ids still render so the user
+/// can see and uncheck them.
+class _PatternModelChips extends StatelessWidget {
+  final List<String> options;
+  final Set<String> selected;
+  final void Function(String) onToggle;
+
+  const _PatternModelChips({
+    required this.options,
+    required this.selected,
+    required this.onToggle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    // Union of options and any selected-but-unknown ids, deduped.
+    // Sort so pre-selected orphans land in a stable place among the
+    // known options instead of always appearing first/last.
+    final all = <String>[
+      ...options,
+      ...selected.where((id) => !options.contains(id)),
+    ]..sort();
+
+    if (all.isEmpty) {
+      return Text(
+        'No models registered. Add a downstream with models first.',
+        style: Theme.of(
+          context,
+        ).textTheme.bodySmall?.copyWith(color: Colors.grey),
+      );
+    }
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: all.map((option) {
+        final isSelected = selected.contains(option);
+        final isOrphan = !options.contains(option);
+        return FilterChip(
+          key: ValueKey('pattern-$option-$isSelected'),
+          showCheckmark: false,
+          avatar: ModelIcon(modelId: option, size: 18),
+          label: Text(option),
+          labelStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: isSelected
+                ? Colors.white
+                : Theme.of(context).colorScheme.onSurface,
+            fontWeight: FontWeight.w600,
+          ),
+          selected: isSelected,
+          selectedColor: context.accent,
+          backgroundColor: isOrphan && !isSelected
+              ? Theme.of(
+                  context,
+                ).colorScheme.errorContainer.withValues(alpha: 0.3)
+              : Theme.of(context).colorScheme.surface,
+          side: BorderSide(
+            color: isSelected
+                ? context.accent
+                : isOrphan
+                ? Theme.of(context).colorScheme.error.withValues(alpha: 0.5)
+                : Theme.of(context).colorScheme.outline,
+          ),
+          onSelected: (_) => onToggle(option),
         );
       }).toList(),
     );

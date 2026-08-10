@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:json_annotation/json_annotation.dart';
 
 part 'rule.g.dart';
@@ -9,8 +10,12 @@ class Rule {
   final String name;
   @JsonKey(name: 'pattern_path')
   final String patternPath;
-  @JsonKey(name: 'pattern_model')
-  final String? patternModel;
+
+  /// Models the rule applies to. Empty list means "match any model"
+  /// (no model filter). The server deprecated the singular
+  /// `pattern_model` field; we no longer send it.
+  @JsonKey(name: 'pattern_models', defaultValue: <String>[])
+  final List<String> patternModels;
   @JsonKey(name: 'match_format')
   final List<String> matchFormat;
   @JsonKey(name: 'match_downstream_format')
@@ -28,7 +33,7 @@ class Rule {
     required this.id,
     required this.name,
     required this.patternPath,
-    this.patternModel,
+    this.patternModels = const [],
     this.matchFormat = const [],
     this.matchDownstreamFormat = const [],
     this.matchDownstreams = const [],
@@ -45,7 +50,7 @@ class Rule {
     String? id,
     String? name,
     String? patternPath,
-    String? patternModel,
+    List<String>? patternModels,
     List<String>? matchFormat,
     List<String>? matchDownstreamFormat,
     List<String>? matchDownstreams,
@@ -57,7 +62,7 @@ class Rule {
       id: id ?? this.id,
       name: name ?? this.name,
       patternPath: patternPath ?? this.patternPath,
-      patternModel: patternModel ?? this.patternModel,
+      patternModels: patternModels ?? this.patternModels,
       matchFormat: matchFormat ?? this.matchFormat,
       matchDownstreamFormat:
           matchDownstreamFormat ?? this.matchDownstreamFormat,
@@ -75,7 +80,7 @@ class Rule {
         other.id == id &&
         other.name == name &&
         other.patternPath == patternPath &&
-        other.patternModel == patternModel &&
+        listEquals(other.patternModels, patternModels) &&
         other.isEnabled == isEnabled &&
         other.createdAt == createdAt;
   }
