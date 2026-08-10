@@ -19,13 +19,16 @@ import 'icon_registry.dart';
 ///  3. If both fail, render a neutral placeholder glyph.
 ///
 /// Sized to fit a 16–28 px chip / list cell. Pass [size] to override
-/// the default of 20.
+/// the default of 18.
 class ModelIcon extends ConsumerWidget {
   /// Model id used to look up the icon. Also accepts downstream name
   /// and alias identifiers — anything slug-shaped.
   final String modelId;
 
-  /// Pixel size for both width and height. Defaults to 20.
+  /// Pixel size for both width and height. Defaults to 18 — matches
+  /// the new `.model-tag .model-icon` rule in the Tresor web popup
+  /// (commit 838b9a1) so existing 18 px sites render at the new size
+  /// without code changes.
   final double size;
 
   /// Opacity multiplier applied to the rendered icon (0.0–1.0).
@@ -36,7 +39,7 @@ class ModelIcon extends ConsumerWidget {
 
   const ModelIcon({
     required this.modelId,
-    this.size = 20,
+    this.size = 18,
     this.opacity = 1.0,
     super.key,
   });
@@ -80,13 +83,15 @@ class ModelIcon extends ConsumerWidget {
 
     // Wrap the painted icon (svg or fallback glyph) in an Opacity so
     // callers can soften secondary icons — the white rounded container
-    // stays fully opaque so the icon backdrop remains readable.
+    // stays fully opaque so the icon backdrop remains readable. The
+    // 6 px corner radius matches the new `.model-icon` rule in the
+    // Tresor web popup (commit 838b9a1).
     return Container(
       width: size + 4,
       height: size + 4,
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.95),
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(6),
       ),
       alignment: Alignment.center,
       child: Opacity(

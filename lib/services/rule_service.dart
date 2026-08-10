@@ -37,7 +37,7 @@ class RuleService {
       body: {
         'name': rule.name,
         'pattern_path': rule.patternPath,
-        if (rule.patternModel != null) 'pattern_model': rule.patternModel,
+        'pattern_models': rule.patternModels,
         'match_format': rule.matchFormat,
         'match_downstream_format': rule.matchDownstreamFormat,
         'match_downstreams': rule.matchDownstreams,
@@ -56,7 +56,7 @@ class RuleService {
     final body = <String, dynamic>{
       'name': rule.name,
       'pattern_path': rule.patternPath,
-      if (rule.patternModel != null) 'pattern_model': rule.patternModel,
+      'pattern_models': rule.patternModels,
       'match_format': rule.matchFormat,
       'match_downstream_format': rule.matchDownstreamFormat,
       'match_downstreams': rule.matchDownstreams,

@@ -167,7 +167,7 @@ void main() {
         id: 'r-1',
         name: 'Chat Rule',
         patternPath: '/v1/chat',
-        patternModel: 'gpt-4',
+        patternModels: ['gpt-4'],
         matchFormat: ['openai'],
         matchDownstreamFormat: ['anthropic'],
         matchDownstreams: ['anthropic'],
@@ -182,6 +182,10 @@ void main() {
       expect(copied.id, original.id);
       expect(copied.name, original.name);
       expect(copied.isEnabled, original.isEnabled);
+      expect(copied.patternModels, original.patternModels);
+      // Verify the deprecated singular key is not emitted.
+      expect(json.containsKey('pattern_model'), isFalse);
+      expect(json['pattern_models'], ['gpt-4']);
     });
 
     test('LogEntry serializes and deserializes correctly', () {

@@ -32,7 +32,7 @@ void main() {
         () => mockClient.get(any(), headers: any(named: 'headers')),
       ).thenAnswer(
         (_) async => http.Response(
-          '[{"id":"r-1","name":"Chat Rule","pattern_path":"/v1/chat","pattern_model":null,"match_format":["openai"],"match_downstream_format":["anthropic"],"match_downstreams":["anthropic"],"pipeline_config":"[]","is_enabled":true,"created_at":"2026-01-01T00:00:00Z"}]',
+          '[{"id":"r-1","name":"Chat Rule","pattern_path":"/v1/chat","pattern_models":[],"match_format":["openai"],"match_downstream_format":["anthropic"],"match_downstreams":["anthropic"],"pipeline_config":"[]","is_enabled":true,"created_at":"2026-01-01T00:00:00Z"}]',
           200,
         ),
       );
@@ -42,6 +42,27 @@ void main() {
       expect(result, hasLength(1));
       expect(result.first.id, 'r-1');
       expect(result.first.isEnabled, true);
+      expect(result.first.patternModels, isEmpty);
+    });
+
+    test('parses pattern_models array (plural, multi-value)', () async {
+      when(
+        () => mockClient.get(any(), headers: any(named: 'headers')),
+      ).thenAnswer(
+        (_) async => http.Response(
+          '[{"id":"r-1","name":"Chat Rule","pattern_path":"/v1/chat",'
+          '"pattern_models":["gpt-4o","claude-sonnet"],'
+          '"match_format":[],"match_downstream_format":[],'
+          '"match_downstreams":[],"pipeline_config":"[]",'
+          '"is_enabled":true,"created_at":"2026-01-01T00:00:00Z"}]',
+          200,
+        ),
+      );
+
+      final result = await service.list();
+
+      expect(result, hasLength(1));
+      expect(result.first.patternModels, ['gpt-4o', 'claude-sonnet']);
     });
   });
 
@@ -59,7 +80,7 @@ void main() {
         ).thenAnswer((invocation) async {
           capturedBody = invocation.namedArguments[#body] as String?;
           return http.Response(
-            '{"id":"r-new","name":"Chat Rule","pattern_path":"/v1/chat","pattern_model":null,"match_format":[],"match_downstream_format":[],"match_downstreams":[],"pipeline_config":"[]","is_enabled":true,"created_at":"2026-07-31T09:00:19.551677Z"}',
+            '{"id":"r-new","name":"Chat Rule","pattern_path":"/v1/chat","pattern_models":[],"match_format":[],"match_downstream_format":[],"match_downstreams":[],"pipeline_config":"[]","is_enabled":true,"created_at":"2026-07-31T09:00:19.551677Z"}',
             200,
           );
         });
@@ -93,6 +114,101 @@ void main() {
         );
       },
     );
+
+    test(
+      'sends plural pattern_models key only — deprecated pattern_model is dropped',
+      () async {
+        String? capturedBody;
+        when(
+          () => mockClient.post(
+            any(),
+            headers: any(named: 'headers'),
+            body: any(named: 'body'),
+          ),
+        ).thenAnswer((invocation) async {
+          capturedBody = invocation.namedArguments[#body] as String?;
+          return http.Response(
+            '{"id":"r-new","name":"Chat Rule","pattern_path":"/v1/chat",'
+            '"pattern_models":["gpt-4o"],"match_format":[],'
+            '"match_downstream_format":[],"match_downstreams":[],'
+            '"pipeline_config":"[]","is_enabled":true,'
+            '"created_at":"2026-08-01T09:00:00Z"}',
+            200,
+          );
+        });
+
+        final rule = Rule(
+          id: '',
+          name: 'Chat Rule',
+          patternPath: '/v1/chat',
+          patternModels: const ['gpt-4o'],
+          pipelineConfig: '[]',
+          isEnabled: true,
+          createdAt: DateTime.utc(2026, 8, 1, 9),
+        );
+
+        final result = await service.create(rule);
+
+        expect(result.id, 'r-new');
+        expect(capturedBody, isNotNull);
+        final decoded = jsonDecode(capturedBody!) as Map<String, dynamic>;
+        expect(decoded['pattern_models'], ['gpt-4o']);
+        expect(
+          decoded.containsKey('pattern_model'),
+          isFalse,
+          reason:
+              'The deprecated singular pattern_model key must never be sent.',
+        );
+      },
+    );
+  });
+
+  group('RuleService.update', () {
+    test(
+      'sends plural pattern_models on PUT, never the singular pattern_model',
+      () async {
+        String? capturedBody;
+        when(
+          () => mockClient.put(
+            any(),
+            headers: any(named: 'headers'),
+            body: any(named: 'body'),
+          ),
+        ).thenAnswer((invocation) async {
+          capturedBody = invocation.namedArguments[#body] as String?;
+          return http.Response(
+            '{"id":"r-1","name":"Chat Rule","pattern_path":"/v1/chat",'
+            '"pattern_models":["gpt-4o","claude-sonnet"],'
+            '"match_format":[],"match_downstream_format":[],'
+            '"match_downstreams":[],"pipeline_config":"[]",'
+            '"is_enabled":true,"created_at":"2026-01-01T00:00:00Z"}',
+            200,
+          );
+        });
+
+        final rule = Rule(
+          id: 'r-1',
+          name: 'Chat Rule',
+          patternPath: '/v1/chat',
+          patternModels: const ['gpt-4o', 'claude-sonnet'],
+          pipelineConfig: '[]',
+          isEnabled: true,
+          createdAt: DateTime.utc(2026, 1, 1),
+        );
+
+        await service.update(rule);
+
+        expect(capturedBody, isNotNull);
+        final decoded = jsonDecode(capturedBody!) as Map<String, dynamic>;
+        expect(decoded['pattern_models'], ['gpt-4o', 'claude-sonnet']);
+        expect(
+          decoded.containsKey('pattern_model'),
+          isFalse,
+          reason:
+              'The deprecated singular pattern_model key must never be sent.',
+        );
+      },
+    );
   });
 
   group('RuleService.setEnabled', () {
@@ -105,7 +221,7 @@ void main() {
         ),
       ).thenAnswer(
         (_) async => http.Response(
-          '{"id":"r-1","name":"Chat Rule","pattern_path":"/v1/chat","pattern_model":null,"match_format":[],"match_downstream_format":[],"match_downstreams":[],"pipeline_config":"[]","is_enabled":false,"created_at":"2026-01-01T00:00:00Z"}',
+          '{"id":"r-1","name":"Chat Rule","pattern_path":"/v1/chat","pattern_models":[],"match_format":[],"match_downstream_format":[],"match_downstreams":[],"pipeline_config":"[]","is_enabled":false,"created_at":"2026-01-01T00:00:00Z"}',
           200,
         ),
       );

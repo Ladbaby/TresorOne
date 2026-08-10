@@ -10,7 +10,11 @@ Rule _$RuleFromJson(Map<String, dynamic> json) => Rule(
   id: json['id'] as String,
   name: json['name'] as String,
   patternPath: json['pattern_path'] as String,
-  patternModel: json['pattern_model'] as String?,
+  patternModels:
+      (json['pattern_models'] as List<dynamic>?)
+          ?.map((e) => e as String)
+          .toList() ??
+      [],
   matchFormat:
       (json['match_format'] as List<dynamic>?)
           ?.map((e) => e as String)
@@ -35,7 +39,7 @@ Map<String, dynamic> _$RuleToJson(Rule instance) => <String, dynamic>{
   'id': instance.id,
   'name': instance.name,
   'pattern_path': instance.patternPath,
-  'pattern_model': instance.patternModel,
+  'pattern_models': instance.patternModels,
   'match_format': instance.matchFormat,
   'match_downstream_format': instance.matchDownstreamFormat,
   'match_downstreams': instance.matchDownstreams,
