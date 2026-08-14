@@ -155,5 +155,33 @@ void main() {
       // rest (snackbars only show after the user triggers an action).
       expect(find.byType(SnackBar), findsNothing);
     });
+
+    testWidgets('shows a help tooltip on the Local Daemon section header', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_host(const LocalModeState()));
+      await tester.pumpAndSettle();
+
+      // The "Local Daemon" header should still render.
+      expect(find.text('Local Daemon'), findsOneWidget);
+      // A HelpIcon (? glyph) should sit next to it.
+      expect(find.byIcon(Icons.help_outline), findsOneWidget);
+      // The tooltip text must mention both the role of Tresor and the
+      // Local-mode-only scope of these settings.
+      final tooltips = tester.widgetList<Tooltip>(find.byType(Tooltip));
+      final messages = tooltips.map((t) => t.message ?? '').toList();
+      expect(
+        messages.any(
+          (m) =>
+              m.contains('Tresor') &&
+              m.toLowerCase().contains('local') &&
+              m.toLowerCase().contains('remote'),
+        ),
+        isTrue,
+        reason:
+            'Expected a tooltip explaining that Tresor powers TresorOne '
+            'and that the page only affects Local mode. Found: $messages',
+      );
+    });
   });
 }
