@@ -380,6 +380,14 @@ final GoRouter appRouter = GoRouter(
                     const ApplicationPage(),
                   ),
                 ),
+                GoRoute(
+                  path: 'tresor-core',
+                  pageBuilder: (context, state) => _slideSubRoutePage(
+                    context,
+                    state,
+                    const TresorCorePage(),
+                  ),
+                ),
                 // More section entries pushed from Settings on mobile.
                 GoRoute(
                   path: 'logs',

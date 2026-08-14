@@ -1,0 +1,250 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:tresor_one/services/local_mode_service.dart';
+
+class MockHttpClient extends Mock implements http.Client {}
+
+void main() {
+  late MockHttpClient mockClient;
+  late LocalModeService service;
+  late Directory tempDir;
+
+  setUpAll(() {
+    registerFallbackValue(Uri.parse('https://example.com'));
+  });
+
+  setUp(() async {
+    mockClient = MockHttpClient();
+    service = LocalModeService(mockClient);
+    tempDir = await Directory.systemTemp.createTemp('tresor_test_');
+  });
+
+  tearDown(() async {
+    if (await tempDir.exists()) {
+      await tempDir.delete(recursive: true);
+    }
+  });
+
+  group('getLatestVersion', () {
+    test('returns tag_name from GitHub latest release', () async {
+      when(() => mockClient.get(any())).thenAnswer(
+        (_) async => http.Response(
+          jsonEncode({
+            'tag_name': 'v0.5.0',
+            'name': 'Tresor 0.5.0',
+            'assets': [],
+          }),
+          200,
+        ),
+      );
+
+      final version = await service.getLatestVersion();
+
+      expect(version, 'v0.5.0');
+      verify(() => mockClient.get(any())).called(1);
+    });
+
+    test('throws when GitHub responds with non-200', () async {
+      when(
+        () => mockClient.get(any()),
+      ).thenAnswer((_) async => http.Response('rate limited', 403));
+
+      expect(
+        () => service.getLatestVersion(),
+        throwsA(
+          isA<Exception>().having(
+            (e) => e.toString(),
+            'message',
+            contains('Failed to fetch latest version'),
+          ),
+        ),
+      );
+    });
+
+    test('throws when tag_name is missing', () async {
+      when(
+        () => mockClient.get(any()),
+      ).thenAnswer((_) async => http.Response(jsonEncode({'assets': []}), 200));
+
+      expect(
+        () => service.getLatestVersion(),
+        throwsA(
+          isA<Exception>().having(
+            (e) => e.toString(),
+            'message',
+            contains('tag_name'),
+          ),
+        ),
+      );
+    });
+  });
+
+  group('getInstalledVersion', () {
+    test('returns null when no HTTP requests are needed', () async {
+      // No HTTP interaction expected — this method is purely a file
+      // read. Returning null when no binary has ever been installed is
+      // the documented contract.
+      final version = await service.getInstalledVersion();
+      expect(version, isNull);
+      verifyNever(() => mockClient.get(any()));
+    });
+  });
+
+  group('download(version: ...)', () {
+    test('requests the /tags/vX.Y.Z endpoint when version is supplied', () async {
+      // Drive the full download via a [MockClient] so we can capture
+      // every URL the service hits and assert on the metadata GET.
+      // The asset download itself returns 404 because we don't ship a
+      // real archive; we only care about the first GET (the one to
+      // /tags/vX.Y.Z).
+      final seenUrls = <Uri>[];
+      final mockHttp = MockClient((request) async {
+        seenUrls.add(request.url);
+        // Only the metadata GET should succeed; everything else 404s
+        // so the test terminates quickly without needing real assets.
+        if (request.url.path.endsWith('/tags/v0.4.5')) {
+          return http.Response(
+            jsonEncode({'tag_name': 'v0.4.5', 'assets': []}),
+            200,
+          );
+        }
+        return http.Response('not found', 404);
+      });
+      final svc = LocalModeService(mockHttp);
+
+      try {
+        await svc.download(onProgress: (_) => 0.0, version: 'v0.4.5');
+      } catch (_) {
+        // Expected — the asset download returns 404.
+      }
+
+      expect(
+        seenUrls.any((u) => u.path.endsWith('/tags/v0.4.5')),
+        isTrue,
+        reason:
+            'Expected /tags/v0.4.5 URL but the service only requested: $seenUrls',
+      );
+    });
+
+    test('requests /releases/latest when version is null', () async {
+      final seenUrls = <Uri>[];
+      final mockHttp = MockClient((request) async {
+        seenUrls.add(request.url);
+        if (request.url.path.endsWith('/releases/latest')) {
+          return http.Response(
+            jsonEncode({'tag_name': 'v0.5.0', 'assets': []}),
+            200,
+          );
+        }
+        return http.Response('not found', 404);
+      });
+      final svc = LocalModeService(mockHttp);
+
+      try {
+        await svc.download(onProgress: (_) => 0.0);
+      } catch (_) {
+        // Expected.
+      }
+
+      expect(
+        seenUrls.any((u) => u.path.endsWith('/releases/latest')),
+        isTrue,
+        reason:
+            'Expected /releases/latest URL but the service only requested: $seenUrls',
+      );
+    });
+  });
+
+  group('MockClient integration', () {
+    test('getLatestVersion parses the latest release end-to-end', () async {
+      final mockHttp = MockClient((request) async {
+        expect(
+          request.url.path,
+          endsWith('/repos/Ladbaby/Tresor/releases/latest'),
+        );
+        return http.Response(
+          jsonEncode({
+            'tag_name': 'v1.2.3',
+            'name': 'Release 1.2.3',
+            'assets': [],
+          }),
+          200,
+        );
+      });
+      final svc = LocalModeService(mockHttp);
+
+      expect(await svc.getLatestVersion(), 'v1.2.3');
+    });
+  });
+
+  group('binary delete retry', () {
+    test('succeeds on the first attempt when delete works', () async {
+      final stub = File('${tempDir.path}/tresor.exe');
+      await stub.writeAsBytes([0x00, 0x01, 0x02]);
+
+      await service.deleteWithRetry(
+        stub,
+        attempts: 3,
+        initialDelay: const Duration(milliseconds: 1),
+      );
+
+      expect(await stub.exists(), isFalse);
+    });
+
+    test('rethrows after exhausting all attempts', () async {
+      // Point at a path inside a directory that doesn't exist. The
+      // OS will throw a FileSystemException on every delete attempt,
+      // exhausting the retry budget. The helper must surface the error
+      // (rather than swallow it) so the UI can show the real cause.
+      final missing = File('${tempDir.path}/nope/missing.exe');
+      expect(
+        () => service.deleteWithRetry(
+          missing,
+          attempts: 2,
+          initialDelay: const Duration(milliseconds: 1),
+        ),
+        throwsA(isA<FileSystemException>()),
+      );
+    });
+
+    test('on Windows, falls back to renaming the locked file when direct '
+        'delete keeps failing', () async {
+      // The rename fallback is a Windows-specific escape hatch that
+      // only works when the file is opened with FILE_SHARE_DELETE
+      // (which is what Tresor.exe uses by default when Windows loads
+      // it as a process). Simulating that condition from a Dart test
+      // is unreliable because Dart's [File.open] opens without
+      // FILE_SHARE_DELETE — so this test simply verifies the helper
+      // doesn't hang or deadlock on Windows when delete keeps failing
+      // and surfaces a useful error instead.
+      if (!Platform.isWindows) return;
+
+      final target = File('${tempDir.path}/locked.exe');
+      await target.writeAsBytes([0x00]);
+
+      final raf = await target.open(mode: FileMode.read);
+      addTearDown(() async {
+        try {
+          await raf.close();
+        } catch (_) {}
+      });
+
+      // Helper must throw (because the file is genuinely locked by a
+      // handle that doesn't share delete) rather than hang or
+      // swallow the error silently.
+      await expectLater(
+        () => service.deleteWithRetry(
+          target,
+          attempts: 3,
+          initialDelay: const Duration(milliseconds: 5),
+        ),
+        throwsA(isA<FileSystemException>()),
+      );
+    });
+  });
+}

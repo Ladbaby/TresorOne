@@ -17,6 +17,18 @@ class LocalModeState {
   final bool hasBinary;
   final String? processOutput;
 
+  /// Version reported by the most recent "Check for Update" call
+  /// (`vX.Y.Z`). Null until the user runs the check at least once.
+  final String? latestVersion;
+
+  /// True while a "Check for Update" HTTP GET is in flight.
+  final bool isCheckingUpdate;
+
+  /// Version of the binary currently on disk, read from the
+  /// `tresor.version` sidecar file. Null when the sidecar is missing
+  /// (binary never installed, or installed by an older build).
+  final String? installedVersion;
+
   const LocalModeState({
     this.isDownloading = false,
     this.downloadProgress = 0.0,
@@ -25,6 +37,9 @@ class LocalModeState {
     this.error,
     this.hasBinary = false,
     this.processOutput,
+    this.latestVersion,
+    this.isCheckingUpdate = false,
+    this.installedVersion,
   });
 
   LocalModeState copyWith({
@@ -35,6 +50,9 @@ class LocalModeState {
     String? error,
     bool? hasBinary,
     String? processOutput,
+    String? latestVersion,
+    bool? isCheckingUpdate,
+    String? installedVersion,
   }) {
     return LocalModeState(
       isDownloading: isDownloading ?? this.isDownloading,
@@ -44,6 +62,9 @@ class LocalModeState {
       error: error ?? this.error,
       hasBinary: hasBinary ?? this.hasBinary,
       processOutput: processOutput ?? this.processOutput,
+      latestVersion: latestVersion ?? this.latestVersion,
+      isCheckingUpdate: isCheckingUpdate ?? this.isCheckingUpdate,
+      installedVersion: installedVersion ?? this.installedVersion,
     );
   }
 }
@@ -218,6 +239,129 @@ class LocalModeNotifier extends _$LocalModeNotifier {
       );
     } finally {
       _stopping = false;
+    }
+  }
+
+  /// Fetch the latest Tresor release version from GitHub and stash it in
+  /// [LocalModeState.latestVersion]. Does not download anything — used by
+  /// the "Check for Update" button on the Tresor Core settings page.
+  ///
+  /// On failure the error is captured in [LocalModeState.error] (same
+  /// convention as [download]) so the UI can surface it via a snackbar.
+  Future<void> checkForUpdate() async {
+    state = state.copyWith(isCheckingUpdate: true, error: null);
+    final service = _ensureService();
+    try {
+      final latest = await service.getLatestVersion();
+      state = state.copyWith(latestVersion: latest, isCheckingUpdate: false);
+    } catch (e) {
+      state = state.copyWith(isCheckingUpdate: false, error: e.toString());
+    }
+  }
+
+  /// Re-read the sidecar file and update [LocalModeState.installedVersion]
+  /// and [LocalModeState.hasBinary] accordingly. Called by the Tresor
+  /// Core page when it mounts so the page always shows a fresh value.
+  Future<void> refreshInstalledVersion() async {
+    final service = _ensureService();
+    final installed = await service.getInstalledVersion();
+    state = state.copyWith(
+      installedVersion: installed,
+      hasBinary: installed != null,
+    );
+  }
+
+  /// Install the latest Tresor release (no version pinning).
+  ///
+  /// Convenience wrapper over the private [_runInstall] that passes
+  /// `version: null`. The UI calls this from the "Install Tresor"
+  /// button when no binary is on disk yet.
+  Future<void> installLatest({bool autoStart = false}) {
+    return _runInstall(version: null, autoStart: autoStart);
+  }
+
+  /// Re-install the exact Tresor version currently recorded in the sidecar
+  /// file. If no sidecar exists (very old install), falls back silently
+  /// to installing the latest release — matches the behaviour agreed on
+  /// with the user during planning.
+  Future<void> reinstall({bool autoStart = false}) {
+    return _runInstall(version: state.installedVersion, autoStart: autoStart);
+  }
+
+  /// Shared implementation behind [installLatest] and [reinstall].
+  ///
+  /// [version] is the target release tag (`vX.Y.Z`) or null for latest.
+  /// [autoStart] is forwarded to [start] when true so callers don't have
+  /// to wire the start step separately.
+  ///
+  /// The download path itself never touches `tresor_local.yaml` — the
+  /// config file is only written by [start]. So as long as we don't
+  /// call [start] automatically, a re-install preserves any custom
+  /// bind_addr/admin_password/db_path the user has configured.
+  Future<void> _runInstall({
+    required String? version,
+    required bool autoStart,
+  }) async {
+    final service = _ensureService();
+
+    // If the daemon happens to still be running we stop it silently.
+    // The UI is expected to have shown a confirm dialog before calling
+    // us; the provider deliberately doesn't prompt.
+    if (service.isRunning) {
+      try {
+        await service.stop();
+      } catch (_) {
+        // Swallow stop errors — the install attempt will fail more
+        // informatively below if the file lock is the real problem.
+      }
+    }
+
+    state = state.copyWith(
+      isDownloading: true,
+      downloadProgress: 0.0,
+      error: null,
+      isRunning: false,
+      hasBinary: state.hasBinary,
+      installedVersion: state.installedVersion,
+      latestVersion: state.latestVersion,
+      isCheckingUpdate: state.isCheckingUpdate,
+    );
+
+    try {
+      await service.download(
+        onProgress: (p) {
+          state = state.copyWith(downloadProgress: p);
+          return p;
+        },
+        version: version,
+      );
+
+      // Re-read the version that download() just wrote so the UI shows
+      // the truth even when we installed "latest" without a prior check.
+      final installed = await service.getInstalledVersion();
+
+      state = LocalModeState(
+        isDownloading: false,
+        downloadProgress: 1.0,
+        isRunning: false,
+        hasBinary: true,
+        installedVersion: installed,
+        latestVersion: version ?? state.latestVersion,
+      );
+
+      if (autoStart) {
+        await start();
+      }
+    } catch (e) {
+      state = LocalModeState(
+        isDownloading: false,
+        downloadProgress: 0.0,
+        isRunning: false,
+        hasBinary: state.hasBinary,
+        installedVersion: state.installedVersion,
+        latestVersion: state.latestVersion,
+        error: e.toString(),
+      );
     }
   }
 

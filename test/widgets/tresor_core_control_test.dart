@@ -1,0 +1,159 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tresor_one/providers/local_mode_provider.dart';
+import 'package:tresor_one/screens/settings/settings_pages.dart';
+
+/// Test seam: replaces the real notifier (which would touch the
+/// filesystem and try to spawn a daemon) with a no-op subclass. Lets
+/// us assert on the rendered UI without hermeticity concerns.
+class _StubLocalModeNotifier extends LocalModeNotifier {
+  _StubLocalModeNotifier(this._initial);
+
+  final LocalModeState _initial;
+
+  @override
+  LocalModeState build() => _initial;
+
+  @override
+  Future<void> checkBinary() async {}
+
+  @override
+  Future<void> start() async {}
+
+  // Override the new methods too so they don't try to do real work.
+  @override
+  Future<void> checkForUpdate() async {}
+
+  @override
+  Future<void> refreshInstalledVersion() async {}
+
+  @override
+  Future<void> installLatest({bool autoStart = false}) async {}
+
+  @override
+  Future<void> reinstall({bool autoStart = false}) async {}
+}
+
+Widget _host(LocalModeState initial) {
+  return ProviderScope(
+    overrides: [
+      localModeNotifierProvider.overrideWith(
+        () => _StubLocalModeNotifier(initial),
+      ),
+    ],
+    child: const MaterialApp(home: Scaffold(body: TresorCoreControl())),
+  );
+}
+
+void main() {
+  group('TresorCoreControl', () {
+    testWidgets('shows "Not installed" when nothing is on disk', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_host(const LocalModeState()));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Installed'), findsOneWidget);
+      expect(find.text('Not installed'), findsOneWidget);
+      expect(find.text('Latest'), findsOneWidget);
+      // Latest is shown as "—" when the user hasn't checked yet.
+      expect(find.text('—'), findsOneWidget);
+    });
+
+    testWidgets('shows the install action when no binary exists', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_host(const LocalModeState()));
+      await tester.pumpAndSettle();
+
+      // No binary → button labelled "Install Tresor".
+      expect(find.text('Install Tresor'), findsOneWidget);
+      expect(find.text('Re-install Tresor'), findsNothing);
+    });
+
+    testWidgets('shows the re-install action when a binary exists', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(
+          const LocalModeState(hasBinary: true, installedVersion: 'v0.4.5'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('v0.4.5'), findsOneWidget);
+      expect(find.text('Re-install Tresor'), findsOneWidget);
+      expect(find.text('Install Tresor'), findsNothing);
+    });
+
+    testWidgets('renders the "update available" banner when versions differ', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(
+          const LocalModeState(
+            hasBinary: true,
+            installedVersion: 'v0.4.5',
+            latestVersion: 'v0.5.0',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('A newer version is available.'), findsOneWidget);
+    });
+
+    testWidgets('does NOT render the banner when versions match', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(
+          const LocalModeState(
+            hasBinary: true,
+            installedVersion: 'v0.4.5',
+            latestVersion: 'v0.4.5',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('A newer version is available.'), findsNothing);
+    });
+
+    testWidgets('renders both buttons', (tester) async {
+      await tester.pumpWidget(_host(const LocalModeState()));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Check for Update'), findsOneWidget);
+      expect(find.text('Install Tresor'), findsOneWidget);
+    });
+
+    testWidgets('does not crash when an error is rendered', (tester) async {
+      // Regression guard: the previous implementation wrapped an
+      // [ErrorSnackbar] (which IS a [SnackBar] subclass) inside the
+      // `content:` slot of another [SnackBar]. _SnackBarState.initState
+      // deref'd a null field on the inner one and threw.
+      await tester.pumpWidget(
+        _host(
+          const LocalModeState(
+            hasBinary: true,
+            installedVersion: 'v0.4.5',
+            error:
+                'PathAccessException: Cannot delete file, path = '
+                "'C:\\\\Tresor\\\\tresor.exe' (OS Error: Access is denied)",
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // The error message is rendered inline in the status card. The
+      // important thing here is just that the widget tree builds without
+      // exceptions.
+      expect(find.textContaining('PathAccessException'), findsOneWidget);
+      // No nested SnackBar widgets should be present in the tree at
+      // rest (snackbars only show after the user triggers an action).
+      expect(find.byType(SnackBar), findsNothing);
+    });
+  });
+}

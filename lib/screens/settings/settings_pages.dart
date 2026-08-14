@@ -16,9 +16,12 @@ import '../../providers/config_provider.dart';
 import '../../providers/connection_provider.dart' hide ConnectionState;
 import '../../providers/haptic_feedback_provider.dart';
 import '../../providers/auto_launch_provider.dart';
+import '../../providers/local_mode_provider.dart';
 import '../../providers/silent_launch_provider.dart';
 import '../../providers/theme_settings_provider.dart';
 import '../../utils/haptic_feedback.dart' show feedBack;
+import '../../widgets/confirm_dialog.dart';
+import '../../widgets/error_snackbar.dart';
 
 // ============================================================================
 // Theme Page Private Widgets
@@ -1447,6 +1450,316 @@ class ApplicationPage extends SettingsSubPage {
         SizedBox(height: 8),
         DefaultTabControl(),
       ],
+    );
+  }
+}
+
+// ============================================================================
+// Tresor Core — manage the local Tresor binary
+// ============================================================================
+
+/// Status + actions card for the locally installed Tresor daemon.
+///
+/// Reads everything from [localModeNotifierProvider] and dispatches back
+/// through the same notifier. The control is stateful only so we can
+/// drive button-level spinners and snackbar side effects; the actual
+/// truth lives in [LocalModeState].
+class TresorCoreControl extends ConsumerStatefulWidget {
+  const TresorCoreControl();
+
+  @override
+  ConsumerState<TresorCoreControl> createState() => _TresorCoreControlState();
+}
+
+class _TresorCoreControlState extends ConsumerState<TresorCoreControl> {
+  @override
+  void initState() {
+    super.initState();
+    // Refresh installed version on mount so the page always shows the
+    // disk truth (the initial provider state is "not installed").
+    Future.microtask(
+      () => ref
+          .read(localModeNotifierProvider.notifier)
+          .refreshInstalledVersion(),
+    );
+  }
+
+  /// True when the latest known version differs from the installed one
+  /// (both populated). Used to render the "update available" banner.
+  bool _isUpdateAvailable(LocalModeState s) {
+    final latest = s.latestVersion;
+    final installed = s.installedVersion;
+    if (latest == null || installed == null) return false;
+    return latest != installed;
+  }
+
+  void _showSnack(String message, {bool error = false}) {
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    if (error) {
+      // [ErrorSnackbar] IS a [SnackBar] subclass — not a content widget.
+      // Passing it as `content:` to another SnackBar nests two SnackBars
+      // and triggers a null-check crash inside _SnackBarState.initState
+      // (the inner one has no ScaffoldFeatureController to attach to).
+      // So when error=true we hand ErrorSnackbar directly to the
+      // messenger; otherwise we wrap a Text in a plain SnackBar.
+      messenger.showSnackBar(ErrorSnackbar(message: message));
+      return;
+    }
+    messenger.showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: context.accent),
+    );
+  }
+
+  Future<void> _onCheckForUpdate() async {
+    final notifier = ref.read(localModeNotifierProvider.notifier);
+    await notifier.checkForUpdate();
+    final state = ref.read(localModeNotifierProvider);
+    if (!mounted) return;
+    final err = state.error;
+    if (err != null && state.latestVersion == null) {
+      _showSnack('Check failed: $err', error: true);
+    } else if (state.latestVersion != null) {
+      _showSnack('Latest version: ${state.latestVersion}');
+    }
+  }
+
+  Future<void> _onInstallOrReinstall() async {
+    final notifier = ref.read(localModeNotifierProvider.notifier);
+    final state = ref.read(localModeNotifierProvider);
+    final hasBinary = state.hasBinary;
+
+    // "Re-install Tresor" is a force re-install — it always re-downloads
+    // and overwrites the binary, even when the version on disk matches
+    // the latest release. This is the documented purpose of the
+    // button: repair a corrupted install or re-fetch the exact same
+    // version without going through the connect flow.
+
+    // If the daemon is running, prompt the user before tearing it down.
+    // Confirming stops the daemon silently (the provider's _runInstall
+    // stops it internally) then installs.
+    if (state.isRunning) {
+      final confirmed = await showConfirmDialog(
+        context: context,
+        title: 'Stop local daemon?',
+        message:
+            'The local daemon is currently running. Updating requires stopping it first. The config file (tresor_local.yaml) will be preserved.',
+        confirmText: 'Stop & Update',
+        cancelText: 'Cancel',
+        destructive: false,
+      );
+      if (!confirmed || !mounted) return;
+    }
+
+    if (hasBinary) {
+      await notifier.reinstall();
+    } else {
+      await notifier.installLatest();
+    }
+
+    if (!mounted) return;
+    final after = ref.read(localModeNotifierProvider);
+    if (after.error != null) {
+      _showSnack('Install failed: ${after.error}', error: true);
+    } else if (after.installedVersion != null) {
+      _showSnack(
+        hasBinary
+            ? 'Re-installed ${after.installedVersion}'
+            : 'Installed ${after.installedVersion}',
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final state = ref.watch(localModeNotifierProvider);
+    final scheme = theme.colorScheme;
+
+    final isChecking = state.isCheckingUpdate;
+    final isInstalling = state.isDownloading;
+    final busy = isChecking || isInstalling;
+    final canInstall = !busy;
+    final updateAvailable = _isUpdateAvailable(state);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _SectionHeader(
+          label: 'Local Daemon',
+          icon: Icons.developer_board,
+        ),
+        const SizedBox(height: 12),
+
+        // Installed / latest version card
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: scheme.surfaceContainerHighest),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _VersionRow(
+                label: 'Installed',
+                value: state.installedVersion ?? 'Not installed',
+                dim: state.installedVersion == null,
+              ),
+              const SizedBox(height: 6),
+              _VersionRow(
+                label: 'Latest',
+                value: state.latestVersion ?? '—',
+                dim: state.latestVersion == null,
+              ),
+              if (updateAvailable) ...[
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.arrow_circle_up_outlined,
+                      size: 18,
+                      color: context.accent,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'A newer version is available.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: context.accent,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              if (state.error != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  state.error!,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.error,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+
+        const SizedBox(height: 16),
+
+        // Check for Update button
+        OutlinedButton.icon(
+          onPressed: busy ? null : _onCheckForUpdate,
+          icon: isChecking
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.cloud_download_outlined, size: 18),
+          label: Text(isChecking ? 'Checking…' : 'Check for Update'),
+        ),
+
+        const SizedBox(height: 12),
+
+        // Install / Re-install primary action
+        FilledButton.icon(
+          onPressed: canInstall ? _onInstallOrReinstall : null,
+          style: FilledButton.styleFrom(backgroundColor: context.accent),
+          icon: isInstalling
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              : Icon(
+                  state.hasBinary ? Icons.refresh : Icons.download_outlined,
+                  size: 18,
+                  color: Colors.white,
+                ),
+          label: Text(
+            isInstalling
+                ? 'Installing…'
+                : (state.hasBinary ? 'Re-install Tresor' : 'Install Tresor'),
+          ),
+        ),
+
+        if (state.hasBinary) ...[
+          const SizedBox(height: 8),
+          Text(
+            'Re-installs the exact same version (${state.installedVersion ?? "unknown"}). Your tresor_local.yaml config is preserved.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: scheme.onSurface.withValues(alpha: 0.6),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// One row inside the status card — bold label + value.
+class _VersionRow extends StatelessWidget {
+  final String label;
+  final String value;
+  final bool dim;
+
+  const _VersionRow({
+    required this.label,
+    required this.value,
+    this.dim = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        SizedBox(
+          width: 80,
+          child: Text(
+            label,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+            ),
+          ),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w500,
+              fontStyle: dim ? FontStyle.italic : FontStyle.normal,
+              color: dim
+                  ? theme.colorScheme.onSurface.withValues(alpha: 0.5)
+                  : theme.colorScheme.onSurface,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Tresor Core settings sub-page. Hosts the [TresorCoreControl].
+class TresorCorePage extends SettingsSubPage {
+  const TresorCorePage();
+
+  @override
+  String get title => 'Tresor Core';
+
+  @override
+  Widget buildContent(BuildContext context, WidgetRef ref) {
+    return const Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [TresorCoreControl()],
     );
   }
 }

@@ -4,6 +4,7 @@ import 'dart:math' show Random;
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:flutter/foundation.dart';
 import 'package:gzip/gzip.dart';
 import 'package:http/http.dart' as http;
 
@@ -38,6 +39,16 @@ class LocalModeService {
     return Platform.isWindows ? '$dir/tresor.exe' : '$dir/tresor';
   }
 
+  /// Path to the sidecar file that records the version of the currently
+  /// installed Tresor binary. Written by [download] after a successful
+  /// install, read by [getInstalledVersion]. Created on demand by
+  /// [_ensureTresorDir] so callers don't have to worry about the
+  /// directory existing.
+  String get _versionFilePath {
+    final dir = _tresorDir ?? '';
+    return '$dir/tresor.version';
+  }
+
   Process? _process;
   bool _processRunning = false;
   int? _port;
@@ -62,38 +73,62 @@ class LocalModeService {
   }
 
   /// Download the Tresor binary for the current platform.
-  Future<String> download({required double Function(double) onProgress}) async {
+  ///
+  /// If [version] is null (default) the latest release is installed.
+  /// Otherwise [version] must be a tag like `v1.2.3` (the `v` prefix is
+  /// required — GitHub returns 404 without it) and that exact release is
+  /// fetched. Existing binary is deleted first so re-install actually
+  /// replaces the file (otherwise the early-return below would skip the
+  /// download).
+  Future<String> download({
+    required double Function(double) onProgress,
+    String? version,
+  }) async {
     final tresorDir = await _ensureTresorDir();
     final binaryName = Platform.isWindows ? 'tresor.exe' : 'tresor';
     final targetPath = '$tresorDir/$binaryName';
 
-    // Skip if already downloaded
-    if (await File(targetPath).exists()) {
-      if (!Platform.isWindows) {
-        await Process.run('chmod', ['+x', targetPath]);
-      }
-      onProgress(1.0);
-      return targetPath;
+    // If a binary is already on disk, delete it so this download actually
+    // replaces it. (The early-return below would otherwise skip the work
+    // for callers like `reinstall()` that explicitly want a fresh copy.)
+    //
+    // On Windows the OS can hold a file lock for a short window after
+    // the owning process is killed (the kernel releases it asynchronously
+    // even after `taskkill /F`). Try the delete a few times with a short
+    // delay between attempts — the success case is one-shot but the
+    // occasional retry covers the race without making the happy path
+    // slower.
+    final existing = File(targetPath);
+    if (await existing.exists()) {
+      await _deleteWithRetry(existing);
     }
 
     // Find the correct download URL via GitHub API
     final platform = _platformName();
     final arch = Platform.isWindows ? 'amd64' : await _unixArch();
     final assetPattern = '$platform-$arch';
-    final apiUrl = Uri.parse('${Constants.githubReleasesApi}/latest');
+    final apiUrl = version == null
+        ? Uri.parse('${Constants.githubReleasesApi}/latest')
+        : Uri.parse('${Constants.githubReleasesApi}/tags/$version');
     final releaseResp = await _client.get(apiUrl);
 
     if (releaseResp.statusCode != 200) {
-      throw Exception('Download failed: HTTP ${releaseResp.statusCode}');
+      throw Exception(
+        version == null
+            ? 'Failed to fetch latest release: HTTP ${releaseResp.statusCode}'
+            : 'Failed to fetch release $version: HTTP ${releaseResp.statusCode}',
+      );
     }
 
     // Parse the release JSON to find the matching asset
-    final release = jsonDecode(releaseResp.body) as Map<String, dynamic>;
-    final assets = release['assets'] as List<dynamic>? ?? [];
+    final release = jsonDecode(releaseResp.body);
+    final assetsList = release is Map<String, dynamic>
+        ? release['assets'] as List<dynamic>? ?? []
+        : <dynamic>[];
     String? downloadUrl;
     String? assetName;
 
-    for (final asset in assets) {
+    for (final asset in assetsList) {
       final name = asset['name'] as String? ?? '';
       // Asset names follow pattern: tresor-{platform}-{arch}-v{version}.{ext}
       if (name.contains('tresor-$assetPattern')) {
@@ -104,12 +139,21 @@ class LocalModeService {
     }
 
     if (downloadUrl == null) {
-      final availableAssets = assets.map((a) => a['name'] as String).toList();
+      final availableAssets = assetsList
+          .map((a) => a['name'] as String)
+          .toList();
       throw Exception(
         'No matching asset found for $assetPattern.\n'
         'Available: ${availableAssets.join(", ")}',
       );
     }
+
+    // assetName is assigned alongside downloadUrl in the matching
+    // branch above, so reaching here means both are non-null. The
+    // explicit `!` is required because Dart's flow analysis treats
+    // the two variables as independent.
+    // ignore: unnecessary_non_null_assertion
+    final resolvedAssetName = assetName!;
 
     // Download the archive
     onProgress(0.01);
@@ -120,15 +164,149 @@ class LocalModeService {
     }
 
     // Extract the binary from the archive
-    await _extractToPath(resp.bodyBytes, assetName!, targetPath);
+    await _extractToPath(resp.bodyBytes, resolvedAssetName, targetPath);
 
     // Make executable on Unix
     if (!Platform.isWindows) {
       await Process.run('chmod', ['+x', targetPath]);
     }
 
+    // Write the installed-version sidecar so [getInstalledVersion] can
+    // report what the user has on disk. We derive the version from the
+    // matched asset name (e.g. "tresor-windows-amd64-v0.5.0.zip" →
+    // "v0.5.0") which works for both latest and tag-targeted installs.
+    final installedVersion = _extractVersionFromAsset(resolvedAssetName);
+    if (installedVersion != null) {
+      await File(_versionFilePath).writeAsString(installedVersion);
+    }
+
     onProgress(1.0);
     return targetPath;
+  }
+
+  /// Pull the version of the latest Tresor release from GitHub.
+  ///
+  /// Returns the `tag_name` string (typically `vX.Y.Z`). Does not
+  /// download any binary — only one HTTP GET to the releases metadata
+  /// endpoint.
+  Future<String> getLatestVersion() async {
+    final resp = await _client.get(
+      Uri.parse('${Constants.githubReleasesApi}/latest'),
+    );
+    if (resp.statusCode != 200) {
+      throw Exception(
+        'Failed to fetch latest version: HTTP ${resp.statusCode}',
+      );
+    }
+    final body = jsonDecode(resp.body) as Map<String, dynamic>;
+    final tag = body['tag_name'] as String?;
+    if (tag == null || tag.isEmpty) {
+      throw Exception('Latest release missing tag_name');
+    }
+    return tag;
+  }
+
+  /// Read the version of the locally installed Tresor binary from the
+  /// sidecar file written by [download].
+  ///
+  /// Returns `null` if the sidecar is missing (binary never installed,
+  /// or installed by an older version of the app that didn't write it).
+  Future<String?> getInstalledVersion() async {
+    await _ensureTresorDir();
+    final f = File(_versionFilePath);
+    if (!await f.exists()) return null;
+    final raw = await f.readAsString();
+    final v = raw.trim();
+    return v.isEmpty ? null : v;
+  }
+
+  /// Extract the `vX.Y.Z` prefix from a GitHub release asset name like
+  /// `tresor-windows-amd64-v0.5.0.zip`. Returns null when the name
+  /// doesn't match the expected pattern (which would mean the upstream
+  /// release convention changed and the caller probably wants to fail
+  /// loudly elsewhere rather than write a junk sidecar).
+  String? _extractVersionFromAsset(String assetName) {
+    final m = RegExp(r'v\d+\.\d+\.\d+').firstMatch(assetName);
+    return m?.group(0);
+  }
+
+  /// Delete [file] with bounded retries. On Windows, the kernel may hold
+  /// a file lock for a brief moment after the owning process is killed,
+  /// causing the first `delete()` to throw `PathAccessException`
+  /// (errno 5 = ERROR_ACCESS_DENIED). Retrying with exponential backoff
+  /// covers the race without making the happy path noticeably slower.
+  ///
+  /// On Windows only, when direct delete keeps failing we fall back to
+  /// renaming the file to a sibling path. The rename succeeds even when
+  /// the file is open (Windows file handles opt in to FILE_SHARE_DELETE
+  /// by default), freeing the original path so a fresh download can
+  /// overwrite it. The orphaned renamed file is left for the OS or the
+  /// next launch to clean up.
+  ///
+  /// Re-throws the last error if every attempt fails.
+  @visibleForTesting
+  Future<void> deleteWithRetry(
+    File file, {
+    int attempts = 8,
+    Duration initialDelay = const Duration(milliseconds: 100),
+  }) => _deleteWithRetry(file, attempts: attempts, initialDelay: initialDelay);
+
+  Future<void> _deleteWithRetry(
+    File file, {
+    int attempts = 8,
+    Duration initialDelay = const Duration(milliseconds: 100),
+  }) async {
+    Object? lastError;
+    // Exponential backoff: 100ms, 200ms, 400ms, 800ms, 1.6s, 3.2s, 6s, 12s.
+    // The 8th attempt therefore allows the kernel up to ~24s after the
+    // owning process was killed — more than enough to outlast any
+    // realistic Windows handle-release lag, including antivirus scans.
+    Duration delay = initialDelay;
+    for (var i = 0; i < attempts; i++) {
+      try {
+        await file.delete();
+        return;
+      } catch (e) {
+        lastError = e;
+        // Penultimate attempt failed — try the rename fallback before
+        // giving up. The fallback only makes sense on Windows; on Unix
+        // we'd be hiding a real bug, so we skip it.
+        if (i == attempts - 2 && Platform.isWindows) {
+          final renamed = await _renameOutOfWay(file);
+          if (renamed) return;
+        }
+        if (i == attempts - 1) rethrow;
+        await Future<void>.delayed(delay);
+        delay *= 2;
+      }
+    }
+    // Shouldn't be reachable (the final attempt either returns or
+    // rethrows), but Dart's flow analysis doesn't know that.
+    throw lastError ?? StateError('unreachable');
+  }
+
+  /// Rename [file] to a sibling path so the original name is freed.
+  /// Returns true on success. This is a Windows-specific escape hatch
+  /// for the case where `delete()` keeps failing with
+  /// ERROR_ACCESS_DENIED: rename succeeds even when the file is open
+  /// (Windows honours FILE_SHARE_DELETE by default), which lets the
+  /// caller write a fresh copy to the original path while the locked
+  /// file waits for the OS to finish with it.
+  Future<bool> _renameOutOfWay(File file) async {
+    try {
+      final dir = file.parent;
+      final base = file.uri.pathSegments.last;
+      // Stamp with epoch-millis so concurrent installs don't collide.
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+      final orphan = File(
+        '${dir.path}${Platform.pathSeparator}'
+        '.$base.deleted.$stamp',
+      );
+      await file.rename(orphan.path);
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Extract a binary from a downloaded archive.
@@ -264,11 +442,20 @@ class LocalModeService {
     }
 
     if (Platform.isWindows) {
-      // taskkill /F is synchronous — Process.run waits for it to complete.
-      // After it returns, the process is guaranteed to be dead.
-      await Process.run('taskkill', ['/F', '/PID', '${_process!.pid}']);
+      // taskkill /F /T kills the process AND any children, which is
+      // important: Tresor may spawn helpers (e.g. a DB engine) that
+      // also hold a handle on the binary file. /T ensures they die
+      // too, so the subsequent delete isn't racing against a lingering
+      // child handle. taskkill is synchronous — Process.run waits for
+      // it to complete.
+      await Process.run('taskkill', ['/F', '/T', '/PID', '${_process!.pid}']);
       _processRunning = false;
       _process = null;
+      // Give the kernel a short grace period to release file handles
+      // before any caller (e.g. the install flow) tries to delete the
+      // binary. The retry helper in download() absorbs the rest of the
+      // race; this just shortens the wait for the common case.
+      await Future<void>.delayed(const Duration(milliseconds: 300));
       return;
     }
 

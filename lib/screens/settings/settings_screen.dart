@@ -112,6 +112,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         onTap: () => context.push<SettingsSubPage>('/settings/application'),
       ),
     );
+    items.add(const Divider(height: 1));
+    items.add(
+      SettingsEntry(
+        title: 'Tresor Core',
+        subtitle: 'Install, update, and manage the local daemon',
+        icon: Icons.developer_board,
+        onTap: () => context.push<SettingsSubPage>('/settings/tresor-core'),
+      ),
+    );
 
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
