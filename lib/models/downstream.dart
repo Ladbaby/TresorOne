@@ -15,6 +15,16 @@ class Downstream {
   final List<String> apiFormats;
   @JsonKey(name: 'output_model_ids')
   final List<String> outputModelIds;
+  /// Per-API-format base URL overrides (Snake-case wire key:
+  /// `format_urls`). Maps API format ids (`openai`, `anthropic`, etc.)
+  /// to a base URL to use INSTEAD OF [baseUrl] for that format only.
+  /// Formats with no entry fall back to [baseUrl]. Empty map (the
+  /// default) means "use baseUrl for every format" — the historical
+  /// single-URL behavior. Pre-feature daemons simply omit the field;
+  /// the lenient [Downstream.fromJson] factory coerces it to an empty
+  /// map.
+  @JsonKey(name: 'format_urls')
+  final Map<String, String> formatUrls;
   @JsonKey(name: 'created_at')
   final DateTime createdAt;
 
@@ -25,6 +35,7 @@ class Downstream {
     this.apiKey,
     this.apiFormats = const [],
     this.outputModelIds = const [],
+    this.formatUrls = const {},
     required this.createdAt,
   });
 
@@ -46,6 +57,25 @@ class Downstream {
     final outputModelIds =
         modelIdsRaw?.whereType<String>().toList(growable: false) ??
         const <String>[];
+    // Defensive decode of format_urls: pre-feature daemons omit the
+    // field (Go `omitempty`), the field can be malformed (null values,
+    // non-string keys/values) when the server is mid-migration, and
+    // any single bad row shouldn't poison the rest of the list. We
+    // keep only entries whose key is a String and whose value is a
+    // non-empty String — everything else is dropped silently.
+    final formatUrlsRaw = json['format_urls'] as Map<dynamic, dynamic>?;
+    final formatUrls = formatUrlsRaw == null
+        ? const <String, String>{}
+        : Map<String, String>.fromEntries(
+            formatUrlsRaw.entries.where(
+              (e) =>
+                  e.key is String &&
+                  e.value is String &&
+                  (e.value as String).isNotEmpty,
+            ).map(
+              (e) => MapEntry(e.key as String, e.value as String),
+            ),
+          );
     final createdAtRaw = json['created_at'];
     final createdAt = createdAtRaw is String
         ? (DateTime.tryParse(createdAtRaw) ?? DateTime.now())
@@ -57,6 +87,7 @@ class Downstream {
       apiKey: json['api_key'] as String?,
       apiFormats: apiFormats,
       outputModelIds: outputModelIds,
+      formatUrls: formatUrls,
       createdAt: createdAt,
     );
   }
@@ -82,7 +113,18 @@ class Downstream {
   static Downstream _strictDecoder(Map<String, dynamic> json) =>
       _$DownstreamFromJson(json);
 
-  Map<String, dynamic> toJson() => _$DownstreamToJson(this);
+  Map<String, dynamic> toJson() {
+    final base = _$DownstreamToJson(this);
+    // Match the Go `omitempty` semantics on the wire: if there are no
+    // per-format URL overrides, drop the key entirely so payloads to
+    // pre-feature daemons stay byte-identical to what they always saw
+    // — keeping an empty map would let an old daemon try to coerce it
+    // and potentially clobber future state.
+    if (formatUrls.isEmpty) {
+      base.remove('format_urls');
+    }
+    return base;
+  }
 
   @override
   bool operator ==(Object other) {
@@ -92,11 +134,13 @@ class Downstream {
         other.name == name &&
         other.baseUrl == baseUrl &&
         other.apiKey == apiKey &&
-        other.createdAt == createdAt;
+        other.createdAt == createdAt &&
+        _mapEq(other.formatUrls, formatUrls);
   }
 
   @override
-  int get hashCode => Object.hash(id, name, baseUrl);
+  int get hashCode =>
+      Object.hash(id, name, baseUrl, apiKey, createdAt, formatUrls);
 
   Downstream copyWith({
     String? id,
@@ -105,6 +149,7 @@ class Downstream {
     String? apiKey,
     List<String>? apiFormats,
     List<String>? outputModelIds,
+    Map<String, String>? formatUrls,
     DateTime? createdAt,
   }) {
     return Downstream(
@@ -114,7 +159,21 @@ class Downstream {
       apiKey: apiKey ?? this.apiKey,
       apiFormats: apiFormats ?? this.apiFormats,
       outputModelIds: outputModelIds ?? this.outputModelIds,
+      formatUrls: formatUrls ?? this.formatUrls,
       createdAt: createdAt ?? this.createdAt,
     );
   }
+}
+
+/// Order-independent map equality helper. Used by [Downstream.operator==]
+/// so two downstreams with semantically-identical format override maps
+/// (built in different orders, e.g. one rebuilt from a UI edit and one
+/// freshly fetched from the server) compare equal.
+bool _mapEq(Map<String, String> a, Map<String, String> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (final entry in a.entries) {
+    if (b[entry.key] != entry.value) return false;
+  }
+  return true;
 }

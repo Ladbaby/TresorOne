@@ -64,3 +64,26 @@ class Constants {
   static const String tresorConfigExample =
       'https://raw.githubusercontent.com/Ladbaby/Tresor/main/config.example.yaml';
 }
+
+/// API format id → display-label pairs used anywhere the app renders
+/// format chips (downstream detail pane, legacy create/edit form).
+///
+/// The wire `id` values (`openai`, `openai_responses`, `anthropic`,
+/// `gemini`) must match the server's `DownstreamFormat` enum strings.
+/// Adding a new format on the server means adding a new entry here so
+/// the chip/pill widgets can render its label and icon.
+const List<ApiFormatOption> apiFormatOptions = <ApiFormatOption>[
+  ApiFormatOption('openai', 'OpenAI'),
+  ApiFormatOption('openai_responses', 'OpenAI Responses'),
+  ApiFormatOption('anthropic', 'Anthropic'),
+  ApiFormatOption('gemini', 'Google Gemini'),
+];
+
+/// A single API format entry: a wire `id` (snake_case, matches the
+/// server enum) plus a human-readable `label` used by chips, pills,
+/// and per-format URL rows.
+class ApiFormatOption {
+  final String id;
+  final String label;
+  const ApiFormatOption(this.id, this.label);
+}

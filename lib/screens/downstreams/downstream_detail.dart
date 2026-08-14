@@ -14,7 +14,6 @@ import '../../widgets/error_snackbar.dart';
 import '../../widgets/fetch_models_dialog.dart';
 import '../../widgets/help_icon.dart';
 import '../../widgets/model_icon.dart';
-
 /// Right pane of the master-detail Downstreams screen (and the only
 /// screen on phone widths when a provider is selected). Every field is
 /// inline-editable: toggling an API format chip, revealing/editing the
@@ -50,15 +49,12 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
   // Tresor web UI where the input row collapses until requested.
   bool _showAddModelRow = false;
 
-  // Known API format options — display label paired with the wire id.
-  // Same list the form screen uses; kept here so the detail pane can
-  // render all four chips regardless of what's selected.
-  static const _formatOptions = <_FormatOption>[
-    _FormatOption('openai', 'OpenAI'),
-    _FormatOption('openai_responses', 'OpenAI Responses'),
-    _FormatOption('anthropic', 'Anthropic'),
-    _FormatOption('gemini', 'Google Gemini'),
-  ];
+  /// Per-format URL override controllers, keyed by API format id
+  /// (`openai`, `anthropic`, etc.). A controller is created on demand
+  /// the first time the user edits a row, mirroring the lazy behavior
+  /// of `_apiKeyController`. The Tresor web UI calls this same map
+  /// "format_urls" and autosaves on blur (full-map replacement).
+  final Map<String, TextEditingController> _formatUrlControllers = {};
 
   @override
   void initState() {
@@ -76,6 +72,9 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     _baseUrlController.dispose();
     _apiKeyController.dispose();
     _addModelController.dispose();
+    for (final c in _formatUrlControllers.values) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -109,6 +108,29 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
       // We have a real key but the user hasn't revealed it; the input
       // stays empty (placeholder explains what to do).
       _apiKeyController.text = '';
+    }
+
+    // Sync per-format URL controllers. We mirror the host/api-key
+    // controllers' lifecycle: controllers are created on demand when
+    // the user interacts with a format row (see
+    // [_buildFormatUrlRow]) and disposed only in [dispose]. We never
+    // dispose a controller here — Flutter reuses TextField elements
+    // across rebuilds and disposing while a widget still references
+    // the controller triggers a use-after-dispose assertion
+    // ("A TextEditingController was used after being disposed") at
+    // `didUpdateWidget` time. The trade-off is a tiny in-memory leak
+    // (one controller per format the user has ever edited), bounded
+    // by the size of [apiFormatOptions] (4 today) and reclaimed when
+    // the user navigates away from the detail pane.
+    for (final entry in ds.formatUrls.entries) {
+      final existing = _formatUrlControllers[entry.key];
+      if (existing == null) {
+        _formatUrlControllers[entry.key] = TextEditingController(
+          text: entry.value,
+        );
+      } else if (existing.text != entry.value) {
+        existing.text = entry.value;
+      }
     }
   }
 
@@ -195,6 +217,8 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
           const SizedBox(height: 8),
           _buildHostField(ds),
           const SizedBox(height: 20),
+          _buildFormatUrlsSection(theme, ds),
+          const SizedBox(height: 20),
           _buildModelsSection(theme, ds),
           const SizedBox(height: 32),
         ],
@@ -269,7 +293,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     return Wrap(
       spacing: 8,
       runSpacing: 8,
-      children: _formatOptions.map((option) {
+      children: apiFormatOptions.map((option) {
         final isSelected = selected.contains(option.id);
         return FilterChip(
           showCheckmark: false,
@@ -555,6 +579,209 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     }
   }
 
+  // ---- PER-FORMAT URLS — one inline row per selected format ---------
+
+  /// Renders the PER-FORMAT URLS section between API HOST and MODELS.
+  /// Mirrors the `detail-format-urls` block in Tresor's web UI: one
+  /// inline URL TextField per selected API format, autosaving on blur
+  /// with the FULL map replacement semantics the server requires
+  /// (sending an empty string removes that format's override so the
+  /// engine falls back to the base URL). Pre-feature daemons never
+  /// return `format_urls`; the model coerces that to an empty map and
+  /// the section still renders — the empty-state message asks the user
+  /// to pick a format first when no formats are selected.
+  Widget _buildFormatUrlsSection(ThemeData theme, Downstream ds) {
+    if (ds.apiFormats.isEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _SectionLabel(
+            label: 'PER-FORMAT URLS',
+            tooltip:
+                "Override the base URL for specific API formats. "
+                "Some providers (e.g. DeepSeek) serve Anthropic requests "
+                "at a sub-path of their base URL. Leave blank to fall back "
+                "to the base URL above.",
+          ),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              border: Border.all(color: theme.colorScheme.outlineVariant),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              'Pick API formats above to configure per-format URLs.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    // Render rows in the canonical order from `apiFormatOptions` so
+    // the layout is stable across builds (saved edits don't reshuffle
+    // the order on every refresh).
+    final selectedIds = ds.apiFormats.toSet();
+    final rendered = apiFormatOptions
+        .where((o) => selectedIds.contains(o.id))
+        .toList(growable: false);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SectionLabel(
+          label: 'PER-FORMAT URLS',
+          tooltip:
+              "Override the base URL for specific API formats. "
+              "Some providers (e.g. DeepSeek) serve Anthropic requests "
+              "at a sub-path of their base URL. Leave blank to fall back "
+              "to the base URL above.",
+        ),
+        const SizedBox(height: 8),
+        for (final option in rendered) ...[
+          _buildFormatUrlRow(ds, option, theme),
+          const SizedBox(height: 8),
+        ],
+      ],
+    );
+  }
+
+  /// A single per-format URL row. Format icon on the left, label, then
+  /// the editable TextField with a copy shortcut. The full row matches
+  /// the styled-Container pattern used by [\_buildHostField]. The hint
+  /// text uses the current API HOST as the fallback reference — it
+  /// updates whenever the user changes API HOST (mirroring the web
+  /// UI's `setAttribute('placeholder', newUrl)` behavior).
+  Widget _buildFormatUrlRow(
+    Downstream ds,
+    ApiFormatOption option,
+    ThemeData theme,
+  ) {
+    final controller = _formatUrlControllers.putIfAbsent(
+      option.id,
+      () => TextEditingController(text: ds.formatUrls[option.id] ?? ''),
+    );
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      child: Row(
+        children: [
+          ApiFormatIcons(formats: [option.id], size: 18, spacing: 0),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 110,
+            child: Text(
+              option.label,
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          Expanded(
+            child: TextFormField(
+              controller: controller,
+              keyboardType: TextInputType.url,
+              autocorrect: false,
+              enableSuggestions: false,
+              decoration: InputDecoration(
+                border: InputBorder.none,
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                hintText: ds.baseUrl.isEmpty
+                    ? 'https://api.example.com'
+                    : ds.baseUrl,
+                hintStyle: TextStyle(
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
+                  fontFamily: 'Consolas',
+                ),
+              ),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontFamily: 'Consolas',
+              ),
+              onFieldSubmitted: (v) =>
+                  _commitFormatUrl(ds, option.id, controller, v),
+              onEditingComplete: () =>
+                  _commitFormatUrl(ds, option.id, controller, controller.text),
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.copy, size: 16),
+            tooltip: 'Copy URL',
+            onPressed: () async {
+              final url = controller.text.trim();
+              if (url.isEmpty) return;
+              try {
+                await Clipboard.setData(ClipboardData(text: url));
+                _showSnack('Copied "$url"');
+              } catch (e) {
+                _showSnack('Copy failed: $e', error: true);
+              }
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Persist a single per-format URL override. Builds the next full map
+  /// (the server replaces the entire map on PUT) by removing the key
+  /// when the user cleared the field, and updating it when they typed
+  /// a new URL. Validation matches the API HOST field: must be parseable
+  /// as a URL with http/https scheme, or empty (which means "clear").
+  Future<void> _commitFormatUrl(
+    Downstream ds,
+    String formatId,
+    TextEditingController controller,
+    String raw,
+  ) async {
+    final trimmed = raw.trim();
+    if (trimmed.isNotEmpty &&
+        Uri.tryParse(trimmed)?.hasScheme != true) {
+      _showSnack(
+        'Must be a valid URL (include http:// or https://)',
+        error: true,
+      );
+      return;
+    }
+    final next = Map<String, String>.from(ds.formatUrls);
+    if (trimmed.isEmpty) {
+      next.remove(formatId);
+    } else {
+      next[formatId] = trimmed;
+    }
+    if (_formatUrlsEq(next, ds.formatUrls)) return;
+    try {
+      await ref.read(downstreamsProvider.notifier).patch(ds.id, {
+        'format_urls': next,
+      });
+      if (!mounted) return;
+      _showSnack(trimmed.isEmpty ? 'Override cleared' : 'Override saved');
+    } catch (e) {
+      if (!mounted) return;
+      _showSnack('Save failed: $e', error: true);
+    }
+  }
+
+  /// Order-independent map equality for format override maps. The map
+  /// identity we compare against (`ds.formatUrls`) comes from the server
+  /// while the input map (`next`) is rebuilt from the UI on every edit;
+  /// the key order can differ even when the contents are identical, so
+  /// we compare by membership.
+  bool _formatUrlsEq(Map<String, String> a, Map<String, String> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (final entry in a.entries) {
+      if (b[entry.key] != entry.value) return false;
+    }
+    return true;
+  }
+
   // ---- MODELS — visible × per chip + add-model input + fetch button --
 
   Widget _buildModelsSection(ThemeData theme, Downstream ds) {
@@ -828,14 +1055,6 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     }
     return true;
   }
-}
-
-/// Pairs a wire-format id with its display label used by both the
-/// detail pane and the form for API format chips.
-class _FormatOption {
-  final String id;
-  final String label;
-  const _FormatOption(this.id, this.label);
 }
 
 /// Responsive grid for model chips — cards have uniform width, columns
