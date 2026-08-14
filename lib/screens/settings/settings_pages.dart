@@ -22,6 +22,7 @@ import '../../providers/theme_settings_provider.dart';
 import '../../utils/haptic_feedback.dart' show feedBack;
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/error_snackbar.dart';
+import '../../widgets/help_icon.dart';
 
 // ============================================================================
 // Theme Page Private Widgets
@@ -31,8 +32,9 @@ import '../../widgets/error_snackbar.dart';
 class _SectionHeader extends StatelessWidget {
   final String label;
   final IconData icon;
+  final String? tooltip;
 
-  const _SectionHeader({required this.label, required this.icon});
+  const _SectionHeader({required this.label, required this.icon, this.tooltip});
 
   @override
   Widget build(BuildContext context) {
@@ -49,6 +51,10 @@ class _SectionHeader extends StatelessWidget {
             ).textTheme.titleSmall?.copyWith(color: scheme.onSurfaceVariant),
           ),
         ),
+        if (tooltip != null) ...[
+          const SizedBox(width: 6),
+          HelpIcon(message: tooltip!),
+        ],
       ],
     );
   }
@@ -1588,6 +1594,8 @@ class _TresorCoreControlState extends ConsumerState<TresorCoreControl> {
         const _SectionHeader(
           label: 'Local Daemon',
           icon: Icons.developer_board,
+          tooltip:
+              'Tresor is the heart that powers TresorOne. If you run TresorOne in "Local Mode", then the Tresor core runs on this machine. The buttons below only affect TresorOne\'s "Local Mode", not "Remote Mode". i.e., When you connect to a remote Tresor using "Remote Mode" instead, this page has no effect on that remote Tresor.',
         ),
         const SizedBox(height: 12),
 
