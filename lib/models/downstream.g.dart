@@ -21,6 +21,11 @@ Downstream _$DownstreamFromJson(Map<String, dynamic> json) => Downstream(
           ?.map((e) => e as String)
           .toList() ??
       const [],
+  formatUrls:
+      (json['format_urls'] as Map<String, dynamic>?)?.map(
+        (k, e) => MapEntry(k, e as String),
+      ) ??
+      const {},
   createdAt: DateTime.parse(json['created_at'] as String),
 );
 
@@ -32,5 +37,6 @@ Map<String, dynamic> _$DownstreamToJson(Downstream instance) =>
       'api_key': instance.apiKey,
       'api_formats': instance.apiFormats,
       'output_model_ids': instance.outputModelIds,
+      'format_urls': instance.formatUrls,
       'created_at': instance.createdAt.toIso8601String(),
     };

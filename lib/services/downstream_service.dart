@@ -36,7 +36,9 @@ class DownstreamService {
   Future<Downstream> create(Downstream downstream) async {
     // Don't include `created_at`: the server assigns it server-side, and
     // Dart's `toIso8601String()` produces a local-time string the Go
-    // server's strict time parser can't always handle.
+    // server's strict time parser can't always handle. `format_urls`
+    // goes through verbatim (the model's toJson handles omitempty for
+    // empty maps; create always sends the full map when set).
     final response = await _client.post(
       Constants.apiDownstreams,
       body: {
@@ -46,6 +48,7 @@ class DownstreamService {
         if (downstream.apiKey != null) 'api_key': downstream.apiKey,
         'api_formats': downstream.apiFormats,
         'output_model_ids': downstream.outputModelIds,
+        'format_urls': downstream.formatUrls,
       },
     );
     if (response.statusCode >= 200 && response.statusCode < 300) {
@@ -61,6 +64,7 @@ class DownstreamService {
       'base_url': downstream.baseUrl,
       'api_formats': downstream.apiFormats,
       'output_model_ids': downstream.outputModelIds,
+      'format_urls': downstream.formatUrls,
       if (downstream.apiKey != null) 'api_key': downstream.apiKey,
     };
     final response = await _client.put(

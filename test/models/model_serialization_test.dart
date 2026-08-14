@@ -32,6 +32,133 @@ void main() {
       expect(copied.apiKey, original.apiKey);
       expect(copied.apiFormats, original.apiFormats);
       expect(copied.outputModelIds, original.outputModelIds);
+      // No format_urls specified: the field defaults to an empty map.
+      expect(copied.formatUrls, isEmpty);
+    });
+
+    test('Downstream round-trips format_urls through toJson and fromJson', () {
+      // Mirrors the DeepSeek example from config.example.yaml: an
+      // anthropic override against a root base URL. Verifies the
+      // snake_case wire key is honored by both directions.
+      final original = Downstream(
+        id: 'ds-ds',
+        name: 'DeepSeek',
+        baseUrl: 'https://api.deepseek.com',
+        apiKey: 'sk-ds-123',
+        apiFormats: ['openai', 'anthropic'],
+        outputModelIds: ['deepseek-chat'],
+        formatUrls: const {
+          'anthropic': 'https://api.deepseek.com/anthropic',
+        },
+        createdAt: DateTime(2026, 1, 1),
+      );
+
+      final json = original.toJson();
+      // The custom toJson always emits the key when non-empty; verify
+      // the wire-format key is snake_case and the value is preserved.
+      expect(
+        json['format_urls'],
+        equals({'anthropic': 'https://api.deepseek.com/anthropic'}),
+      );
+
+      final copied = Downstream.fromJson(json);
+
+      expect(copied.formatUrls, original.formatUrls);
+      expect(copied.formatUrls['anthropic'],
+          'https://api.deepseek.com/anthropic');
+      expect(copied.formatUrls.containsKey('openai'), isFalse);
+    });
+
+    test('Downstream.fromJson defaults formatUrls to empty map when omitted',
+        () {
+      // Pre-feature daemons (Go omitempty) never emit the field. The
+      // lenient decoder must coerce a missing field to an empty map
+      // instead of crashing on the dynamic cast.
+      final json = <String, dynamic>{
+        'id': 'ds-1',
+        'name': 'Test',
+        'base_url': 'https://test.com',
+        'api_key': null,
+        'api_formats': <String>[],
+        'output_model_ids': <String>[],
+        'created_at': '2026-01-01T00:00:00Z',
+        // Intentionally no format_urls key.
+      };
+      final d = Downstream.fromJson(json);
+      expect(d.formatUrls, isEmpty);
+    });
+
+    test('Downstream.fromJson drops null / non-string / empty entries', () {
+      // Defensive decoding: a malformed server response (mid-migration
+      // daemon, accidental nulls, wrong types) must not crash. Only
+      // entries whose key is a String and whose value is a non-empty
+      // String survive; everything else is dropped silently so a single
+      // bad row doesn't poison the rest of the downstream list.
+      // Cast the literal to Map<dynamic, dynamic> so heterogeneous keys
+      // (e.g. the int 42 below) can coexist with String keys without
+      // confusing static type inference.
+      final Map<dynamic, dynamic> formatUrlsRaw = <dynamic, dynamic>{
+        'anthropic': null, // null value — drop
+        'openai': 123, // non-string value — drop
+        'gemini': '', // empty string value — drop
+        42: 'https://non-string-key.com', // non-string key — drop
+        'valid_key': 'https://valid.example.com', // keep
+      };
+      final Map<String, dynamic> json = <String, dynamic>{
+        'id': 'ds-1',
+        'name': 'Test',
+        'base_url': 'https://test.com',
+        'api_key': null,
+        'api_formats': <String>[],
+        'output_model_ids': <String>[],
+        'format_urls': formatUrlsRaw,
+        'created_at': '2026-01-01T00:00:00Z',
+      };
+      final d = Downstream.fromJson(json);
+      expect(
+        d.formatUrls,
+        equals({'valid_key': 'https://valid.example.com'}),
+      );
+      expect(d.formatUrls.containsKey('anthropic'), isFalse);
+      expect(d.formatUrls.containsKey('openai'), isFalse);
+      expect(d.formatUrls.containsKey('gemini'), isFalse);
+    });
+
+    test('Downstream.toJson omits format_urls when empty (omitempty)', () {
+      // The Go daemon uses `omitempty` on the wire format: when there
+      // are no overrides, the field is absent. The custom toJson must
+      // match that contract so a pre-feature daemon doesn't try to
+      // coerce an empty map and accidentally clobber server state.
+      final d = Downstream(
+        id: 'ds-1',
+        name: 'Test',
+        baseUrl: 'https://test.com',
+        apiFormats: const [],
+        outputModelIds: const [],
+        formatUrls: const {},
+        createdAt: DateTime(2026, 1, 1),
+      );
+      final json = d.toJson();
+      expect(json.containsKey('format_urls'), isFalse);
+    });
+
+    test('Downstream.toJson includes format_urls when non-empty', () {
+      final d = Downstream(
+        id: 'ds-1',
+        name: 'Test',
+        baseUrl: 'https://test.com',
+        apiFormats: const [],
+        outputModelIds: const [],
+        formatUrls: const {
+          'anthropic': 'https://anthropic.example.com',
+        },
+        createdAt: DateTime(2026, 1, 1),
+      );
+      final json = d.toJson();
+      expect(
+        json['format_urls'],
+        equals({'anthropic': 'https://anthropic.example.com'}),
+      );
     });
 
     test('Alias serializes and deserializes correctly', () {

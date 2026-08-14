@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tresor_one/services/downstream_service.dart';
 import 'package:tresor_one/core/http_client.dart';
@@ -225,6 +227,163 @@ void main() {
       final result = await service.addModelId('ds-1', 'new-model');
 
       expect(result.outputModelIds, contains('new-model'));
+    });
+  });
+
+  group('DownstreamService.format_urls wire-through', () {
+    // The per-format URL map (PER-FORMAT URLS feature in Tresor) must
+    // travel in both directions: sent on create/update, parsed on
+    // response. Empty maps are sent as `{}` on create/update so the
+    // server can replace existing overrides; pre-feature daemons (no
+    // field in response) coerce to an empty map via the lenient
+    // decoder.
+    //
+    // Each wire-through test below captures the body argument via the
+    // `thenAnswer` callback rather than via `verify(...).captured`,
+    // which would require the body matcher to be a deeply-compatible
+    // type for mocktail's argument matching.
+
+    test('create POSTs format_urls in the request body', () async {
+      String? capturedBody;
+      when(
+        () => mockClient.post(
+          any(),
+          headers: any(named: 'headers'),
+          body: any(named: 'body'),
+        ),
+      ).thenAnswer((invocation) async {
+        // The body argument is a JSON-encoded STRING when it reaches
+        // the http client (ApiClient encodes the map before calling).
+        capturedBody = invocation.namedArguments[#body] as String?;
+        return http.Response(
+          '{"id":"ds-fu","name":"DeepSeek","base_url":"https://api.deepseek.com","api_key":"sk-ds","api_formats":["openai","anthropic"],"output_model_ids":["deepseek-chat"],"format_urls":{"anthropic":"https://api.deepseek.com/anthropic"},"created_at":"2026-01-01T00:00:00Z"}',
+          201,
+        );
+      });
+
+      final newDs = Downstream(
+        id: 'ds-fu',
+        name: 'DeepSeek',
+        baseUrl: 'https://api.deepseek.com',
+        apiKey: 'sk-ds',
+        apiFormats: ['openai', 'anthropic'],
+        outputModelIds: ['deepseek-chat'],
+        formatUrls: const {
+          'anthropic': 'https://api.deepseek.com/anthropic',
+        },
+        createdAt: testDate,
+      );
+      final result = await service.create(newDs);
+
+      expect(
+        result.formatUrls,
+        equals({'anthropic': 'https://api.deepseek.com/anthropic'}),
+      );
+      // The POST body must include format_urls with the full map (the
+      // server treats the field as a full-replacement PATCH).
+      expect(capturedBody, isNotNull);
+      final decoded = jsonDecode(capturedBody!) as Map<String, dynamic>;
+      expect(
+        decoded['format_urls'],
+        equals({'anthropic': 'https://api.deepseek.com/anthropic'}),
+      );
+    });
+
+    test('update PUTs format_urls in the request body', () async {
+      String? capturedBody;
+      when(
+        () => mockClient.put(
+          any(),
+          headers: any(named: 'headers'),
+          body: any(named: 'body'),
+        ),
+      ).thenAnswer((invocation) async {
+        capturedBody = invocation.namedArguments[#body] as String?;
+        return http.Response(
+          '{"id":"ds-1","name":"DeepSeek","base_url":"https://api.deepseek.com","api_key":"***","api_formats":["anthropic"],"output_model_ids":[],"format_urls":{"anthropic":"https://api.deepseek.com/anthropic"},"created_at":"2026-01-01T00:00:00Z"}',
+          200,
+        );
+      });
+
+      final ds = Downstream(
+        id: 'ds-1',
+        name: 'DeepSeek',
+        baseUrl: 'https://api.deepseek.com',
+        apiFormats: ['anthropic'],
+        outputModelIds: const [],
+        formatUrls: const {
+          'anthropic': 'https://api.deepseek.com/anthropic',
+        },
+        createdAt: testDate,
+      );
+      await service.update(ds);
+
+      expect(capturedBody, isNotNull);
+      final decoded = jsonDecode(capturedBody!) as Map<String, dynamic>;
+      expect(
+        decoded['format_urls'],
+        equals({'anthropic': 'https://api.deepseek.com/anthropic'}),
+      );
+    });
+
+    test('update sends an empty format_urls map when none configured',
+        () async {
+      // Empty map must still be transmitted so the server can fully
+      // replace any existing overrides. Skipping the key would let
+      // the server preserve stale state.
+      String? capturedBody;
+      when(
+        () => mockClient.put(
+          any(),
+          headers: any(named: 'headers'),
+          body: any(named: 'body'),
+        ),
+      ).thenAnswer((invocation) async {
+        capturedBody = invocation.namedArguments[#body] as String?;
+        return http.Response(
+          '{"id":"ds-1","name":"x","base_url":"https://x","api_key":"***","api_formats":[],"output_model_ids":[],"created_at":"2026-01-01T00:00:00Z"}',
+          200,
+        );
+      });
+
+      final ds = Downstream(
+        id: 'ds-1',
+        name: 'x',
+        baseUrl: 'https://x',
+        apiFormats: const [],
+        outputModelIds: const [],
+        formatUrls: const {},
+        createdAt: testDate,
+      );
+      await service.update(ds);
+
+      expect(capturedBody, isNotNull);
+      final decoded = jsonDecode(capturedBody!) as Map<String, dynamic>;
+      expect(decoded.containsKey('format_urls'), isTrue);
+      expect(decoded['format_urls'], equals(<String, String>{}));
+    });
+
+    test('list parses format_urls from each downstream row', () async {
+      when(
+        () => mockClient.get(any(), headers: any(named: 'headers')),
+      ).thenAnswer(
+        (_) async => http.Response(
+          '[{"id":"ds-a","name":"A","base_url":"https://a","api_key":"***","api_formats":["openai","anthropic"],"output_model_ids":[],"format_urls":{"anthropic":"https://a/anthropic"},"created_at":"2026-01-01T00:00:00Z"},{"id":"ds-b","name":"B","base_url":"https://b","api_key":"***","api_formats":[],"output_model_ids":[],"created_at":"2026-01-01T00:00:00Z"}]',
+          200,
+        ),
+      );
+
+      final list = await service.list();
+
+      final a = list.firstWhere((d) => d.id == 'ds-a');
+      final b = list.firstWhere((d) => d.id == 'ds-b');
+      expect(
+        a.formatUrls,
+        equals({'anthropic': 'https://a/anthropic'}),
+      );
+      // Pre-feature rows (no format_urls key) must default to an empty
+      // map, not null — callers iterate the map without null checks.
+      expect(b.formatUrls, isEmpty);
     });
   });
 

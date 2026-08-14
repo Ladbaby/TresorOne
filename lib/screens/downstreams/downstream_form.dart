@@ -78,14 +78,6 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
   /// Output model IDs
   final List<String> _modelIds = [];
 
-  // Known API format options — display label paired with the wire id.
-  static const _formatOptions = <_FormatOption>[
-    _FormatOption('openai', 'OpenAI'),
-    _FormatOption('openai_responses', 'OpenAI Responses'),
-    _FormatOption('anthropic', 'Anthropic'),
-    _FormatOption('gemini', 'Google Gemini'),
-  ];
-
   @override
   void initState() {
     super.initState();
@@ -428,7 +420,7 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
         Wrap(
           spacing: 8,
           runSpacing: 8,
-          children: _formatOptions.map((option) {
+          children: apiFormatOptions.map((option) {
             final format = option.id;
             final isSelected = _selectedFormats.contains(format);
             return FilterChip(
@@ -658,13 +650,6 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
       if (mounted) setState(() => _isLoading = false);
     }
   }
-}
-
-/// Pairs a wire-format id with its display label for [_formatOptions].
-class _FormatOption {
-  final String id;
-  final String label;
-  const _FormatOption(this.id, this.label);
 }
 
 /// Top-level sections of the downstream form. Drives the SegmentedButton
