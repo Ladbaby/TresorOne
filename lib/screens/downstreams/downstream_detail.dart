@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 
@@ -510,10 +511,15 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
           IconButton(
             icon: const Icon(Icons.copy, size: 16),
             tooltip: 'Copy URL',
-            onPressed: () {
+            onPressed: () async {
               final url = _baseUrlController.text.trim();
               if (url.isEmpty) return;
-              _showSnack('Copied "$url"');
+              try {
+                await Clipboard.setData(ClipboardData(text: url));
+                _showSnack('Copied "$url"');
+              } catch (e) {
+                _showSnack('Copy failed: $e', error: true);
+              }
             },
           ),
         ],
