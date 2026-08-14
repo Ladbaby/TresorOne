@@ -94,7 +94,7 @@ class _RuleListScreenState extends ConsumerState<RuleListScreen> {
                     child: EmptyState(
                       title: 'No rules yet',
                       message:
-                          'Create your first rule to define request routing and transformation pipelines.',
+                          'A advanced feature to define transformation pipelines for traffics. For power users.',
                       icon: Icons.rule_folder_outlined,
                     ),
                   );
