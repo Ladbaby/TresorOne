@@ -17,6 +17,7 @@ class Constants {
   static const String apiLogStream = '/api/logs/stream';
   static const String apiHealth = '/api/health';
   static const String apiVersion = '/api/version';
+  static const String apiStats = '/api/stats';
 
   /// Fetch model IDs from a provider using raw credentials.
   /// Used by the new-downstream form before the downstream is saved.

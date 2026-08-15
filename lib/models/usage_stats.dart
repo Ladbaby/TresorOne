@@ -1,0 +1,241 @@
+import 'package:json_annotation/json_annotation.dart';
+
+part 'usage_stats.g.dart';
+
+/// Aggregated token-usage statistics returned by the Tresor daemon's
+/// `GET /api/stats` endpoint (added in v0.9.0).
+///
+/// Mirrors the JSON envelope built in `internal/api/stats.go`. All arrays are
+/// always present (empty, never null). `total.cache_hit_rate` is nullable —
+/// `null` when the range has no cache data.
+@JsonSerializable()
+class UsageStats {
+  @JsonKey(name: 'capture_payloads')
+  final bool capturePayloads;
+  final StatsRangeInfo range;
+  @JsonKey(name: 'bucket_size')
+  final String? bucketSize;
+  final StatsTotal total;
+  final List<ModelStatsRow> models;
+  final List<ProviderStatsRow> providers;
+  final List<IpStatsRow> ips;
+  final List<TimeSeriesPoint> series;
+
+  const UsageStats({
+    required this.capturePayloads,
+    required this.range,
+    this.bucketSize,
+    required this.total,
+    this.models = const [],
+    this.providers = const [],
+    this.ips = const [],
+    this.series = const [],
+  });
+
+  factory UsageStats.fromJson(Map<String, dynamic> json) =>
+      _$UsageStatsFromJson(json);
+
+  Map<String, dynamic> toJson() => _$UsageStatsToJson(this);
+
+  /// Grand total of input+output tokens across every model row. Used as the
+  /// denominator for per-model distribution percentages.
+  int get grandTotalTokens => models.fold(0, (sum, m) => sum + m.totalTokens);
+}
+
+/// The resolved date range echoed back by the server.
+@JsonSerializable()
+class StatsRangeInfo {
+  final String from;
+  final String to;
+
+  const StatsRangeInfo({required this.from, required this.to});
+
+  factory StatsRangeInfo.fromJson(Map<String, dynamic> json) =>
+      _$StatsRangeInfoFromJson(json);
+
+  Map<String, dynamic> toJson() => _$StatsRangeInfoToJson(this);
+}
+
+/// Aggregate totals for the selected range.
+@JsonSerializable()
+class StatsTotal {
+  @JsonKey(name: 'input_tokens')
+  final int inputTokens;
+  @JsonKey(name: 'output_tokens')
+  final int outputTokens;
+  final int requests;
+  @JsonKey(name: 'cache_hit_rate')
+  final double? cacheHitRate;
+
+  const StatsTotal({
+    required this.inputTokens,
+    required this.outputTokens,
+    required this.requests,
+    this.cacheHitRate,
+  });
+
+  factory StatsTotal.fromJson(Map<String, dynamic> json) =>
+      _$StatsTotalFromJson(json);
+
+  Map<String, dynamic> toJson() => _$StatsTotalToJson(this);
+
+  int get totalTokens => inputTokens + outputTokens;
+}
+
+/// One row of the per-(downstream, model) aggregate — the "Top Models by
+/// Tokens / Cache Hit Rate" table. Ordered by total tokens descending.
+@JsonSerializable()
+class ModelStatsRow {
+  @JsonKey(name: 'downstream_id')
+  final String downstreamId;
+  final String model;
+  @JsonKey(name: 'input_tokens')
+  final int inputTokens;
+  @JsonKey(name: 'output_tokens')
+  final int outputTokens;
+  @JsonKey(name: 'cache_creation_tokens')
+  final int cacheCreationTokens;
+  @JsonKey(name: 'cache_read_tokens')
+  final int cacheReadTokens;
+  @JsonKey(name: 'request_count')
+  final int requestCount;
+  @JsonKey(name: 'cache_hit_count')
+  final int cacheHitCount;
+
+  const ModelStatsRow({
+    required this.downstreamId,
+    required this.model,
+    required this.inputTokens,
+    required this.outputTokens,
+    this.cacheCreationTokens = 0,
+    this.cacheReadTokens = 0,
+    this.requestCount = 0,
+    this.cacheHitCount = 0,
+  });
+
+  factory ModelStatsRow.fromJson(Map<String, dynamic> json) =>
+      _$ModelStatsRowFromJson(json);
+
+  Map<String, dynamic> toJson() => _$ModelStatsRowToJson(this);
+
+  int get totalTokens => inputTokens + outputTokens;
+
+  /// Cache-hit rate as a fraction in [0.0, 1.0]. `null` when there is no
+  /// cache-relevant data (denominator is zero).
+  double? get cacheHitRate {
+    final denom = inputTokens + cacheReadTokens;
+    if (denom <= 0) return null;
+    return cacheReadTokens / denom;
+  }
+}
+
+/// One row of the per-downstream rollup — the "Top Provider" card. Ordered by
+/// total tokens descending.
+@JsonSerializable()
+class ProviderStatsRow {
+  @JsonKey(name: 'downstream_id')
+  final String downstreamId;
+  final String name;
+  @JsonKey(name: 'input_tokens')
+  final int inputTokens;
+  @JsonKey(name: 'output_tokens')
+  final int outputTokens;
+  @JsonKey(name: 'cache_creation_tokens')
+  final int cacheCreationTokens;
+  @JsonKey(name: 'cache_read_tokens')
+  final int cacheReadTokens;
+  @JsonKey(name: 'request_count')
+  final int requestCount;
+  @JsonKey(name: 'cache_hit_count')
+  final int cacheHitCount;
+
+  const ProviderStatsRow({
+    required this.downstreamId,
+    required this.name,
+    required this.inputTokens,
+    required this.outputTokens,
+    this.cacheCreationTokens = 0,
+    this.cacheReadTokens = 0,
+    this.requestCount = 0,
+    this.cacheHitCount = 0,
+  });
+
+  factory ProviderStatsRow.fromJson(Map<String, dynamic> json) =>
+      _$ProviderStatsRowFromJson(json);
+
+  Map<String, dynamic> toJson() => _$ProviderStatsRowToJson(this);
+
+  int get totalTokens => inputTokens + outputTokens;
+
+  /// Cache-hit rate as a fraction in [0.0, 1.0]. `null` when there is no
+  /// cache-relevant data (denominator is zero).
+  double? get cacheHitRate {
+    final denom = inputTokens + cacheReadTokens;
+    if (denom <= 0) return null;
+    return cacheReadTokens / denom;
+  }
+}
+
+/// One row of the per-client-IP aggregate. Ordered by total tokens descending.
+@JsonSerializable()
+class IpStatsRow {
+  @JsonKey(name: 'client_ip')
+  final String clientIp;
+  @JsonKey(name: 'input_tokens')
+  final int inputTokens;
+  @JsonKey(name: 'output_tokens')
+  final int outputTokens;
+  @JsonKey(name: 'cache_creation_tokens')
+  final int cacheCreationTokens;
+  @JsonKey(name: 'cache_read_tokens')
+  final int cacheReadTokens;
+  @JsonKey(name: 'request_count')
+  final int requestCount;
+  @JsonKey(name: 'cache_hit_count')
+  final int cacheHitCount;
+
+  const IpStatsRow({
+    required this.clientIp,
+    required this.inputTokens,
+    required this.outputTokens,
+    this.cacheCreationTokens = 0,
+    this.cacheReadTokens = 0,
+    this.requestCount = 0,
+    this.cacheHitCount = 0,
+  });
+
+  factory IpStatsRow.fromJson(Map<String, dynamic> json) =>
+      _$IpStatsRowFromJson(json);
+
+  Map<String, dynamic> toJson() => _$IpStatsRowToJson(this);
+
+  int get totalTokens => inputTokens + outputTokens;
+}
+
+/// One bucket in the "Token Usage Over Time" series. Ordered by bucket
+/// ascending. [bucket] is a date ("YYYY-MM-DD") when bucket_size is "day", or
+/// an ISO-8601 hour ("YYYY-MM-DDTHH:00:00Z") when bucket_size is "hour".
+@JsonSerializable()
+class TimeSeriesPoint {
+  final String bucket;
+  @JsonKey(name: 'input_tokens')
+  final int inputTokens;
+  @JsonKey(name: 'output_tokens')
+  final int outputTokens;
+  @JsonKey(name: 'request_count')
+  final int requestCount;
+
+  const TimeSeriesPoint({
+    required this.bucket,
+    required this.inputTokens,
+    required this.outputTokens,
+    this.requestCount = 0,
+  });
+
+  factory TimeSeriesPoint.fromJson(Map<String, dynamic> json) =>
+      _$TimeSeriesPointFromJson(json);
+
+  Map<String, dynamic> toJson() => _$TimeSeriesPointToJson(this);
+
+  int get totalTokens => inputTokens + outputTokens;
+}

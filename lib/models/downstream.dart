@@ -15,6 +15,7 @@ class Downstream {
   final List<String> apiFormats;
   @JsonKey(name: 'output_model_ids')
   final List<String> outputModelIds;
+
   /// Per-API-format base URL overrides (Snake-case wire key:
   /// `format_urls`). Maps API format ids (`openai`, `anthropic`, etc.)
   /// to a base URL to use INSTEAD OF [baseUrl] for that format only.
@@ -67,14 +68,14 @@ class Downstream {
     final formatUrls = formatUrlsRaw == null
         ? const <String, String>{}
         : Map<String, String>.fromEntries(
-            formatUrlsRaw.entries.where(
-              (e) =>
-                  e.key is String &&
-                  e.value is String &&
-                  (e.value as String).isNotEmpty,
-            ).map(
-              (e) => MapEntry(e.key as String, e.value as String),
-            ),
+            formatUrlsRaw.entries
+                .where(
+                  (e) =>
+                      e.key is String &&
+                      e.value is String &&
+                      (e.value as String).isNotEmpty,
+                )
+                .map((e) => MapEntry(e.key as String, e.value as String)),
           );
     final createdAtRaw = json['created_at'];
     final createdAt = createdAtRaw is String

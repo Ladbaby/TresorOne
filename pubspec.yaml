@@ -31,7 +31,6 @@ dependencies:
   launch_at_startup: ^0.5.1
   url_launcher: ^6.3.0
   flutter_markdown: ^0.7.4+1
-
 dev_dependencies:
   flutter_test:
     sdk: flutter

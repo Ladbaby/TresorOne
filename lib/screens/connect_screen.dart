@@ -11,6 +11,7 @@ import '../providers/connection_provider.dart';
 import '../providers/local_mode_provider.dart';
 import '../providers/remote_connection_history_provider.dart';
 import '../utils/haptic_feedback.dart';
+import '../utils/default_tab.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/custom_window_title_bar.dart';
 import '../widgets/local_mode_progress_dialog.dart';
@@ -322,7 +323,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
                               ref
                                   .read(connectionNotifierProvider)
                                   .isConnected) {
-                            context.go('/downstreams');
+                            context.go(await resolveDefaultTabPath());
                           } else if (localState.error != null) {
                             _errorMessage = localState.error;
                           }
@@ -559,7 +560,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
 
       // Only navigate if connection actually succeeded
       if (mounted && ref.read(connectionNotifierProvider).isConnected) {
-        context.go('/downstreams');
+        context.go(await resolveDefaultTabPath());
       } else {
         _errorMessage = 'Connection failed. Please check your credentials.';
       }
@@ -620,7 +621,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
 
       // Only navigate if connection actually succeeded
       if (mounted && ref.read(connectionNotifierProvider).isConnected) {
-        context.go('/downstreams');
+        context.go(await resolveDefaultTabPath());
       } else {
         _errorMessage = 'Connection failed. Please check your credentials.';
       }

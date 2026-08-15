@@ -15,6 +15,7 @@ import 'providers/silent_launch_provider.dart';
 import 'providers/local_mode_provider.dart';
 import 'providers/remote_connection_history_provider.dart';
 import 'providers/theme_settings_provider.dart';
+import 'utils/default_tab.dart';
 import 'widgets/system_tray_widget.dart';
 
 void main() async {
@@ -219,16 +220,17 @@ class AppInitializer extends ConsumerWidget {
       // loadPersisted completed, landing on /connect.
       final conn = ref.read(connectionNotifierProvider);
       final localState = ref.read(localModeNotifierProvider);
+      final landingPath = await resolveDefaultTabPath();
 
       if (conn.isConnected) {
-        // Remote connection restored — go to dashboard
-        appRouter.go('/downstreams');
+        // Remote connection restored — go to the user's default tab
+        appRouter.go(landingPath);
         return;
       }
 
       // Local mode: if binary exists and daemon is running, navigate
       if (localState.isRunning) {
-        appRouter.go('/downstreams');
+        appRouter.go(landingPath);
         return;
       }
 
@@ -236,7 +238,7 @@ class AppInitializer extends ConsumerWidget {
       if (localState.hasBinary && conn.config.isLocalMode) {
         await ref.read(localModeNotifierProvider.notifier).start();
         if (context.mounted) {
-          appRouter.go('/downstreams');
+          appRouter.go(landingPath);
         }
       }
     });

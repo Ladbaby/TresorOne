@@ -20,6 +20,7 @@ import '../../providers/local_mode_provider.dart';
 import '../../providers/silent_launch_provider.dart';
 import '../../providers/theme_settings_provider.dart';
 import '../../utils/haptic_feedback.dart' show feedBack;
+import '../../utils/default_tab.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/error_snackbar.dart';
 import '../../widgets/help_icon.dart';
@@ -1071,12 +1072,12 @@ class DefaultTabControl extends StatefulWidget {
 }
 
 class _DefaultTabControlState extends State<DefaultTabControl> {
-  static const String _prefsKey = 'default_tab';
+  static const String _prefsKey = defaultTabKey;
   static const _tabs = [
+    'Dashboard',
     'Downstreams',
     'Aliases',
     'Rules',
-    'Plugins',
     'Logs',
     'Settings',
   ];
@@ -1091,7 +1092,7 @@ class _DefaultTabControlState extends State<DefaultTabControl> {
   Future<void> _loadTab() async {
     final prefs = await SharedPreferences.getInstance();
     if (mounted) {
-      setState(() => _currentTab = prefs.getString(_prefsKey) ?? 'Downstreams');
+      setState(() => _currentTab = prefs.getString(_prefsKey) ?? 'Dashboard');
     }
   }
 

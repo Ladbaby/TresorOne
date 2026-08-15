@@ -14,6 +14,7 @@ import '../../widgets/error_snackbar.dart';
 import '../../widgets/fetch_models_dialog.dart';
 import '../../widgets/help_icon.dart';
 import '../../widgets/model_icon.dart';
+
 /// Right pane of the master-detail Downstreams screen (and the only
 /// screen on phone widths when a provider is selected). Every field is
 /// inline-editable: toggling an API format chip, revealing/editing the
@@ -741,8 +742,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     String raw,
   ) async {
     final trimmed = raw.trim();
-    if (trimmed.isNotEmpty &&
-        Uri.tryParse(trimmed)?.hasScheme != true) {
+    if (trimmed.isNotEmpty && Uri.tryParse(trimmed)?.hasScheme != true) {
       _showSnack(
         'Must be a valid URL (include http:// or https://)',
         error: true,

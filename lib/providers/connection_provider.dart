@@ -21,6 +21,7 @@ import 'rule_provider.dart';
 import 'plugin_provider.dart';
 import 'config_provider.dart';
 import 'remote_connection_history_provider.dart';
+import 'stats_provider.dart';
 
 part 'connection_provider.g.dart';
 
@@ -213,6 +214,9 @@ class ConnectionNotifier extends _$ConnectionNotifier {
       } catch (_) {}
       try {
         ref.read(pluginsProvider.notifier).refresh();
+      } catch (_) {}
+      try {
+        ref.read(statsProvider.notifier).refresh();
       } catch (_) {}
       try {
         ref.read(runtimeConfigNotifierProvider.notifier).refresh();
