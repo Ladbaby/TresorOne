@@ -731,9 +731,8 @@ class _StatsTable extends StatelessWidget {
                         ),
                         _Cell(
                           grandTotal > 0
-                              ? (r.totalTokens / grandTotal * 100)
-                                    .toStringAsFixed(1)
-                              : '0.0',
+                              ? '${(r.totalTokens / grandTotal * 100).toStringAsFixed(1)}%'
+                              : '0.0%',
                           align: TextAlign.right,
                         ),
                       ],
