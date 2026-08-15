@@ -1,0 +1,799 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/theme.dart';
+import '../../models/usage_stats.dart';
+import '../../providers/stats_provider.dart';
+import '../../utils/number_format.dart';
+import '../../widgets/empty_state.dart';
+import '../../widgets/model_icon.dart';
+
+/// Dashboard tab — aggregated token-usage statistics from the daemon's
+/// `GET /api/stats` endpoint.
+///
+/// Renders a time-range filter, summary cards (total tokens, cache hit rate,
+/// requests, top provider, top model), a "Token Usage Over Time" bar chart,
+/// and a "Top Models by Tokens / Cache Hit Rate" table.
+class StatsScreen extends ConsumerStatefulWidget {
+  const StatsScreen({super.key});
+
+  @override
+  ConsumerState<StatsScreen> createState() => _StatsScreenState();
+}
+
+class _StatsScreenState extends ConsumerState<StatsScreen> {
+  /// Custom-range picker state (only used when the "custom" chip is active).
+  late DateTime _customFrom;
+  late DateTime _customTo;
+
+  @override
+  void initState() {
+    super.initState();
+    final now = DateTime.now();
+    _customTo = DateTime(now.year, now.month, now.day);
+    _customFrom = DateTime(now.year, now.month, now.day - 7);
+    // Load on first entry; keepAlive means later tab switches keep the data.
+    Future.microtask(() {
+      ref.read(statsProvider.notifier).refresh();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final statsAsync = ref.watch(statsProvider);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Dashboard'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            tooltip: 'Refresh',
+            onPressed: () => ref.read(statsProvider.notifier).refresh(),
+          ),
+        ],
+      ),
+      body: statsAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => EmptyState(
+          title: 'Error loading stats',
+          message: '$e',
+          icon: Icons.error_outline,
+        ),
+        data: (stats) => _buildContent(context, stats),
+      ),
+    );
+  }
+
+  Widget _buildContent(BuildContext context, UsageStats stats) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 80),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _RangeFilterBar(
+            activeRange: ref.read(statsProvider.notifier).range,
+            customFrom: _customFrom,
+            customTo: _customTo,
+            onPreset: (preset) =>
+                ref.read(statsProvider.notifier).refresh(preset: preset),
+            onCustomChanged: (from, to) {
+              setState(() {
+                _customFrom = from;
+                _customTo = to;
+              });
+            },
+            onApplyCustom: () => ref
+                .read(statsProvider.notifier)
+                .refresh(from: _customFrom, to: _customTo),
+          ),
+          const SizedBox(height: 16),
+          _SummaryCards(stats: stats),
+          const SizedBox(height: 24),
+          Text(
+            'Token Usage Over Time',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 12),
+          _OverTimeChart(series: stats.series, bucketSize: stats.bucketSize),
+          const SizedBox(height: 24),
+          Text(
+            'Top Models by Tokens / Cache Hit Rate',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 12),
+          _StatsTable(
+            rows: [
+              for (final m in stats.models)
+                _StatsTableRowData(
+                  iconId: m.model,
+                  name: m.model,
+                  requests: m.requestCount,
+                  inputTokens: m.inputTokens,
+                  outputTokens: m.outputTokens,
+                  totalTokens: m.totalTokens,
+                  cacheHitRate: m.cacheHitRate,
+                ),
+            ],
+            grandTotal: stats.grandTotalTokens,
+            emptyMessage: 'No model data in this range.',
+          ),
+          const SizedBox(height: 24),
+          Text(
+            'Top Providers by Tokens',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 12),
+          _StatsTable(
+            headerLabel: 'Provider',
+            rows: [
+              for (final p in stats.providers)
+                _StatsTableRowData(
+                  iconId: p.name,
+                  name: p.name,
+                  requests: p.requestCount,
+                  inputTokens: p.inputTokens,
+                  outputTokens: p.outputTokens,
+                  totalTokens: p.totalTokens,
+                  cacheHitRate: p.cacheHitRate,
+                ),
+            ],
+            grandTotal: stats.providers.fold(0, (s, p) => s + p.totalTokens),
+            emptyMessage: 'No provider data in this range.',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Range filter bar
+// ---------------------------------------------------------------------------
+
+class _RangeFilterBar extends StatefulWidget {
+  final String activeRange;
+  final DateTime customFrom;
+  final DateTime customTo;
+  final void Function(String preset) onPreset;
+  final void Function(DateTime from, DateTime to) onCustomChanged;
+  final VoidCallback onApplyCustom;
+
+  const _RangeFilterBar({
+    required this.activeRange,
+    required this.customFrom,
+    required this.customTo,
+    required this.onPreset,
+    required this.onCustomChanged,
+    required this.onApplyCustom,
+  });
+
+  @override
+  State<_RangeFilterBar> createState() => _RangeFilterBarState();
+}
+
+class _RangeFilterBarState extends State<_RangeFilterBar> {
+  static const _presets = <(String, String)>[
+    ('last_7_days', 'Last 7 Days'),
+    ('last_14_days', 'Last 14 Days'),
+    ('last_4_weeks', 'Last 4 Weeks'),
+    ('this_month', 'This Month'),
+    ('last_month', 'Last Month'),
+    ('this_year', 'This Year'),
+    ('today', 'Today'),
+    ('yesterday', 'Yesterday'),
+    ('last_year', 'Last Year'),
+  ];
+
+  Future<void> _pickDate(bool isFrom) async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: isFrom ? widget.customFrom : widget.customTo,
+      firstDate: DateTime(now.year - 5),
+      lastDate: DateTime(now.year + 1),
+    );
+    if (picked == null) return;
+    final from = isFrom ? picked : widget.customFrom;
+    final to = isFrom ? widget.customTo : picked;
+    widget.onCustomChanged(from, to);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        for (final (value, label) in _presets)
+          ChoiceChip(
+            label: Text(label),
+            selected: widget.activeRange == value,
+            onSelected: (_) => widget.onPreset(value),
+          ),
+        // Custom range controls
+        ChoiceChip(
+          label: const Text('Custom'),
+          selected: widget.activeRange == 'custom',
+          onSelected: (selected) {
+            if (selected) widget.onApplyCustom();
+          },
+        ),
+        _DateButton(
+          label: _fmtDate(widget.customFrom),
+          onTap: () => _pickDate(true),
+        ),
+        Text('—', style: theme.textTheme.bodyMedium),
+        _DateButton(
+          label: _fmtDate(widget.customTo),
+          onTap: () => _pickDate(false),
+        ),
+        FilledButton.tonal(
+          onPressed: widget.onApplyCustom,
+          child: const Text('Apply'),
+        ),
+      ],
+    );
+  }
+}
+
+class _DateButton extends StatelessWidget {
+  final String label;
+  final VoidCallback onTap;
+
+  const _DateButton({required this.label, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SizedBox(
+      width: 132,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            border: Border.all(color: theme.colorScheme.outlineVariant),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.calendar_today_outlined,
+                size: 16,
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String _fmtDate(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-'
+    '${d.month.toString().padLeft(2, '0')}-'
+    '${d.day.toString().padLeft(2, '0')}';
+
+// ---------------------------------------------------------------------------
+// Summary cards
+// ---------------------------------------------------------------------------
+
+class _SummaryCards extends StatelessWidget {
+  final UsageStats stats;
+
+  const _SummaryCards({required this.stats});
+
+  @override
+  Widget build(BuildContext context) {
+    final total = stats.total;
+    final topProvider = stats.providers.isNotEmpty
+        ? stats.providers.first
+        : null;
+    final topModel = stats.models.isNotEmpty ? stats.models.first : null;
+    final showCache = stats.capturePayloads;
+
+    final cards = <_StatCardData>[
+      _StatCardData(
+        title: 'TOTAL TOKENS',
+        value: formatCompactTokenCount(total.totalTokens),
+        subtitle:
+            'in: ${formatCompactTokenCount(total.inputTokens)} · '
+            'out: ${formatCompactTokenCount(total.outputTokens)}',
+      ),
+      _StatCardData(
+        title: 'CACHE HIT RATE',
+        value: showCache ? formatPercent(total.cacheHitRate) : 'N/A',
+        subtitle: showCache
+            ? (total.cacheHitRate != null
+                  ? 'Cache is helping'
+                  : 'No cache data')
+            : 'Payload capture off',
+      ),
+      _StatCardData(
+        title: 'REQUESTS',
+        value: total.requests.toString(),
+        subtitle: null,
+      ),
+      if (topProvider != null)
+        _StatCardData(
+          title: 'TOP PROVIDER',
+          name: topProvider.name,
+          iconId: topProvider.name,
+          subtitle:
+              '${formatCompactTokenCount(topProvider.totalTokens)} tokens · '
+              '${topProvider.requestCount} reqs',
+        ),
+      if (topModel != null)
+        _StatCardData(
+          title: 'TOP MODEL',
+          name: topModel.model,
+          iconId: topModel.model,
+          subtitle:
+              '${formatCompactTokenCount(topModel.totalTokens)} tokens · '
+              '${topModel.requestCount} reqs',
+        ),
+    ];
+
+    // Responsive grid: uniform card size, columns adapt to available width
+    // (same approach as the Downstreams model-chip grid).
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const minCardWidth = 260.0;
+        const spacing = 12.0;
+        final available = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : minCardWidth;
+        final columns = (available / (minCardWidth + spacing)).floor().clamp(
+          1,
+          5,
+        );
+        final cardWidth = (available - spacing * (columns - 1)) / columns;
+
+        final rows = <List<_StatCardData>>[];
+        var current = <_StatCardData>[];
+        for (final c in cards) {
+          current.add(c);
+          if (current.length == columns) {
+            rows.add(List.unmodifiable(current));
+            current = <_StatCardData>[];
+          }
+        }
+        if (current.isNotEmpty) rows.add(List.unmodifiable(current));
+
+        final children = <Widget>[];
+        for (var i = 0; i < rows.length; i++) {
+          if (i > 0) children.add(SizedBox(height: spacing));
+          final row = rows[i];
+          final rowChildren = <Widget>[];
+          for (var j = 0; j < row.length; j++) {
+            if (j > 0) rowChildren.add(SizedBox(width: spacing));
+            rowChildren.add(
+              SizedBox(
+                width: cardWidth,
+                child: _StatCard(data: row[j]),
+              ),
+            );
+          }
+          if (row.length < columns) rowChildren.add(const Spacer());
+          children.add(Row(children: rowChildren));
+        }
+
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        );
+      },
+    );
+  }
+}
+
+class _StatCardData {
+  final String title;
+  final String? value;
+  final String? name;
+  final String? iconId;
+  final String? subtitle;
+
+  const _StatCardData({
+    required this.title,
+    this.value,
+    this.name,
+    this.iconId,
+    this.subtitle,
+  });
+}
+
+class _StatCard extends StatelessWidget {
+  final _StatCardData data;
+
+  const _StatCard({required this.data});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final d = data;
+
+    Widget value;
+    if (d.name != null) {
+      value = Row(
+        children: [
+          ModelIcon(modelId: d.iconId ?? d.name!, size: 20),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              d.name!,
+              style: theme.textTheme.headlineSmall,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      );
+    } else {
+      value = Text(
+        d.value ?? '',
+        style: theme.textTheme.headlineSmall,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      );
+    }
+
+    return Container(
+      height: 128,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withValues(
+          alpha: 0.15,
+        ),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: theme.colorScheme.surfaceContainerHighest.withValues(
+            alpha: 0.3,
+          ),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            d.title,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+              letterSpacing: 0.5,
+            ),
+          ),
+          const SizedBox(height: 8),
+          value,
+          if (d.subtitle != null) ...[
+            const Spacer(),
+            Text(
+              d.subtitle!,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Over-time bar chart
+// ---------------------------------------------------------------------------
+
+class _OverTimeChart extends StatelessWidget {
+  final List<TimeSeriesPoint> series;
+  final String? bucketSize;
+
+  const _OverTimeChart({required this.series, required this.bucketSize});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    if (series.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surfaceContainerHighest.withValues(
+            alpha: 0.1,
+          ),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: const Center(child: Text('No usage data in this range.')),
+      );
+    }
+
+    final maxTokens = series.fold<double>(
+      0,
+      (m, p) => p.totalTokens.toDouble() > m ? p.totalTokens.toDouble() : m,
+    );
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final point in series)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 64,
+                    child: Text(
+                      formatBucketLabel(point.bucket, bucketSize),
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.6,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: Container(
+                        height: 16,
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.06,
+                        ),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: FractionallySizedBox(
+                            widthFactor: maxTokens == 0
+                                ? 0
+                                : point.totalTokens / maxTokens,
+                            child: Container(
+                              height: 16,
+                              alignment: Alignment.centerLeft,
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [
+                                    context.accent.withValues(alpha: 0.7),
+                                    context.accent,
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  SizedBox(
+                    width: 64,
+                    child: Text(
+                      formatCompactTokenCount(point.totalTokens),
+                      style: theme.textTheme.labelSmall,
+                      textAlign: TextAlign.right,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Stats tables (Top Models / Top Providers)
+// ---------------------------------------------------------------------------
+
+/// One data row for a stats table. Both the models and providers tables share
+/// the same columns; only the leading label differs ("Model" vs "Provider").
+class _StatsTableRowData {
+  final String iconId;
+  final String name;
+  final int requests;
+  final int inputTokens;
+  final int outputTokens;
+  final int totalTokens;
+  final double? cacheHitRate;
+
+  const _StatsTableRowData({
+    required this.iconId,
+    required this.name,
+    required this.requests,
+    required this.inputTokens,
+    required this.outputTokens,
+    required this.totalTokens,
+    this.cacheHitRate,
+  });
+}
+
+/// A full-width stats table. Spreads to the available width, and only scrolls
+/// horizontally on very narrow screens (below [minWidth]).
+class _StatsTable extends StatelessWidget {
+  final String headerLabel;
+  final List<_StatsTableRowData> rows;
+  final int grandTotal;
+  final String emptyMessage;
+
+  const _StatsTable({
+    this.headerLabel = 'Model',
+    required this.rows,
+    required this.grandTotal,
+    required this.emptyMessage,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final decoration = BoxDecoration(
+      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.1),
+      borderRadius: BorderRadius.circular(12),
+    );
+
+    if (rows.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.all(24),
+        decoration: decoration,
+        child: Center(child: Text(emptyMessage)),
+      );
+    }
+
+    return Container(
+      decoration: decoration,
+      // Measure the available width HERE, outside the scroll view. A
+      // LayoutBuilder nested inside a horizontal SingleChildScrollView is
+      // given an unbounded width and cannot know the viewport size, so the
+      // content would collapse to the minimum width while the frame fills the
+      // panel.
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          const minWidth = 640.0;
+          final width = constraints.maxWidth.isFinite
+              ? math.max(minWidth, constraints.maxWidth)
+              : minWidth;
+          return SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: SizedBox(
+              width: width,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _StatsTableRow(
+                    isHeader: true,
+                    cells: [
+                      _Cell(headerLabel, align: TextAlign.left),
+                      _Cell('Requests', align: TextAlign.right),
+                      _Cell('Input Tokens', align: TextAlign.right),
+                      _Cell('Output Tokens', align: TextAlign.right),
+                      _Cell('Total Tokens', align: TextAlign.right),
+                      _Cell('Cache Hit Rate', align: TextAlign.right),
+                      _Cell('Distribution', align: TextAlign.right),
+                    ],
+                  ),
+                  for (final r in rows)
+                    _StatsTableRow(
+                      cells: [
+                        _Cell(
+                          '',
+                          align: TextAlign.left,
+                          widget: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              ModelIcon(modelId: r.iconId, size: 16),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  r.name,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        _Cell(r.requests.toString(), align: TextAlign.right),
+                        _Cell(
+                          formatCompactTokenCount(r.inputTokens),
+                          align: TextAlign.right,
+                        ),
+                        _Cell(
+                          formatCompactTokenCount(r.outputTokens),
+                          align: TextAlign.right,
+                        ),
+                        _Cell(
+                          formatCompactTokenCount(r.totalTokens),
+                          align: TextAlign.right,
+                        ),
+                        _Cell(
+                          formatPercent(r.cacheHitRate),
+                          align: TextAlign.right,
+                        ),
+                        _Cell(
+                          grandTotal > 0
+                              ? (r.totalTokens / grandTotal * 100)
+                                    .toStringAsFixed(1)
+                              : '0.0',
+                          align: TextAlign.right,
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _Cell {
+  final String text;
+  final TextAlign align;
+  final Widget? widget;
+
+  _Cell(this.text, {required this.align, this.widget});
+}
+
+class _StatsTableRow extends StatelessWidget {
+  final bool isHeader;
+  final List<_Cell> cells;
+
+  const _StatsTableRow({this.isHeader = false, required this.cells});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final style = isHeader
+        ? theme.textTheme.labelSmall?.copyWith(
+            color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.4,
+          )
+        : theme.textTheme.bodyMedium;
+
+    return Container(
+      color: isHeader
+          ? theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.2)
+          : null,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      child: Row(
+        children: [
+          for (var i = 0; i < cells.length; i++)
+            Expanded(
+              flex: i == 0 ? 6 : 2,
+              child:
+                  cells[i].widget ??
+                  Text(
+                    cells[i].text,
+                    style: style,
+                    textAlign: cells[i].align,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+            ),
+        ],
+      ),
+    );
+  }
+}

@@ -16,6 +16,7 @@ import '../widgets/remote_connect_dialog.dart';
 
 /// Navigation tab for the dashboard shell.
 enum DashboardTab {
+  dashboard('Dashboard', Icons.dashboard_outlined),
   downstreams('Downstreams', Icons.swap_horiz_outlined),
   aliases('Aliases', Icons.label_outline),
   rules('Rules', Icons.tune_outlined),
@@ -31,6 +32,7 @@ enum DashboardTab {
 
 /// Mobile primary tabs shown in bottom nav.
 const List<DashboardTab> _mobilePrimaryTabs = [
+  DashboardTab.dashboard,
   DashboardTab.downstreams,
   DashboardTab.aliases,
   DashboardTab.rules,

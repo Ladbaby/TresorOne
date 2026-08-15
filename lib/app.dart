@@ -14,6 +14,7 @@ import 'screens/about/about_screen.dart';
 import 'screens/aliases/alias_form.dart';
 import 'screens/aliases/alias_list.dart';
 import 'screens/connect_screen.dart';
+import 'screens/dashboard/stats_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/downstreams/downstream_form.dart';
 import 'screens/downstreams/downstream_list.dart';
@@ -120,7 +121,7 @@ final GoRouter appRouter = GoRouter(
       final connState = ref.read(connectionNotifierProvider);
       final localState = ref.read(localModeNotifierProvider);
       if (connState.isConnected || localState.isRunning) {
-        return '/downstreams';
+        return '/dashboard';
       }
       return null;
     }
@@ -159,6 +160,15 @@ final GoRouter appRouter = GoRouter(
         return DashboardScreen(navigationShell: navigationShell);
       },
       branches: [
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/dashboard',
+              pageBuilder: (context, state) =>
+                  _fadeTabPage(context, state, const StatsScreen()),
+            ),
+          ],
+        ),
         StatefulShellBranch(
           routes: [
             GoRoute(
