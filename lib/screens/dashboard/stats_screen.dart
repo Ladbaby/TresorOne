@@ -143,6 +143,29 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
             grandTotal: stats.providers.fold(0, (s, p) => s + p.totalTokens),
             emptyMessage: 'No provider data in this range.',
           ),
+          const SizedBox(height: 24),
+          Text(
+            'Top IPs by Tokens',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 12),
+          _StatsTable(
+            headerLabel: 'IP',
+            rows: [
+              for (final ip in stats.ips)
+                _StatsTableRowData(
+                  iconId: null,
+                  name: ip.clientIp,
+                  requests: ip.requestCount,
+                  inputTokens: ip.inputTokens,
+                  outputTokens: ip.outputTokens,
+                  totalTokens: ip.totalTokens,
+                  cacheHitRate: ip.cacheHitRate,
+                ),
+            ],
+            grandTotal: stats.ips.fold(0, (s, ip) => s + ip.totalTokens),
+            emptyMessage: 'No IP data in this range.',
+          ),
         ],
       ),
     );
@@ -306,6 +329,7 @@ class _SummaryCards extends StatelessWidget {
         ? stats.providers.first
         : null;
     final topModel = stats.models.isNotEmpty ? stats.models.first : null;
+    final topIp = stats.ips.isNotEmpty ? stats.ips.first : null;
     final showCache = stats.capturePayloads;
 
     final cards = <_StatCardData>[
@@ -347,6 +371,15 @@ class _SummaryCards extends StatelessWidget {
           subtitle:
               '${formatCompactTokenCount(topModel.totalTokens)} tokens · '
               '${topModel.requestCount} reqs',
+        ),
+      if (topIp != null)
+        _StatCardData(
+          title: 'TOP IP',
+          name: topIp.clientIp,
+          iconId: null,
+          subtitle:
+              '${formatCompactTokenCount(topIp.totalTokens)} tokens · '
+              '${topIp.requestCount} reqs',
         ),
     ];
 
@@ -434,8 +467,10 @@ class _StatCard extends StatelessWidget {
     if (d.name != null) {
       value = Row(
         children: [
-          ModelIcon(modelId: d.iconId ?? d.name!, size: 20),
-          const SizedBox(width: 8),
+          if (d.iconId != null) ...[
+            ModelIcon(modelId: d.iconId!, size: 20),
+            const SizedBox(width: 8),
+          ],
           Flexible(
             child: Text(
               d.name!,
@@ -610,7 +645,7 @@ class _OverTimeChart extends StatelessWidget {
 /// One data row for a stats table. Both the models and providers tables share
 /// the same columns; only the leading label differs ("Model" vs "Provider").
 class _StatsTableRowData {
-  final String iconId;
+  final String? iconId;
   final String name;
   final int requests;
   final int inputTokens;
@@ -619,7 +654,7 @@ class _StatsTableRowData {
   final double? cacheHitRate;
 
   const _StatsTableRowData({
-    required this.iconId,
+    this.iconId,
     required this.name,
     required this.requests,
     required this.inputTokens,
@@ -701,8 +736,10 @@ class _StatsTable extends StatelessWidget {
                           widget: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              ModelIcon(modelId: r.iconId, size: 16),
-                              const SizedBox(width: 8),
+                              if (r.iconId != null) ...[
+                                ModelIcon(modelId: r.iconId!, size: 16),
+                                const SizedBox(width: 8),
+                              ],
                               Flexible(
                                 child: Text(
                                   r.name,
