@@ -210,6 +210,14 @@ class IpStatsRow {
   Map<String, dynamic> toJson() => _$IpStatsRowToJson(this);
 
   int get totalTokens => inputTokens + outputTokens;
+
+  /// Cache-hit rate as a fraction in [0.0, 1.0]. `null` when there is no
+  /// cache-relevant data (denominator is zero).
+  double? get cacheHitRate {
+    final denom = inputTokens + cacheReadTokens;
+    if (denom <= 0) return null;
+    return cacheReadTokens / denom;
+  }
 }
 
 /// One bucket in the "Token Usage Over Time" series. Ordered by bucket
