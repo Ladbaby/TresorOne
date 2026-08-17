@@ -351,7 +351,7 @@ class _SummaryCards extends StatelessWidget {
       ),
       _StatCardData(
         title: 'REQUESTS',
-        value: total.requests.toString(),
+        value: formatCompactTokenCount(total.requests),
         subtitle: null,
       ),
       if (topProvider != null)
@@ -474,7 +474,9 @@ class _StatCard extends StatelessWidget {
           Flexible(
             child: Text(
               d.name!,
-              style: theme.textTheme.headlineSmall,
+              style: theme.textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
@@ -484,7 +486,9 @@ class _StatCard extends StatelessWidget {
     } else {
       value = Text(
         d.value ?? '',
-        style: theme.textTheme.headlineSmall,
+        style: theme.textTheme.headlineSmall?.copyWith(
+          fontWeight: FontWeight.w600,
+        ),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       );
@@ -749,7 +753,10 @@ class _StatsTable extends StatelessWidget {
                             ],
                           ),
                         ),
-                        _Cell(r.requests.toString(), align: TextAlign.right),
+                        _Cell(
+                          formatCompactTokenCount(r.requests),
+                          align: TextAlign.right,
+                        ),
                         _Cell(
                           formatCompactTokenCount(r.inputTokens),
                           align: TextAlign.right,
