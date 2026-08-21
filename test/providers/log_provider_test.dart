@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tresor_one/core/http_client.dart';
+import 'package:tresor_one/models/log_entry.dart';
 import 'package:tresor_one/providers/api_client_provider.dart';
 import 'package:tresor_one/providers/connection_provider.dart';
 import 'package:tresor_one/providers/log_provider.dart';
@@ -193,6 +194,160 @@ void main() {
       await Future<void>.delayed(Duration.zero);
 
       expect(container.read(logNotifierProvider).isStreaming, isTrue);
+    });
+  });
+
+  group('LogNotifier connection switching', () {
+    late MockHttpClient mockClient;
+    late ProviderContainer container;
+
+    setUpAll(() {
+      registerFallbackValue(Uri.parse('http://127.0.0.1:11510/test'));
+      registerFallbackValue(<String, String>{});
+    });
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      mockClient = MockHttpClient();
+      // Stub get() to return an empty log list so getRecent() succeeds
+      // and exercises the full _autoStart path.
+      when(() => mockClient.get(
+        any(),
+        headers: any(named: 'headers'),
+      )).thenAnswer((_) async => http.Response('[]', 200));
+      final apiClient = ApiClient(
+        client: mockClient,
+        baseUrl: 'http://127.0.0.1:11511',
+      );
+      container = ProviderContainer(
+        overrides: [apiClientProvider.overrideWithValue(apiClient)],
+      );
+    });
+
+    tearDown(() async {
+      try {
+        await container.read(logNotifierProvider.notifier).stopStream();
+      } catch (_) {}
+      await Future<void>.delayed(Duration.zero);
+      container.dispose();
+      SharedPreferences.resetStatic();
+    });
+
+    /// Pump the event loop a few times so the build() microtask that fires
+    /// fetchRecent() + startStream() settles. The SSE connect will fail
+    /// against the mock client (no real server), which is fine.
+    Future<void> pump(int turns) async {
+      for (var i = 0; i < turns; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+    }
+
+    test(
+      'switching from one connected endpoint to another wipes the buffer',
+      () async {
+        final notifier = container.read(logNotifierProvider.notifier);
+
+        // Connect to A (port 11511).
+        await container
+            .read(connectionNotifierProvider.notifier)
+            .switchToLocal(port: 11511, adminPassword: 'pass-A');
+        // Read to trigger rebuild + schedule _autoStart.
+        container.read(logNotifierProvider);
+        await pump(5);
+
+        // Seed the buffer with an entry that "belongs to" A.
+        notifier.state = notifier.state.copyWith(
+          entries: [
+            LogEntry(
+              id: 1,
+              timestamp: DateTime(2025, 1, 1),
+              method: 'GET',
+              path: '/from-A',
+              model: 'gpt-4',
+              status: 200,
+              duration: 0,
+            ),
+          ],
+        );
+        expect(
+          container
+              .read(logNotifierProvider)
+              .entries
+              .any((e) => e.path == '/from-A'),
+          isTrue,
+        );
+
+        // Switch to B (port 11512 -> different baseUrl).
+        await container
+            .read(connectionNotifierProvider.notifier)
+            .switchToLocal(port: 11512, adminPassword: 'pass-B');
+        // Read to trigger rebuild (branch 1 wipes buffer) + schedule _autoStart.
+        container.read(logNotifierProvider);
+        await pump(10);
+
+        // A's entries must not survive the switch.
+        expect(
+          container
+              .read(logNotifierProvider)
+              .entries
+              .any((e) => e.path == '/from-A'),
+          isFalse,
+          reason: 'A entries must not survive an A -> B switch',
+        );
+      },
+    );
+
+    test(
+      'switching to a new endpoint clears a prior pause and auto-starts live',
+      () async {
+        final notifier = container.read(logNotifierProvider.notifier);
+
+        await container
+            .read(connectionNotifierProvider.notifier)
+            .switchToLocal(port: 11511, adminPassword: 'pass-A');
+        container.read(logNotifierProvider);
+        await pump(5);
+
+        // User pauses the feed.
+        await notifier.pauseStream();
+        expect(container.read(logNotifierProvider).isStreaming, isFalse);
+
+        // Switch to B (different port -> different baseUrl).
+        await container
+            .read(connectionNotifierProvider.notifier)
+            .switchToLocal(port: 11512, adminPassword: 'pass-B');
+        // Read to trigger rebuild (branch 1 clears _userPaused) + schedule _autoStart.
+        container.read(logNotifierProvider);
+        await pump(10);
+
+        expect(
+          container.read(logNotifierProvider).isStreaming,
+          isTrue,
+          reason: 'a new connection should start live even after a pause',
+        );
+      },
+    );
+
+    test('rapid successive switches do not leave a broken stream', () async {
+      await container
+          .read(connectionNotifierProvider.notifier)
+          .switchToLocal(port: 11511, adminPassword: 'pass-A');
+      await container
+          .read(connectionNotifierProvider.notifier)
+          .switchToLocal(port: 11512, adminPassword: 'pass-B');
+      await container
+          .read(connectionNotifierProvider.notifier)
+          .switchToLocal(port: 11513, adminPassword: 'pass-C');
+      // Read to trigger final rebuild.
+      container.read(logNotifierProvider);
+      await pump(20);
+
+      // Exactly one live stream (the latest), buffer empty.
+      expect(container.read(logNotifierProvider).isStreaming, isTrue);
+      expect(container.read(logNotifierProvider).entries, isEmpty);
+
+      await container.read(logNotifierProvider.notifier).stopStream();
+      expect(container.read(logNotifierProvider).isStreaming, isFalse);
     });
   });
 }

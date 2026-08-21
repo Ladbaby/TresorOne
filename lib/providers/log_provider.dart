@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../core/constants.dart';
+import '../core/http_client.dart';
 import '../core/sse_client.dart';
 import '../models/log_entry.dart';
 import '../services/log_service.dart';
@@ -51,51 +52,91 @@ class LogNotifier extends _$LogNotifier {
   // True when the user has explicitly paused the feed via the
   // Pause/Resume button. Gates build()'s auto-start microtask so a
   // reconnect (or reactive rebuild) does not silently restart the
-  // stream while the user wants it stopped. Reset only by resumeStream().
+  // stream while the user wants it stopped. Cleared on a NEW endpoint
+  // (see build()) and by resumeStream().
   bool _userPaused = false;
-  bool _disposed = false;
+  // Base URL of the endpoint the current buffer/stream was last
+  // populated for. Used to detect "the user switched endpoints" so we
+  // can wipe the stale buffer and clear the pause flag. Set in build()
+  // (whenever connected) and used by the _beginStream identity guard to
+  // drop stale streams during a rapid A→B→C switch. NOT touched on a raw
+  // disconnect, so a reactive rebuild that lands on a disconnected/default
+  // state never mis-fires.
+  String? _streamBaseUrl;
 
   @override
   LogState build() {
     final connection = ref.watch(connectionNotifierProvider);
-    // If disconnected and the SSE stream is still active, shut it down.
-    // This reacts to disconnect from any source (health check, 401, manual).
-    // Uses instance field instead of state to avoid uninitialized state error.
+    final baseUrl = connection.config.baseUrl;
+
+    // (1) NEW ENDPOINT: connected, and we have served a different endpoint
+    // before. The user switched daemons, so:
+    //   - tear down any leftover SSE client (it is still talking to the old
+    //     endpoint and would keep appending stale entries),
+    //   - wipe the buffered entries (they belong to the previous daemon),
+    //   - clear _userPaused (a fresh connection always starts live).
+    // We inline the teardown rather than calling stopStream() (which
+    // preserves the buffer via copyWith, defeating the wipe) and do NOT
+    // mark any "disposed" flag, so the auto-start backfill below still
+    // runs and replaces the buffer with the new endpoint's logs.
+    if (connection.isConnected &&
+        _streamBaseUrl != null &&
+        _streamBaseUrl != baseUrl) {
+      final prevAutoScroll = stateOrNull?.autoScroll ?? true;
+      _sseClient?.disconnect();
+      _sseClient = null;
+      _subscription?.cancel();
+      _subscription = null;
+      _isStreaming = false;
+      _userPaused = false;
+      // Adopt the new endpoint as the one we now serve, so the startStream()
+      // identity guard below lets the fresh stream through and a subsequent
+      // build() pass doesn't re-trigger this branch.
+      _streamBaseUrl = baseUrl;
+      state = LogState(isStreaming: false, autoScroll: prevAutoScroll);
+    }
+
+    // (2) SAME ENDPOINT, BUT DISCONNECTED: tear down the stream but preserve
+    // the buffer so the user can still inspect what was buffered before the
+    // drop. Inlined here (not via dispose) so no teardown flag is set.
     if (!connection.isConnected && _isStreaming) {
-      dispose();
+      _sseClient?.disconnect();
+      _sseClient = null;
+      _subscription?.cancel();
+      _subscription = null;
       _isStreaming = false;
     }
-    // If the connection is up and we are not yet streaming, the Logs tab
-    // was mounted (or remounted after reconnect) and the user expects
-    // live entries to populate on their own. Kick off the stream and a
-    // fresh backfill so the tab "refreshes itself" without manual action.
-    // The guard uses _isStreaming (which is only cleared via stopStream /
-    // the disconnect branch above) so we don't restart on every reactive
-    // build pass — only the first time streaming is needed. The
-    // _userPaused flag blocks the auto-start when the user has explicitly
-    // paused the feed via the Pause/Resume button, so reconnects don't
-    // silently resume streaming.
-    if (connection.isConnected && !_isStreaming && !_userPaused) {
-      // Defer to a microtask so we don't mutate state during build().
-      // ref.read is safe inside a Notifier, but the actual fetch/stream
-      // startup uses async APIs that should not run synchronously here.
-      Future.microtask(() async {
-        await fetchRecent(limit: 1000);
-        await startStream();
-      });
-    }
-    // Preserve the existing buffer when the provider rebuilds. The
-    // build() method runs reactively on every connection state change
-    // (health check, reconnect toggle, etc.), and a previous version
-    // returned a fresh `LogState(isStreaming: _isStreaming)` here which
-    // silently wiped the buffered entries to []. That made it look like
-    // the log was "not refreshing" — the stream was emitting entries
-    // correctly, but each build pass threw them away.
+
+    // (3) AUTO-START: connected, not streaming, not user-paused. Kick off a
+    // fresh backfill + stream. Fires on first connect, after a same-endpoint
+    // reconnect, and (because branch 1 cleared the flags) after switching
+    // endpoints.
     //
-    // Use [stateOrNull] so the first build (where [state] would throw
-    // "Tried to read the state of an uninitialized provider") gets a
-    // fresh `LogState` instead. On subsequent rebuilds the existing
-    // state is preserved, which keeps the buffered entries intact.
+    // Capture the ApiClient HERE — inside build(), where ref is valid — and
+    // hand it to the deferred work. The deferred _autoStart must NOT call
+    // ref.read: build() may schedule the microtask, then a further dependency
+    // change marks this element outdated, and a ref.read inside the microtask
+    // throws "Cannot use ref functions after the dependency of a provider
+    // changed but before the provider rebuilt". Reading ref inside build() and
+    // passing the value along is safe.
+    if (connection.isConnected && !_isStreaming && !_userPaused) {
+      final client = ref.read(apiClientProvider);
+      // Defer to a microtask so we don't mutate state during build().
+      Future.microtask(() => _autoStart(client, baseUrl));
+    }
+
+    // Record the endpoint we are currently serving. Set here (in build())
+    // rather than in _beginStream so that an endpoint switch is detected
+    // even if the user pauses before the first stream fully starts.
+    if (connection.isConnected) {
+      _streamBaseUrl = baseUrl;
+    }
+
+    // Preserve the existing buffer when the provider rebuilds. The build()
+    // method runs reactively on every connection state change (health
+    // check, reconnect toggle, endpoint switch, etc.). Use [stateOrNull] so
+    // the first build (where [state] would throw "Tried to read the state
+    // of an uninitialized provider") gets a fresh LogState instead.
     final current = stateOrNull;
     if (current == null) {
       return LogState(isStreaming: _isStreaming);
@@ -103,50 +144,77 @@ class LogNotifier extends _$LogNotifier {
     return current.copyWith(isStreaming: _isStreaming);
   }
 
-  /// Fetch recent logs.
-  Future<void> fetchRecent({int limit = 100}) async {
-    // Guard against writing to state after teardown. If a microtask from
-    // a prior build() call is still pending when the notifier is being
-    // torn down (e.g. disconnect fires between schedule and run), we
-    // must not overwrite state with stale entries.
-    if (_disposed) return;
+  /// Deferred auto-start: backfill the recent logs then start the SSE stream,
+  /// using an [ApiClient] captured in build(). Performs no ref reads (see
+  /// build() for why). Bails if the endpoint we are serving has since changed
+  /// or the user has paused/disconnected.
+  Future<void> _autoStart(ApiClient client, String baseUrl) async {
+    // Backfill the recent logs first so the buffer is populated immediately.
+    final service = LogService(client);
+    try {
+      final entries = await service.getRecent(limit: 1000);
+      // Re-check after the await: the user may have switched endpoints (or
+      // disconnected) while the request was in flight. Don't write the old
+      // endpoint's results into the new session.
+      if (_streamBaseUrl != null && _streamBaseUrl != baseUrl) return;
+      state = state.copyWith(entries: entries);
+    } catch (_) {
+      if (_streamBaseUrl != null && _streamBaseUrl != baseUrl) return;
+      state = state.copyWith(entries: []);
+    }
+    if (_userPaused) return;
+    await _beginStream(client, baseUrl);
+  }
 
+  /// Fetch recent logs against the current connection (public; safe to call
+  /// from user-initiated actions such as a manual refresh button).
+  Future<void> fetchRecent({int limit = 100}) async {
     final connection = ref.read(connectionNotifierProvider);
     if (!connection.isConnected) return;
+    final baseUrl = connection.config.baseUrl;
 
     final client = ref.read(apiClientProvider);
     final service = LogService(client);
-
     try {
       final entries = await service.getRecent(limit: limit);
-      // Re-check after the await — the notifier may have been torn down
-      // while the request was in flight.
-      if (_disposed) return;
-      // Only update entries, preserve streaming state
+      // Re-check after the await: the user may have switched endpoints (or
+      // disconnected) while the request was in flight. Don't write the old
+      // endpoint's results into the new session.
+      final now = ref.read(connectionNotifierProvider);
+      if (!now.isConnected || now.config.baseUrl != baseUrl) return;
       state = state.copyWith(entries: entries);
-    } catch (e) {
-      if (_disposed) return;
-      // Only update entries on error, preserve streaming state
+    } catch (_) {
+      final now = ref.read(connectionNotifierProvider);
+      if (!now.isConnected || now.config.baseUrl != baseUrl) return;
       state = state.copyWith(entries: []);
     }
   }
 
-  /// Start SSE stream.
+  /// Start the SSE stream. Public entry point (user-initiated); reads the
+  /// current connection state and delegates to [_beginStream].
   Future<void> startStream() async {
     final connection = ref.read(connectionNotifierProvider);
     if (!connection.isConnected) return;
+    final client = ref.read(apiClientProvider);
+    await _beginStream(client, connection.config.baseUrl);
+  }
 
-    // Stop existing stream. stopStream() also clears _disposed (set by
-    // the disconnect branch in build()), so the stream listener below
-    // is allowed to write entries again.
+  /// Shared SSE startup used by both the public [startStream] and the
+  /// deferred [_autoStart]. [baseUrl] is the endpoint this stream should
+  /// serve. Bails if we are no longer serving [baseUrl] (rapid A→B→C switch)
+  /// or if the stream is already running.
+  Future<void> _beginStream(ApiClient client, String baseUrl) async {
+    // Bail if we are already serving a different endpoint (rapid A→B→C
+    // switch). A null _streamBaseUrl means first connect — not a mismatch.
+    if (_streamBaseUrl != null && _streamBaseUrl != baseUrl) return;
+
+    // Stop existing stream first.
     await stopStream();
 
-    final client = ref.read(apiClientProvider);
     final service = LogService(client);
     _sseClient = service.createStream();
 
     _subscription = _sseClient!.stream.listen((entry) {
-      if (_disposed) return;
       final entries = List<LogEntry>.from(state.entries);
       // Drop duplicates — the same entry can arrive via both the
       // REST backfill (most recent N) and the SSE stream on reconnect.
@@ -194,7 +262,6 @@ class LogNotifier extends _$LogNotifier {
     await _subscription?.cancel();
     _subscription = null;
     _isStreaming = false;
-    _disposed = false;
     state = state.copyWith(isStreaming: false);
   }
 
@@ -259,7 +326,6 @@ class LogNotifier extends _$LogNotifier {
   void dispose() {
     // Stop the SSE client first to halt the source of events,
     // then cancel the subscription to prevent late writes to disposed state.
-    _disposed = true;
     _sseClient?.disconnect();
     _sseClient = null;
     _subscription?.cancel();
