@@ -10,6 +10,7 @@ import '../providers/connection_provider.dart';
 import '../providers/local_mode_provider.dart';
 import '../providers/silent_launch_provider.dart';
 import '../providers/tray_ready_provider.dart';
+import '../providers/window_visible_provider.dart';
 
 /// Root-level widget that manages system tray and window lifecycle.
 ///
@@ -39,6 +40,19 @@ class _SystemTrayWidgetState extends ConsumerState<SystemTrayWidget>
     windowManager.addListener(this);
     trayManager.addListener(this);
     _initTray();
+    // One-time visibility sync: silent launch may hide the window before
+    // first frame, so seed the provider with the real current state.
+    Future.microtask(() async {
+      try {
+        final visible = await windowManager.isVisible();
+        if (mounted) {
+          ref.read(windowVisibleProvider.notifier).state = visible;
+        }
+      } catch (_) {
+        // Window not ready — leave the default (true); a later hide/show
+        // write from the tray or WindowStateController corrects it.
+      }
+    });
   }
 
   @override
@@ -99,6 +113,9 @@ class _SystemTrayWidgetState extends ConsumerState<SystemTrayWidget>
     // User clicked the X button — hide to tray instead of closing
     try {
       await windowManager.hide();
+      if (mounted) {
+        ref.read(windowVisibleProvider.notifier).state = false;
+      }
     } catch (e) {
       debugPrint('[SystemTray] hide on close failed: $e');
     }
@@ -115,9 +132,21 @@ class _SystemTrayWidgetState extends ConsumerState<SystemTrayWidget>
   }
 
   @override
+  void onWindowMinimize() {
+    // Window minimized to taskbar — treat as not visible so background
+    // work (SSE stream, health checks) pauses.
+    if (mounted) {
+      ref.read(windowVisibleProvider.notifier).state = false;
+    }
+  }
+
+  @override
   void onWindowRestore() {
     // Fires when the window is restored from minimized to maximized.
     _maybeAutoReconnect();
+    if (mounted) {
+      ref.read(windowVisibleProvider.notifier).state = true;
+    }
   }
 
   /// Trigger an auto-reconnect if the connection is down. Reads the

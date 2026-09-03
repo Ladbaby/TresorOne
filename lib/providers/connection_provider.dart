@@ -22,6 +22,7 @@ import 'plugin_provider.dart';
 import 'config_provider.dart';
 import 'remote_connection_history_provider.dart';
 import 'stats_provider.dart';
+import 'window_visible_provider.dart';
 
 part 'connection_provider.g.dart';
 
@@ -167,6 +168,17 @@ class ConnectionNotifier extends _$ConnectionNotifier {
 
   @override
   ConnectionState build() {
+    // Pause the periodic health check while the window is hidden or
+    // minimized, resume it (with an immediate recovery probe) when shown.
+    ref.listen<bool>(windowVisibleProvider, (prev, visible) {
+      if (!state.isConnected) return;
+      if (!visible) {
+        _stopHealthCheck();
+      } else {
+        _startHealthCheck();
+        _probeHealthOnce();
+      }
+    });
     return ConnectionState.disconnected(
       config: const ConnectionConfig(host: '127.0.0.1', port: 11510),
     );
@@ -591,6 +603,29 @@ class ConnectionNotifier extends _$ConnectionNotifier {
   void _stopHealthCheck() {
     _healthCheckTimer?.cancel();
     _healthCheckTimer = null;
+  }
+
+  /// One-shot health probe, used when the window becomes visible again.
+  ///
+  /// While the window was hidden the periodic timer was paused, so a dropped
+  /// connection stays marked `isConnected` and the focus-time auto-reconnect
+  /// (which only acts when `!isConnected`) can't recover it. This probe
+  /// validates immediately on show and, on failure, runs the normal
+  /// recovery path. Reuses the periodic timer's exact logic.
+  void _probeHealthOnce() {
+    Future.microtask(() async {
+      if (!state.isConnected || state.isReconnecting) return;
+      try {
+        final response = await http
+            .get(Uri.parse('${state.config.baseUrl}${Constants.apiHealth}'))
+            .timeout(Constants.apiTimeout);
+        if (response.statusCode != 200) {
+          await _handleHealthCheckFailure();
+        }
+      } catch (_) {
+        await _handleHealthCheckFailure();
+      }
+    });
   }
 
   /// Called when a health check fails. Attempts to re-authenticate before
