@@ -10,6 +10,7 @@ import '../models/log_entry.dart';
 import '../services/log_service.dart';
 import 'connection_provider.dart';
 import 'api_client_provider.dart';
+import 'window_visible_provider.dart';
 
 part 'log_provider.g.dart';
 
@@ -68,6 +69,22 @@ class LogNotifier extends _$LogNotifier {
   LogState build() {
     final connection = ref.watch(connectionNotifierProvider);
     final baseUrl = connection.config.baseUrl;
+    final visible = ref.watch(windowVisibleProvider);
+
+    // When the window is hidden/minimized, tear down a running SSE stream
+    // (keep the buffer). When it becomes visible again, the `visible` watch
+    // above triggers a rebuild and the auto-start guard below restarts the
+    // stream (backfilling any entries missed while hidden).
+    ref.listen<bool>(windowVisibleProvider, (prev, visible) {
+      if (!visible && _isStreaming) {
+        _sseClient?.disconnect();
+        _sseClient = null;
+        _subscription?.cancel();
+        _subscription = null;
+        _isStreaming = false;
+        state = state.copyWith(isStreaming: false);
+      }
+    });
 
     // (1) NEW ENDPOINT: connected, and we have served a different endpoint
     // before. The user switched daemons, so:
@@ -119,7 +136,7 @@ class LogNotifier extends _$LogNotifier {
     // throws "Cannot use ref functions after the dependency of a provider
     // changed but before the provider rebuilt". Reading ref inside build() and
     // passing the value along is safe.
-    if (connection.isConnected && !_isStreaming && !_userPaused) {
+    if (connection.isConnected && visible && !_isStreaming && !_userPaused) {
       final client = ref.read(apiClientProvider);
       // Defer to a microtask so we don't mutate state during build().
       Future.microtask(() => _autoStart(client, baseUrl));

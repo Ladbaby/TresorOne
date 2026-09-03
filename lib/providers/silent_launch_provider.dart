@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'tray_ready_provider.dart';
+import 'window_visible_provider.dart';
 
 /// Provider that tracks the user's silent-launch preference.
 ///
@@ -104,6 +105,7 @@ class WindowStateController {
         () => windowManager.setSkipTaskbar(true),
         'windowManager.setSkipTaskbar(true)',
       );
+      ref.read(windowVisibleProvider.notifier).state = false;
       return true;
     }
 
@@ -115,6 +117,7 @@ class WindowStateController {
       () => windowManager.setSkipTaskbar(false),
       'windowManager.setSkipTaskbar(false)',
     );
+    ref.read(windowVisibleProvider.notifier).state = true;
     return true;
   }
 
