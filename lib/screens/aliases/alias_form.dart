@@ -72,6 +72,32 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
           ? widget.prefilledInputModelId
           : null);
 
+  /// True when the form is bound to an existing group via its "Add"
+  /// button (new alias + prefilled input model id).
+  bool get _isAddToGroup =>
+      widget.existing == null &&
+      (widget.prefilledInputModelId?.isNotEmpty ?? false);
+
+  /// Output model IDs already present in the target group, in add-to-group
+  /// mode only. These are excluded from the selectable list so the user
+  /// can't re-add a model the group already routes to. Empty in every
+  /// other mode — the full downstream model list stays available.
+  Set<String> get _existingGroupOutputIds {
+    if (!_isAddToGroup) return const <String>{};
+    final groupInputId = widget.prefilledInputModelId!;
+    final groups = ref.watch(aliasesProvider).value ?? const <AliasGroup>[];
+    final used = <String>{};
+    for (final g in groups) {
+      if (g.inputModelId == groupInputId) {
+        for (final o in g.options) {
+          if (o.outputModelId.isNotEmpty) used.add(o.outputModelId);
+        }
+        break;
+      }
+    }
+    return used;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -519,7 +545,12 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
       selected = matches.isEmpty ? null : matches.first;
     }
 
-    final List<String> modelIds = selected?.outputModelIds ?? const [];
+    final Set<String> existing = _existingGroupOutputIds;
+    // In add-to-group mode, drop models the group already routes to so
+    // the user can't re-add an alias that already exists.
+    final List<String> modelIds = selected != null
+        ? selected.outputModelIds.where((id) => !existing.contains(id)).toList()
+        : const <String>[];
     final hasOptions = selected != null && modelIds.isNotEmpty;
 
     if (!hasOptions) {
@@ -732,6 +763,18 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
             ),
           ),
         ),
+        // In add-to-group mode, surface which models were hidden because
+        // the group already routes to them.
+        if (existing.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              'Already in group (hidden): ${existing.join(", ")}',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.45),
+              ),
+            ),
+          ),
         // Hidden FormField so the surrounding Form can still validate
         // this field on save. We only surface a value when the user
         // has actually picked something, so the FormField's hasError
