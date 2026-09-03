@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'core/theme.dart';
-import 'models/alias.dart';
 import 'models/downstream.dart';
 import 'models/rule.dart';
 import 'providers/connection_provider.dart';
@@ -232,27 +231,6 @@ final GoRouter appRouter = GoRouter(
                       ),
                     );
                   },
-                ),
-                GoRoute(
-                  path: ':id',
-                  pageBuilder: (context, state) => _slideSubRoutePage(
-                    context,
-                    state,
-                    AliasFormScreen(
-                      existing:
-                          state.extra as Alias? ??
-                          Alias(
-                            id: state.pathParameters['id']!,
-                            inputModelId: '',
-                            downstreamId: '',
-                            outputModelId: '',
-                            isActive: false,
-                            isRegex: false,
-                            groupOrder: 0,
-                            createdAt: DateTime.now(),
-                          ),
-                    ),
-                  ),
                 ),
               ],
             ),
