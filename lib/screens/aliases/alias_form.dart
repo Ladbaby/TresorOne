@@ -12,27 +12,23 @@ import '../../widgets/empty_state.dart';
 import '../../widgets/model_icon.dart';
 import '../../widgets/section_header.dart';
 
-/// Phase 3 — Alias Create/Edit screen.
+/// Phase 3 — Alias Create screen.
 ///
-/// Form for creating or editing an alias mapping from input model to downstream
-/// output model. Supports downstream selection and output model ID.
+/// Form for creating a new alias group, or adding an alias to an existing
+/// group. Supports downstream selection and output model ID.
 ///
-/// The form supports three modes:
-/// - New alias group: no `existing` and no `prefilledInputModelId` — user types
-///   a new input model id and picks a downstream + output model.
-/// - Edit alias: `existing` is provided — input model is read-only.
+/// The form supports two modes:
+/// - New alias group: no `prefilledInputModelId` — user types a new input
+///   model id and picks a downstream + output model.
 /// - Add to existing group: `prefilledInputModelId` is set — input model is
 ///   read-only and pre-filled with the group's id, so the new alias is added
 ///   to that group on save.
 class AliasFormScreen extends ConsumerStatefulWidget {
-  /// The alias to edit, or null for a new alias.
-  final Alias? existing;
-
   /// When non-null, the form starts in "add to existing group" mode:
   /// the input model field is pre-filled and read-only.
   final String? prefilledInputModelId;
 
-  const AliasFormScreen({super.key, this.existing, this.prefilledInputModelId});
+  const AliasFormScreen({super.key, this.prefilledInputModelId});
 
   @override
   ConsumerState<AliasFormScreen> createState() => _AliasFormScreenState();
@@ -50,33 +46,15 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
   /// daemon still stores one alias per `output_model_id`, so on save
   /// we create one alias per selected id). Empty set means the user
   /// hasn't picked anything yet.
-  ///
-  /// In edit mode the server-side alias has a single `output_model_id`
-  /// — we keep the multi-select set as a one-element view of it for
-  /// consistency, and on save we update the existing alias with the
-  /// first id (the user can switch to the multi-create flow by
-  /// switching to "Add to Group" mode in the alias list).
   final Set<String> _selectedOutputModelIds = <String>{};
 
-  /// True when the input model id is fixed (edit mode or add-to-group).
+  /// True when the input model id is fixed (add-to-group mode).
   bool get _inputModelIsLocked =>
-      widget.existing != null ||
-      (widget.prefilledInputModelId?.isNotEmpty ?? false);
-
-  /// The input model id this form will save. In edit mode it's the
-  /// existing alias's id; in add-to-group mode it's the prefilled id;
-  /// otherwise the user types it.
-  String? get _effectiveInputModelId =>
-      widget.existing?.inputModelId ??
-      (widget.prefilledInputModelId?.isNotEmpty ?? false
-          ? widget.prefilledInputModelId
-          : null);
+      widget.prefilledInputModelId?.isNotEmpty ?? false;
 
   /// True when the form is bound to an existing group via its "Add"
   /// button (new alias + prefilled input model id).
-  bool get _isAddToGroup =>
-      widget.existing == null &&
-      (widget.prefilledInputModelId?.isNotEmpty ?? false);
+  bool get _isAddToGroup => _inputModelIsLocked;
 
   /// Output model IDs already present in the target group, in add-to-group
   /// mode only. These are excluded from the selectable list so the user
@@ -103,15 +81,7 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
     super.initState();
     // Ensure downstreams are loaded for the dropdown
     Future.microtask(() => ref.read(downstreamsProvider.notifier).refresh());
-    if (widget.existing != null) {
-      final a = widget.existing!;
-      _inputModelController.text = a.inputModelId;
-      _selectedDownstreamId = a.downstreamId;
-      _selectedOutputModelIds
-        ..clear()
-        ..add(a.outputModelId);
-    } else if (widget.prefilledInputModelId != null &&
-        widget.prefilledInputModelId!.isNotEmpty) {
+    if (_inputModelIsLocked) {
       _inputModelController.text = widget.prefilledInputModelId!;
     }
   }
@@ -124,25 +94,11 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isNew = widget.existing == null;
-    final isAddToGroup =
-        isNew && (widget.prefilledInputModelId?.isNotEmpty ?? false);
+    final isAddToGroup = _isAddToGroup;
     final downstreamsAsync = ref.watch(downstreamsProvider);
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          isNew ? (isAddToGroup ? 'Add to Group' : 'New Alias') : 'Edit Alias',
-        ),
-        actions: [
-          if (!isNew && !_isLoading)
-            TextButton(
-              onPressed: _save,
-              style: TextButton.styleFrom(foregroundColor: context.accent),
-              child: const Text('Save'),
-            ),
-        ],
-      ),
+      appBar: AppBar(title: Text(isAddToGroup ? 'Add to Group' : 'New Alias')),
       body: downstreamsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => EmptyState(
@@ -151,7 +107,7 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
           icon: Icons.error_outline,
         ),
         data: (downstreams) {
-          if (downstreams.isEmpty && isNew) {
+          if (downstreams.isEmpty) {
             return const EmptyState(
               title: 'No downstreams configured',
               message: 'Create a downstream first before adding aliases.',
@@ -166,15 +122,12 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Input Model ID — read-only when the form is bound
-                  // to an existing alias (edit) or an existing group
-                  // (add-to-group via the group's Add button).
-                  if (_inputModelIsLocked) ...[
+                  // Input Model ID — read-only in add-to-group mode (pre-filled
+                  // from the group); free-form for a brand-new group.
+                  if (isAddToGroup) ...[
                     SectionHeader(
                       title: 'Input Model',
-                      subtitle: widget.existing != null
-                          ? 'Cannot be changed after creation'
-                          : 'Pre-filled from the group',
+                      subtitle: 'Pre-filled from the group',
                       tooltip:
                           "Model name used in client apps (e.g, Claude "
                           "Code, Codex, Gemini CLI). Tresor changes the "
@@ -290,19 +243,9 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                     downstreams: downstreams,
                   ),
 
-                  // Show downstream name when editing
-                  if (!isNew && widget.existing?.downstreamName != null) ...[
-                    const SizedBox(height: 24),
-                    _InfoTile(
-                      label: 'Downstream Name',
-                      value: widget.existing!.downstreamName!,
-                    ),
-                  ],
-
-                  // Action buttons. For create and add-to-group modes the
-                  // confirm button only appears once the user has picked
-                  // at least one model, so an empty selection can never be
-                  // saved. Edit mode keeps it always visible.
+                  // Action buttons. The confirm button only appears once the
+                  // user has picked at least one model, so an empty selection
+                  // can never be saved.
                   const SizedBox(height: 32),
                   Row(
                     children: [
@@ -312,7 +255,7 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                           child: const Text('Cancel'),
                         ),
                       ),
-                      if (!isNew || _selectedOutputModelIds.isNotEmpty) ...[
+                      if (_selectedOutputModelIds.isNotEmpty) ...[
                         const SizedBox(width: 12),
                         Expanded(
                           child: FilledButton(
@@ -329,11 +272,7 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                                       color: Colors.white,
                                     ),
                                   )
-                                : Text(
-                                    isNew
-                                        ? (isAddToGroup ? 'Add' : 'Create')
-                                        : 'Save',
-                                  ),
+                                : Text(isAddToGroup ? 'Add' : 'Create'),
                           ),
                         ),
                       ],
@@ -354,7 +293,7 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
     setState(() => _isLoading = true);
 
     final inputModelId = _inputModelIsLocked
-        ? (_effectiveInputModelId ?? '')
+        ? widget.prefilledInputModelId!
         : _inputModelController.text.trim();
     final downstreamId = _selectedDownstreamId!;
 
@@ -366,90 +305,12 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
         .where((id) => id.isNotEmpty)
         .toList(growable: false);
 
-    // If the selection is empty (e.g. the user just switched downstreams
-    // and the post-frame callback hasn't run yet), fall back to the
-    // first known model of the selected downstream so we never POST an
-    // empty string. This matches the previous single-select behavior.
-    if (outputModelIds.isEmpty) {
-      final matches = ref
-          .read(downstreamsProvider)
-          .maybeWhen(
-            data: (list) =>
-                list.where((d) => d.id == _selectedDownstreamId).toList(),
-            orElse: () => const [],
-          );
-      if (matches.isNotEmpty && matches.first.outputModelIds.isNotEmpty) {
-        outputModelIds = [matches.first.outputModelIds.first];
-      } else {
-        outputModelIds = [''];
-      }
-    }
-
-    // In edit mode, an alias row holds a single output_model_id on the
-    // server side. We update only the first selected model and warn the
-    // user if they had picked more than one (the form is showing the
-    // full multi-select grid for visual consistency, but we don't
-    // silently drop data). To create additional aliases the user can
-    // switch to the group's "Add" flow.
-    if (widget.existing != null) {
-      final alias = Alias(
-        id: widget.existing!.id,
-        inputModelId: inputModelId,
-        downstreamId: downstreamId,
-        downstreamName: widget.existing!.downstreamName,
-        outputModelId: outputModelIds.first,
-        isActive: widget.existing!.isActive,
-        isRegex: widget.existing!.isRegex,
-        groupOrder: widget.existing!.groupOrder,
-        createdAt: widget.existing!.createdAt,
-      );
-      try {
-        await ref.read(aliasesProvider.notifier).update(alias);
-        if (!mounted) return;
-        if (outputModelIds.length > 1) {
-          // Inform the user that only one row was updated; the rest
-          // need to be added separately if desired.
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Updated output model to "${outputModelIds.first}". '
-                'Use "Add" on the group to create aliases for the '
-                'other selected models.',
-              ),
-              backgroundColor: context.accent,
-            ),
-          );
-        } else {
-          feedBack();
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Alias updated for "${alias.inputModelId}"'),
-              backgroundColor: context.accent,
-            ),
-          );
-        }
-        context.pop(true);
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Save failed: $e'),
-              backgroundColor: Theme.of(context).colorScheme.error,
-            ),
-          );
-        }
-      } finally {
-        if (mounted) setState(() => _isLoading = false);
-      }
-      return;
-    }
-
-    // New-alias path: create one alias row per selected output model.
-    // The daemon stores one Alias per (input_model_id, output_model_id)
-    // pair, so a multi-select translates to multiple POSTs in the
-    // same group. groupOrder matches the existing option's order so
-    // the new rows land in a sensible position in the list.
-    final isAddToGroup = (widget.prefilledInputModelId?.isNotEmpty ?? false);
+    // Create one alias row per selected output model. The daemon stores one
+    // Alias per (input_model_id, output_model_id) pair, so a multi-select
+    // translates to multiple POSTs in the same group. groupOrder matches the
+    // existing option's order so the new rows land in a sensible position in
+    // the list.
+    final isAddToGroup = _inputModelIsLocked;
     try {
       final notifier = ref.read(aliasesProvider.notifier);
       // Seed groupOrder from the most recent group with this input
@@ -598,30 +459,11 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                     borderRadius: BorderRadius.circular(8),
                     onTap: () {
                       setState(() {
-                        // Multi-select: tap toggles membership. In
-                        // edit mode (where the server holds exactly
-                        // one row) we treat the selection as a
-                        // single-slot set so the form remains
-                        // round-trippable with the server's model.
-                        if (widget.existing != null) {
-                          // Edit mode: keep at most one selected at a
-                          // time so the saved alias row matches what
-                          // the user picked. Tapping the current
-                          // selection deselects it (lets the user
-                          // back out without picking a replacement).
-                          if (isSelected) {
-                            _selectedOutputModelIds.clear();
-                          } else {
-                            _selectedOutputModelIds
-                              ..clear()
-                              ..add(id);
-                          }
+                        // Multi-select: tap toggles membership.
+                        if (isSelected) {
+                          _selectedOutputModelIds.remove(id);
                         } else {
-                          if (isSelected) {
-                            _selectedOutputModelIds.remove(id);
-                          } else {
-                            _selectedOutputModelIds.add(id);
-                          }
+                          _selectedOutputModelIds.add(id);
                         }
                       });
                     },
@@ -703,36 +545,35 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                               ),
                             ],
                           ),
-                          // Row 3: only shown in create mode, marks a
-                          // card as a multi-selectable option.
-                          if (widget.existing == null) ...[
-                            const SizedBox(height: 6),
-                            Row(
-                              children: [
-                                Icon(
-                                  isSelected
-                                      ? Icons.check_box
-                                      : Icons.check_box_outline_blank,
-                                  size: 14,
+                          // Row 3: marks the card as a multi-selectable
+                          // option.
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              Icon(
+                                isSelected
+                                    ? Icons.check_box
+                                    : Icons.check_box_outline_blank,
+                                size: 14,
+                                color: isSelected
+                                    ? Colors.white
+                                    : theme.colorScheme.onSurface.withValues(
+                                        alpha: 0.45,
+                                      ),
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                isSelected ? 'Selected' : 'Tap to select',
+                                style: theme.textTheme.labelSmall?.copyWith(
                                   color: isSelected
-                                      ? Colors.white
+                                      ? Colors.white.withValues(alpha: 0.85)
                                       : theme.colorScheme.onSurface.withValues(
-                                          alpha: 0.45,
+                                          alpha: 0.55,
                                         ),
                                 ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  isSelected ? 'Selected' : 'Tap to select',
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color: isSelected
-                                        ? Colors.white.withValues(alpha: 0.85)
-                                        : theme.colorScheme.onSurface
-                                              .withValues(alpha: 0.55),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
+                              ),
+                            ],
+                          ),
                         ],
                       ),
                     ),
@@ -853,38 +694,6 @@ class _OutputModelTextFieldState extends State<_OutputModelTextField> {
         }
         return null;
       },
-    );
-  }
-}
-
-/// Small info tile for displaying read-only details.
-class _InfoTile extends StatelessWidget {
-  final String label;
-  final String value;
-
-  const _InfoTile({required this.label, required this.value});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        children: [
-          Text(
-            '$label: ',
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
-          ),
-          Expanded(
-            child: Text(value, style: Theme.of(context).textTheme.bodyMedium),
-          ),
-        ],
-      ),
     );
   }
 }
