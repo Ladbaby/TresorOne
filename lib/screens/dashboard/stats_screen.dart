@@ -653,6 +653,7 @@ class _OverTimeChart extends StatelessWidget {
                                     context.accent,
                                   ],
                                 ),
+                                borderRadius: BorderRadius.circular(4),
                               ),
                             ),
                           ),
