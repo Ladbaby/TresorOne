@@ -299,7 +299,10 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                     ),
                   ],
 
-                  // Action buttons
+                  // Action buttons. For create and add-to-group modes the
+                  // confirm button only appears once the user has picked
+                  // at least one model, so an empty selection can never be
+                  // saved. Edit mode keeps it always visible.
                   const SizedBox(height: 32),
                   Row(
                     children: [
@@ -309,29 +312,31 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                           child: const Text('Cancel'),
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: FilledButton(
-                          onPressed: _isLoading ? null : _save,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: context.accent,
-                          ),
-                          child: _isLoading
-                              ? const SizedBox(
-                                  height: 20,
-                                  width: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
+                      if (!isNew || _selectedOutputModelIds.isNotEmpty) ...[
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: FilledButton(
+                            onPressed: _isLoading ? null : _save,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: context.accent,
+                            ),
+                            child: _isLoading
+                                ? const SizedBox(
+                                    height: 20,
+                                    width: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : Text(
+                                    isNew
+                                        ? (isAddToGroup ? 'Add' : 'Create')
+                                        : 'Save',
                                   ),
-                                )
-                              : Text(
-                                  isNew
-                                      ? (isAddToGroup ? 'Add' : 'Create')
-                                      : 'Save',
-                                ),
+                          ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                 ],
@@ -567,18 +572,9 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
       );
     }
 
-    // If the current selection is empty (e.g. the user just switched
-    // to this downstream), pre-select the first model so the form
-    // validates out of the box. We sync the parent state in a
-    // post-frame callback so we don't mutate state during build.
-    if (_selectedOutputModelIds.isEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        if (_selectedOutputModelIds.isEmpty && modelIds.isNotEmpty) {
-          setState(() => _selectedOutputModelIds.add(modelIds.first));
-        }
-      });
-    }
+    // No auto pre-selection: the user must explicitly pick which model(s)
+    // to add. The confirm button only appears once a selection exists
+    // (see build).
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
