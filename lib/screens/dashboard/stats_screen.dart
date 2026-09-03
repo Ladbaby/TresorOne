@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/constants.dart';
 import '../../core/theme.dart';
 import '../../models/usage_stats.dart';
 import '../../providers/stats_provider.dart';
@@ -28,6 +30,9 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
   late DateTime _customFrom;
   late DateTime _customTo;
 
+  /// Periodically reloads the active stats range so the Dashboard stays current.
+  Timer? _autoRefreshTimer;
+
   @override
   void initState() {
     super.initState();
@@ -38,6 +43,16 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
     Future.microtask(() {
       ref.read(statsProvider.notifier).refresh();
     });
+    _autoRefreshTimer = Timer.periodic(
+      Constants.statsAutoRefreshInterval,
+      (_) => ref.read(statsProvider.notifier).refresh(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _autoRefreshTimer?.cancel();
+    super.dispose();
   }
 
   @override
