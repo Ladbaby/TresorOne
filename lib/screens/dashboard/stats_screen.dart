@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:window_manager/window_manager.dart';
 
 import '../../core/constants.dart';
 import '../../core/theme.dart';
@@ -45,8 +47,27 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
     });
     _autoRefreshTimer = Timer.periodic(
       Constants.statsAutoRefreshInterval,
-      (_) => ref.read(statsProvider.notifier).refresh(),
+      (_) => _maybeAutoRefresh(),
     );
+  }
+
+  /// Reloads the active stats range, but only when the desktop window is
+  /// actually visible. When the app is hidden in the system tray (window not
+  /// shown) there is no user to see the data, so we skip the network poll.
+  ///
+  /// `windowManager.isVisible()` is only meaningful on desktop, so on mobile
+  /// / web the window is always treated as visible and we refresh normally.
+  Future<void> _maybeAutoRefresh() async {
+    if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
+      try {
+        final visible = await windowManager.isVisible();
+        if (!visible) return;
+      } catch (_) {
+        // Window not initialized / platform call failed — fall through and
+        // refresh rather than silently going stale.
+      }
+    }
+    ref.read(statsProvider.notifier).refresh();
   }
 
   @override
