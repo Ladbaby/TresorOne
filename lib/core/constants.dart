@@ -47,6 +47,9 @@ class Constants {
   /// Health check interval when idle
   static const Duration healthCheckInterval = Duration(seconds: 60);
 
+  /// How often the Dashboard stats auto-refresh.
+  static const Duration statsAutoRefreshInterval = Duration(seconds: 60);
+
   /// Startup connection verification timeout
   static const Duration startupVerifyTimeout = Duration(seconds: 3);
 
