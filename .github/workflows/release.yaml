@@ -205,11 +205,14 @@ jobs:
     permissions:
       contents: write
     needs: [build-windows, build-macos, build-linux, build-android]
-    # Run only on a manual dispatch with a version, and only if no *selected*
-    # build actually failed. Unselected platforms report "skipped", which must
-    # NOT block the release — otherwise releasing a single platform would skip
-    # publishing entirely. A genuine build "failure" still blocks it.
+    # Unselected platforms report "skipped", and a skipped `needs` dependency
+    # propagates a skip to this job — UNLESS the job uses always() or
+    # !cancelled() to opt out of that propagation. A plain result check alone
+    # is not enough. So: !cancelled() lets the job run past skipped (and even
+    # failed) deps, and the explicit result checks below decide whether it
+    # actually proceeds — unselected "skipped" passes, a real "failure" blocks.
     if: |
+      !cancelled() &&
       github.event_name == 'workflow_dispatch' &&
       github.event.inputs.version != '' &&
       (needs.build-windows.result == 'success' || needs.build-windows.result == 'skipped') &&
