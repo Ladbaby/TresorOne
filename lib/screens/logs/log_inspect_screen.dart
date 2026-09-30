@@ -1269,22 +1269,38 @@ class _ToolsList extends StatelessWidget {
     // receive unbounded vertical constraints and assert at layout time.
     return Padding(
       padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Available Tools (${tools.length})',
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.bold,
-              color: theme.colorScheme.primary,
-            ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border.all(color: theme.colorScheme.outlineVariant),
+            borderRadius: BorderRadius.circular(8),
           ),
-          const SizedBox(height: 8),
-          for (final tool in tools) ...[
-            _ToolCard(tool: tool, markdown: markdown),
-            const SizedBox(height: 8),
-          ],
-        ],
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                color: theme.colorScheme.surfaceContainerHighest.withValues(
+                  alpha: 0.45,
+                ),
+                child: Text(
+                  'Available Tools (${tools.length})',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              for (var index = 0; index < tools.length; index++)
+                _ToolCard(
+                  tool: tools[index],
+                  markdown: markdown,
+                  showTopBorder: index > 0,
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1293,7 +1309,12 @@ class _ToolsList extends StatelessWidget {
 class _ToolCard extends StatefulWidget {
   final ParsedTool tool;
   final bool markdown;
-  const _ToolCard({required this.tool, required this.markdown});
+  final bool showTopBorder;
+  const _ToolCard({
+    required this.tool,
+    required this.markdown,
+    required this.showTopBorder,
+  });
 
   @override
   State<_ToolCard> createState() => _ToolCardState();
@@ -1306,14 +1327,19 @@ class _ToolCardState extends State<_ToolCard> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final desc = widget.tool.description;
-    return Card(
+    return Container(
+      decoration: BoxDecoration(
+        border: widget.showTopBorder
+            ? Border(top: BorderSide(color: theme.colorScheme.outlineVariant))
+            : null,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           InkWell(
             onTap: () => setState(() => _open = !_open),
             child: Padding(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               child: Row(
                 children: [
                   Icon(
@@ -1323,6 +1349,7 @@ class _ToolCardState extends State<_ToolCard> {
                   ),
                   const SizedBox(width: 4),
                   Expanded(
+                    flex: 2,
                     child: Text(
                       widget.tool.name.isEmpty ? '(unnamed)' : widget.tool.name,
                       style: theme.textTheme.titleSmall?.copyWith(
@@ -1332,7 +1359,8 @@ class _ToolCardState extends State<_ToolCard> {
                     ),
                   ),
                   if (desc.isNotEmpty)
-                    Flexible(
+                    Expanded(
+                      flex: 5,
                       child: Text(
                         _shortDescription(desc),
                         maxLines: 1,
@@ -1350,7 +1378,7 @@ class _ToolCardState extends State<_ToolCard> {
           ),
           if (_open)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
