@@ -30,7 +30,7 @@ dependencies:
   tray_manager: ^0.5.3
   launch_at_startup: ^0.5.1
   url_launcher: ^6.3.0
-  flutter_markdown: ^0.7.4+1
+  flutter_markdown_plus: ^1.0.12
 dev_dependencies:
   flutter_test:
     sdk: flutter

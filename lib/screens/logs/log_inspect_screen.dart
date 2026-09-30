@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_markdown/flutter_markdown.dart';
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -21,7 +21,7 @@ import '../../services/log_service.dart';
 ///   - Parsed view re-assembles SSE streams and renders text / thinking /
 ///     tool calls per API format (OpenAI Chat Completions, OpenAI
 ///     Responses, Anthropic, Gemini)
-///   - Markdown toggle renders text bodies through flutter_markdown
+///   - Markdown toggle renders text bodies through flutter_markdown_plus
 ///     (bold / code / lists) instead of plain text
 ///   - 404 error view detects capture-off state
 class LogInspectScreen extends ConsumerStatefulWidget {
