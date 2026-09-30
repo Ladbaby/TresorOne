@@ -46,6 +46,24 @@ void main() {
     expect((chip.decoration! as BoxDecoration).borderRadius, isNotNull);
   });
 
+  testWidgets('renders fenced code at the full available width', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      buildSubject('''
+```text
+short code
+```
+'''),
+    );
+
+    final block = tester.getRect(
+      find.byKey(const ValueKey('inspect-fenced-code-block')),
+    );
+    final viewport = tester.getRect(find.byType(SingleChildScrollView).first);
+    expect(block.width, closeTo(viewport.width, 2));
+  });
+
   testWidgets('renders fenced code with only the block background', (
     tester,
   ) async {
@@ -63,12 +81,7 @@ flutter run -d windows
     expect(codeText.style.backgroundColor, isNull);
 
     expect(
-      find.byWidgetPredicate(
-        (widget) =>
-            widget is Container &&
-            widget.decoration is BoxDecoration &&
-            (widget.decoration! as BoxDecoration).borderRadius != null,
-      ),
+      find.byKey(const ValueKey('inspect-fenced-code-block')),
       findsOneWidget,
     );
   });

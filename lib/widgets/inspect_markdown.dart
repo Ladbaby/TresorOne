@@ -35,6 +35,17 @@ class InspectMarkdown extends StatelessWidget {
         ),
       ),
       builders: {
+        'pre': _InspectCodeBlockBuilder(
+          textStyle: body.copyWith(
+            fontFamily: 'monospace',
+            fontSize: (body.fontSize ?? 14) * 0.9,
+            color: scheme.onSurface,
+          ),
+          backgroundColor: scheme.surfaceContainerHighest.withValues(
+            alpha: 0.65,
+          ),
+          borderColor: scheme.outlineVariant,
+        ),
         'inline-code': _InspectInlineCodeBuilder(
           textStyle: body.copyWith(
             fontFamily: 'monospace',
@@ -125,6 +136,49 @@ class InspectMarkdown extends StatelessWidget {
         horizontalRuleDecoration: BoxDecoration(
           border: Border(top: BorderSide(color: scheme.outlineVariant)),
         ),
+      ),
+    );
+  }
+}
+
+/// Renders a fenced code block at the full available width. The package's
+/// default `pre` layout is sized by its text; this builder keeps a full-width
+/// surface while allowing a long unwrapped line to scroll horizontally.
+class _InspectCodeBlockBuilder extends MarkdownElementBuilder {
+  final TextStyle textStyle;
+  final Color backgroundColor;
+  final Color borderColor;
+
+  _InspectCodeBlockBuilder({
+    required this.textStyle,
+    required this.backgroundColor,
+    required this.borderColor,
+  });
+
+  @override
+  bool isBlockElement() => true;
+
+  @override
+  Widget visitElementAfterWithContext(
+    BuildContext context,
+    md.Element element,
+    TextStyle? preferredStyle,
+    TextStyle? parentStyle,
+  ) {
+    final code = element.textContent.replaceFirst(RegExp(r'\n$'), '');
+    return Container(
+      key: const ValueKey('inspect-fenced-code-block'),
+      width: double.infinity,
+      clipBehavior: Clip.hardEdge,
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        border: Border.all(color: borderColor),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: SelectableText(code, style: textStyle),
       ),
     );
   }
