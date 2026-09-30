@@ -1,0 +1,83 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tresor_one/widgets/inspect_markdown.dart';
+
+void main() {
+  Widget buildSubject(String markdown) {
+    return MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(child: InspectMarkdown(data: markdown)),
+      ),
+    );
+  }
+
+  testWidgets('renders GitHub-Flavored Markdown tables as a Table widget', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      buildSubject('''
+| Task | Command |
+| --- | --- |
+| Get dependencies | `flutter pub get` |
+| Format | `dart format .` |
+'''),
+    );
+
+    expect(find.byType(Table), findsOneWidget);
+    expect(find.text('Task'), findsOneWidget);
+    expect(find.text('Command'), findsOneWidget);
+    expect(find.text('Get dependencies'), findsOneWidget);
+    expect(find.text('flutter pub get'), findsOneWidget);
+  });
+
+  testWidgets('renders inline code as a padded, rounded chip', (tester) async {
+    await tester.pumpWidget(buildSubject('Run `flutter run -d windows` now.'));
+
+    final chip = tester.widget<Container>(
+      find.ancestor(
+        of: find.text('flutter run -d windows'),
+        matching: find.byType(Container),
+      ),
+    );
+    expect(
+      chip.padding,
+      const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+    );
+    expect((chip.decoration! as BoxDecoration).borderRadius, isNotNull);
+  });
+
+  testWidgets('renders fenced code with only the block background', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      buildSubject('''
+```bash
+flutter run -d windows
+```
+'''),
+    );
+
+    final codeText = tester.widget<EditableText>(
+      find.text('flutter run -d windows'),
+    );
+    expect(codeText.style.backgroundColor, isNull);
+
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Container &&
+            widget.decoration is BoxDecoration &&
+            (widget.decoration! as BoxDecoration).borderRadius != null,
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('preserves source line breaks without changing table syntax', (
+    tester,
+  ) async {
+    await tester.pumpWidget(buildSubject('First line\nSecond line'));
+
+    expect(find.text('First line\nSecond line'), findsOneWidget);
+  });
+}

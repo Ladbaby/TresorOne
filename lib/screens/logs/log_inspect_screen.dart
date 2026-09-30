@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -10,6 +9,7 @@ import '../../models/log_inspect.dart';
 import '../../providers/api_client_provider.dart';
 import '../../services/inspect_parser.dart';
 import '../../services/log_service.dart';
+import '../../widgets/inspect_markdown.dart';
 
 /// Modal screen that shows the captured pre-plugin request/response
 /// bodies for a single log entry. Mirrors the upstream web admin's
@@ -616,23 +616,7 @@ class _TextBlockView extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     if (markdown) {
-      // Markdown collapses bare newlines into spaces. Convert single
-      // newlines (not part of a blank-line paragraph separator) into
-      // the CommonMark hard-break form ("  \n") so that plain-text
-      // blocks — tool output, logs, code-like content — keep their
-      // line structure when rendered through MarkdownBody. Blank-line
-      // paragraph breaks are preserved unchanged.
-      final mdSource = text.replaceAllMapped(
-        RegExp(r'(?<!\n)\n(?!\n)'),
-        (_) => '  \n',
-      );
-      return MarkdownBody(
-        data: mdSource,
-        selectable: true,
-        styleSheet: MarkdownStyleSheet.fromTheme(
-          theme,
-        ).copyWith(p: theme.textTheme.bodyMedium),
-      );
+      return InspectMarkdown(data: text);
     }
     return SelectableText(
       text,
