@@ -38,6 +38,9 @@ class RemoteConnectDialogState extends ConsumerState<RemoteConnectDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final remotesAsync = ref.watch(remoteConnectionHistoryProvider);
+    final connection = ref.watch(connectionNotifierProvider);
+    final canDisconnect =
+        connection.isConnected && !connection.config.isLocalMode;
 
     return AlertDialog(
       title: Row(
@@ -79,6 +82,9 @@ class RemoteConnectDialogState extends ConsumerState<RemoteConnectDialog> {
                             remote: r,
                             theme: theme,
                             onTap: () => _connectToRemote(r),
+                            onDelete: _isLoading
+                                ? null
+                                : () => _removeRemote(r),
                           ),
                         ),
                       ),
@@ -159,12 +165,31 @@ class RemoteConnectDialogState extends ConsumerState<RemoteConnectDialog> {
         ),
       ),
       actions: [
+        if (canDisconnect)
+          TextButton.icon(
+            onPressed: _isLoading ? null : _disconnectToConnectScreen,
+            icon: const Icon(Icons.logout),
+            label: const Text('Disconnect'),
+          ),
         TextButton(
           onPressed: _isLoading ? null : () => Navigator.of(context).pop(),
           child: const Text('Cancel'),
         ),
       ],
     );
+  }
+
+  Future<void> _removeRemote(RemoteConfig remote) async {
+    await ref
+        .read(remoteConnectionHistoryProvider.notifier)
+        .remove(remote.endpoint);
+  }
+
+  Future<void> _disconnectToConnectScreen() async {
+    await ref.read(connectionNotifierProvider.notifier).disconnect();
+    if (!mounted) return;
+    Navigator.of(context).pop();
+    context.go('/connect');
   }
 
   Future<void> _connectRemote() async {
@@ -241,11 +266,13 @@ class _RemoteConnectTile extends StatelessWidget {
   final RemoteConfig remote;
   final ThemeData theme;
   final VoidCallback onTap;
+  final VoidCallback? onDelete;
 
   const _RemoteConnectTile({
     required this.remote,
     required this.theme,
     required this.onTap,
+    required this.onDelete,
   });
 
   @override
@@ -293,6 +320,13 @@ class _RemoteConnectTile extends StatelessWidget {
                   ),
                 ],
               ),
+            ),
+            IconButton(
+              onPressed: onDelete,
+              icon: const Icon(Icons.delete_outline),
+              tooltip: 'Remove remote',
+              visualDensity: VisualDensity.compact,
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
             ),
           ],
         ),

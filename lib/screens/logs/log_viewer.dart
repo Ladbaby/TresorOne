@@ -20,6 +20,7 @@ class LogViewer extends ConsumerStatefulWidget {
 class _LogViewerState extends ConsumerState<LogViewer> {
   final ScrollController _scrollController = ScrollController();
   final TextEditingController _filterController = TextEditingController();
+  late final LogNotifier _logNotifier;
 
   // Single free-text filter — matches against model, path, downstream,
   // status, error, alias group, method, message, and level (mirrors the
@@ -34,6 +35,7 @@ class _LogViewerState extends ConsumerState<LogViewer> {
   @override
   void initState() {
     super.initState();
+    _logNotifier = ref.read(logNotifierProvider.notifier);
     // StatefulShellRoute keeps tab branches mounted. Dashboard navigation
     // clears the gate when this branch becomes offstage.
     Future.microtask(() {
@@ -47,9 +49,10 @@ class _LogViewerState extends ConsumerState<LogViewer> {
   void dispose() {
     _scrollController.dispose();
     _filterController.dispose();
-    ref.read(logStreamEnabledProvider.notifier).state = false;
-    // Stop SSE stream when leaving the tab
-    ref.read(logNotifierProvider.notifier).stopStream();
+    // [ref] is unavailable once ConsumerState disposal starts. The notifier
+    // was captured while mounted in initState, so teardown remains safe during
+    // disconnect-driven route removal.
+    _logNotifier.stopStream();
     super.dispose();
   }
 

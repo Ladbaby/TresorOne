@@ -49,15 +49,7 @@ const List<DashboardTab> _mobilePrimaryTabs = [
 class DashboardScreen extends StatefulWidget {
   final StatefulNavigationShell? navigationShell;
 
-  // Static GlobalKeys survive widget recreation (e.g., when TresorApp
-  // rebuilds due to themeSettingsProvider changes, creating a new MaterialApp
-  // and new DashboardScreen instances). Static keys ensure Flutter matches
-  // the new layout widgets to existing elements, preserving State.
-  static final _desktopKey = GlobalKey();
-  static final _tabletKey = GlobalKey();
-  static final _mobileKey = GlobalKey();
-
-  DashboardScreen({required this.navigationShell, super.key});
+  const DashboardScreen({required this.navigationShell, super.key});
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -70,17 +62,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
       builder: (context, constraints) {
         if (constraints.maxWidth > 800) {
           return _DashboardDesktopLayout(
-            key: DashboardScreen._desktopKey,
             navigationShell: widget.navigationShell,
           );
         } else if (constraints.maxWidth >= 600) {
           return _DashboardTabletLayout(
-            key: DashboardScreen._tabletKey,
             navigationShell: widget.navigationShell,
           );
         } else {
           return _DashboardMobileLayout(
-            key: DashboardScreen._mobileKey,
             navigationShell: widget.navigationShell,
           );
         }
@@ -516,12 +505,10 @@ Widget _buildMobileModeToggle(
 }
 
 /// Desktop layout: persistent sidebar + navigationShell content.
-/// ConsumerStatefulWidget with GlobalKey — State survives provider rebuilds,
-/// keeping the navigationShell element (and its Navigators) intact.
 class _DashboardDesktopLayout extends ConsumerStatefulWidget {
   final StatefulNavigationShell? navigationShell;
 
-  _DashboardDesktopLayout({required this.navigationShell, super.key});
+  const _DashboardDesktopLayout({required this.navigationShell});
 
   @override
   ConsumerState<_DashboardDesktopLayout> createState() =>
@@ -574,7 +561,7 @@ class _DashboardDesktopLayoutState
 class _DashboardTabletLayout extends ConsumerStatefulWidget {
   final StatefulNavigationShell? navigationShell;
 
-  _DashboardTabletLayout({required this.navigationShell, super.key});
+  const _DashboardTabletLayout({required this.navigationShell});
 
   @override
   ConsumerState<_DashboardTabletLayout> createState() =>
@@ -653,7 +640,7 @@ class _DashboardTabletLayoutState
 class _DashboardMobileLayout extends ConsumerStatefulWidget {
   final StatefulNavigationShell? navigationShell;
 
-  _DashboardMobileLayout({required this.navigationShell, super.key});
+  const _DashboardMobileLayout({required this.navigationShell});
 
   @override
   ConsumerState<_DashboardMobileLayout> createState() =>
