@@ -41,9 +41,9 @@ class InspectMarkdown extends StatelessWidget {
             fontSize: (body.fontSize ?? 14) * 0.9,
             color: scheme.onSurface,
           ),
-          backgroundColor: scheme.surfaceContainerHighest.withValues(
-            alpha: 0.65,
-          ),
+          backgroundColor: theme.brightness == Brightness.dark
+              ? scheme.surfaceContainerHighest.withValues(alpha: 0.65)
+              : const Color(0xFFF6F8FA),
           borderColor: scheme.outlineVariant,
         ),
         'inline-code': _InspectInlineCodeBuilder(
@@ -52,7 +52,9 @@ class InspectMarkdown extends StatelessWidget {
             fontSize: (body.fontSize ?? 14) * 0.9,
             color: scheme.onSurface,
           ),
-          backgroundColor: scheme.surfaceContainerHighest,
+          backgroundColor: theme.brightness == Brightness.dark
+              ? scheme.surfaceContainerHighest
+              : const Color(0xFFF6F8FA),
           borderColor: scheme.outlineVariant,
         ),
       },
@@ -93,7 +95,9 @@ class InspectMarkdown extends StatelessWidget {
           vertical: 12,
         ),
         codeblockDecoration: BoxDecoration(
-          color: scheme.surfaceContainerHighest.withValues(alpha: 0.65),
+          color: theme.brightness == Brightness.dark
+              ? scheme.surfaceContainerHighest.withValues(alpha: 0.65)
+              : const Color(0xFFF6F8FA),
           border: Border.all(color: scheme.outlineVariant),
           borderRadius: BorderRadius.circular(6),
         ),

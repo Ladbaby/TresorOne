@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,6 +10,7 @@ import '../../models/log_inspect.dart';
 import '../../providers/api_client_provider.dart';
 import '../../services/inspect_parser.dart';
 import '../../services/log_service.dart';
+import '../../widgets/custom_window_title_bar.dart';
 import '../../widgets/inspect_markdown.dart';
 
 /// Modal screen that shows the captured pre-plugin request/response
@@ -35,6 +37,8 @@ class LogInspectScreen extends ConsumerStatefulWidget {
 
 class _LogInspectScreenState extends ConsumerState<LogInspectScreen>
     with SingleTickerProviderStateMixin {
+  static final _isDesktopOS =
+      Platform.isWindows || Platform.isLinux || Platform.isMacOS;
   late Future<LogInspect> _future;
   late TabController _tab;
 
@@ -64,6 +68,17 @@ class _LogInspectScreenState extends ConsumerState<LogInspectScreen>
 
   @override
   Widget build(BuildContext context) {
+    return Scaffold(
+      body: Column(
+        children: [
+          if (_isDesktopOS) const CustomWindowTitleBar(),
+          Expanded(child: _buildInspector(context)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildInspector(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: Text('Inspect Log #${widget.logId}'),
@@ -547,7 +562,8 @@ class _MessageCard extends StatelessWidget {
               ],
             ),
           ),
-          Padding(
+          Container(
+            color: isDark ? Colors.black : Colors.white,
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
             child: child,
           ),
@@ -610,7 +626,12 @@ class _IncompleteNotice extends StatelessWidget {
 class _TextBlockView extends StatelessWidget {
   final String text;
   final bool markdown;
-  const _TextBlockView({required this.text, required this.markdown});
+  final String? fontFamily;
+  const _TextBlockView({
+    required this.text,
+    required this.markdown,
+    this.fontFamily,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -620,7 +641,9 @@ class _TextBlockView extends StatelessWidget {
     }
     return SelectableText(
       text,
-      style: theme.textTheme.bodyMedium?.copyWith(fontFamily: 'monospace'),
+      style: theme.textTheme.bodyMedium?.copyWith(
+        fontFamily: fontFamily ?? 'monospace',
+      ),
     );
   }
 }
@@ -699,12 +722,17 @@ class _ToolUseBlockView extends StatelessWidget {
     // semantic role stays consistent across themes.
     final isDark = theme.brightness == Brightness.dark;
     final accent = isDark ? const Color(0xFFFFB74D) : const Color(0xFFd49e00);
-    final tint = isDark ? const Color(0x33FFB74D) : const Color(0xFFfdfcf5);
+    final neutralSurface = isDark
+        ? const Color(0xFF252525)
+        : const Color(0xFFF6F8FA);
+    final neutralBorder = isDark
+        ? const Color(0xFF555555)
+        : const Color(0xFFC7C7C7);
     return Container(
       decoration: BoxDecoration(
-        color: tint,
+        color: neutralSurface,
         borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: accent.withValues(alpha: 0.4)),
+        border: Border.all(color: neutralBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -713,10 +741,10 @@ class _ToolUseBlockView extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
             child: Text(
               'Tool call: $name',
-              style: theme.textTheme.labelMedium?.copyWith(
+              style: theme.textTheme.bodyMedium?.copyWith(
                 color: accent,
                 fontWeight: FontWeight.bold,
-                fontFamily: 'monospace',
+                fontFamily: 'Consolas',
               ),
             ),
           ),
@@ -724,8 +752,8 @@ class _ToolUseBlockView extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
             child: SelectableText(
               pretty,
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontFamily: 'monospace',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontFamily: 'Consolas',
               ),
             ),
           ),
@@ -793,6 +821,7 @@ class _ToolResultBlockView extends StatelessWidget {
                   style: theme.textTheme.labelMedium?.copyWith(
                     color: accent,
                     fontWeight: FontWeight.bold,
+                    fontFamily: 'Consolas',
                   ),
                 ),
                 if (toolUseId.isNotEmpty) ...[
@@ -810,7 +839,7 @@ class _ToolResultBlockView extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-            child: _renderContent(theme),
+            child: _ToolResultViewport(child: _renderContent(theme)),
           ),
         ],
       ),
@@ -828,20 +857,27 @@ class _ToolResultBlockView extends StatelessWidget {
       );
     }
     if (content is String) {
-      return _TextBlockView(text: content as String, markdown: markdown);
+      return _TextBlockView(
+        text: content as String,
+        markdown: markdown,
+        fontFamily: 'Consolas',
+      );
     }
     if (content is List) {
       final widgets = <Widget>[];
       for (final c in content as List) {
         if (c == null) continue;
         if (c is String) {
-          widgets.add(_TextBlockView(text: c, markdown: markdown));
+          widgets.add(
+            _TextBlockView(text: c, markdown: markdown, fontFamily: 'Consolas'),
+          );
         } else if (c is Map) {
           if (c['type'] == 'text' || c['text'] != null) {
             widgets.add(
               _TextBlockView(
                 text: (c['text'] as String?) ?? '',
                 markdown: markdown,
+                fontFamily: 'Consolas',
               ),
             );
           } else if (c['type'] == 'image' ||
@@ -861,6 +897,43 @@ class _ToolResultBlockView extends StatelessWidget {
       );
     }
     return _JsonSection(label: '', value: content!);
+  }
+}
+
+class _ToolResultViewport extends StatefulWidget {
+  static const _maxHeight = 320.0;
+
+  final Widget child;
+  const _ToolResultViewport({required this.child});
+
+  @override
+  State<_ToolResultViewport> createState() => _ToolResultViewportState();
+}
+
+class _ToolResultViewportState extends State<_ToolResultViewport> {
+  final _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(
+        maxHeight: _ToolResultViewport._maxHeight,
+      ),
+      child: Scrollbar(
+        controller: _scrollController,
+        thumbVisibility: true,
+        child: SingleChildScrollView(
+          controller: _scrollController,
+          child: widget.child,
+        ),
+      ),
+    );
   }
 }
 
