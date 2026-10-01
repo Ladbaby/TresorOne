@@ -1,17 +1,14 @@
 import 'dart:io';
 
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/accent_palette.dart';
 import '../../core/brand_colors.dart';
-import '../../core/http_client.dart';
+import '../../services/config_service.dart';
 import '../../core/theme.dart';
 import '../../models/runtime_config.dart';
-import '../../providers/api_client_provider.dart';
 import '../../providers/config_provider.dart';
 import '../../providers/connection_provider.dart' hide ConnectionState;
 import '../../providers/haptic_feedback_provider.dart';
@@ -230,7 +227,26 @@ class _SelectIcon extends StatelessWidget {
 // Control Widgets (extracted from settings_screen.dart)
 // ============================================================================
 
-/// Proxy mode dropdown — updates via config_provider.update().
+/// Save one setting without overwriting independent daemon configuration.
+Future<void> _saveConfigPatch(
+  BuildContext context,
+  WidgetRef ref,
+  RuntimeConfigPatch patch,
+) async {
+  try {
+    await ref.read(runtimeConfigNotifierProvider.notifier).patch(patch);
+  } catch (e) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Failed to save setting: $e'),
+        backgroundColor: Theme.of(context).colorScheme.error,
+      ),
+    );
+  }
+}
+
+/// Proxy mode dropdown — saves only proxy_mode.
 class ProxyModeControl extends ConsumerWidget {
   final AsyncValue<RuntimeConfig> configAsync;
 
@@ -285,9 +301,11 @@ class ProxyModeControl extends ConsumerWidget {
                     .toList(),
                 onChanged: (value) {
                   if (value != null) {
-                    ref
-                        .read(runtimeConfigNotifierProvider.notifier)
-                        .update(config.copyWith(proxyMode: value));
+                    _saveConfigPatch(
+                      context,
+                      ref,
+                      RuntimeConfigPatch(proxyMode: value),
+                    );
                   }
                 },
               ),
@@ -351,9 +369,11 @@ class LogLevelControl extends ConsumerWidget {
                 .toList(),
             onChanged: (value) {
               if (value != null) {
-                ref
-                    .read(runtimeConfigNotifierProvider.notifier)
-                    .setLogLevel(value);
+                _saveConfigPatch(
+                  context,
+                  ref,
+                  RuntimeConfigPatch(logLevel: value),
+                );
               }
             },
           ),
@@ -393,9 +413,11 @@ class PayloadCaptureControl extends ConsumerWidget {
           onChanged: !isConnected
               ? null
               : (v) {
-                  ref
-                      .read(runtimeConfigNotifierProvider.notifier)
-                      .update(config.copyWith(capturePayloads: v));
+                  _saveConfigPatch(
+                    context,
+                    ref,
+                    RuntimeConfigPatch(capturePayloads: v),
+                  );
                 },
           thumbColor: WidgetStateProperty.resolveWith((states) {
             if (states.contains(WidgetState.selected)) return context.accent;
@@ -437,9 +459,11 @@ class RetryControl extends ConsumerWidget {
           onChanged: !isConnected
               ? null
               : (v) {
-                  ref
-                      .read(runtimeConfigNotifierProvider.notifier)
-                      .update(config.copyWith(retryOnEmpty: v));
+                  _saveConfigPatch(
+                    context,
+                    ref,
+                    RuntimeConfigPatch(retryOnEmpty: v),
+                  );
                 },
           thumbColor: WidgetStateProperty.resolveWith((states) {
             if (states.contains(WidgetState.selected)) return context.accent;
@@ -504,7 +528,9 @@ class _ProxyApiKeysControlState extends ConsumerState<ProxyApiKeysControl> {
     }
     setState(() => _isSaving = true);
     try {
-      await _putProxyKeys(cleaned);
+      await ref
+          .read(runtimeConfigNotifierProvider.notifier)
+          .patch(RuntimeConfigPatch(proxyApiKeys: cleaned));
       if (!mounted) return;
       setState(() => _keys = List.of(cleaned));
       ScaffoldMessenger.of(context).showSnackBar(
@@ -525,19 +551,6 @@ class _ProxyApiKeysControlState extends ConsumerState<ProxyApiKeysControl> {
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
-  }
-
-  Future<RuntimeConfig> _putProxyKeys(List<String> keys) async {
-    final client = ref.read(apiClientProvider);
-    final response = await client.put(
-      '/api/config',
-      body: {'proxy_api_keys': keys},
-    );
-    if (response.statusCode >= 200 && response.statusCode < 300) {
-      final json = jsonDecode(response.body) as Map<String, dynamic>;
-      return RuntimeConfig.fromJson(json);
-    }
-    throw ApiClient.parseError(response, prefix: 'Config');
   }
 
   @override

@@ -1,4 +1,3 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../models/runtime_config.dart';
@@ -10,75 +9,53 @@ part 'config_provider.g.dart';
 
 @Riverpod(keepAlive: true)
 class RuntimeConfigNotifier extends _$RuntimeConfigNotifier {
+  Future<void> _pending = Future.value();
+
   @override
-  AsyncValue<RuntimeConfig> build() {
-    return const AsyncValue.loading();
+  AsyncValue<RuntimeConfig> build() => const AsyncValue.loading();
+
+  // Reads share the queue so a stale refresh cannot replace a newer write.
+  Future<void> _enqueue(Future<void> Function() action) {
+    final result = _pending.then((_) => action());
+    _pending = result.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    return result;
   }
 
-  Future<void> refresh() async {
-    final connection = ref.read(connectionNotifierProvider);
-    if (!connection.isConnected) return;
-
+  Future<void> refresh() => _enqueue(() async {
+    if (!ref.read(connectionNotifierProvider).isConnected) return;
     final client = ref.read(apiClientProvider);
+    final baseUrl = client.baseUrl;
     final service = ConfigService(client);
-
-    // Only show a loading spinner on the initial load (when no data
-    // exists yet). Subsequent refreshes keep the cached data visible
-    // so the UI never blanks out on high-latency connections.
-    if (state is! AsyncData) {
-      state = const AsyncValue.loading();
-    }
-
     try {
       final config = await service.get();
-      state = AsyncValue.data(config);
-    } catch (e, st) {
-      state = AsyncValue.error(e, st);
-    }
-  }
-
-  Future<void> update(RuntimeConfig config) async {
-    final client = ref.read(apiClientProvider);
-    final service = ConfigService(client);
-
-    try {
-      final updated = await service.update(config);
-      state = AsyncValue.data(updated);
-    } catch (e, st) {
-      state = AsyncValue.error(e, st);
-    }
-  }
-
-  Future<void> setLogLevel(String level) async {
-    final client = ref.read(apiClientProvider);
-    final service = ConfigService(client);
-
-    try {
-      final newLevel = await service.setLogLevel(level);
-      final current = state.value;
-      if (current != null) {
-        state = AsyncValue.data(current.copyWith(logLevel: newLevel));
-      }
-      // Verify by reading back from the dedicated log level endpoint
-      final verifiedLevel = await service.getLogLevel();
-      if (current != null) {
-        state = AsyncValue.data(current.copyWith(logLevel: verifiedLevel));
+      if (identical(client, ref.read(apiClientProvider)) &&
+          client.baseUrl == baseUrl) {
+        state = AsyncValue.data(config);
       }
     } catch (e, st) {
-      state = AsyncValue.error(e, st);
+      if (!state.hasValue) state = AsyncValue.error(e, st);
     }
-  }
+  });
 
-  Future<void> changeAdminPassword(String password) async {
+  /// Keeps the last confirmed config on errors; callers display the failure.
+  Future<void> patch(RuntimeConfigPatch patch) {
     final client = ref.read(apiClientProvider);
-    final service = ConfigService(client);
-
-    state = const AsyncValue.loading();
-    try {
-      final updated = await service.changeAdminPassword(password);
-      state = AsyncValue.data(updated);
-    } catch (e, st) {
-      state = AsyncValue.error(e, st);
-    }
+    final baseUrl = client.baseUrl;
+    return _enqueue(() async {
+      if (!identical(client, ref.read(apiClientProvider)) ||
+          client.baseUrl != baseUrl) {
+        throw StateError('Connection changed before setting could be saved');
+      }
+      final updated = await ConfigService(client).patch(patch);
+      if (identical(client, ref.read(apiClientProvider)) &&
+          client.baseUrl == baseUrl) {
+        state = AsyncValue.data(updated);
+      } else {
+        throw StateError('Connection changed while saving setting');
+      }
+    });
   }
+
+  Future<void> setLogLevel(String level) =>
+      patch(RuntimeConfigPatch(logLevel: level));
 }
