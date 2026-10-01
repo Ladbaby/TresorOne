@@ -63,6 +63,7 @@ flutter:
     - assets/icons/openai-completions.svg
     - assets/icons/openai-responses.svg
     - assets/icons/gemini.svg
+    - assets/icons/minimax-color.svg
 
   # To add assets to your application, add an assets section, like this:
   # assets:

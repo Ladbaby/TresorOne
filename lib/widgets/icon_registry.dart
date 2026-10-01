@@ -18,30 +18,34 @@ class IconRegistry {
     'claude-color': 'assets/icons/anthropic.svg',
     'gemini-color': 'assets/icons/gemini.svg',
     'openai-responses': 'assets/icons/openai-responses.svg',
+    // Bundled from @lobehub/icons-static-svg, matching the daemon CDN slug.
+    'minimax-color': 'assets/icons/minimax-color.svg',
   };
 
   /// Pattern → local vendor slug. Kept order-sensitive: the first regex
   /// that matches wins. Aligned with the server's `modelPatterns` slice
   /// for vendors that have a bundled SVG. Anything outside this list
-  /// falls through to [_firstSegmentFallback] for a slug like `minimax`.
+  /// falls through to [_firstSegmentFallback] for a vendor slug.
   ///
   /// Built lazily on first use — Dart's regex engine doesn't support
   /// `(?i)` inline modifiers the way the Go regex does, so we use the
   /// `caseSensitive: false` constructor flag instead.
   static final List<MapEntry<RegExp, String>> modelPatterns = [
+    // This client-specific icon must precede the broader OpenAI brand match.
+    MapEntry(
+      RegExp('openai_responses|openai-responses', caseSensitive: false),
+      'openai-responses',
+    ),
     MapEntry(
       RegExp(
-        'gpt-|o1-|o3-|o4-|chatgpt|dall-e|whisper|tts-|text-embedding-',
+        'gpt-|o1-|o3-|o4-|chatgpt|dall-e|whisper|tts-|text-embedding-|openai',
         caseSensitive: false,
       ),
       'openai',
     ),
     MapEntry(RegExp('claude|anthropic', caseSensitive: false), 'claude-color'),
     MapEntry(RegExp('gemini|veo|imagen', caseSensitive: false), 'gemini-color'),
-    MapEntry(
-      RegExp('openai_responses|openai-responses', caseSensitive: false),
-      'openai-responses',
-    ),
+    MapEntry(RegExp('minimax', caseSensitive: false), 'minimax-color'),
   ];
 
   /// Resolve [modelId] against the local pattern table.
@@ -58,19 +62,19 @@ class IconRegistry {
     }
     final fb = _firstSegmentFallback(modelId);
     if (fb == null) return null;
-    return vendorSlugs[fb] ?? vendorSlugs['$fb-color'];
+    return vendorSlugs['$fb-color'] ?? vendorSlugs[fb];
   }
 
   /// Slug fallback for IDs that don't match any hard-coded pattern.
   ///
   /// Mirrors `icons.firstSegmentFallback` in the Go daemon: take the
-  /// substring up to the first `-` or `:`, strip any trailing version
+  /// substring up to the first `-`, `:`, or whitespace, strip trailing version
   /// digits, return lowercase. Returns null when no useful letters
   /// remain (e.g. empty input or a bare number).
   static String? _firstSegmentFallback(String modelId) {
     var s = modelId.trim();
     if (s.isEmpty) return null;
-    final cutIdx = s.indexOf(RegExp(r'[-:]'));
+    final cutIdx = s.indexOf(RegExp(r'[-:\s]'));
     if (cutIdx >= 0) {
       s = s.substring(0, cutIdx);
     }
