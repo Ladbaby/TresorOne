@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tresor_one/services/inspect_parser.dart';
 
@@ -285,6 +287,20 @@ void main() {
   });
 
   group('content normaliser', () {
+    test('preserves already-parsed response blocks through the renderer', () {
+      final blocks = <ParsedContentBlock>[
+        const TextBlock('Answer'),
+        const ThinkingBlock('Thought'),
+        const ToolUseBlock(id: 't1', name: 'lookup', input: {}),
+        const RawBlock({'type': 'unknown'}),
+      ];
+      final normalised = normaliseContentBlocks(blocks);
+      expect(normalised, orderedEquals(blocks));
+      for (final block in blocks) {
+        expect(normaliseContentBlocks(block).single, same(block));
+      }
+    });
+
     test('bare string becomes a single text block', () {
       final blocks = normaliseContentBlocks('hello');
       expect(blocks.length, 1);
@@ -375,6 +391,259 @@ void main() {
         (blocks.first as TextBlock).text,
         '<not-a-real-tag>foo</not-a-real-tag>',
       );
+    });
+  });
+
+  group('Responses reasoning', () {
+    List<ParsedContentBlock> parseOutput(List<Object?> output) {
+      final view = buildParsedView(
+        rawBody: jsonEncode({
+          'object': 'response',
+          'status': 'completed',
+          'output': output,
+        }),
+        path: '/v1/responses',
+        kind: 'response',
+        isStreaming: false,
+      );
+      // Use the renderer's entry point, not just the parser's typed list.
+      return normaliseContentBlocks(view.messages!.single.content);
+    }
+
+    final reasoning = {
+      'id': 'rs_1',
+      'type': 'reasoning',
+      'summary': [
+        {'type': 'summary_text', 'text': 'First thought'},
+        {'type': 'summary_text', 'text': 'Second thought'},
+      ],
+    };
+    final tool = {
+      'id': 'fc_1',
+      'type': 'function_call',
+      'name': 'lookup',
+      'arguments': '{"query":"example"}',
+    };
+    final message = {
+      'type': 'message',
+      'role': 'assistant',
+      'content': [
+        {'type': 'output_text', 'text': 'Answer'},
+      ],
+    };
+
+    test('prefers summary text over plaintext and encrypted content', () {
+      final blocks = parseOutput([
+        {
+          ...reasoning,
+          'content': [
+            {'text': 'Do not duplicate plaintext'},
+          ],
+          'encrypted_content': 'opaque',
+        },
+      ]);
+      expect(blocks, hasLength(1));
+      expect(
+        (blocks.single as ThinkingBlock).thinking,
+        'First thought\nSecond thought',
+      );
+    });
+
+    test('falls back to plaintext when summary contains no readable text', () {
+      final blocks = parseOutput([
+        {
+          'type': 'reasoning',
+          'summary': [
+            null,
+            {'text': ''},
+            {'text': 42},
+          ],
+          'content': [
+            {'type': 'reasoning_text', 'text': 'Plain thought'},
+            {'text': 'Continued'},
+          ],
+        },
+      ]);
+      expect(
+        (blocks.single as ThinkingBlock).thinking,
+        'Plain thought\nContinued',
+      );
+    });
+
+    test('labels encrypted-only reasoning without displaying ciphertext', () {
+      final blocks = parseOutput([
+        {'type': 'reasoning', 'encrypted_content': 'opaque-secret'},
+      ]);
+      final text = (blocks.single as ThinkingBlock).thinking;
+      expect(text, contains('encrypted reasoning'));
+      expect(text, contains('13 characters'));
+      expect(text, contains('not readable'));
+      expect(text, isNot(contains('opaque-secret')));
+    });
+
+    test(
+      'keeps reasoning, tool and text in wire order without duplication',
+      () {
+        final blocks = parseOutput([reasoning, tool, message]);
+        expect(blocks, hasLength(3));
+        expect(blocks[0], isA<ThinkingBlock>());
+        final call = blocks[1] as ToolUseBlock;
+        expect(call.id, 'fc_1');
+        expect(call.name, 'lookup');
+        expect(call.input, {'query': 'example'});
+        expect((blocks[2] as TextBlock).text, 'Answer');
+      },
+    );
+
+    test(
+      'preserves unknown output, content and empty reasoning as raw JSON',
+      () {
+        final unknown = {'type': 'future_item', 'payload': 'activity'};
+        final emptyReasoning = {'type': 'reasoning', 'summary': []};
+        final refusal = {'type': 'refusal', 'refusal': 'Cannot comply'};
+        final blocks = parseOutput([
+          unknown,
+          emptyReasoning,
+          {
+            'type': 'message',
+            'content': [refusal],
+          },
+          'unexpected item',
+          null,
+        ]);
+        expect(blocks, hasLength(4));
+        expect((blocks[0] as RawBlock).value, unknown);
+        expect((blocks[1] as RawBlock).value, emptyReasoning);
+        expect((blocks[2] as RawBlock).value, refusal);
+        expect((blocks[3] as RawBlock).value, 'unexpected item');
+      },
+    );
+
+    String event(String type, Map<String, Object?> data) =>
+        'event: $type\ndata: ${jsonEncode(data)}\n\n';
+
+    List<ParsedContentBlock> parseStream(String stream) {
+      final view = buildParsedView(
+        rawBody: stream,
+        path: '/v1/responses',
+        kind: 'response',
+        isStreaming: true,
+      );
+      expect(view.format, 'responses');
+      return normaliseContentBlocks(view.messages!.single.content);
+    }
+
+    for (final terminal in [
+      'response.completed',
+      'response.done',
+      'response.incomplete',
+      'response.failed',
+    ]) {
+      for (final output in [null, <Object>[]]) {
+        test('$terminal retains done items with terminal output $output', () {
+          final stream =
+              event('response.created', {
+                'response': {'object': 'response', 'output': []},
+              }) +
+              event('response.output_item.added', {
+                'output_index': 0,
+                'item': {'id': 'rs_1', 'type': 'reasoning', 'summary': []},
+              }) +
+              event('response.output_item.done', {
+                'output_index': 0,
+                'item': reasoning,
+              }) +
+              event('response.output_item.done', {
+                'output_index': 1,
+                'item': tool,
+              }) +
+              event('response.output_item.done', {
+                'output_index': 2,
+                'item': message,
+              }) +
+              event(terminal, {
+                'response': {
+                  'status': terminal.split('.').last,
+                  'output': ?output,
+                },
+              });
+          final blocks = parseStream(stream);
+          expect(blocks, hasLength(3));
+          expect(
+            (blocks[0] as ThinkingBlock).thinking,
+            'First thought\nSecond thought',
+          );
+          expect(blocks[1], isA<ToolUseBlock>());
+          expect((blocks[2] as TextBlock).text, 'Answer');
+        });
+      }
+    }
+
+    test('authoritative terminal output replaces accumulated items once', () {
+      final stream =
+          event('response.in_progress', {
+            'response': {'output': []},
+          }) +
+          event('response.output_item.done', {
+            'output_index': 0,
+            'item': reasoning,
+          }) +
+          event('response.completed', {
+            'response': {
+              'status': 'completed',
+              'output': [
+                {
+                  'type': 'reasoning',
+                  'summary': [
+                    {'text': 'Final thought'},
+                  ],
+                },
+                tool,
+                message,
+              ],
+            },
+          });
+      final blocks = parseStream(stream);
+      expect(blocks, hasLength(3));
+      expect((blocks[0] as ThinkingBlock).thinking, 'Final thought');
+      expect(blocks[1], isA<ToolUseBlock>());
+      expect((blocks[2] as TextBlock).text, 'Answer');
+    });
+
+    test('done item renders plaintext reasoning without a summary', () {
+      final blocks = parseStream(
+        event('response.created', {
+              'response': {'output': []},
+            }) +
+            event('response.output_item.done', {
+              'output_index': 0,
+              'item': {
+                'type': 'reasoning',
+                'content': [
+                  {'type': 'reasoning_text', 'text': 'Streamed plain thought'},
+                ],
+              },
+            }) +
+            event('response.completed', {
+              'response': {'status': 'completed'},
+            }),
+      );
+      expect(
+        (blocks.single as ThinkingBlock).thinking,
+        'Streamed plain thought',
+      );
+    });
+
+    test('terminal-only reasoning reply renders without earlier events', () {
+      final blocks = parseStream(
+        event('response.completed', {
+          'response': {
+            'status': 'completed',
+            'output': [reasoning],
+          },
+        }),
+      );
+      expect(blocks.single, isA<ThinkingBlock>());
     });
   });
 

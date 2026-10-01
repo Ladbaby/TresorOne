@@ -495,15 +495,31 @@ ParsedResponse? _normaliseResponsesResponse(Map<String, dynamic> body) {
   final output = body['output'];
   if (output is List) {
     for (final item in output) {
-      if (item is! Map) continue;
+      if (item is! Map) {
+        if (item != null) blocks.add(RawBlock(item));
+        continue;
+      }
       final t = item['type'];
       if (t == 'message' && item['content'] is List) {
         for (final p in item['content'] as List) {
-          if (p is! Map) continue;
-          if (p['type'] == 'output_text') {
+          if (p is Map && p['type'] == 'output_text') {
             blocks.add(TextBlock((p['text'] as String?) ?? ''));
+          } else if (p != null) {
+            blocks.add(RawBlock(p));
           }
         }
+      } else if (t == 'reasoning') {
+        // Prefer readable summaries, then plaintext reasoning. An encrypted
+        // payload is evidence of reasoning, not text we can decrypt.
+        var text = _responsesReasoningText(item['summary']);
+        if (text.isEmpty) text = _responsesReasoningText(item['content']);
+        final encrypted = item['encrypted_content'];
+        if (text.isEmpty && encrypted is String && encrypted.isNotEmpty) {
+          text =
+              '(encrypted reasoning — ${encrypted.length} characters; '
+              'not readable)';
+        }
+        blocks.add(text.isEmpty ? RawBlock(item) : ThinkingBlock(text));
       } else if (t == 'function_call' || t == 'tool_call') {
         Object? input;
         final args = item['arguments'];
@@ -523,6 +539,8 @@ ParsedResponse? _normaliseResponsesResponse(Map<String, dynamic> body) {
             input: input,
           ),
         );
+      } else {
+        blocks.add(RawBlock(item));
       }
     }
   }
@@ -536,6 +554,16 @@ ParsedResponse? _normaliseResponsesResponse(Map<String, dynamic> body) {
     ),
     usage: _normaliseUsage(body['usage']),
   );
+}
+
+String _responsesReasoningText(Object? parts) {
+  if (parts is! List) return '';
+  return parts
+      .whereType<Map>()
+      .map((part) => part['text'])
+      .whereType<String>()
+      .where((text) => text.isNotEmpty)
+      .join('\n');
 }
 
 ParsedResponse? _normaliseAnthropicResponse(Map<String, dynamic> body) {
@@ -724,6 +752,7 @@ List<ParsedTool> extractTools(Map<String, dynamic>? body, String format) {
 /// dispatch on. Pure function — no widget tree access.
 List<ParsedContentBlock> normaliseContentBlocks(Object? content) {
   if (content == null) return const [];
+  if (content is ParsedContentBlock) return [content];
   if (content is String) {
     if (content.isEmpty) return const [];
     final wrapped = _detectInjectedWrapper(TextBlock(content));
@@ -733,6 +762,10 @@ List<ParsedContentBlock> normaliseContentBlocks(Object? content) {
     final out = <ParsedContentBlock>[];
     for (final p in content) {
       if (p == null) continue;
+      if (p is ParsedContentBlock) {
+        out.add(p is TextBlock ? _detectInjectedWrapper(p) : p);
+        continue;
+      }
       if (p is String) {
         if (p.isNotEmpty) out.add(_detectInjectedWrapper(TextBlock(p)));
         continue;
