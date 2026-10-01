@@ -168,11 +168,12 @@ class ConnectionNotifier extends _$ConnectionNotifier {
 
   @override
   ConnectionState build() {
-    // Pause the periodic health check while the window is hidden or
-    // minimized, resume it (with an immediate recovery probe) when shown.
-    ref.listen<bool>(windowVisibleProvider, (prev, visible) {
+    // Pause the periodic health check while the app is inactive (hidden,
+    // minimized, or unfocused), and resume it with an immediate recovery
+    // probe when it becomes active again.
+    ref.listen<bool>(windowActiveProvider, (prev, active) {
       if (!state.isConnected) return;
-      if (!visible) {
+      if (!active) {
         _stopHealthCheck();
       } else {
         _startHealthCheck();
@@ -582,6 +583,7 @@ class ConnectionNotifier extends _$ConnectionNotifier {
     _healthCheckTimer = Timer.periodic(Constants.healthCheckInterval, (
       _,
     ) async {
+      if (!ref.read(windowActiveProvider)) return;
       if (!state.isConnected) {
         _stopHealthCheck();
         return;
@@ -605,16 +607,18 @@ class ConnectionNotifier extends _$ConnectionNotifier {
     _healthCheckTimer = null;
   }
 
-  /// One-shot health probe, used when the window becomes visible again.
+  /// One-shot health probe, used when the app becomes active again.
   ///
-  /// While the window was hidden the periodic timer was paused, so a dropped
-  /// connection stays marked `isConnected` and the focus-time auto-reconnect
-  /// (which only acts when `!isConnected`) can't recover it. This probe
-  /// validates immediately on show and, on failure, runs the normal
-  /// recovery path. Reuses the periodic timer's exact logic.
+  /// While the app is inactive the periodic timer is paused, so a dropped
+  /// connection remains marked `isConnected`. This probe validates immediately
+  /// on activation and runs the normal recovery path on failure.
   void _probeHealthOnce() {
     Future.microtask(() async {
-      if (!state.isConnected || state.isReconnecting) return;
+      if (!ref.read(windowActiveProvider) ||
+          !state.isConnected ||
+          state.isReconnecting) {
+        return;
+      }
       try {
         final response = await http
             .get(Uri.parse('${state.config.baseUrl}${Constants.apiHealth}'))

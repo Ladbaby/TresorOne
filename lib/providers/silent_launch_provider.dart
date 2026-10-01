@@ -105,7 +105,7 @@ class WindowStateController {
         () => windowManager.setSkipTaskbar(true),
         'windowManager.setSkipTaskbar(true)',
       );
-      ref.read(windowVisibleProvider.notifier).state = false;
+      ref.read(windowActiveProvider.notifier).state = false;
       return true;
     }
 
@@ -117,7 +117,7 @@ class WindowStateController {
       () => windowManager.setSkipTaskbar(false),
       'windowManager.setSkipTaskbar(false)',
     );
-    ref.read(windowVisibleProvider.notifier).state = true;
+    ref.read(windowActiveProvider.notifier).state = true;
     return true;
   }
 

@@ -1,18 +1,16 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Whether the desktop window is currently visible on screen.
+/// Whether the app may perform foreground work and render animations.
 ///
-/// window_manager 0.5.1 emits no hide/show events, so this is written at the
-/// exact call sites that change visibility: [SystemTrayWidget] (window
-/// close/minimize/restore) and
-/// [WindowStateController.applyWindowState] (silent-launch hide/show, tray
-/// restore). SystemTrayWidget also does a one-time `isVisible()` sync on init
-/// to cover a window that was hidden before first frame. Defaults to `true`:
-/// the app launches with a visible window, and on non-desktop platforms
-/// (mobile / web) there is no tray and the window is always "visible", so
-/// background auto-refresh should not be suppressed.
+/// This is `false` when the desktop window is hidden, minimized, or unfocused,
+/// and when a mobile app is not resumed. It is deliberately stricter than a
+/// visibility flag: an unfocused desktop client has no user observing it, so
+/// background polling, SSE updates, and frame-driven animations should pause.
 ///
-/// Consumed by the Dashboard stats auto-refresh and by the connection / log
-/// providers to pause periodic polling and the SSE log stream while the app is
-/// hidden in the system tray or minimized.
-final windowVisibleProvider = StateProvider<bool>((ref) => true);
+/// [SystemTrayWidget] writes this state for native window and app-lifecycle
+/// events. It defaults to `true` because the app launches in the foreground;
+/// non-desktop platforms update it through the Flutter lifecycle observer.
+///
+/// Consumed by the dashboard, connection, and log providers to suspend work
+/// that is only useful while the user is actively viewing TresorOne.
+final windowActiveProvider = StateProvider<bool>((ref) => true);

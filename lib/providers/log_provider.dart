@@ -14,6 +14,14 @@ import 'window_visible_provider.dart';
 
 part 'log_provider.g.dart';
 
+/// Whether the Logs destination is actively selected.
+///
+/// Defaults to `true` so the provider preserves its existing public behavior
+/// when it is used outside the dashboard (including provider tests). The
+/// dashboard explicitly disables it whenever its retained Logs branch is
+/// offstage.
+final logStreamEnabledProvider = StateProvider<bool>((ref) => true);
+
 /// Log buffer state with SSE subscription.
 
 /// Log buffer state with SSE subscription.
@@ -64,19 +72,38 @@ class LogNotifier extends _$LogNotifier {
   // disconnect, so a reactive rebuild that lands on a disconnected/default
   // state never mis-fires.
   String? _streamBaseUrl;
+  bool _isWindowActive = true;
+  bool _isStreamEnabled = true;
+
+  bool get _canStream => _isStreamEnabled && _isWindowActive;
 
   @override
   LogState build() {
     final connection = ref.watch(connectionNotifierProvider);
     final baseUrl = connection.config.baseUrl;
-    final visible = ref.watch(windowVisibleProvider);
+    final active = ref.watch(windowActiveProvider);
+    final streamEnabled = ref.watch(logStreamEnabledProvider);
+    _isWindowActive = active;
+    _isStreamEnabled = streamEnabled;
 
-    // When the window is hidden/minimized, tear down a running SSE stream
-    // (keep the buffer). When it becomes visible again, the `visible` watch
-    // above triggers a rebuild and the auto-start guard below restarts the
-    // stream (backfilling any entries missed while hidden).
-    ref.listen<bool>(windowVisibleProvider, (prev, visible) {
-      if (!visible && _isStreaming) {
+    // Stop the stream when the app is inactive or the retained Logs route is
+    // offstage. Its buffer remains available and the stream/backfill resumes
+    // only when the user returns to the Logs tab.
+    ref.listen<bool>(logStreamEnabledProvider, (prev, streamEnabled) {
+      if (!streamEnabled && _isStreaming) {
+        _sseClient?.disconnect();
+        _sseClient = null;
+        _subscription?.cancel();
+        _subscription = null;
+        _isStreaming = false;
+        state = state.copyWith(isStreaming: false);
+      }
+    });
+
+    // When the app is inactive, tear down a running SSE stream (keep its
+    // buffer). The auto-start guard below starts it only after reactivation.
+    ref.listen<bool>(windowActiveProvider, (prev, active) {
+      if (!active && _isStreaming) {
         _sseClient?.disconnect();
         _sseClient = null;
         _subscription?.cancel();
@@ -136,7 +163,11 @@ class LogNotifier extends _$LogNotifier {
     // throws "Cannot use ref functions after the dependency of a provider
     // changed but before the provider rebuilt". Reading ref inside build() and
     // passing the value along is safe.
-    if (connection.isConnected && visible && !_isStreaming && !_userPaused) {
+    if (connection.isConnected &&
+        active &&
+        streamEnabled &&
+        !_isStreaming &&
+        !_userPaused) {
       final client = ref.read(apiClientProvider);
       // Defer to a microtask so we don't mutate state during build().
       Future.microtask(() => _autoStart(client, baseUrl));
@@ -174,12 +205,14 @@ class LogNotifier extends _$LogNotifier {
       // disconnected) while the request was in flight. Don't write the old
       // endpoint's results into the new session.
       if (_streamBaseUrl != null && _streamBaseUrl != baseUrl) return;
+      if (!_canStream) return;
       state = state.copyWith(entries: entries);
     } catch (_) {
       if (_streamBaseUrl != null && _streamBaseUrl != baseUrl) return;
+      if (!_canStream) return;
       state = state.copyWith(entries: []);
     }
-    if (_userPaused) return;
+    if (_userPaused || !_canStream) return;
     await _beginStream(client, baseUrl);
   }
 
@@ -211,7 +244,9 @@ class LogNotifier extends _$LogNotifier {
   /// current connection state and delegates to [_beginStream].
   Future<void> startStream() async {
     final connection = ref.read(connectionNotifierProvider);
-    if (!connection.isConnected) return;
+    if (!connection.isConnected || !_canStream) {
+      return;
+    }
     final client = ref.read(apiClientProvider);
     await _beginStream(client, connection.config.baseUrl);
   }
@@ -224,6 +259,7 @@ class LogNotifier extends _$LogNotifier {
     // Bail if we are already serving a different endpoint (rapid A→B→C
     // switch). A null _streamBaseUrl means first connect — not a mismatch.
     if (_streamBaseUrl != null && _streamBaseUrl != baseUrl) return;
+    if (!_canStream) return;
 
     // Stop existing stream first.
     await stopStream();

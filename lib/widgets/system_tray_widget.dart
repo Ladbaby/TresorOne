@@ -30,13 +30,14 @@ class SystemTrayWidget extends ConsumerStatefulWidget {
 }
 
 class _SystemTrayWidgetState extends ConsumerState<SystemTrayWidget>
-    with WindowListener, TrayListener {
+    with WindowListener, TrayListener, WidgetsBindingObserver {
   bool _trayReady = false;
   Timer? _exitSafetyTimer;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     windowManager.addListener(this);
     trayManager.addListener(this);
     _initTray();
@@ -46,7 +47,7 @@ class _SystemTrayWidgetState extends ConsumerState<SystemTrayWidget>
       try {
         final visible = await windowManager.isVisible();
         if (mounted) {
-          ref.read(windowVisibleProvider.notifier).state = visible;
+          ref.read(windowActiveProvider.notifier).state = visible;
         }
       } catch (_) {
         // Window not ready — leave the default (true); a later hide/show
@@ -57,6 +58,7 @@ class _SystemTrayWidgetState extends ConsumerState<SystemTrayWidget>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     windowManager.removeListener(this);
     trayManager.removeListener(this);
     _exitSafetyTimer?.cancel();
@@ -109,12 +111,20 @@ class _SystemTrayWidgetState extends ConsumerState<SystemTrayWidget>
   // ── WindowListener ───────────────────────────────────────────────
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState lifecycleState) {
+    final active = lifecycleState == AppLifecycleState.resumed;
+    if (mounted) {
+      ref.read(windowActiveProvider.notifier).state = active;
+    }
+  }
+
+  @override
   void onWindowClose() async {
     // User clicked the X button — hide to tray instead of closing
     try {
       await windowManager.hide();
       if (mounted) {
-        ref.read(windowVisibleProvider.notifier).state = false;
+        ref.read(windowActiveProvider.notifier).state = false;
       }
     } catch (e) {
       debugPrint('[SystemTray] hide on close failed: $e');
@@ -123,6 +133,9 @@ class _SystemTrayWidgetState extends ConsumerState<SystemTrayWidget>
 
   @override
   void onWindowFocus() {
+    if (mounted) {
+      ref.read(windowActiveProvider.notifier).state = true;
+    }
     // Fires when the window gains focus (alt-tab, click on taskbar).
     // Auto-reconnect if the connection has dropped while the window was
     // hidden — gives the user a seamless experience when they bring the
@@ -132,21 +145,25 @@ class _SystemTrayWidgetState extends ConsumerState<SystemTrayWidget>
   }
 
   @override
-  void onWindowMinimize() {
-    // Window minimized to taskbar — treat as not visible so background
-    // work (SSE stream, health checks) pauses.
+  void onWindowBlur() {
     if (mounted) {
-      ref.read(windowVisibleProvider.notifier).state = false;
+      ref.read(windowActiveProvider.notifier).state = false;
+    }
+  }
+
+  @override
+  void onWindowMinimize() {
+    // Window minimized to taskbar — treat it as inactive so background work
+    // (SSE stream, health checks) pauses.
+    if (mounted) {
+      ref.read(windowActiveProvider.notifier).state = false;
     }
   }
 
   @override
   void onWindowRestore() {
-    // Fires when the window is restored from minimized to maximized.
+    // Restore does not imply focus; onWindowFocus marks the app active.
     _maybeAutoReconnect();
-    if (mounted) {
-      ref.read(windowVisibleProvider.notifier).state = true;
-    }
   }
 
   /// Trigger an auto-reconnect if the connection is down. Reads the

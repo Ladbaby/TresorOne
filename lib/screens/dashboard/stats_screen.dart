@@ -1,18 +1,23 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:window_manager/window_manager.dart';
 
 import '../../core/constants.dart';
 import '../../core/theme.dart';
 import '../../models/usage_stats.dart';
 import '../../providers/stats_provider.dart';
+import '../../providers/window_visible_provider.dart';
 import '../../utils/number_format.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/model_icon.dart';
+
+/// Whether the Dashboard destination is currently selected.
+///
+/// Dashboard branches are kept alive in an indexed stack, so this prevents the
+/// retained StatsScreen from continuing its periodic refresh while offstage.
+final statsAutoRefreshEnabledProvider = StateProvider<bool>((ref) => true);
 
 /// Dashboard tab — aggregated token-usage statistics from the daemon's
 /// `GET /api/stats` endpoint.
@@ -51,21 +56,13 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
     );
   }
 
-  /// Reloads the active stats range, but only when the desktop window is
-  /// actually visible. When the app is hidden in the system tray (window not
-  /// shown) there is no user to see the data, so we skip the network poll.
-  ///
-  /// `windowManager.isVisible()` is only meaningful on desktop, so on mobile
-  /// / web the window is always treated as visible and we refresh normally.
+  /// Reloads the active stats range only while TresorOne and this dashboard
+  /// destination are active. The route branch stays mounted offstage, so both
+  /// gates are necessary to prevent needless timer-driven background work.
   Future<void> _maybeAutoRefresh() async {
-    if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
-      try {
-        final visible = await windowManager.isVisible();
-        if (!visible) return;
-      } catch (_) {
-        // Window not initialized / platform call failed — fall through and
-        // refresh rather than silently going stale.
-      }
+    if (!ref.read(windowActiveProvider) ||
+        !ref.read(statsAutoRefreshEnabledProvider)) {
+      return;
     }
     ref.read(statsProvider.notifier).refresh();
   }

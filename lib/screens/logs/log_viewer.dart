@@ -34,17 +34,20 @@ class _LogViewerState extends ConsumerState<LogViewer> {
   @override
   void initState() {
     super.initState();
-    // The LogNotifier self-starts the SSE stream and backfills on
-    // every reconnect (see log_provider.dart build()). Pause is now
-    // an explicit user action via the Pause/Resume button — manual
-    // scrolling no longer changes the feed state, so there is no
-    // scroll listener to attach here.
+    // StatefulShellRoute keeps tab branches mounted. Dashboard navigation
+    // clears the gate when this branch becomes offstage.
+    Future.microtask(() {
+      if (mounted) {
+        ref.read(logStreamEnabledProvider.notifier).state = true;
+      }
+    });
   }
 
   @override
   void dispose() {
     _scrollController.dispose();
     _filterController.dispose();
+    ref.read(logStreamEnabledProvider.notifier).state = false;
     // Stop SSE stream when leaving the tab
     ref.read(logNotifierProvider.notifier).stopStream();
     super.dispose();
@@ -258,84 +261,30 @@ class _LogFilterBar extends StatelessWidget {
   }
 }
 
-/// Streaming connection indicator with animated dot. Greens when
-/// the feed is live and connected; greys when the user has paused
-/// the feed or the connection is dropped (mirrors the Tresor web
-/// UI's `● Live` / `⏸ Paused` / `✗ Offline` badge states).
-class _StreamIndicator extends StatefulWidget {
+/// Streaming connection indicator. A static status dot deliberately avoids a
+/// permanent animation ticker: even a tiny repeating animation keeps Flutter's
+/// desktop renderer producing frames while the app is otherwise idle.
+class _StreamIndicator extends StatelessWidget {
   final bool isStreaming;
   final bool paused;
 
   const _StreamIndicator({required this.isStreaming, this.paused = false});
 
   @override
-  State<_StreamIndicator> createState() => _StreamIndicatorState();
-}
-
-class _StreamIndicatorState extends State<_StreamIndicator>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _fadeAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      duration: const Duration(milliseconds: 800),
-      vsync: this,
-    );
-    _fadeAnimation = Tween<double>(
-      begin: 0.4,
-      end: 1.0,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
-    // Pulse only when the feed is both connected AND not paused.
-    if (widget.isStreaming && !widget.paused) _controller.repeat(reverse: true);
-  }
-
-  @override
-  void didUpdateWidget(_StreamIndicator oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final active = widget.isStreaming && !widget.paused;
-    final wasActive = oldWidget.isStreaming && !oldWidget.paused;
-    if (active && !wasActive) {
-      _controller.repeat(reverse: true);
-    } else if (!active && wasActive) {
-      _controller.stop();
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    // Live + not paused: pulse green accent. Everything else greys
-    // out so users see at a glance whether the feed is being shown
-    // in real time or held in the buffer.
-    final active = widget.isStreaming && !widget.paused;
+    final active = isStreaming && !paused;
     final tint = active ? context.accent : Colors.grey;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        AnimatedBuilder(
-          animation: _fadeAnimation,
-          builder: (context, child) {
-            return Opacity(
-              opacity: widget.isStreaming ? _fadeAnimation.value : 1.0,
-              child: Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(color: tint, shape: BoxShape.circle),
-              ),
-            );
-          },
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(color: tint, shape: BoxShape.circle),
         ),
         const SizedBox(width: 4),
         Text(
-          widget.paused ? 'Paused' : (widget.isStreaming ? 'Live' : 'Offline'),
+          paused ? 'Paused' : (isStreaming ? 'Live' : 'Offline'),
           style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tint),
         ),
       ],

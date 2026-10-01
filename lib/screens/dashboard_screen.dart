@@ -5,8 +5,10 @@ import 'package:go_router/go_router.dart';
 import '../core/theme.dart';
 import '../providers/connection_provider.dart';
 import '../providers/local_mode_provider.dart';
+import '../providers/log_provider.dart';
 import '../providers/remote_connection_history_provider.dart';
 import '../utils/haptic_feedback.dart';
+import 'dashboard/stats_screen.dart';
 import '../widgets/connection_indicator.dart';
 import '../widgets/custom_window_title_bar.dart';
 import '../widgets/known_remotes_header.dart';
@@ -160,6 +162,28 @@ class _ReconnectBanner extends ConsumerWidget {
   }
 }
 
+void _selectDashboardBranch(
+  WidgetRef ref,
+  StatefulNavigationShell? navigationShell,
+  int index,
+) {
+  if (navigationShell == null) return;
+  final logsIndex = DashboardTab.logs.index;
+  final dashboardIndex = DashboardTab.dashboard.index;
+  final previousIndex = navigationShell.currentIndex;
+  if (previousIndex == logsIndex && index != logsIndex) {
+    ref.read(logStreamEnabledProvider.notifier).state = false;
+  } else if (index == logsIndex) {
+    ref.read(logStreamEnabledProvider.notifier).state = true;
+  }
+  if (previousIndex == dashboardIndex && index != dashboardIndex) {
+    ref.read(statsAutoRefreshEnabledProvider.notifier).state = false;
+  } else if (index == dashboardIndex) {
+    ref.read(statsAutoRefreshEnabledProvider.notifier).state = true;
+  }
+  navigationShell.goBranch(index);
+}
+
 /// Build the sidebar navigation.
 Widget _buildSidebar(
   BuildContext context,
@@ -224,7 +248,7 @@ Widget _buildSidebar(
                         ),
                         onTap: () {
                           feedBack();
-                          navigationShell?.goBranch(index);
+                          _selectDashboardBranch(ref, navigationShell, index);
                         },
                         horizontalTitleGap: 12,
                         minTileHeight: 44,
@@ -640,7 +664,7 @@ class _DashboardMobileLayoutState
     extends ConsumerState<_DashboardMobileLayout> {
   void _onTabChanged(int index) {
     feedBack();
-    widget.navigationShell?.goBranch(index);
+    _selectDashboardBranch(ref, widget.navigationShell, index);
   }
 
   @override
