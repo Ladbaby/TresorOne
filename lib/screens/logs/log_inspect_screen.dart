@@ -947,28 +947,6 @@ class _SystemReminderBlockViewState extends State<_SystemReminderBlockView> {
                       fontWeight: FontWeight.bold,
                     ),
                   ),
-                  const SizedBox(width: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 1,
-                    ),
-                    decoration: BoxDecoration(
-                      border: Border.all(
-                        color: theme.colorScheme.tertiary.withValues(
-                          alpha: 0.4,
-                        ),
-                      ),
-                      borderRadius: BorderRadius.circular(3),
-                    ),
-                    child: Text(
-                      '<${widget.tag}>',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        fontFamily: 'monospace',
-                        color: theme.colorScheme.tertiary,
-                      ),
-                    ),
-                  ),
                 ],
               ),
             ),
