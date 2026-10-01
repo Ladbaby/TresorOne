@@ -1,9 +1,210 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tresor_one/models/usage_block.dart';
+import 'package:tresor_one/models/usage_stats.dart';
 import 'package:tresor_one/services/inspect_parser.dart';
 
 void main() {
+  group('cache usage normalization', () {
+    test('raw Responses subtracts cache once; canonical usage does not', () {
+      final raw = normaliseUsage({
+        'input_tokens': 1000,
+        'output_tokens': 20,
+        'input_tokens_details': {'cached_tokens': 250},
+      })!;
+      expect(raw.inputTokens, 750);
+      expect(raw.cacheReadInputTokens, 250);
+      final canonical = normaliseUsage({
+        'input_tokens': 750,
+        'cache_read_input_tokens': 250,
+      })!;
+      expect(canonical.inputTokens, 750);
+      expect(canonical.cacheReadInputTokens, 250);
+      expect(
+        const UsageBlock(inputTokens: 750, cacheReadTokens: 250).cacheHitRate(),
+        0.25,
+      );
+      expect(
+        const ModelStatsRow(
+          downstreamId: 'd',
+          model: 'm',
+          inputTokens: 750,
+          outputTokens: 20,
+          cacheReadTokens: 250,
+        ).cacheHitRate,
+        0.25,
+      );
+      final view = buildParsedView(
+        rawBody: jsonEncode({
+          'object': 'response',
+          'output': [],
+          'usage': {
+            'input_tokens': 1000,
+            'input_tokens_details': {'cached_tokens': 250},
+          },
+        }),
+        path: '/v1/responses',
+        kind: 'response',
+        isStreaming: false,
+      );
+      expect(view.usage!.inputTokens, 750);
+      expect(view.usage!.cacheReadInputTokens, 250);
+    });
+
+    test('Chat and Gemini retain their input totals', () {
+      for (final usage in [
+        {
+          'prompt_tokens': 1000,
+          'prompt_tokens_details': {'cached_tokens': 250},
+        },
+        {'promptTokenCount': 1000, 'cachedContentTokenCount': 250},
+        {'input_tokens': 1000, 'cache_read_input_tokens': 250},
+      ]) {
+        final parsed = normaliseUsage(usage)!;
+        expect(parsed.inputTokens, 1000);
+        expect(parsed.cacheReadInputTokens, 250);
+      }
+    });
+
+    test('missing counts differ from explicit zero and cache-only usage', () {
+      final missing = normaliseUsage({'output_tokens': 3})!;
+      expect(missing.inputTokens, isNull);
+      expect(missing.cacheReadInputTokens, isNull);
+      expect(normaliseUsage({'cached_tokens': 0})!.cacheReadInputTokens, 0);
+      expect(normaliseUsage({}), isNull);
+    });
+
+    for (final cached in [-1, 0, 1001]) {
+      test('Responses cached $cached does not corrupt input totals', () {
+        final usage = normaliseUsage({
+          'input_tokens': 1000,
+          'input_tokens_details': {'cached_tokens': cached},
+        })!;
+        expect(usage.inputTokens, 1000);
+        expect(usage.cacheReadInputTokens, cached);
+      });
+    }
+
+    test('Responses terminal sparse usage preserves raw input/cache', () {
+      String event(String name, Map<String, dynamic> response) =>
+          'event: $name\ndata: ${jsonEncode({'response': response})}\n\n';
+      final view = buildParsedView(
+        rawBody:
+            event('response.created', {
+              'object': 'response',
+              'output': [],
+              'usage': {
+                'input_tokens': 1000,
+                'input_tokens_details': {'cached_tokens': 250},
+              },
+            }) +
+            event('response.completed', {
+              'object': 'response',
+              'output': [],
+              'usage': {'output_tokens': 20},
+            }),
+        path: '/v1/responses',
+        kind: 'response',
+        isStreaming: true,
+      );
+      expect(view.usage!.inputTokens, 750);
+      expect(view.usage!.cacheReadInputTokens, 250);
+      expect(view.usage!.outputTokens, 20);
+    });
+
+    test('Anthropic sparse output and explicit zero preserve presence', () {
+      final frames = [
+        (
+          'message_start',
+          {
+            'message': {
+              'role': 'assistant',
+              'content': [],
+              'usage': {'input_tokens': 1000, 'cache_read_input_tokens': 250},
+            },
+          },
+        ),
+        (
+          'message_delta',
+          {
+            'usage': {'output_tokens': 20},
+          },
+        ),
+        (
+          'message_delta',
+          {
+            'usage': {'cache_read_input_tokens': 0},
+          },
+        ),
+      ];
+      final view = buildParsedView(
+        rawBody: frames
+            .map((f) => 'event: ${f.$1}\ndata: ${jsonEncode(f.$2)}\n\n')
+            .join(),
+        path: '/v1/messages',
+        kind: 'response',
+        isStreaming: true,
+      );
+      expect(view.usage!.inputTokens, 1000);
+      expect(view.usage!.outputTokens, 20);
+      expect(view.usage!.cacheReadInputTokens, 0);
+    });
+
+    test('Gemini sparse output preserves prompt and cache counts', () {
+      final frames = [
+        {
+          'candidates': [],
+          'usageMetadata': {
+            'promptTokenCount': 1000,
+            'cachedContentTokenCount': 250,
+          },
+        },
+        {
+          'usageMetadata': {'candidatesTokenCount': 20},
+        },
+      ];
+      final view = buildParsedView(
+        rawBody: frames.map((f) => 'data: ${jsonEncode(f)}\n\n').join(),
+        path: '/v1beta/models/m:streamGenerateContent',
+        kind: 'response',
+        isStreaming: true,
+      );
+      expect(view.usage!.inputTokens, 1000);
+      expect(view.usage!.outputTokens, 20);
+      expect(view.usage!.cacheReadInputTokens, 250);
+    });
+
+    test('Chat sparse streaming updates preserve known counts', () {
+      final frames = [
+        {
+          'choices': [
+            {
+              'delta': {'content': 'Hi'},
+            },
+          ],
+          'usage': {
+            'prompt_tokens': 1000,
+            'prompt_tokens_details': {'cached_tokens': 250},
+          },
+        },
+        {
+          'choices': [],
+          'usage': {'completion_tokens': 0},
+        },
+      ];
+      final view = buildParsedView(
+        rawBody: frames.map((f) => 'data: ${jsonEncode(f)}\n\n').join(),
+        path: '/v1/chat/completions',
+        kind: 'response',
+        isStreaming: true,
+      );
+      expect(view.usage!.inputTokens, 1000);
+      expect(view.usage!.cacheReadInputTokens, 250);
+      expect(view.usage!.outputTokens, 0);
+    });
+  });
+
   group('format detection', () {
     test('detects Anthropic from URL path', () {
       expect(detectFormat('/v1/messages', null), 'anthropic');
@@ -829,7 +1030,7 @@ data: {"type":"message_stop"}
       expect(u, isNotNull);
       expect(u!.inputTokens, 12);
       expect(u.outputTokens, 34);
-      expect(u.cacheReadInputTokens, 0);
+      expect(u.cacheReadInputTokens, isNull);
     });
 
     test('Anthropic input/output tokens', () {

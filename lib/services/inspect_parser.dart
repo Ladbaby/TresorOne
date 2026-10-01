@@ -10,9 +10,10 @@ import 'dart:convert';
 
 /// Token usage, normalised across all four formats.
 class ParsedUsage {
-  final int inputTokens;
-  final int outputTokens;
-  final int cacheReadInputTokens;
+  // Null means the provider did not report the count; zero is a known count.
+  final int? inputTokens;
+  final int? outputTokens;
+  final int? cacheReadInputTokens;
 
   const ParsedUsage({
     required this.inputTokens,
@@ -643,16 +644,32 @@ ParsedUsage? normaliseUsage(Object? u) {
               u['completion_tokens'] ??
               u['candidatesTokenCount'])
           as int?;
-  if (input == null && output == null) return null;
+  final responsesDetails = u['input_tokens_details'];
+  final chatDetails = u['prompt_tokens_details'];
   final cached =
       (u['cache_read_input_tokens'] ??
               u['cached_tokens'] ??
               u['cachedContentTokenCount'] ??
-              0)
-          as int;
+              (responsesDetails is Map
+                  ? responsesDetails['cached_tokens']
+                  : null) ??
+              (chatDetails is Map ? chatDetails['cached_tokens'] : null))
+          as int?;
+  if (input == null && output == null && cached == null) return null;
+  // Only the raw Responses nested shape includes cache reads in its input
+  // total. Canonical daemon usage already reports fresh input separately.
+  final rawCached = responsesDetails is Map
+      ? responsesDetails['cached_tokens']
+      : null;
+  final subtractCache =
+      u['cache_read_input_tokens'] == null &&
+      u['input_tokens'] is int &&
+      rawCached is int &&
+      rawCached >= 0 &&
+      rawCached <= (u['input_tokens'] as int);
   return ParsedUsage(
-    inputTokens: input ?? 0,
-    outputTokens: output ?? 0,
+    inputTokens: subtractCache ? input! - rawCached : input,
+    outputTokens: output,
     cacheReadInputTokens: cached,
   );
 }
@@ -1156,6 +1173,21 @@ class SseReassembler {
       final response = data['response'];
       if (response is Map) {
         final merged = _deepCopyMap(response);
+        final previousUsage = _snapshot?['usage'];
+        final incomingUsage = merged['usage'];
+        if (previousUsage is Map) {
+          final usage = {..._asStringMap(previousUsage)};
+          if (incomingUsage is Map) {
+            for (final entry in incomingUsage.entries) {
+              final previous = usage[entry.key];
+              usage[entry.key
+                  .toString()] = previous is Map && entry.value is Map
+                  ? {...previous, ...entry.value as Map}
+                  : entry.value;
+            }
+          }
+          merged['usage'] = usage;
+        }
         final out = merged['output'];
         if ((out is! List || out.isEmpty) && _responsesOutput.isNotEmpty) {
           merged['output'] = _responsesOutput;
@@ -1279,13 +1311,8 @@ class SseReassembler {
         final norm = _normaliseUsage(usage);
         if (norm != null) {
           for (final entry in norm.toJson().entries) {
-            // message_delta only carries per-event deltas (typically
-            // output_tokens), so a zero on the new side means "not in
-            // this event" rather than "no input tokens". Drop zeros so
-            // message_start's input/cache totals survive.
-            final newVal = entry.value;
-            if (newVal is int && newVal == 0) continue;
-            snap[entry.key] = newVal;
+            // Missing counts are omitted by toJson; explicit zeros are real.
+            snap[entry.key] = entry.value;
           }
         }
       }
@@ -1311,8 +1338,11 @@ class SseReassembler {
     }
     final usageMeta = data['usageMetadata'];
     if (usageMeta is Map) {
-      _snapshot!['usageMetadata'] = _deepCopy(usageMeta);
-      _snapshot!['usage'] = _normaliseUsage(usageMeta)?.toJson();
+      _snapshot!['usageMetadata'] = {
+        ...(_snapshot!['usageMetadata'] as Map? ?? const {}),
+        ..._deepCopyMap(usageMeta),
+      };
+      _mergeUsage(usageMeta);
     }
   }
 
@@ -1415,9 +1445,10 @@ class SseReassembler {
 
 extension on ParsedUsage {
   Map<String, dynamic> toJson() => {
-    'input_tokens': inputTokens,
-    'output_tokens': outputTokens,
-    'cache_read_input_tokens': cacheReadInputTokens,
+    if (inputTokens != null) 'input_tokens': inputTokens,
+    if (outputTokens != null) 'output_tokens': outputTokens,
+    if (cacheReadInputTokens != null)
+      'cache_read_input_tokens': cacheReadInputTokens,
   };
 }
 

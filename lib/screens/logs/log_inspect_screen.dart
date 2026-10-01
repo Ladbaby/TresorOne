@@ -1046,11 +1046,9 @@ class _UsageFooter extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final parts = <String>[];
-    parts.add('${usage.inputTokens} in');
-    parts.add('${usage.outputTokens} out');
-    if (usage.cacheReadInputTokens > 0) {
-      parts.add('${usage.cacheReadInputTokens} cached');
-    }
+    parts.add('${usage.inputTokens ?? 'N/A'} in');
+    parts.add('${usage.outputTokens ?? 'N/A'} out');
+    parts.add('${usage.cacheReadInputTokens ?? 'N/A'} cached');
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
