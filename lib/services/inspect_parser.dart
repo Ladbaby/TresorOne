@@ -1451,31 +1451,42 @@ ParsedView buildParsedView({
   required String kind, // 'request' | 'response'
   required bool isStreaming,
 }) {
-  final format = previewFormat(rawBody, path, isStreaming);
+  final preview = previewFormat(rawBody, path, isStreaming);
+
+  if (isStreaming && kind == 'response') {
+    // An SSE stream's event names are authoritative. Its first payload is
+    // often only a metadata frame (for example Anthropic's `message_start`),
+    // which lacks the normal response-shape fields that [previewFormat]
+    // requires and previously caused the inspector to render an empty reply.
+    final r = SseReassembler();
+    r.feed(rawBody);
+    final format = r.detectedFormat ?? preview;
+    if (format == null) {
+      return const ParsedView(format: null, complete: false);
+    }
+    final snap = r.reconstruct();
+    if (snap != null) {
+      final norm = _normaliseResponse(snap, format);
+      if (norm != null) {
+        return ParsedView(
+          format: format,
+          messages: [norm.message],
+          usage: norm.usage,
+          complete: true,
+        );
+      }
+    }
+    return ParsedView(format: format, complete: false);
+  }
+
+  final format = preview;
   if (format == null) {
     return const ParsedView(format: null, complete: false);
   }
 
   if (isStreaming) {
-    if (kind != 'response') {
-      // For requests, snapshots from the reassembler don't apply —
-      // fall through to the non-streaming parser.
-    } else {
-      final r = SseReassembler();
-      r.feed(rawBody);
-      final snap = r.reconstruct();
-      if (snap != null) {
-        final norm = _normaliseResponse(snap, format);
-        if (norm != null) {
-          return ParsedView(
-            format: format,
-            messages: [norm.message],
-            usage: norm.usage,
-            complete: true,
-          );
-        }
-      }
-    }
+    // For requests, snapshots from the reassembler don't apply — fall through
+    // to the regular JSON parser below.
   }
 
   Map<String, dynamic>? parsed;

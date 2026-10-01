@@ -379,6 +379,38 @@ void main() {
   });
 
   group('SSE reassembler', () {
+    test(
+      'uses Anthropic SSE event detection when preview lacks response shape',
+      () {
+        const stream = '''
+event: message_start
+data: {"type":"message_start","message":{"id":"msg_1","role":"assistant","content":[]}}
+
+event: content_block_start
+data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Rendered reply"}}
+
+event: message_stop
+data: {"type":"message_stop"}
+
+''';
+
+        final view = buildParsedView(
+          rawBody: stream,
+          path: '/v1/chat/completions',
+          kind: 'response',
+          isStreaming: true,
+        );
+
+        expect(view.format, 'anthropic');
+        final blocks = normaliseContentBlocks(view.messages!.single.content);
+        expect(blocks.single, isA<TextBlock>());
+        expect((blocks.single as TextBlock).text, 'Rendered reply');
+      },
+    );
+
     test('detects Anthropic format from message_start event', () {
       final r = SseReassembler();
       r.feed(
