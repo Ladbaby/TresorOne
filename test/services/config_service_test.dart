@@ -7,6 +7,60 @@ import 'package:tresor_one/core/http_client.dart';
 import 'package:tresor_one/services/config_service.dart';
 
 void main() {
+  test(
+    'listening host and port validation accepts IPv4 IPv6 and wildcards',
+    () {
+      for (final address in [
+        '127.0.0.1:11510',
+        'localhost:80',
+        '[::1]:443',
+        '[2001:db8::1]:65535',
+        '0.0.0.0:9000',
+        '[::]:9000',
+        ':9000',
+      ]) {
+        expect(validateBindAddress(address), isNull, reason: address);
+      }
+      for (final address in [
+        '',
+        'https://host:9000',
+        '::1:9000',
+        '[host]:9000',
+        'host:0',
+        'host:65536',
+        'host:abc',
+        'host name:9000',
+        'host:9000/path',
+      ]) {
+        expect(validateBindAddress(address), isNotNull, reason: address);
+      }
+      expect(RuntimeConfigPatch(bindAddr: '').toJson(), {'bind_addr': ''});
+    },
+  );
+
+  test(
+    'bind write is scoped, read back and does not change client URL',
+    () async {
+      final client = ApiClient(
+        baseUrl: 'http://localhost:9000',
+        client: MockClient((request) async {
+          expect(jsonDecode(request.body), {'bind_addr': '[::1]:11510'});
+          return http.Response(
+            '{"proxy_mode":"auto","bind_addr":"[::1]:11510"}',
+            200,
+          );
+        }),
+      );
+      final config = await ConfigService(
+        client,
+      ).patch(RuntimeConfigPatch(bindAddr: '[::1]:11510'));
+      expect(config.bindAddr, '[::1]:11510');
+      expect(config.copyWith(capturePayloads: true).bindAddr, '[::1]:11510');
+      expect(config.toJson()['bind_addr'], '[::1]:11510');
+      expect(client.baseUrl, 'http://localhost:9000');
+    },
+  );
+
   test('invalid enum values fail client validation', () {
     for (final patch in [
       RuntimeConfigPatch(proxyMode: 'invalid'),

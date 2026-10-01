@@ -9,6 +9,7 @@ part of 'runtime_config.dart';
 RuntimeConfig _$RuntimeConfigFromJson(Map<String, dynamic> json) =>
     RuntimeConfig(
       proxyMode: json['proxy_mode'] as String,
+      bindAddr: json['bind_addr'] as String?,
       proxyApiKeys:
           (json['proxy_api_keys'] as List<dynamic>?)
               ?.map((e) => e as String)
@@ -23,6 +24,7 @@ RuntimeConfig _$RuntimeConfigFromJson(Map<String, dynamic> json) =>
 
 Map<String, dynamic> _$RuntimeConfigToJson(RuntimeConfig instance) =>
     <String, dynamic>{
+      'bind_addr': instance.bindAddr,
       'proxy_mode': instance.proxyMode,
       'proxy_api_keys': instance.proxyApiKeys,
       'admin_password_set': instance.adminPasswordSet,

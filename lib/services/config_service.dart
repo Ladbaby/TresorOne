@@ -1,12 +1,47 @@
 import 'dart:convert';
+import 'dart:io';
 
 import '../core/constants.dart';
 import '../core/http_client.dart';
 import '../models/runtime_config.dart';
 
+/// Validates a listening host:port, not a connection URL. IPv6 needs brackets.
+String? validateBindAddress(String value) {
+  final match = RegExp(
+    r'^(?:\[([^\]]+)\]|([^:\s/]+|)):(\d+)$',
+  ).firstMatch(value);
+  if (match == null) return 'Use host:port or [IPv6]:port (no URL scheme).';
+  final port = int.tryParse(match.group(3)!);
+  if (port == null || port < 1 || port > 65535) {
+    return 'Port must be between 1 and 65535.';
+  }
+  final ipv6 = match.group(1);
+  if (ipv6 != null &&
+      InternetAddress.tryParse(ipv6)?.type != InternetAddressType.IPv6) {
+    return 'Invalid bracketed IPv6 address.';
+  }
+  final host = match.group(2);
+  if (host != null && host.isNotEmpty) {
+    final numeric = RegExp(r'^[0-9.]+$').hasMatch(host);
+    final validHost = numeric
+        ? InternetAddress.tryParse(host)?.type == InternetAddressType.IPv4
+        : host
+              .replaceFirst(RegExp(r'\.$'), '')
+              .split('.')
+              .every(
+                (label) => RegExp(
+                  r'^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$',
+                ).hasMatch(label),
+              );
+    if (!validHost) return 'Invalid host name or IPv4 address.';
+  }
+  return null;
+}
+
 /// A field-scoped write. Null omits a field; false, empty key lists and empty
 /// passwords/default tabs are explicit values. GET-only flags cannot be sent.
 class RuntimeConfigPatch {
+  final String? bindAddr;
   final String? proxyMode;
   final List<String>? proxyApiKeys;
   final String? logLevel;
@@ -16,6 +51,7 @@ class RuntimeConfigPatch {
   final bool? retryOnEmpty;
 
   RuntimeConfigPatch({
+    this.bindAddr,
     this.proxyMode,
     List<String>? proxyApiKeys,
     this.logLevel,
@@ -28,6 +64,15 @@ class RuntimeConfigPatch {
            : List.unmodifiable(proxyApiKeys);
 
   Map<String, dynamic> toJson() {
+    if (bindAddr != null &&
+        bindAddr!.isNotEmpty &&
+        validateBindAddress(bindAddr!) != null) {
+      throw ArgumentError.value(
+        bindAddr,
+        'bindAddr',
+        validateBindAddress(bindAddr!),
+      );
+    }
     for (final entry in {
       'proxyMode': (proxyMode, ['', 'auto', 'env', 'windows', 'none']),
       'logLevel': (logLevel, ['', 'debug', 'info', 'warn', 'error']),
@@ -50,6 +95,7 @@ class RuntimeConfigPatch {
       }
     }
     return {
+      if (bindAddr != null) 'bind_addr': bindAddr,
       if (proxyMode != null) 'proxy_mode': proxyMode,
       if (proxyApiKeys != null) 'proxy_api_keys': proxyApiKeys,
       if (logLevel != null) 'log_level': logLevel,

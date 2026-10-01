@@ -7,6 +7,10 @@ part 'runtime_config.g.dart';
 /// RuntimeConfig (PUT /api/config).
 @JsonSerializable()
 class RuntimeConfig {
+  /// Omission in older daemon responses means unsupported/unknown.
+  /// There is no API operation to clear the configured listener with null.
+  @JsonKey(name: 'bind_addr')
+  final String? bindAddr;
   @JsonKey(name: 'proxy_mode')
   final String proxyMode;
   @JsonKey(name: 'proxy_api_keys')
@@ -24,6 +28,7 @@ class RuntimeConfig {
 
   const RuntimeConfig({
     required this.proxyMode,
+    this.bindAddr,
     this.proxyApiKeys = const [],
     this.adminPasswordSet = false,
     this.defaultTab,
@@ -39,6 +44,7 @@ class RuntimeConfig {
 
   RuntimeConfig copyWith({
     String? proxyMode,
+    String? bindAddr,
     List<String>? proxyApiKeys,
     bool? adminPasswordSet,
     String? defaultTab,
@@ -48,6 +54,7 @@ class RuntimeConfig {
   }) {
     return RuntimeConfig(
       proxyMode: proxyMode ?? this.proxyMode,
+      bindAddr: bindAddr ?? this.bindAddr,
       proxyApiKeys: proxyApiKeys ?? this.proxyApiKeys,
       adminPasswordSet: adminPasswordSet ?? this.adminPasswordSet,
       defaultTab: defaultTab ?? this.defaultTab,

@@ -246,6 +246,125 @@ Future<void> _saveConfigPatch(
   }
 }
 
+/// Configured listener is separate from the current client destination.
+class BindAddressControl extends ConsumerStatefulWidget {
+  final RuntimeConfig config;
+  const BindAddressControl({required this.config, super.key});
+
+  @override
+  ConsumerState<BindAddressControl> createState() => _BindAddressControlState();
+}
+
+class _BindAddressControlState extends ConsumerState<BindAddressControl> {
+  final _controller = TextEditingController();
+  String? _error;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.text = widget.config.bindAddr ?? '';
+  }
+
+  @override
+  void didUpdateWidget(covariant BindAddressControl oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Refresh pristine drafts, but never erase typing after another admin saves.
+    if (_controller.text == (oldWidget.config.bindAddr ?? '') &&
+        oldWidget.config.bindAddr != widget.config.bindAddr) {
+      _controller.text = widget.config.bindAddr ?? '';
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final value = _controller.text.trim();
+    final error = validateBindAddress(value);
+    if (error != null) {
+      setState(() => _error = error);
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await ref
+          .read(runtimeConfigNotifierProvider.notifier)
+          .patch(RuntimeConfigPatch(bindAddr: value));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Listening address saved. Restart the remote daemon, then reconnect manually.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Failed to save: $e');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final connection = ref.watch(connectionNotifierProvider);
+    if (connection.config.isLocalMode) {
+      return const Text(
+        'Managed local mode chooses an available loopback port on every launch. '
+        'Listening address editing is disabled because local startup would overwrite it.',
+      );
+    }
+    if (widget.config.bindAddr == null) {
+      return const Text(
+        'This daemon does not report a configured listening address. Editing is unavailable.',
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Current connection: ${connection.config.baseUrl}'),
+        Text(
+          'Configured listener: ${widget.config.bindAddr} (may be pending restart)',
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _controller,
+          enabled: !_saving && connection.isConnected,
+          decoration: InputDecoration(
+            labelText: 'Daemon listening address',
+            hintText: '127.0.0.1:11510 or [::1]:11510',
+            errorText: _error,
+          ),
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'Saved immediately; effective only after daemon restart. '
+          'Restart the remote daemon yourself, then reconnect using its reachable host and port. '
+          'This does not change the current connection URL. '
+          'Wildcard listeners (0.0.0.0, [::], or an empty host) are not client destinations.',
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'Security: public binding can expose the gateway. Configure admin and proxy authentication '
+          'before allowing untrusted clients; without either, management and proxy traffic may be unauthenticated.',
+        ),
+        const SizedBox(height: 8),
+        FilledButton(
+          onPressed: _saving || !connection.isConnected ? null : _save,
+          child: Text(_saving ? 'Saving…' : 'Apply listening address'),
+        ),
+      ],
+    );
+  }
+}
+
 /// Proxy mode dropdown — saves only proxy_mode.
 class ProxyModeControl extends ConsumerWidget {
   final AsyncValue<RuntimeConfig> configAsync;
@@ -1396,6 +1515,11 @@ class BasicConfigurationPage extends SettingsSubPage {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        BindAddressControl(
+          key: ValueKey(ref.watch(connectionNotifierProvider).config.baseUrl),
+          config: configAsync.value ?? const RuntimeConfig(proxyMode: 'auto'),
+        ),
+        const SizedBox(height: 20),
         const _SectionHeader(
           label: 'Outbound Proxy',
           icon: Icons.network_check,
