@@ -899,6 +899,12 @@ class SseReassembler {
   final List<String> _currentData = [];
   Map<String, dynamic>? _snapshot;
   String? _format;
+  bool _complete = false;
+
+  /// Whether a protocol terminal marker was received, not whether the
+  /// reconstructed snapshot contains renderable content.
+  bool get complete => _complete;
+
   // OpenAI Responses: accumulate output items by output_index so deltas
   // don't clobber the slot.
   final List<Map<String, dynamic>> _responsesOutput = [];
@@ -939,6 +945,8 @@ class SseReassembler {
     final raw = _currentData.join('\n');
     // OpenAI Chat Completions terminator.
     if (raw == '[DONE]' && _currentEvent == null) {
+      _complete = true;
+      _format ??= 'chat_completions';
       _currentEvent = null;
       _currentData.clear();
       return;
@@ -957,6 +965,27 @@ class SseReassembler {
 
   void _accumulate(String eventType, Map<String, dynamic> data) {
     _format ??= _detectFormat(eventType, data);
+    if ((_format == 'anthropic' && eventType == 'message_stop') ||
+        (_format == 'responses' &&
+            const {
+              'response.completed',
+              'response.done',
+              'response.incomplete',
+              'response.failed',
+            }.contains(eventType))) {
+      _complete = true;
+    }
+    if (_format == 'gemini') {
+      final candidates = data['candidates'];
+      if (data['usageMetadata'] is Map ||
+          (candidates is List &&
+              candidates.whereType<Map>().any((candidate) {
+                final reason = candidate['finishReason'];
+                return reason is String && reason.isNotEmpty;
+              }))) {
+        _complete = true;
+      }
+    }
     switch (_format) {
       case 'chat_completions':
         _accumulateChat(data);
@@ -1136,6 +1165,7 @@ class SseReassembler {
         eventType == 'response.output_item.done') {
       final item = data['item'];
       if (item is! Map) return;
+      _snapshot ??= {'object': 'response', 'output': []};
       final idx = (data['output_index'] as int?) ?? _responsesOutput.length;
       while (_responsesOutput.length <= idx) {
         _responsesOutput.add({});
@@ -1405,6 +1435,13 @@ class SseReassembler {
   Map<String, dynamic>? reconstruct() {
     if (_snapshot == null) return null;
     final v = _deepCopy(_snapshot!);
+    // Output-item events can be readable before a terminal response arrives.
+    if (_format == 'responses' && _responsesOutput.isNotEmpty && v is Map) {
+      final output = v['output'];
+      if (output is! List || output.isEmpty) {
+        v['output'] = _deepCopy(_responsesOutput);
+      }
+    }
     if (v is Map<String, dynamic>) return v;
     return _asStringMap(v as Map);
   }
@@ -1497,7 +1534,8 @@ class ParsedView {
   final List<ParsedMessage>? messages;
   // Optional usage footer for response-side rendering.
   final ParsedUsage? usage;
-  // True when the stream was incomplete.
+  // For SSE, true only after a protocol terminal marker (including failures).
+  // Non-streaming bodies use parsing success instead.
   final bool complete;
 
   const ParsedView({
@@ -1536,11 +1574,11 @@ ParsedView buildParsedView({
           format: format,
           messages: [norm.message],
           usage: norm.usage,
-          complete: true,
+          complete: r.complete,
         );
       }
     }
-    return ParsedView(format: format, complete: false);
+    return ParsedView(format: format, complete: r.complete);
   }
 
   final format = preview;

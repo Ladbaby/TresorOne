@@ -6,6 +6,196 @@ import 'package:tresor_one/models/usage_stats.dart';
 import 'package:tresor_one/services/inspect_parser.dart';
 
 void main() {
+  group('SSE completion', () {
+    String frame(Map<String, dynamic> data, [String? event]) =>
+        '${event == null ? '' : 'event: $event\n'}data: ${jsonEncode(data)}\n\n';
+    ParsedView parse(String raw, [String? path]) => buildParsedView(
+      rawBody: raw,
+      path: path,
+      kind: 'response',
+      isStreaming: true,
+    );
+
+    test('Chat readable partial and finish_reason still require DONE', () {
+      final raw = frame({
+        'choices': [
+          {
+            'delta': {'content': 'Hello'},
+            'finish_reason': 'stop',
+          },
+        ],
+      });
+      final partial = parse(raw);
+      expect(partial.complete, isFalse);
+      expect(
+        (partial.messages!.single.content as List).single,
+        isA<TextBlock>(),
+      );
+      expect(
+        parse(
+          '$raw'
+          'data: [DONE]\n\n',
+        ).complete,
+        isTrue,
+      );
+    });
+
+    test('clean empty Chat terminal is complete without a snapshot', () {
+      final view = parse('data: [DONE]\n\n');
+      expect(view.format, 'chat_completions');
+      expect(view.complete, isTrue);
+    });
+
+    test('buffered terminal only completes after the frame delimiter', () {
+      final r = SseReassembler();
+      r.feed('data: [DO');
+      expect(r.complete, isFalse);
+      r.feed('NE]\n');
+      expect(r.complete, isFalse);
+      r.feed('\n');
+      expect(r.complete, isTrue);
+      r.feed(': keepalive\n\n');
+      expect(r.complete, isTrue);
+    });
+
+    test('Anthropic snapshot alone is partial; message_stop terminates', () {
+      final raw = frame({
+        'message': {
+          'role': 'assistant',
+          'content': [
+            {'type': 'text', 'text': 'Hello'},
+          ],
+        },
+      }, 'message_start');
+      expect(parse(raw).complete, isFalse);
+      expect(parse(raw + frame({}, 'message_stop')).complete, isTrue);
+      expect(parse(frame({}, 'message_stop')).complete, isTrue);
+    });
+
+    for (final terminal in [
+      'response.completed',
+      'response.done',
+      'response.incomplete',
+      'response.failed',
+    ]) {
+      test('$terminal completes even a clean empty response', () {
+        final view = parse(
+          frame({
+            'response': {'object': 'response', 'output': []},
+          }, terminal),
+        );
+        expect(view.complete, isTrue);
+        expect(view.messages!.single.content, isEmpty);
+      });
+    }
+
+    test('Responses in_progress and output items render but stay partial', () {
+      final raw =
+          frame({
+            'response': {'object': 'response', 'output': []},
+          }, 'response.in_progress') +
+          frame({
+            'output_index': 0,
+            'item': {
+              'type': 'message',
+              'content': [
+                {'type': 'output_text', 'text': 'Hello'},
+              ],
+            },
+          }, 'response.output_item.done');
+      final partial = parse(raw);
+      expect(partial.complete, isFalse);
+      expect(
+        (partial.messages!.single.content as List).single,
+        isA<TextBlock>(),
+      );
+      expect(
+        parse(
+          raw +
+              frame({
+                'response': {'output': []},
+              }, 'response.done'),
+        ).complete,
+        isTrue,
+      );
+    });
+
+    test('Responses output item without a created frame remains readable', () {
+      final view = parse(
+        frame({
+          'item': {
+            'type': 'reasoning',
+            'summary': [
+              {'text': 'Thinking'},
+            ],
+          },
+        }, 'response.output_item.done'),
+      );
+      expect(view.complete, isFalse);
+      expect(
+        (view.messages!.single.content as List).single,
+        isA<ThinkingBlock>(),
+      );
+    });
+
+    test('Responses error alone is not a terminal completion marker', () {
+      expect(
+        parse(frame({'message': 'error'}, 'response.error')).complete,
+        isFalse,
+      );
+    });
+
+    test('Gemini text is partial until finish reason or usage marker', () {
+      final raw = frame({
+        'candidates': [
+          {
+            'content': {
+              'parts': [
+                {'text': 'Hello'},
+              ],
+            },
+          },
+        ],
+      });
+      expect(parse(raw).complete, isFalse);
+      expect(
+        parse(
+          raw +
+              frame({
+                'candidates': [
+                  {'finishReason': 'STOP'},
+                ],
+              }),
+        ).complete,
+        isTrue,
+      );
+      expect(
+        parse(
+          raw +
+              frame({
+                'usageMetadata': {'candidatesTokenCount': 1},
+              }),
+        ).complete,
+        isTrue,
+      );
+      expect(
+        parse(frame({'candidates': [], 'usageMetadata': {}})).complete,
+        isTrue,
+      );
+      expect(
+        parse(
+          raw +
+              frame({
+                'candidates': [
+                  {'finishReason': ''},
+                ],
+              }),
+        ).complete,
+        isFalse,
+      );
+    });
+  });
+
   group('cache usage normalization', () {
     test('raw Responses subtracts cache once; canonical usage does not', () {
       final raw = normaliseUsage({
