@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../models/downstream.dart';
+import '../models/daemon_version.dart';
 import '../services/downstream_service.dart';
 import 'connection_provider.dart';
 import 'icon_provider.dart';
@@ -160,6 +161,28 @@ class Downstreams extends _$Downstreams {
     } catch (e) {
       rethrow;
     }
+  }
+
+  /// Toggle availability only on a confirmed v0.11 daemon.
+  Future<void> setEnabled(String id, bool enabled) async {
+    final connection = ref.read(connectionNotifierProvider);
+    if (!connection.isConnected) throw StateError('No daemon connected.');
+    if (connection.daemonVersion.downstreamAuthContract !=
+        DownstreamAuthContract.nestedAuth) {
+      throw StateError('Daemon provider toggle capability is unavailable.');
+    }
+    await DownstreamService(
+      ref.read(apiClientProvider),
+    ).setEnabled(id, enabled);
+    final current = ref.read(connectionNotifierProvider);
+    if (!current.isConnected ||
+        !identical(current.config, connection.config) ||
+        current.token != connection.token) {
+      throw StateError(
+        'Connection changed during toggle; check the original daemon before retrying.',
+      );
+    }
+    await refresh();
   }
 
   /// Intentional credential replacement, using only detected daemon capability.

@@ -31,6 +31,50 @@ class _Downstreams extends Downstreams {
 
 void main() {
   for (final version in <String?>['v0.10.4', 'v0.11.0', null]) {
+    test('toggle provider capability gate $version', () async {
+      final requests = <http.Request>[];
+      final client = ApiClient(
+        client: MockClient((request) async {
+          requests.add(request);
+          return http.Response(
+            request.method == 'GET'
+                ? '[{"id":"ds","is_enabled":false}]'
+                : '{"id":"ds","is_enabled":false}',
+            200,
+          );
+        }),
+        baseUrl: 'http://daemon.test',
+      );
+      addTearDown(client.dispose);
+      final container = ProviderContainer(
+        overrides: [
+          connection.connectionNotifierProvider.overrideWith(
+            () => _Connection(version),
+          ),
+          downstreamsProvider.overrideWith(_Downstreams.new),
+          apiClientProvider.overrideWithValue(client),
+        ],
+      );
+      addTearDown(container.dispose);
+      final action = container
+          .read(downstreamsProvider.notifier)
+          .setEnabled('ds', false);
+      if (version == 'v0.11.0') {
+        await action;
+        expect(requests.map((r) => r.method), ['PUT', 'GET']);
+        expect(jsonDecode(requests.first.body), {'is_enabled': false});
+        expect(
+          container.read(downstreamsProvider).value!.single.isEnabled,
+          isFalse,
+        );
+      } else {
+        await expectLater(action, throwsStateError);
+        expect(requests, isEmpty);
+      }
+    });
+  }
+
+  for (final version in <String?>['v0.10.4', 'v0.11.0', null]) {
     test('provider chooses detected contract $version', () async {
       final requests = <http.Request>[];
       final client = ApiClient(
