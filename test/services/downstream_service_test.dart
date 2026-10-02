@@ -30,6 +30,92 @@ void main() {
     service = DownstreamService(apiClient);
   });
 
+  test(
+    'resource get update delete encode IDs without altering update fields',
+    () async {
+      const id = 'team/provider ?#%模型';
+      final ds = Downstream(
+        id: id,
+        name: 'Provider',
+        baseUrl: 'https://test',
+        auth: DownstreamAuth.fromJson({'type': 'oauth', 'flow': 'device'}),
+        apiFormats: const ['openai_responses'],
+        outputModelIds: const ['model'],
+        formatPaths: const {'openai_responses': '/responses'},
+        createdAt: testDate,
+      );
+      final response = jsonEncode(ds.toJson());
+      when(
+        () => mockClient.get(any(), headers: any(named: 'headers')),
+      ).thenAnswer(
+        (_) async => http.Response(
+          response,
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        ),
+      );
+      when(
+        () => mockClient.put(
+          any(),
+          headers: any(named: 'headers'),
+          body: any(named: 'body'),
+        ),
+      ).thenAnswer(
+        (_) async => http.Response(
+          response,
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        ),
+      );
+      when(
+        () => mockClient.delete(any(), headers: any(named: 'headers')),
+      ).thenAnswer((_) async => http.Response('', 204));
+      expect(await service.get(id), ds);
+      expect(await service.update(ds), ds);
+      await service.delete(id);
+      final getUri =
+          verify(
+                () => mockClient.get(
+                  captureAny(),
+                  headers: any(named: 'headers'),
+                ),
+              ).captured.single
+              as Uri;
+      final update = verify(
+        () => mockClient.put(
+          captureAny(),
+          headers: any(named: 'headers'),
+          body: captureAny(named: 'body'),
+        ),
+      ).captured;
+      final deleteUri =
+          verify(
+                () => mockClient.delete(
+                  captureAny(),
+                  headers: any(named: 'headers'),
+                ),
+              ).captured.single
+              as Uri;
+      for (final uri in [getUri, update[0] as Uri, deleteUri]) {
+        expect(
+          uri.toString(),
+          'http://127.0.0.1:11510/api/downstreams/${Uri.encodeComponent(id)}',
+        );
+        expect(uri.pathSegments, ['api', 'downstreams', id]);
+        expect(uri.query, isEmpty);
+        expect(uri.fragment, isEmpty);
+      }
+      expect(jsonDecode(update[1] as String), {
+        'name': 'Provider',
+        'base_url': 'https://test',
+        'api_formats': ['openai_responses'],
+        'output_model_ids': ['model'],
+        'format_urls': {},
+      });
+      verifyNoMoreInteractions(mockClient);
+    },
+  );
+
   test('key reveal encodes ID and retains only the fixed reveal query', () async {
     const id = 'team/provider ?reveal=0#%模型';
     when(

@@ -30,7 +30,9 @@ class DownstreamService {
   }
 
   Future<Downstream> get(String id) async {
-    final response = await _client.get('${Constants.apiDownstreams}/$id');
+    final response = await _client.get(
+      '${Constants.apiDownstreams}/${Uri.encodeComponent(id)}',
+    );
     if (response.statusCode == 200) {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
       return Downstream.fromJson(json);
@@ -119,7 +121,7 @@ class DownstreamService {
       ...credentials,
     };
     final response = await _client.put(
-      '${Constants.apiDownstreams}/${downstream.id}',
+      '${Constants.apiDownstreams}/${Uri.encodeComponent(downstream.id)}',
       body: body,
     );
     if (response.statusCode >= 200 && response.statusCode < 300) {
@@ -235,7 +237,9 @@ class DownstreamService {
   }
 
   Future<void> delete(String id) async {
-    final response = await _client.delete('${Constants.apiDownstreams}/$id');
+    final response = await _client.delete(
+      '${Constants.apiDownstreams}/${Uri.encodeComponent(id)}',
+    );
     if (response.statusCode != 200 && response.statusCode != 204) {
       throw ApiClient.parseError(response, prefix: 'Downstream');
     }
