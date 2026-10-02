@@ -30,6 +30,53 @@ void main() {
     service = DownstreamService(apiClient);
   });
 
+  test('model mutations encode both IDs and keep add payload scoped', () async {
+    const id = 'team/provider ?#%';
+    const modelId = 'vendor/model ?#%';
+    final base =
+        'http://127.0.0.1:11510/api/downstreams/${Uri.encodeComponent(id)}/models';
+    const response =
+        '{"id":"ds","name":"Test","base_url":"https://test","created_at":"2026-01-01T00:00:00Z"}';
+    when(
+      () => mockClient.post(
+        any(),
+        headers: any(named: 'headers'),
+        body: any(named: 'body'),
+      ),
+    ).thenAnswer((_) async => http.Response(response, 200));
+    when(
+      () => mockClient.delete(any(), headers: any(named: 'headers')),
+    ).thenAnswer((_) async => http.Response(response, 200));
+    await service.addModelId(id, modelId);
+    await service.removeModelId(id, modelId);
+    final added = verify(
+      () => mockClient.post(
+        captureAny(),
+        headers: any(named: 'headers'),
+        body: captureAny(named: 'body'),
+      ),
+    ).captured;
+    final addUri = added[0] as Uri;
+    expect(addUri, Uri.parse(base));
+    expect(addUri.pathSegments, ['api', 'downstreams', id, 'models']);
+    expect(jsonDecode(added[1] as String), {'model_id': modelId});
+    final removed =
+        verify(
+              () => mockClient.delete(
+                captureAny(),
+                headers: any(named: 'headers'),
+              ),
+            ).captured.single
+            as Uri;
+    expect(removed, Uri.parse('$base/${Uri.encodeComponent(modelId)}'));
+    expect(removed.pathSegments, ['api', 'downstreams', id, 'models', modelId]);
+    for (final uri in [addUri, removed]) {
+      expect(uri.hasQuery, isFalse);
+      expect(uri.hasFragment, isFalse);
+    }
+    verifyNoMoreInteractions(mockClient);
+  });
+
   test(
     'raw discovery rejects non-string IDs before returning a catalog',
     () async {

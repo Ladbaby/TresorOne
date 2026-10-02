@@ -224,7 +224,7 @@ class DownstreamService {
   /// in the Tresor Go backend.
   Future<Downstream> addModelId(String id, String modelId) async {
     final response = await _client.post(
-      '${Constants.apiDownstreams}/$id/models',
+      '${Constants.apiDownstreams}/${Uri.encodeComponent(id)}/models',
       body: {'model_id': modelId},
     );
     if (response.statusCode >= 200 && response.statusCode < 300) {
@@ -317,7 +317,7 @@ class DownstreamService {
   Future<Downstream> removeModelId(String id, String modelId) async {
     final encoded = Uri.encodeComponent(modelId);
     final response = await _client.delete(
-      '${Constants.apiDownstreams}/$id/models/$encoded',
+      '${Constants.apiDownstreams}/${Uri.encodeComponent(id)}/models/$encoded',
     );
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
