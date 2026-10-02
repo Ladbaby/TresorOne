@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../core/constants.dart';
 import '../core/http_client.dart';
 import '../models/downstream.dart';
+import '../models/daemon_version.dart';
 
 /// CRUD operations for downstreams.
 class DownstreamService {
@@ -78,6 +79,32 @@ class DownstreamService {
     throw ApiClient.parseError(response, prefix: 'Downstream');
   }
 
+  /// Intentional API-key replacement only. An empty key explicitly clears it;
+  /// masks are not new credentials. Omission/preservation uses unrelated patches
+  /// instead. Never guess a schema when capability detection is unavailable.
+  Future<Downstream> saveApiKey(
+    String id,
+    String key, {
+    required DownstreamAuthContract contract,
+  }) {
+    if (key == Constants.maskedApiKey) {
+      throw ArgumentError('A masked API key cannot be saved as a new secret.');
+    }
+    final Map<String, dynamic> patch;
+    switch (contract) {
+      case DownstreamAuthContract.legacyApiKey:
+        patch = {'api_key': key};
+      case DownstreamAuthContract.nestedAuth:
+        patch = {'auth': DownstreamAuth.apiKey(key).toJson()};
+      case DownstreamAuthContract.unknown:
+        throw StateError(
+          'Daemon credential API is unknown. Verify the daemon '
+          'version before changing its API key.',
+        );
+    }
+    return patchFields(id, patch);
+  }
+
   /// Patch an arbitrary subset of fields on a saved downstream. The
   /// Tresor backend supports `*string` / `*[]string` pointer fields on
   /// PUT, so any field we omit is preserved on the server side. Used by
@@ -86,7 +113,7 @@ class DownstreamService {
   /// row.
   Future<Downstream> patchFields(String id, Map<String, dynamic> patch) async {
     final response = await _client.put(
-      '${Constants.apiDownstreams}/$id',
+      '${Constants.apiDownstreams}/${Uri.encodeComponent(id)}',
       body: patch,
     );
     if (response.statusCode >= 200 && response.statusCode < 300) {
