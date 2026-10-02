@@ -32,6 +32,69 @@ class _Aliases extends Aliases {
 void main() {
   for (final active in [false, true]) {
     testWidgets(
+      'collapsed alias header reflects current target availability: $active',
+      (tester) async {
+        final targets = _Downstreams([
+          Downstream(
+            id: 'ds',
+            name: 'Provider',
+            baseUrl: 'https://test',
+            createdAt: DateTime(2026),
+          ),
+        ]);
+        final option = Alias(
+          id: 'a',
+          inputModelId: 'input',
+          downstreamId: 'ds',
+          outputModelId: 'test-model',
+          isActive: active,
+          groupOrder: 0,
+          createdAt: DateTime(2026),
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              downstreamsProvider.overrideWith(() => targets),
+              aliasesProvider.overrideWith(_Aliases.new),
+            ],
+            child: MaterialApp(
+              home: Scaffold(
+                body: AliasListView(
+                  groups: [
+                    AliasGroup(inputModelId: 'input', options: [option]),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            active ? 'Active target enabled' : 'No configured active option',
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('input'));
+        await tester.pumpAndSettle();
+        expect(find.text('test-model'), findsNothing);
+        targets.disableAll();
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            active
+                ? 'Configured active target unavailable'
+                : 'No configured active option',
+          ),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  for (final active in [false, true]) {
+    testWidgets(
       'disabled alias option remains visible and cannot hot switch: $active',
       (tester) async {
         final aliases = _Aliases();
