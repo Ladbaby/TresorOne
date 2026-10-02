@@ -192,8 +192,9 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                       final isCurrent = d.id == _selectedDownstreamId;
                       return DropdownMenuItem(
                         value: d.id,
+                        enabled: d.isEnabled,
                         child: Text(
-                          d.name,
+                          d.isEnabled ? d.name : '${d.name} (disabled)',
                           style: TextStyle(
                             fontWeight: isCurrent ? FontWeight.bold : null,
                             color: isCurrent ? context.accent : null,
@@ -218,6 +219,11 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                     validator: (v) {
                       if (v == null || v.isEmpty) {
                         return 'Please select a downstream';
+                      }
+                      final current = ref.read(downstreamsProvider).value;
+                      if (current == null ||
+                          !current.any((d) => d.id == v && d.isEnabled)) {
+                        return 'Selected provider is unavailable or disabled';
                       }
                       return null;
                     },
