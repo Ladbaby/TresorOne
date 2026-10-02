@@ -45,6 +45,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
   bool _isApiKeyRevealed = false;
   bool _apiKeyJustRevealed = false; // guard: don't auto-save right after reveal
   String? _revealedApiKey; // last value the server returned via ?reveal=1
+  bool _isTogglingEnabled = false;
   bool _isFetchingModels = false;
   bool _isAddingModel = false;
   // Manual add-model row is hidden by default to keep the section
@@ -194,6 +195,26 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _buildHeader(theme, ds),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              ds.isEnabled ? 'Provider enabled' : 'Provider disabled',
+            ),
+            subtitle: const Text(
+              'Disabled providers retain their models and configuration.',
+            ),
+            value: ds.isEnabled,
+            onChanged:
+                !_isTogglingEnabled &&
+                    ref.watch(connectionNotifierProvider).isConnected &&
+                    ref
+                            .watch(connectionNotifierProvider)
+                            .daemonVersion
+                            .downstreamAuthContract ==
+                        DownstreamAuthContract.nestedAuth
+                ? (enabled) => _toggleEnabled(ds, enabled)
+                : null,
+          ),
           const SizedBox(height: 24),
           _SectionLabel(
             label: 'API FORMATS',
@@ -238,6 +259,22 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
         ],
       ),
     );
+  }
+
+  Future<void> _toggleEnabled(Downstream ds, bool enabled) async {
+    if (_isTogglingEnabled) return;
+    setState(() => _isTogglingEnabled = true);
+    try {
+      await ref.read(downstreamsProvider.notifier).setEnabled(ds.id, enabled);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(ErrorSnackbar(message: 'Toggle failed: $e'));
+      }
+    } finally {
+      if (mounted) setState(() => _isTogglingEnabled = false);
+    }
   }
 
   // ---- Header (inline-editable name + delete) ------------------------

@@ -16,6 +16,12 @@ class _Downstreams extends Downstreams {
   bool failSave = false;
 
   @override
+  Future<void> setEnabled(String id, bool enabled) async {
+    if (failSave) throw Exception('toggle rejected');
+    state = AsyncData([downstream.copyWith(isEnabled: enabled)]);
+  }
+
+  @override
   Future<void> saveApiKey(String id, String key) async {
     if (failSave) throw Exception('save rejected');
     saves.add(key);
@@ -35,6 +41,42 @@ class _Connected extends connection.ConnectionNotifier {
 }
 
 void main() {
+  for (final fails in [false, true]) {
+    testWidgets('availability switch reflects confirmed state failure=$fails', (
+      tester,
+    ) async {
+      final notifier = _Downstreams(
+        Downstream(
+          id: 'ds',
+          name: 'Unknown provider',
+          baseUrl: 'https://example.test',
+          createdAt: DateTime(2026),
+        ),
+      );
+      notifier.failSave = fails;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            downstreamsProvider.overrideWith(() => notifier),
+            connection.connectionNotifierProvider.overrideWith(_Connected.new),
+          ],
+          child: const MaterialApp(
+            home: Scaffold(body: DownstreamDetail(downstreamId: 'ds')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(Switch));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+        fails,
+      );
+      if (fails) expect(find.textContaining('Toggle failed:'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('phone detail model actions wrap without overflow', (
     tester,
   ) async {
