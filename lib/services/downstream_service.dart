@@ -281,7 +281,7 @@ class DownstreamService {
       body: {
         'base_url': baseUrl,
         'api_key': apiKey,
-        if (formats.isNotEmpty) 'formats': formats,
+        if (formats.isNotEmpty) 'formats': List<String>.of(formats),
       },
     );
     if (response.statusCode >= 200 && response.statusCode < 300) {

@@ -30,6 +30,46 @@ void main() {
     service = DownstreamService(apiClient);
   });
 
+  test(
+    'raw discovery snapshots formats before async HTTP preparation',
+    () async {
+      final formats = ['openai_responses', 'anthropic'];
+      when(
+        () => mockClient.post(
+          any(),
+          headers: any(named: 'headers'),
+          body: any(named: 'body'),
+        ),
+      ).thenAnswer((_) async => http.Response('{"model_ids":[]}', 200));
+      final pending = service.fetchModelsForNew(
+        baseUrl: 'https://typed-host',
+        apiKey: 'typed-key',
+        formats: formats,
+      );
+      // ApiClient awaits header preparation before encoding the body.
+      formats
+        ..clear()
+        ..add('gemini');
+      expect(await pending, isEmpty);
+      final body =
+          verify(
+                () => mockClient.post(
+                  Uri.parse('http://127.0.0.1:11510/api/fetch-models'),
+                  headers: any(named: 'headers'),
+                  body: captureAny(named: 'body'),
+                ),
+              ).captured.single
+              as String;
+      expect(jsonDecode(body), {
+        'base_url': 'https://typed-host',
+        'api_key': 'typed-key',
+        'formats': ['openai_responses', 'anthropic'],
+      });
+      expect(formats, ['gemini']);
+      verifyNoMoreInteractions(mockClient);
+    },
+  );
+
   test('model mutations encode both IDs and keep add payload scoped', () async {
     const id = 'team/provider ?#%';
     const modelId = 'vendor/model ?#%';
