@@ -6,6 +6,8 @@ import '../models/downstream.dart';
 import '../models/daemon_version.dart';
 import '../services/downstream_service.dart';
 import 'connection_provider.dart';
+import 'alias_provider.dart';
+import 'rule_provider.dart';
 import 'icon_provider.dart';
 import 'api_client_provider.dart';
 
@@ -182,7 +184,11 @@ class Downstreams extends _$Downstreams {
         'Connection changed during toggle; check the original daemon before retrying.',
       );
     }
-    await refresh();
+    await Future.wait([
+      refresh(),
+      ref.read(aliasesProvider.notifier).refresh(),
+      ref.read(rulesProvider.notifier).refresh(),
+    ]);
   }
 
   /// Explicit path replacement, gated to the supported stable v0.11 family.

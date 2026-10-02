@@ -11,6 +11,10 @@ import 'package:tresor_one/models/downstream.dart';
 import 'package:tresor_one/providers/api_client_provider.dart';
 import 'package:tresor_one/providers/connection_provider.dart' as connection;
 import 'package:tresor_one/providers/downstream_provider.dart';
+import 'package:tresor_one/providers/alias_provider.dart';
+import 'package:tresor_one/providers/rule_provider.dart';
+import 'package:tresor_one/models/alias.dart';
+import 'package:tresor_one/models/rule.dart';
 
 class _Connection extends connection.ConnectionNotifier {
   final String? version;
@@ -30,7 +34,76 @@ class _Downstreams extends Downstreams {
   AsyncValue<List<Downstream>> build() => const AsyncData([]);
 }
 
+class _Aliases extends Aliases {
+  int refreshes = 0;
+  @override
+  AsyncValue<List<AliasGroup>> build() => const AsyncData([]);
+  @override
+  Future<void> refresh() async {
+    refreshes++;
+  }
+}
+
+class _Rules extends Rules {
+  int refreshes = 0;
+  @override
+  AsyncValue<List<Rule>> build() => const AsyncData([]);
+  @override
+  Future<void> refresh() async {
+    refreshes++;
+  }
+}
+
 void main() {
+  for (final fails in [false, true]) {
+    test(
+      'toggle refreshes dependent routing only after success: $fails',
+      () async {
+        final aliases = _Aliases();
+        final rules = _Rules();
+        final client = ApiClient(
+          client: MockClient(
+            (r) async => http.Response(
+              r.method == 'GET'
+                  ? '[]'
+                  : fails
+                  ? '{"error":"rejected"}'
+                  : '{"id":"ds"}',
+              r.method == 'PUT' && fails ? 400 : 200,
+            ),
+          ),
+          baseUrl: 'http://daemon.test',
+        );
+        addTearDown(client.dispose);
+        final container = ProviderContainer(
+          overrides: [
+            connection.connectionNotifierProvider.overrideWith(
+              () => _Connection('v0.11.0'),
+            ),
+            downstreamsProvider.overrideWith(_Downstreams.new),
+            aliasesProvider.overrideWith(() => aliases),
+            rulesProvider.overrideWith(() => rules),
+            apiClientProvider.overrideWithValue(client),
+          ],
+        );
+        addTearDown(container.dispose);
+        // Build both spies before the failed action as well.
+        container.read(aliasesProvider);
+        container.read(rulesProvider);
+        final action = container
+            .read(downstreamsProvider.notifier)
+            .setEnabled('ds', false);
+        if (fails) {
+          await expectLater(action, throwsException);
+        } else {
+          await action;
+        }
+        expect(aliases.refreshes, fails ? 0 : 1);
+        expect(rules.refreshes, fails ? 0 : 1);
+      },
+    );
+  }
+
   for (final scenario in ['disconnected path', 'clear paths', 'invalid path']) {
     test('path intent safety: $scenario', () async {
       final requests = <http.Request>[];
@@ -53,6 +126,8 @@ void main() {
             () => _Connection('v0.11.0'),
           ),
           downstreamsProvider.overrideWith(_Downstreams.new),
+          aliasesProvider.overrideWith(_Aliases.new),
+          rulesProvider.overrideWith(_Rules.new),
           apiClientProvider.overrideWithValue(client),
         ],
       );
@@ -145,6 +220,8 @@ void main() {
             ),
           ),
           downstreamsProvider.overrideWith(_Downstreams.new),
+          aliasesProvider.overrideWith(_Aliases.new),
+          rulesProvider.overrideWith(_Rules.new),
           apiClientProvider.overrideWithValue(client),
         ],
       );
@@ -234,6 +311,8 @@ void main() {
             () => _Connection('v0.11.0'),
           ),
           downstreamsProvider.overrideWith(_Downstreams.new),
+          aliasesProvider.overrideWith(_Aliases.new),
+          rulesProvider.overrideWith(_Rules.new),
           apiClientProvider.overrideWithValue(client),
         ],
       );
@@ -293,6 +372,8 @@ void main() {
             () => _Connection(version),
           ),
           downstreamsProvider.overrideWith(_Downstreams.new),
+          aliasesProvider.overrideWith(_Aliases.new),
+          rulesProvider.overrideWith(_Rules.new),
           apiClientProvider.overrideWithValue(client),
         ],
       );
@@ -335,6 +416,8 @@ void main() {
             () => _Connection(version),
           ),
           downstreamsProvider.overrideWith(_Downstreams.new),
+          aliasesProvider.overrideWith(_Aliases.new),
+          rulesProvider.overrideWith(_Rules.new),
           apiClientProvider.overrideWithValue(client),
         ],
       );

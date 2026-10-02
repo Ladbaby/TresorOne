@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,9 +16,13 @@ class _Downstreams extends Downstreams {
   _Downstreams(this.downstream);
   final saves = <String>[];
   bool failSave = false;
+  Completer<void>? toggleGate;
+  int toggleCalls = 0;
 
   @override
   Future<void> setEnabled(String id, bool enabled) async {
+    toggleCalls++;
+    if (toggleGate != null) await toggleGate!.future;
     if (failSave) throw Exception('toggle rejected');
     state = AsyncData([downstream.copyWith(isEnabled: enabled)]);
   }
@@ -31,6 +37,18 @@ class _Downstreams extends Downstreams {
   AsyncValue<List<Downstream>> build() => AsyncData([downstream]);
 }
 
+class _CapabilityConnection extends connection.ConnectionNotifier {
+  final String? version;
+  final bool connected;
+  _CapabilityConnection(this.version, this.connected);
+  @override
+  connection.ConnectionState build() => connection.ConnectionState(
+    config: const ConnectionConfig(host: '127.0.0.1', port: 11510),
+    isConnected: connected,
+    daemonVersion: DaemonVersion(version: version),
+  );
+}
+
 class _Connected extends connection.ConnectionNotifier {
   @override
   connection.ConnectionState build() => const connection.ConnectionState(
@@ -41,6 +59,113 @@ class _Connected extends connection.ConnectionNotifier {
 }
 
 void main() {
+  for (final fails in [false, true]) {
+    testWidgets(
+      'pending availability write blocks repeats and restores control: $fails',
+      (tester) async {
+        final notifier = _Downstreams(
+          Downstream(
+            id: 'ds',
+            name: 'Unknown provider',
+            baseUrl: 'https://example.test',
+            createdAt: DateTime(2026),
+          ),
+        );
+        notifier.toggleGate = Completer<void>();
+        notifier.failSave = fails;
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              downstreamsProvider.overrideWith(() => notifier),
+              connection.connectionNotifierProvider.overrideWith(
+                _Connected.new,
+              ),
+            ],
+            child: const MaterialApp(
+              home: Scaffold(body: DownstreamDetail(downstreamId: 'ds')),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final callback = tester
+            .widget<SwitchListTile>(find.byType(SwitchListTile))
+            .onChanged!;
+        callback(false);
+        await tester.pump();
+        final pending = tester.widget<SwitchListTile>(
+          find.byType(SwitchListTile),
+        );
+        expect(pending.onChanged, isNull);
+        expect(pending.value, isTrue);
+        callback(
+          false,
+        ); // A retained callback must also hit the re-entry guard.
+        expect(notifier.toggleCalls, 1);
+        notifier.toggleGate!.complete();
+        await tester.pumpAndSettle();
+        final completed = tester.widget<SwitchListTile>(
+          find.byType(SwitchListTile),
+        );
+        expect(completed.onChanged, isNotNull);
+        expect(completed.value, fails);
+        expect(notifier.toggleCalls, 1);
+        if (fails) {
+          expect(find.textContaining('Toggle failed:'), findsOneWidget);
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  for (final scenario in ['legacy', 'unknown', 'disconnected', 'reenable']) {
+    testWidgets('availability switch capability: $scenario', (tester) async {
+      final notifier = _Downstreams(
+        Downstream(
+          id: 'ds',
+          name: 'Unknown provider',
+          baseUrl: 'https://example.test',
+          isEnabled: false,
+          createdAt: DateTime(2026),
+        ),
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            downstreamsProvider.overrideWith(() => notifier),
+            connection.connectionNotifierProvider.overrideWith(
+              () => _CapabilityConnection(
+                scenario == 'legacy'
+                    ? 'v0.10.4'
+                    : scenario == 'unknown'
+                    ? null
+                    : 'v0.11.0',
+                scenario != 'disconnected',
+              ),
+            ),
+          ],
+          child: const MaterialApp(
+            home: Scaffold(body: DownstreamDetail(downstreamId: 'ds')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final tile = tester.widget<SwitchListTile>(find.byType(SwitchListTile));
+      expect(tile.value, isFalse);
+      if (scenario == 'reenable') {
+        expect(tile.onChanged, isNotNull);
+        await tester.tap(find.byType(Switch));
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+          isTrue,
+        );
+      } else {
+        expect(tile.onChanged, isNull);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final fails in [false, true]) {
     testWidgets('availability switch reflects confirmed state failure=$fails', (
       tester,
