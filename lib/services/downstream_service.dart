@@ -106,7 +106,8 @@ class DownstreamService {
     );
     if (response.statusCode == 200) {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
-      final key = json['api_key'];
+      // Nested auth takes precedence over legacy fields, including for OAuth.
+      final key = Downstream.fromJson(json).apiKey;
       if (key is String && key.isNotEmpty && key != Constants.maskedApiKey) {
         return key;
       }

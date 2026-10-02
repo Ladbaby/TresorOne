@@ -201,14 +201,25 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
           const SizedBox(height: 8),
           _buildFormatChips(ds),
           const SizedBox(height: 20),
-          _SectionLabel(
-            label: 'API KEY',
-            tooltip:
-                'Authentication credential for this provider. Click the '
-                'eye to reveal the saved value; type a new value to replace it.',
-          ),
-          const SizedBox(height: 8),
-          _buildApiKeyField(ds),
+          if (ds.auth?.isOAuth == true) ...[
+            const _SectionLabel(
+              label: 'AUTHENTICATION',
+              tooltip:
+                  'OAuth credentials are managed by the Tresor daemon, '
+                  'not a static API key. A configured recipe does not imply login.',
+            ),
+            const SizedBox(height: 8),
+            const Text('OAuth authentication configured'),
+          ] else ...[
+            const _SectionLabel(
+              label: 'API KEY',
+              tooltip:
+                  'Authentication credential for this provider. Click the '
+                  'eye to reveal the saved value; type a new value to replace it.',
+            ),
+            const SizedBox(height: 8),
+            _buildApiKeyField(ds),
+          ],
           const SizedBox(height: 20),
           _SectionLabel(
             label: 'API HOST',

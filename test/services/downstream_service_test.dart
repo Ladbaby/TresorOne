@@ -135,6 +135,22 @@ void main() {
   });
 
   group('DownstreamService.revealApiKey', () {
+    for (final entry in <String, String?>{
+      '{"auth":{"type":"api_key","api_key":"nested-secret"},"api_key":"stale"}':
+          'nested-secret',
+      '{"auth":{"type":"api_key","api_key":"***"}}': null,
+      '{"auth":{"type":"api_key","api_key":""}}': null,
+      '{"auth":{"type":"api_key"},"api_key":"stale"}': null,
+      '{"auth":{"type":"oauth","client_secret":"secret"},"api_key":"stale"}':
+          null,
+    }.entries) {
+      test('nested reveal response ${entry.key}', () async {
+        when(
+          () => mockClient.get(any(), headers: any(named: 'headers')),
+        ).thenAnswer((_) async => http.Response(entry.key, 200));
+        expect(await service.revealApiKey('ds-1'), entry.value);
+      });
+    }
     test('returns the unmasked key on 200', () async {
       when(
         () => mockClient.get(any(), headers: any(named: 'headers')),
@@ -268,9 +284,7 @@ void main() {
         apiKey: 'sk-ds',
         apiFormats: ['openai', 'anthropic'],
         outputModelIds: ['deepseek-chat'],
-        formatUrls: const {
-          'anthropic': 'https://api.deepseek.com/anthropic',
-        },
+        formatUrls: const {'anthropic': 'https://api.deepseek.com/anthropic'},
         createdAt: testDate,
       );
       final result = await service.create(newDs);
@@ -311,9 +325,7 @@ void main() {
         baseUrl: 'https://api.deepseek.com',
         apiFormats: ['anthropic'],
         outputModelIds: const [],
-        formatUrls: const {
-          'anthropic': 'https://api.deepseek.com/anthropic',
-        },
+        formatUrls: const {'anthropic': 'https://api.deepseek.com/anthropic'},
         createdAt: testDate,
       );
       await service.update(ds);
@@ -326,8 +338,7 @@ void main() {
       );
     });
 
-    test('update sends an empty format_urls map when none configured',
-        () async {
+    test('update sends an empty format_urls map when none configured', () async {
       // Empty map must still be transmitted so the server can fully
       // replace any existing overrides. Skipping the key would let
       // the server preserve stale state.
@@ -377,10 +388,7 @@ void main() {
 
       final a = list.firstWhere((d) => d.id == 'ds-a');
       final b = list.firstWhere((d) => d.id == 'ds-b');
-      expect(
-        a.formatUrls,
-        equals({'anthropic': 'https://a/anthropic'}),
-      );
+      expect(a.formatUrls, equals({'anthropic': 'https://a/anthropic'}));
       // Pre-feature rows (no format_urls key) must default to an empty
       // map, not null — callers iterate the map without null checks.
       expect(b.formatUrls, isEmpty);
