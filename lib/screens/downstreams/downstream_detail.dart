@@ -46,6 +46,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
   bool _apiKeyJustRevealed = false; // guard: don't auto-save right after reveal
   String? _revealedApiKey; // last value the server returned via ?reveal=1
   bool _isTogglingEnabled = false;
+  int _discoveryGeneration = 0;
   bool _isFetchingModels = false;
   bool _isAddingModel = false;
   // Manual add-model row is hidden by default to keep the section
@@ -68,6 +69,15 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     _apiKeyController = TextEditingController();
     _addModelController = TextEditingController();
     _syncControllersFromCurrent();
+  }
+
+  @override
+  void didUpdateWidget(covariant DownstreamDetail oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.downstreamId != widget.downstreamId) {
+      _discoveryGeneration++;
+      _isFetchingModels = false;
+    }
   }
 
   @override
@@ -1089,12 +1099,13 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
   }
 
   Future<void> _fetchModels(Downstream ds) async {
+    final generation = ++_discoveryGeneration;
     setState(() => _isFetchingModels = true);
     try {
       final ids = await ref
           .read(downstreamsProvider.notifier)
           .fetchModels(ds.id);
-      if (!mounted) return;
+      if (!mounted || generation != _discoveryGeneration) return;
       setState(() => _isFetchingModels = false);
       // Mirror the Tresor Go reference: the server returns the
       // discovered IDs without auto-persisting them, so we open a
@@ -1113,7 +1124,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
         builder: (ctx) => FetchModelsDialog(downstream: current, modelIds: ids),
       );
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _discoveryGeneration) return;
       setState(() => _isFetchingModels = false);
       // 1.8s — matches the Tresor Go reference's toast lifetime.
       ScaffoldMessenger.of(context).showSnackBar(

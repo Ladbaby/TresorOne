@@ -19,6 +19,14 @@ class _Downstreams extends Downstreams {
   bool failSave = false;
   Completer<void>? toggleGate;
   int toggleCalls = 0;
+  final discoveryGate = Completer<List<String>>();
+  final discoveryCalls = <String>[];
+
+  @override
+  Future<List<String>> fetchModels(String id) {
+    discoveryCalls.add(id);
+    return discoveryGate.future;
+  }
 
   @override
   Future<void> setEnabled(String id, bool enabled) async {
@@ -60,6 +68,133 @@ class _Connected extends connection.ConnectionNotifier {
 }
 
 void main() {
+  for (final fails in [false, true]) {
+    testWidgets(
+      'selection round trip ignores obsolete discovery fails=$fails',
+      (tester) async {
+        final ds = Downstream(
+          id: 'ds',
+          name: 'Provider',
+          baseUrl: 'https://test',
+          createdAt: DateTime(2026),
+        );
+        final notifier = _Downstreams(ds);
+        final selection = ValueNotifier<String>('ds');
+        addTearDown(selection.dispose);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              downstreamsProvider.overrideWith(() => notifier),
+              connection.connectionNotifierProvider.overrideWith(
+                _Connected.new,
+              ),
+            ],
+            child: MaterialApp(
+              home: Scaffold(
+                body: ValueListenableBuilder<String>(
+                  valueListenable: selection,
+                  builder: (_, id, _) => DownstreamDetail(downstreamId: id),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final originalState = tester.state(find.byType(DownstreamDetail));
+        await tester.ensureVisible(find.text('Fetch Models'));
+        await tester.tap(find.text('Fetch Models'));
+        await tester.pump();
+        expect(notifier.discoveryCalls, ['ds']);
+        notifier.replaceForTest(ds.copyWith(id: 'other', name: 'Other'));
+        selection.value = 'other';
+        await tester.pump();
+        expect(
+          tester.state(find.byType(DownstreamDetail)),
+          same(originalState),
+        );
+        expect(find.text('Fetching…'), findsNothing);
+        notifier.replaceForTest(ds);
+        selection.value = 'ds';
+        await tester.pump();
+        if (fails) {
+          notifier.discoveryGate.completeError(Exception('obsolete discovery'));
+        } else {
+          notifier.discoveryGate.complete(['obsolete-model']);
+        }
+        await tester.pumpAndSettle();
+        expect(find.byType(Dialog), findsNothing);
+        expect(find.byType(SnackBar), findsNothing);
+        expect(find.text('Fetching…'), findsNothing);
+        expect(notifier.discoveryCalls, ['ds']);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  for (final fails in [false, true]) {
+    testWidgets('disposed detail ignores late discovery fails=$fails', (
+      tester,
+    ) async {
+      final notifier = _Downstreams(
+        Downstream(
+          id: 'ds',
+          name: 'Provider',
+          baseUrl: 'https://test',
+          createdAt: DateTime(2026),
+        ),
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            downstreamsProvider.overrideWith(() => notifier),
+            connection.connectionNotifierProvider.overrideWith(_Connected.new),
+          ],
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const Scaffold(
+                        body: DownstreamDetail(downstreamId: 'ds'),
+                      ),
+                    ),
+                  ),
+                  child: const Text('Open detail'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open detail'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Fetch Models'));
+      await tester.tap(find.text('Fetch Models'));
+      await tester.pump();
+      expect(notifier.discoveryCalls, ['ds']);
+      expect(find.text('Fetching…'), findsOneWidget);
+      Navigator.of(tester.element(find.byType(DownstreamDetail))).pop();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(DownstreamDetail), findsNothing);
+      if (fails) {
+        notifier.discoveryGate.completeError(
+          Exception('late discovery rejection'),
+        );
+      } else {
+        notifier.discoveryGate.complete(['late-model']);
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('Open detail'), findsOneWidget);
+      expect(find.byType(Dialog), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(notifier.discoveryCalls, ['ds']);
+      expect(notifier.saves, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('request-path section follows empty added and cleared catalogs', (
     tester,
   ) async {
