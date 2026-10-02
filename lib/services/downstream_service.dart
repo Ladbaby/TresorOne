@@ -286,7 +286,12 @@ class DownstreamService {
     );
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final ids = _decodeDiscoveredModels(response.body);
-      return ids.cast<String>();
+      if (ids.any((id) => id is! String)) {
+        throw const FormatException(
+          'Invalid model discovery response: model_ids must contain strings.',
+        );
+      }
+      return List<String>.from(ids, growable: false);
     }
     throw ApiClient.parseError(response, prefix: 'Downstream');
   }

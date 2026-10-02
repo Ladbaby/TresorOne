@@ -30,6 +30,62 @@ void main() {
     service = DownstreamService(apiClient);
   });
 
+  test(
+    'raw discovery rejects non-string IDs before returning a catalog',
+    () async {
+      var body = '';
+      when(
+        () => mockClient.post(
+          any(),
+          headers: any(named: 'headers'),
+          body: any(named: 'body'),
+        ),
+      ).thenAnswer(
+        (_) async => http.Response(
+          body,
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        ),
+      );
+      for (final invalid in [
+        null,
+        42,
+        true,
+        <String, dynamic>{},
+        <dynamic>[],
+      ]) {
+        body = jsonEncode({
+          'model_ids': ['valid', invalid],
+        });
+        // Awaiting the service itself must fail, not later list iteration in UI.
+        await expectLater(
+          service.fetchModelsForNew(baseUrl: 'https://test', apiKey: 'key'),
+          throwsA(
+            isA<FormatException>().having(
+              (error) => error.message,
+              'message',
+              contains('must contain strings'),
+            ),
+          ),
+        );
+      }
+      body = '{"model_ids":["valid","雪/model"]}';
+      final ids = await service.fetchModelsForNew(
+        baseUrl: 'https://test',
+        apiKey: 'key',
+      );
+      expect(ids.toList(), ['valid', '雪/model']);
+      verify(
+        () => mockClient.post(
+          any(),
+          headers: any(named: 'headers'),
+          body: any(named: 'body'),
+        ),
+      ).called(6);
+      verifyNoMoreInteractions(mockClient);
+    },
+  );
+
   for (final saved in [true, false]) {
     test(
       'discovery rejects malformed catalogs but accepts empty lists (saved=$saved)',
