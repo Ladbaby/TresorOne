@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants.dart';
+import '../../providers/connection_provider.dart';
 import '../../core/brand_colors.dart';
 import '../../core/theme.dart' show AccentContext;
 
@@ -13,6 +14,7 @@ class AboutScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final connection = ref.watch(connectionNotifierProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -69,6 +71,48 @@ class AboutScreen extends ConsumerWidget {
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 32),
+
+              // Daemon metadata comes from the active connection's /api/version,
+              // never from the local binary sidecar or the latest release.
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Connected Daemon',
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: 12),
+                      if (!connection.isConnected)
+                        const Text('No daemon connected')
+                      else ...[
+                        _infoRow('Endpoint', connection.config.baseUrl, theme),
+                        const SizedBox(height: 8),
+                        _infoRow(
+                          'Daemon version',
+                          _reportedValue(connection.daemonVersion.version),
+                          theme,
+                        ),
+                        const SizedBox(height: 8),
+                        _infoRow(
+                          'Daemon build time',
+                          _reportedValue(connection.daemonVersion.buildTime),
+                          theme,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          connection.daemonVersion.supportsV011Features
+                              ? 'Stable v0.11 compatibility inferred from version; individual capabilities are not verified.'
+                              : 'Optional feature compatibility is unverified for this daemon.',
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
 
               // Build info card
               Card(
@@ -142,6 +186,9 @@ class AboutScreen extends ConsumerWidget {
       ),
     );
   }
+
+  String _reportedValue(String? value) =>
+      value == null || value.trim().isEmpty ? 'Unknown / unavailable' : value;
 
   Widget _infoRow(String label, String value, ThemeData theme) {
     return Row(

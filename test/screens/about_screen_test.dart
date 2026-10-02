@@ -2,9 +2,108 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tresor_one/screens/about/about_screen.dart';
+import 'package:tresor_one/models/connection_config.dart';
+import 'package:tresor_one/models/daemon_version.dart';
+import 'package:tresor_one/providers/connection_provider.dart' as connection;
+
+class _Connection extends connection.ConnectionNotifier {
+  final connection.ConnectionState initial;
+  _Connection(this.initial);
+
+  @override
+  connection.ConnectionState build() => initial;
+}
 
 void main() {
   group('AboutScreen', () {
+    for (final width in [390.0, 1200.0]) {
+      testWidgets('reports connected daemon separately at width $width', (
+        tester,
+      ) async {
+        await tester.binding.setSurfaceSize(Size(width, 1400));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final state = connection.ConnectionState(
+          config: ConnectionConfig.remote(
+            endpoint: 'https://daemon.example:8080',
+          ),
+          token: 'secret-never-display',
+          isConnected: true,
+          daemonVersion: const DaemonVersion(
+            version: 'v0.11.0',
+            buildTime: '2026-10-01T10:00:00Z',
+          ),
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              connection.connectionNotifierProvider.overrideWith(
+                () => _Connection(state),
+              ),
+            ],
+            child: const MaterialApp(home: AboutScreen()),
+          ),
+        );
+        expect(find.text('Version 0.4.5'), findsOneWidget);
+        expect(find.text('v0.11.0'), findsOneWidget);
+        expect(find.text('2026-10-01T10:00:00Z'), findsOneWidget);
+        expect(find.text('https://daemon.example:8080'), findsOneWidget);
+        expect(find.text('secret-never-display'), findsNothing);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('missing optional metadata is explicitly unknown', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            connection.connectionNotifierProvider.overrideWith(
+              () => _Connection(
+                connection.ConnectionState.connected(
+                  config: const ConnectionConfig(
+                    host: '127.0.0.1',
+                    port: 11510,
+                  ),
+                  token: '',
+                ),
+              ),
+            ),
+          ],
+          child: const MaterialApp(home: AboutScreen()),
+        ),
+      );
+      expect(find.text('Unknown / unavailable'), findsNWidgets(2));
+      expect(
+        find.text(
+          'Optional feature compatibility is unverified for this daemon.',
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('disconnected state does not display stale daemon metadata', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            connection.connectionNotifierProvider.overrideWith(
+              () => _Connection(
+                const connection.ConnectionState(
+                  config: ConnectionConfig(host: '127.0.0.1', port: 11510),
+                  daemonVersion: DaemonVersion(version: 'stale-version'),
+                ),
+              ),
+            ),
+          ],
+          child: const MaterialApp(home: AboutScreen()),
+        ),
+      );
+      expect(find.text('No daemon connected'), findsOneWidget);
+      expect(find.text('stale-version'), findsNothing);
+    });
     testWidgets('renders all sections without layout exceptions', (
       tester,
     ) async {
