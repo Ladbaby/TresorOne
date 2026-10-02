@@ -59,6 +59,47 @@ class _Connected extends connection.ConnectionNotifier {
 }
 
 void main() {
+  testWidgets('detail displays saved request paths including unknown formats', (
+    tester,
+  ) async {
+    final downstream = Downstream(
+      id: 'ds',
+      name: 'Provider',
+      baseUrl: 'https://test',
+      apiFormats: const ['openai_responses'],
+      formatPaths: const {
+        'openai_responses': '/responses',
+        'future': '/custom',
+      },
+      createdAt: DateTime(2026),
+    );
+    final notifier = _Downstreams(downstream);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          downstreamsProvider.overrideWith(() => notifier),
+          connection.connectionNotifierProvider.overrideWith(_Connected.new),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(body: DownstreamDetail(downstreamId: 'ds')),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('PER-FORMAT REQUEST PATHS'), findsOneWidget);
+    expect(find.text('openai_responses: /responses'), findsOneWidget);
+    expect(find.text('future: /custom'), findsOneWidget);
+    expect(
+      find.byTooltip(
+        'Overrides replace the client request path, not the provider base URL. These saved values are read-only here.',
+      ),
+      findsOneWidget,
+    );
+    expect(notifier.saves, isEmpty);
+    expect(notifier.toggleCalls, 0);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final fails in [false, true]) {
     testWidgets(
       'pending availability write blocks repeats and restores control: $fails',

@@ -253,6 +253,20 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
           _buildHostField(ds),
           const SizedBox(height: 20),
           _buildFormatUrlsSection(theme, ds),
+          if (ds.formatPaths.isNotEmpty) ...[
+            const SizedBox(height: 20),
+            const _SectionLabel(
+              label: 'PER-FORMAT REQUEST PATHS',
+              tooltip:
+                  'Overrides replace the client request path, not the provider base URL. These saved values are read-only here.',
+            ),
+            const SizedBox(height: 8),
+            for (final entry in ds.formatPaths.entries)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: SelectableText('${entry.key}: ${entry.value}'),
+              ),
+          ],
           const SizedBox(height: 20),
           _buildModelsSection(theme, ds),
           const SizedBox(height: 32),

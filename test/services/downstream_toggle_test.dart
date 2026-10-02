@@ -7,6 +7,68 @@ import 'package:tresor_one/core/http_client.dart';
 import 'package:tresor_one/services/downstream_service.dart';
 
 void main() {
+  test(
+    'path writes snapshot drafts before asynchronous serialization',
+    () async {
+      var calls = 0;
+      final client = ApiClient(
+        baseUrl: 'http://daemon.test',
+        client: MockClient((request) async {
+          calls++;
+          expect(request.method, 'PUT');
+          expect(request.url.pathSegments, ['api', 'downstreams', 'ds']);
+          expect(jsonDecode(request.body), {
+            'format_paths': {
+              'openai_responses': '/responses',
+              'future': '/custom',
+            },
+          });
+          return http.Response(request.body, 200);
+        }),
+      );
+      addTearDown(client.dispose);
+      final draft = {'openai_responses': '/responses', 'future': '/custom'};
+      final pending = DownstreamService(client).saveFormatPaths('ds', draft);
+      // Header preparation yields before ApiClient serializes the patch body.
+      draft
+        ..clear()
+        ..addAll({'openai_responses': '//invalid-host'});
+      final saved = await pending;
+      expect(saved.formatPaths, {
+        'openai_responses': '/responses',
+        'future': '/custom',
+      });
+      expect(draft, {'openai_responses': '//invalid-host'});
+      expect(calls, 1);
+    },
+  );
+
+  test('mixed valid and invalid paths reject the entire patch before HTTP', () {
+    var calls = 0;
+    final client = ApiClient(
+      baseUrl: 'http://daemon.test',
+      client: MockClient((request) async {
+        calls++;
+        return http.Response('{}', 200);
+      }),
+    );
+    addTearDown(client.dispose);
+    for (final invalidFirst in [true, false]) {
+      final draft = {
+        if (invalidFirst) 'future': '//host/path',
+        'openai_responses': '/responses',
+        if (!invalidFirst) 'future': '//host/path',
+      };
+      expect(
+        () => DownstreamService(client).saveFormatPaths('ds', draft),
+        throwsArgumentError,
+      );
+      expect(draft['openai_responses'], '/responses');
+      expect(draft['future'], '//host/path');
+      expect(calls, 0);
+    }
+  });
+
   test('intentional path writes and clear send only format_paths', () async {
     final bodies = <Object?>[];
     final client = ApiClient(
