@@ -136,6 +136,28 @@ class Downstreams extends _$Downstreams {
     }
   }
 
+  /// Intentional credential replacement, using only detected daemon capability.
+  Future<void> saveApiKey(String id, String key) async {
+    final connection = ref.read(connectionNotifierProvider);
+    if (!connection.isConnected) throw StateError('No daemon connected.');
+    final client = ref.read(apiClientProvider);
+    await DownstreamService(client).saveApiKey(
+      id,
+      key,
+      contract: connection.daemonVersion.downstreamAuthContract,
+    );
+    final current = ref.read(connectionNotifierProvider);
+    if (!current.isConnected ||
+        !identical(current.config, connection.config) ||
+        current.token != connection.token) {
+      throw StateError(
+        'Connection changed during key save; the original daemon '
+        'may have saved it. Refresh that daemon to confirm.',
+      );
+    }
+    await refresh();
+  }
+
   /// Fetch the unmasked API key for a saved downstream via
   /// `GET /api/downstreams/{id}?reveal=1`. Returns `null` when the
   /// downstream has no key saved or the server response can't be parsed.

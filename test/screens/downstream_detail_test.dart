@@ -45,6 +45,18 @@ void main() {
       );
       expect(find.text('API KEY'), oauth ? findsNothing : findsOneWidget);
       expect(find.text('do-not-render'), findsNothing);
+      if (!oauth) {
+        expect(
+          find.text(
+            'Key editing unavailable: disconnected or daemon credential API unverified.',
+          ),
+          findsOneWidget,
+        );
+        final keyField = tester.widget<TextField>(
+          find.byWidgetPredicate((w) => w is TextField && w.obscureText),
+        );
+        expect(keyField.readOnly, isTrue);
+      }
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     });

@@ -6,6 +6,8 @@ import 'package:flutter_slidable/flutter_slidable.dart';
 import '../../core/constants.dart';
 import '../../core/theme.dart';
 import '../../models/downstream.dart';
+import '../../models/daemon_version.dart';
+import '../../providers/connection_provider.dart';
 import '../../providers/downstream_provider.dart';
 import '../../utils/haptic_feedback.dart';
 import '../../widgets/api_format_icons.dart';
@@ -369,6 +371,11 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
   Widget _buildApiKeyField(Downstream ds) {
     final theme = Theme.of(context);
     final savedKey = ds.apiKey ?? '';
+    final connection = ref.watch(connectionNotifierProvider);
+    final canEdit =
+        connection.isConnected &&
+        connection.daemonVersion.downstreamAuthContract !=
+            DownstreamAuthContract.unknown;
     // The server masks real keys with the sentinel "***". From the
     // user's perspective, "***" means "there's a key, you just can't
     // see it" — so the placeholder should still advertise that.
@@ -386,6 +393,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
           Expanded(
             child: TextFormField(
               controller: _apiKeyController,
+              readOnly: !canEdit,
               obscureText: !_isApiKeyRevealed,
               autocorrect: false,
               enableSuggestions: false,
@@ -393,6 +401,9 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                 border: InputBorder.none,
                 isDense: true,
                 contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                helperText: canEdit
+                    ? null
+                    : 'Key editing unavailable: disconnected or daemon credential API unverified.',
                 hintText: hasSavedKey
                     ? '••••••••••••••••••••••••  (saved — type to replace)'
                     : 'No API key set — type one to add',
@@ -491,9 +502,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     // No change vs. what we revealed last? Nothing to commit.
     if (_isApiKeyRevealed && typed == _revealedApiKey) return;
     try {
-      await ref.read(downstreamsProvider.notifier).patch(ds.id, {
-        'api_key': typed,
-      });
+      await ref.read(downstreamsProvider.notifier).saveApiKey(ds.id, typed);
       if (!mounted) return;
       // Reset to masked state and clear the controller so the server's
       // masked placeholder takes over again.
