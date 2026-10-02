@@ -4,6 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tresor_one/models/downstream.dart';
 import 'package:tresor_one/providers/downstream_provider.dart';
 import 'package:tresor_one/screens/aliases/alias_form.dart';
+import 'package:tresor_one/screens/aliases/alias_list_view.dart';
+import 'package:tresor_one/models/alias.dart';
+import 'package:tresor_one/providers/alias_provider.dart';
 
 class _Downstreams extends Downstreams {
   final List<Downstream> rows;
@@ -16,7 +19,75 @@ class _Downstreams extends Downstreams {
       state = AsyncData(rows.map((d) => d.copyWith(isEnabled: false)).toList());
 }
 
+class _Aliases extends Aliases {
+  int activations = 0;
+  @override
+  AsyncValue<List<AliasGroup>> build() => const AsyncData([]);
+  @override
+  Future<void> activate(String id) async {
+    activations++;
+  }
+}
+
 void main() {
+  for (final active in [false, true]) {
+    testWidgets(
+      'disabled alias option remains visible and cannot hot switch: $active',
+      (tester) async {
+        final aliases = _Aliases();
+        final option = Alias(
+          id: 'a',
+          inputModelId: 'input',
+          downstreamId: 'off',
+          outputModelId: 'test-model',
+          isActive: active,
+          groupOrder: 0,
+          createdAt: DateTime(2026),
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              aliasesProvider.overrideWith(() => aliases),
+              downstreamsProvider.overrideWith(
+                () => _Downstreams([
+                  Downstream(
+                    id: 'off',
+                    name: 'Provider',
+                    baseUrl: 'https://test',
+                    isEnabled: false,
+                    createdAt: DateTime(2026),
+                  ),
+                ]),
+              ),
+            ],
+            child: MaterialApp(
+              home: Scaffold(
+                body: AliasListView(
+                  groups: [
+                    AliasGroup(inputModelId: 'input', options: [option]),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            active
+                ? 'Configured active • target unavailable'
+                : 'Target unavailable',
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('test-model'));
+        await tester.pump();
+        expect(aliases.activations, 0);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets(
     'alias picker labels disabled targets and rejects newly disabled selection',
     (tester) async {

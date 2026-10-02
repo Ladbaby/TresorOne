@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/theme.dart';
 import '../../models/alias.dart';
 import '../../providers/alias_provider.dart';
+import '../../providers/downstream_provider.dart';
 import '../../utils/haptic_feedback.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/empty_state.dart';
@@ -372,7 +373,14 @@ class _AliasOptionCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
     final theme = Theme.of(context);
-    final isActive = alias.isActive;
+    final downstreams = ref.watch(downstreamsProvider);
+    final available =
+        !downstreams.hasError &&
+        downstreams.value?.any(
+              (d) => d.id == alias.downstreamId && d.isEnabled,
+            ) ==
+            true;
+    final isActive = alias.isActive && available;
 
     // In dark mode [context.accent] (`colorScheme.primary`) is still a
     // bright saturated seed color, so painting it as a card background
@@ -395,12 +403,20 @@ class _AliasOptionCard extends ConsumerWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: () {
-          if (!isActive) {
-            feedBack();
-            ref.read(aliasesProvider.notifier).activate(alias.id);
-          }
-        },
+        onTap: available
+            ? () {
+                final current = ref.read(downstreamsProvider);
+                if (!alias.isActive &&
+                    !current.hasError &&
+                    current.value?.any(
+                          (d) => d.id == alias.downstreamId && d.isEnabled,
+                        ) ==
+                        true) {
+                  feedBack();
+                  ref.read(aliasesProvider.notifier).activate(alias.id);
+                }
+              }
+            : null,
         borderRadius: BorderRadius.circular(8),
         child: Container(
           padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
@@ -413,6 +429,13 @@ class _AliasOptionCard extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (!available)
+                Text(
+                  alias.isActive
+                      ? 'Configured active • target unavailable'
+                      : 'Target unavailable',
+                  style: theme.textTheme.labelSmall,
+                ),
               // Row 1: model icon + model id + close button
               Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
