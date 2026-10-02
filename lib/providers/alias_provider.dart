@@ -4,6 +4,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../models/alias.dart';
 import '../services/alias_service.dart';
 import 'connection_provider.dart';
+import 'downstream_provider.dart';
 import 'icon_provider.dart';
 import 'api_client_provider.dart';
 
@@ -85,6 +86,17 @@ class Aliases extends _$Aliases {
 
   /// Activate an alias (hot-switch).
   Future<void> activate(String id) async {
+    final connection = ref.read(connectionNotifierProvider);
+    if (!connection.isConnected) return;
+    final targets = ref.read(downstreamsProvider);
+    final groups = state.value;
+    if (targets.hasError || targets.value == null || groups == null) return;
+    final options = groups.expand((g) => g.options).where((a) => a.id == id);
+    if (options.isEmpty ||
+        !targets.value!.any(
+          (d) => d.id == options.first.downstreamId && d.isEnabled,
+        ))
+      return;
     final client = ref.read(apiClientProvider);
     final service = AliasService(client);
 

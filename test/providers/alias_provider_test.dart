@@ -9,6 +9,42 @@ import 'package:tresor_one/core/http_client.dart';
 import 'package:tresor_one/models/alias.dart';
 import 'package:tresor_one/providers/alias_provider.dart';
 import 'package:tresor_one/providers/api_client_provider.dart';
+import 'package:tresor_one/providers/connection_provider.dart' as connection;
+import 'package:tresor_one/providers/downstream_provider.dart';
+import 'package:tresor_one/models/connection_config.dart';
+import 'package:tresor_one/models/downstream.dart';
+
+class _Connected extends connection.ConnectionNotifier {
+  @override
+  connection.ConnectionState build() => const connection.ConnectionState(
+    config: ConnectionConfig(host: '127.0.0.1', port: 11510),
+    isConnected: true,
+  );
+}
+
+class _Targets extends Downstreams {
+  @override
+  AsyncValue<List<Downstream>> build() => AsyncData([
+    Downstream(
+      id: 'anthropic',
+      name: 'Provider',
+      baseUrl: 'https://test',
+      createdAt: DateTime(2026),
+    ),
+    for (final id in ['openai', 'openrouter'])
+      Downstream(
+        id: id,
+        name: id,
+        baseUrl: 'https://test',
+        createdAt: DateTime(2026),
+      ),
+  ]);
+}
+
+class _CachedAliases extends Aliases {
+  @override
+  AsyncValue<List<AliasGroup>> build() => const AsyncData([]);
+}
 
 class MockHttpClient extends Mock implements http.Client {}
 
@@ -30,7 +66,12 @@ void main() {
         baseUrl: 'http://127.0.0.1:11510',
       );
       container = ProviderContainer(
-        overrides: [apiClientProvider.overrideWithValue(apiClient)],
+        overrides: [
+          apiClientProvider.overrideWithValue(apiClient),
+          connection.connectionNotifierProvider.overrideWith(_Connected.new),
+          downstreamsProvider.overrideWith(_Targets.new),
+          aliasesProvider.overrideWith(_CachedAliases.new),
+        ],
       );
     });
 
@@ -38,6 +79,50 @@ void main() {
       SharedPreferences.resetStatic();
       container.dispose();
     });
+
+    for (final unavailable in ['disabled', 'missing', 'error']) {
+      test(
+        'unavailable target $unavailable prevents write and retains aliases',
+        () async {
+          final option = Alias(
+            id: 'al',
+            inputModelId: 'input',
+            downstreamId: 'anthropic',
+            outputModelId: 'model',
+            isActive: false,
+            groupOrder: 0,
+            createdAt: DateTime(2026),
+          );
+          final notifier = container.read(aliasesProvider.notifier);
+          final cached = AsyncData([
+            AliasGroup(inputModelId: 'input', options: [option]),
+          ]);
+          notifier.state = cached;
+          container
+              .read(downstreamsProvider.notifier)
+              .state = unavailable == 'error'
+              ? AsyncError(Exception('unavailable'), StackTrace.current)
+              : AsyncData(
+                  unavailable == 'missing'
+                      ? []
+                      : [
+                          Downstream(
+                            id: 'anthropic',
+                            name: 'Provider',
+                            baseUrl: 'https://test',
+                            isEnabled: false,
+                            createdAt: DateTime(2026),
+                          ),
+                        ],
+                );
+          await notifier.activate('al');
+          expect(identical(container.read(aliasesProvider), cached), isTrue);
+          verifyNever(
+            () => mockClient.put(any(), headers: any(named: 'headers')),
+          );
+        },
+      );
+    }
 
     /// Regression test for the bug where toggling the active option in a
     /// regex alias group wiped the cached `announcedNames` because the
