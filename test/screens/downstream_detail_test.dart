@@ -15,17 +15,19 @@ class _Downstreams extends Downstreams {
   final Downstream downstream;
   _Downstreams(this.downstream);
   void replaceForTest(Downstream next) => state = AsyncData([next]);
+  void catalogForTest(AsyncValue<List<Downstream>> next) => state = next;
   final saves = <String>[];
   bool failSave = false;
   Completer<void>? toggleGate;
   int toggleCalls = 0;
   final discoveryGate = Completer<List<String>>();
   final discoveryCalls = <String>[];
+  final discoveryGatesById = <String, Completer<List<String>>>{};
 
   @override
   Future<List<String>> fetchModels(String id) {
     discoveryCalls.add(id);
-    return discoveryGate.future;
+    return (discoveryGatesById[id] ?? discoveryGate).future;
   }
 
   @override
@@ -68,6 +70,138 @@ class _Connected extends connection.ConnectionNotifier {
 }
 
 void main() {
+  for (final unavailable in ['removed', 'loading', 'error']) {
+    testWidgets(
+      'discovery does not use stale resource when catalog is $unavailable',
+      (tester) async {
+        final ds = Downstream(
+          id: 'ds',
+          name: 'Provider',
+          baseUrl: 'https://test',
+          createdAt: DateTime(2026),
+        );
+        final notifier = _Downstreams(ds);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              downstreamsProvider.overrideWith(() => notifier),
+              connection.connectionNotifierProvider.overrideWith(
+                _Connected.new,
+              ),
+            ],
+            child: const MaterialApp(
+              home: Scaffold(body: DownstreamDetail(downstreamId: 'ds')),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Fetch Models'));
+        await tester.tap(find.text('Fetch Models'));
+        await tester.pump();
+        final previous = AsyncData<List<Downstream>>([ds]);
+        notifier.catalogForTest(switch (unavailable) {
+          'removed' => const AsyncData<List<Downstream>>([]),
+          'loading' => const AsyncLoading<List<Downstream>>().copyWithPrevious(
+            previous,
+          ),
+          _ => AsyncError<List<Downstream>>(
+            Exception('catalog unavailable'),
+            StackTrace.current,
+          ).copyWithPrevious(previous),
+        });
+        await tester.pump();
+        notifier.discoveryGate.complete(['obsolete-model']);
+        await tester.pump();
+        expect(find.byType(Dialog), findsNothing);
+        expect(find.byType(SnackBar), findsNothing);
+        notifier.replaceForTest(ds);
+        await tester.pumpAndSettle();
+        expect(find.text('Fetch Models'), findsOneWidget);
+        expect(find.text('Fetching…'), findsNothing);
+        expect(find.byType(Dialog), findsNothing);
+        expect(notifier.discoveryCalls, ['ds']);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  for (final newerFirst in [false, true]) {
+    for (final fails in [false, true]) {
+      testWidgets(
+        'obsolete discovery cannot settle a newer fetch fails=$fails newerFirst=$newerFirst',
+        (tester) async {
+          final ds = Downstream(
+            id: 'ds',
+            name: 'Provider',
+            baseUrl: 'https://test',
+            createdAt: DateTime(2026),
+          );
+          final notifier = _Downstreams(ds);
+          final next = Completer<List<String>>();
+          notifier.discoveryGatesById['other'] = next;
+          final selection = ValueNotifier<String>('ds');
+          addTearDown(selection.dispose);
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                downstreamsProvider.overrideWith(() => notifier),
+                connection.connectionNotifierProvider.overrideWith(
+                  _Connected.new,
+                ),
+              ],
+              child: MaterialApp(
+                home: Scaffold(
+                  body: ValueListenableBuilder<String>(
+                    valueListenable: selection,
+                    builder: (_, id, _) => DownstreamDetail(downstreamId: id),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.ensureVisible(find.text('Fetch Models'));
+          await tester.tap(find.text('Fetch Models'));
+          await tester.pump();
+          notifier.replaceForTest(ds.copyWith(id: 'other', name: 'Other'));
+          selection.value = 'other';
+          await tester.pump();
+          await tester.ensureVisible(find.text('Fetch Models'));
+          await tester.tap(find.text('Fetch Models'));
+          await tester.pump();
+          expect(notifier.discoveryCalls, ['ds', 'other']);
+          if (newerFirst) {
+            next.complete(['current-model']);
+            await tester.pumpAndSettle();
+            expect(find.byType(Dialog), findsOneWidget);
+            expect(find.text('current-model'), findsOneWidget);
+          }
+          if (fails) {
+            notifier.discoveryGate.completeError(
+              Exception('obsolete discovery'),
+            );
+          } else {
+            notifier.discoveryGate.complete(['obsolete-model']);
+          }
+          await tester.pump();
+          expect(find.byType(SnackBar), findsNothing);
+          if (!newerFirst) {
+            expect(find.text('Fetching…'), findsOneWidget);
+            expect(find.byType(Dialog), findsNothing);
+            next.complete(['current-model']);
+          }
+          await tester.pumpAndSettle();
+          expect(find.byType(Dialog), findsOneWidget);
+          expect(find.text('current-model'), findsOneWidget);
+          expect(find.text('obsolete-model'), findsNothing);
+          expect(find.text('Fetching…'), findsNothing);
+          expect(notifier.discoveryCalls, ['ds', 'other']);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
+
   for (final fails in [false, true]) {
     testWidgets(
       'selection round trip ignores obsolete discovery fails=$fails',

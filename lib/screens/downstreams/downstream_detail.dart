@@ -1112,12 +1112,13 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
       // modal picker that lets the user choose which to commit. Each
       // `+ Add` row fires a separate POST /models so the chip list in
       // the detail pane updates incrementally.
-      final current =
-          ref
-              .read(downstreamsProvider)
-              .valueOrNull
-              ?.firstWhere((d) => d.id == ds.id, orElse: () => ds) ??
-          ds;
+      final catalog = ref.read(downstreamsProvider);
+      if (catalog.hasError || catalog.isLoading) return;
+      final rows = catalog.valueOrNull;
+      if (rows == null) return;
+      final matches = rows.where((d) => d.id == ds.id);
+      if (matches.isEmpty) return;
+      final current = matches.first;
       await showDialog<void>(
         context: context,
         barrierDismissible: true,
