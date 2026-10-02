@@ -35,6 +35,39 @@ class _Connected extends connection.ConnectionNotifier {
 }
 
 void main() {
+  testWidgets('phone detail model actions wrap without overflow', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final ds = Downstream(
+      id: 'ds',
+      name: 'Unknown provider',
+      baseUrl: 'https://example.test',
+      createdAt: DateTime(2026),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          downstreamsProvider.overrideWith(() => _Downstreams(ds)),
+          connection.connectionNotifierProvider.overrideWith(_Connected.new),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(body: DownstreamDetail(downstreamId: 'ds')),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.ensureVisible(find.text('Add Model'));
+    await tester.tap(find.text('Add Model'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cancel'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final enabled in [false, true]) {
     testWidgets(
       'provider list reports enabled state and remains selectable: $enabled',

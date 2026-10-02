@@ -859,7 +859,10 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text(
               'MODELS (${models.length})',
@@ -875,7 +878,6 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                   'Model IDs client apps can access through this provider. '
                   'Click "Add Model" or "Fetch Models", or × on a chip to remove it.',
             ),
-            const Spacer(),
             OutlinedButton.icon(
               icon: _isFetchingModels
                   ? const SizedBox(
