@@ -8,6 +8,65 @@ import 'package:tresor_one/services/config_service.dart';
 
 void main() {
   test(
+    'proxy key patch snapshots its draft and exposes immutable keys',
+    () async {
+      final draft = ['first-key'];
+      final patch = RuntimeConfigPatch(proxyApiKeys: draft);
+      draft
+        ..clear()
+        ..add('later-key');
+      expect(
+        () => patch.proxyApiKeys!.add('injected-key'),
+        throwsUnsupportedError,
+      );
+      var writes = 0;
+      final service = ConfigService(
+        ApiClient(
+          baseUrl: 'http://localhost:9000',
+          client: MockClient((request) async {
+            writes++;
+            expect(request.method, 'PUT');
+            expect(request.url.path, '/api/config');
+            expect(jsonDecode(request.body), {
+              'proxy_api_keys': ['first-key'],
+            });
+            return http.Response(
+              '{"proxy_mode":"auto","proxy_api_keys":["***"]}',
+              200,
+            );
+          }),
+        ),
+      );
+      await service.patch(patch);
+      expect(writes, 1);
+      expect(patch.proxyApiKeys, ['first-key']);
+    },
+  );
+
+  test('empty and invalid config patches never issue HTTP', () async {
+    var writes = 0;
+    final service = ConfigService(
+      ApiClient(
+        baseUrl: 'http://localhost:9000',
+        client: MockClient((request) async {
+          writes++;
+          return http.Response('{}', 200);
+        }),
+      ),
+    );
+    for (final patch in [
+      RuntimeConfigPatch(),
+      RuntimeConfigPatch(bindAddr: 'https://host:9000'),
+      RuntimeConfigPatch(proxyMode: 'invalid', capturePayloads: false),
+      RuntimeConfigPatch(logLevel: 'invalid', retryOnEmpty: false),
+      RuntimeConfigPatch(defaultTab: 'invalid', proxyApiKeys: []),
+    ]) {
+      await expectLater(service.patch(patch), throwsArgumentError);
+      expect(writes, 0);
+    }
+  });
+
+  test(
     'listening host and port validation accepts IPv4 IPv6 and wildcards',
     () {
       for (final address in [

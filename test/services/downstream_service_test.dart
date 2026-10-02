@@ -30,6 +30,39 @@ void main() {
     service = DownstreamService(apiClient);
   });
 
+  test(
+    'saved discovery encodes ID as one segment without credential body',
+    () async {
+      const id = 'team/provider ?#% 雪';
+      final endpoint = Uri.parse(
+        'http://127.0.0.1:11510/api/downstreams/'
+        '${Uri.encodeComponent(id)}/fetch-models',
+      );
+      when(
+        () => mockClient.post(
+          endpoint,
+          headers: any(named: 'headers'),
+          body: null,
+        ),
+      ).thenAnswer((_) async => http.Response('{"model_ids":["model"]}', 200));
+      expect(await service.fetchModels(id), ['model']);
+      final sent =
+          verify(
+                () => mockClient.post(
+                  captureAny(),
+                  headers: any(named: 'headers'),
+                  body: null,
+                ),
+              ).captured.single
+              as Uri;
+      expect(sent, endpoint);
+      expect(sent.pathSegments, ['api', 'downstreams', id, 'fetch-models']);
+      expect(sent.hasQuery, isFalse);
+      expect(sent.hasFragment, isFalse);
+      verifyNoMoreInteractions(mockClient);
+    },
+  );
+
   for (final saved in [true, false]) {
     testWidgets('discovery timeout is bounded and isolated (saved=$saved)', (
       tester,

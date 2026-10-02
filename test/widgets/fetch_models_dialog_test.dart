@@ -34,6 +34,57 @@ Widget _host({required Widget child, required Downstream seed}) {
 }
 
 void main() {
+  for (final fails in [false, true]) {
+    testWidgets('closing picker ignores late add completion (fails=$fails)', (
+      tester,
+    ) async {
+      final notifier = _RetryDownstreams(failFirst: false);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [downstreamsProvider.overrideWith(() => notifier)],
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => FetchModelsDialog(
+                      downstream: _downstream(),
+                      modelIds: const ['model'],
+                    ),
+                  ),
+                  child: const Text('Open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.add));
+      await tester.pump();
+      expect(notifier.calls, ['ds-1/model']);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      await tester.tap(find.byTooltip('Close'));
+      // The outgoing route still animates a spinner until disposed.
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(FetchModelsDialog), findsNothing);
+      if (fails) {
+        notifier.retry.completeError(Exception('late rejection'));
+      } else {
+        notifier.retry.complete();
+      }
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Open'), findsOneWidget);
+      expect(notifier.calls, ['ds-1/model']);
+      expect(find.text('Added'), findsNothing);
+      expect(find.byIcon(Icons.error_outline), findsNothing);
+    });
+  }
+
   testWidgets('failed add shows server error and clears it on retry', (
     tester,
   ) async {
@@ -186,6 +237,9 @@ void main() {
 /// [Downstreams.addModelId] when the user taps `+ Add`; we record the
 /// call so future tests can assert against it.
 class _RetryDownstreams extends Downstreams {
+  _RetryDownstreams({this.failFirst = true});
+
+  final bool failFirst;
   final calls = <String>[];
   final retry = Completer<void>();
 
@@ -195,7 +249,7 @@ class _RetryDownstreams extends Downstreams {
   @override
   Future<void> addModelId(String id, String modelId) async {
     calls.add('$id/$modelId');
-    if (calls.length == 1) throw Exception('permission denied');
+    if (failFirst && calls.length == 1) throw Exception('permission denied');
     await retry.future;
   }
 }

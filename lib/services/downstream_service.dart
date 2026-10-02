@@ -248,7 +248,7 @@ class DownstreamService {
   /// `addModelId` (POST /api/downstreams/{id}/models) endpoint.
   Future<List<String>> fetchModels(String id) async {
     final response = await _client.post(
-      '${Constants.apiDownstreams}/$id/fetch-models',
+      '${Constants.apiDownstreams}/${Uri.encodeComponent(id)}/fetch-models',
       timeout: modelDiscoveryTimeout,
     );
     if (response.statusCode >= 200 && response.statusCode < 300) {
