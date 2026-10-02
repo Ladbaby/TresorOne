@@ -405,6 +405,42 @@ void main() {
       expect(a.hashCode, equals(b.hashCode));
     });
 
+    test('Rule equality includes all routing and pipeline state', () {
+      final original = Rule(
+        id: 'r-1',
+        name: 'Rule',
+        patternPath: '*',
+        patternModels: const ['model'],
+        matchFormat: const ['openai'],
+        matchDownstreamFormat: const ['anthropic'],
+        matchDownstreams: const ['disabled', 'missing'],
+        pipelineConfig: '[]',
+        isEnabled: false,
+        createdAt: DateTime.utc(2026),
+      );
+      final copied = Rule.fromJson(original.toJson());
+      expect(copied, original);
+      expect(copied.hashCode, original.hashCode);
+      expect({original, copied}, hasLength(1));
+      for (final changed in [
+        original.copyWith(id: 'other'),
+        original.copyWith(name: 'Renamed'),
+        original.copyWith(patternPath: '/v1/*'),
+        original.copyWith(patternModels: ['other-model']),
+        original.copyWith(matchFormat: ['gemini']),
+        original.copyWith(matchDownstreamFormat: ['openai']),
+        original.copyWith(matchDownstreams: ['disabled']),
+        original.copyWith(matchDownstreams: []),
+        original.copyWith(matchDownstreams: ['missing', 'disabled']),
+        original.copyWith(pipelineConfig: '[{"plugin_id":"test"}]'),
+        original.copyWith(isEnabled: true),
+        original.copyWith(createdAt: DateTime.utc(2026, 2)),
+      ]) {
+        expect(changed, isNot(original));
+        expect({original, changed}, hasLength(2));
+      }
+    });
+
     test('Rule serializes and deserializes correctly', () {
       final original = Rule(
         id: 'r-1',

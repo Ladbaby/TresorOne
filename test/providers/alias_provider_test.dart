@@ -84,6 +84,50 @@ void main() {
       container.dispose();
     });
 
+    for (final fails in [false, true]) {
+      test('disposed activation response (fails=$fails) is safe', () async {
+        final option = Alias(
+          id: 'al',
+          inputModelId: 'input',
+          downstreamId: 'anthropic',
+          outputModelId: 'model',
+          isActive: false,
+          groupOrder: 0,
+          createdAt: DateTime.utc(2026),
+        );
+        final notifier = container.read(aliasesProvider.notifier);
+        notifier.state = AsyncData([
+          AliasGroup(inputModelId: 'input', options: [option]),
+        ]);
+        final response = Completer<http.Response>();
+        final started = Completer<void>();
+        when(
+          () => mockClient.put(any(), headers: any(named: 'headers')),
+        ).thenAnswer((_) {
+          started.complete();
+          return response.future;
+        });
+        final pending = notifier.activate('al');
+        await started.future;
+        container.dispose();
+        response.complete(
+          fails
+              ? http.Response('rejected', 500)
+              : http.Response(
+                  jsonEncode(option.copyWith(isActive: true).toJson()),
+                  200,
+                ),
+        );
+        await expectLater(pending, completes);
+        // Retained references must return before reading a disposed ref.
+        await expectLater(notifier.activate('al'), completes);
+        verify(
+          () => mockClient.put(any(), headers: any(named: 'headers')),
+        ).called(1);
+        verifyNoMoreInteractions(mockClient);
+      });
+    }
+
     for (final change in ['disconnect', 'token', 'config']) {
       for (final fails in [false, true]) {
         test(

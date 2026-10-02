@@ -81,10 +81,25 @@ class Rule {
         other.name == name &&
         other.patternPath == patternPath &&
         listEquals(other.patternModels, patternModels) &&
+        listEquals(other.matchFormat, matchFormat) &&
+        listEquals(other.matchDownstreamFormat, matchDownstreamFormat) &&
+        listEquals(other.matchDownstreams, matchDownstreams) &&
+        other.pipelineConfig == pipelineConfig &&
         other.isEnabled == isEnabled &&
         other.createdAt == createdAt;
   }
 
   @override
-  int get hashCode => Object.hash(id, name, patternPath);
+  int get hashCode => Object.hash(
+    id,
+    name,
+    patternPath,
+    Object.hashAll(patternModels),
+    Object.hashAll(matchFormat),
+    Object.hashAll(matchDownstreamFormat),
+    Object.hashAll(matchDownstreams),
+    pipelineConfig,
+    isEnabled,
+    createdAt,
+  );
 }

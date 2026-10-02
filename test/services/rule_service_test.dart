@@ -164,6 +164,73 @@ void main() {
   });
 
   group('RuleService.update', () {
+    for (final targets in <List<String>>[
+      ['disabled-provider', 'missing-provider'],
+      ['disabled-provider'],
+      [],
+    ]) {
+      test('writes and decodes exact target intent $targets', () async {
+        final rule = Rule(
+          id: 'r-1',
+          name: 'Renamed rule',
+          patternPath: '/v1/*',
+          patternModels: const ['requested-model'],
+          matchFormat: const ['openai'],
+          matchDownstreamFormat: const ['anthropic'],
+          matchDownstreams: targets,
+          pipelineConfig: '[]',
+          isEnabled: false,
+          createdAt: DateTime.utc(2026),
+        );
+        final expectedBody = <String, dynamic>{
+          'name': 'Renamed rule',
+          'pattern_path': '/v1/*',
+          'pattern_models': ['requested-model'],
+          'match_format': ['openai'],
+          'match_downstream_format': ['anthropic'],
+          'match_downstreams': targets,
+          'pipeline_config': '[]',
+          'is_enabled': false,
+        };
+        final endpoint = Uri.parse('http://127.0.0.1:11510/api/rules/r-1');
+        final wireResponse = jsonEncode(rule.toJson());
+        when(
+          () => mockClient.put(
+            endpoint,
+            headers: any(named: 'headers'),
+            body: any(named: 'body'),
+          ),
+        ).thenAnswer((invocation) async {
+          expect(
+            jsonDecode(invocation.namedArguments[#body] as String),
+            expectedBody,
+          );
+          return http.Response(wireResponse, 200);
+        });
+        when(
+          () => mockClient.get(endpoint, headers: any(named: 'headers')),
+        ).thenAnswer((_) async => http.Response(wireResponse, 200));
+
+        final updated = await service.update(rule);
+        final readBack = await service.get(rule.id);
+        // Assert the routing field explicitly as part of the wire contract.
+        expect(updated.matchDownstreams, targets);
+        expect(readBack.matchDownstreams, targets);
+        expect(readBack.isEnabled, isFalse);
+        expect(readBack.name, 'Renamed rule');
+        verify(
+          () => mockClient.put(
+            endpoint,
+            headers: any(named: 'headers'),
+            body: any(named: 'body'),
+          ),
+        ).called(1);
+        verify(
+          () => mockClient.get(endpoint, headers: any(named: 'headers')),
+        ).called(1);
+        verifyNoMoreInteractions(mockClient);
+      });
+    }
     test(
       'sends plural pattern_models on PUT, never the singular pattern_model',
       () async {
