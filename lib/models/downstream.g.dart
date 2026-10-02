@@ -11,6 +11,9 @@ Downstream _$DownstreamFromJson(Map<String, dynamic> json) => Downstream(
   name: json['name'] as String,
   baseUrl: json['base_url'] as String,
   apiKey: json['api_key'] as String?,
+  auth: json['auth'] == null
+      ? null
+      : DownstreamAuth.fromJson(json['auth'] as Map<String, dynamic>),
   apiFormats:
       (json['api_formats'] as List<dynamic>?)
           ?.map((e) => e as String)
@@ -35,6 +38,7 @@ Map<String, dynamic> _$DownstreamToJson(Downstream instance) =>
       'name': instance.name,
       'base_url': instance.baseUrl,
       'api_key': instance.apiKey,
+      'auth': instance.auth,
       'api_formats': instance.apiFormats,
       'output_model_ids': instance.outputModelIds,
       'format_urls': instance.formatUrls,

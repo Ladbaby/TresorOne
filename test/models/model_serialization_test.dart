@@ -12,6 +12,67 @@ import 'package:tresor_one/models/connection_config.dart';
 
 void main() {
   group('Model JSON serialization round-trips', () {
+    test('Downstream nested auth wins over legacy key and round trips', () {
+      final d = Downstream.fromJson({
+        'auth': {'type': 'api_key', 'api_key': '***'},
+        'api_key': 'stale',
+      });
+      expect(d.apiKey, '***');
+      expect(d.toJson()['auth'], {'type': 'api_key', 'api_key': '***'});
+      expect(d.toJson().containsKey('api_key'), isFalse);
+      expect(d.copyWith(name: 'renamed').auth, d.auth);
+      expect(d.copyWith(apiKey: '').auth!.apiKey, '');
+      expect(d.copyWith(clearAuth: true).auth, isNull);
+      expect(d.copyWith(clearAuth: true).apiKey, isNull);
+      expect(d.copyWith(apiFormats: ['gemini']), isNot(d));
+      expect(d.copyWith(outputModelIds: ['model']), isNot(d));
+    });
+
+    test(
+      'OAuth recipes preserve unknown fields and do not expose static keys',
+      () {
+        final recipe = <String, dynamic>{
+          'type': 'oauth',
+          'flow': 'device',
+          'client_secret': '***',
+          'scopes': ['openid', 'email'],
+          'future_field': {'nested': true},
+        };
+        final d = Downstream.fromJson({'auth': recipe, 'api_key': 'stale'});
+        expect(d.apiKey, isNull);
+        expect(d.auth!.isOAuth, isTrue);
+        expect(d.copyWith(name: 'renamed').toJson()['auth'], recipe);
+        recipe['client_secret'] = 'changed';
+        final exposed = d.auth!.toJson();
+        exposed['scopes'] = [];
+        expect(d.auth!.toJson()['client_secret'], '***');
+        expect(d.auth!.toJson()['scopes'], ['openid', 'email']);
+        expect(d.copyWith(auth: DownstreamAuth.apiKey('new')).apiKey, 'new');
+      },
+    );
+
+    test(
+      'Authentication changes affect equality with order independent hashes',
+      () {
+        final a = Downstream.fromJson({
+          'created_at': '2026-01-01T00:00:00Z',
+          'auth': {
+            'type': 'oauth',
+            'extra_headers': {'b': '2', 'a': '1'},
+          },
+        });
+        final b = a.copyWith(
+          auth: DownstreamAuth.fromJson({
+            'extra_headers': {'a': '1', 'b': '2'},
+            'type': 'oauth',
+          }),
+        );
+        expect(a, b);
+        expect(a.hashCode, b.hashCode);
+        expect(a.copyWith(auth: DownstreamAuth.apiKey('')), isNot(a));
+      },
+    );
+
     test('Downstream serializes and deserializes correctly', () {
       final original = Downstream(
         id: 'ds-1',
@@ -47,9 +108,7 @@ void main() {
         apiKey: 'sk-ds-123',
         apiFormats: ['openai', 'anthropic'],
         outputModelIds: ['deepseek-chat'],
-        formatUrls: const {
-          'anthropic': 'https://api.deepseek.com/anthropic',
-        },
+        formatUrls: const {'anthropic': 'https://api.deepseek.com/anthropic'},
         createdAt: DateTime(2026, 1, 1),
       );
 
@@ -64,29 +123,33 @@ void main() {
       final copied = Downstream.fromJson(json);
 
       expect(copied.formatUrls, original.formatUrls);
-      expect(copied.formatUrls['anthropic'],
-          'https://api.deepseek.com/anthropic');
+      expect(
+        copied.formatUrls['anthropic'],
+        'https://api.deepseek.com/anthropic',
+      );
       expect(copied.formatUrls.containsKey('openai'), isFalse);
     });
 
-    test('Downstream.fromJson defaults formatUrls to empty map when omitted',
-        () {
-      // Pre-feature daemons (Go omitempty) never emit the field. The
-      // lenient decoder must coerce a missing field to an empty map
-      // instead of crashing on the dynamic cast.
-      final json = <String, dynamic>{
-        'id': 'ds-1',
-        'name': 'Test',
-        'base_url': 'https://test.com',
-        'api_key': null,
-        'api_formats': <String>[],
-        'output_model_ids': <String>[],
-        'created_at': '2026-01-01T00:00:00Z',
-        // Intentionally no format_urls key.
-      };
-      final d = Downstream.fromJson(json);
-      expect(d.formatUrls, isEmpty);
-    });
+    test(
+      'Downstream.fromJson defaults formatUrls to empty map when omitted',
+      () {
+        // Pre-feature daemons (Go omitempty) never emit the field. The
+        // lenient decoder must coerce a missing field to an empty map
+        // instead of crashing on the dynamic cast.
+        final json = <String, dynamic>{
+          'id': 'ds-1',
+          'name': 'Test',
+          'base_url': 'https://test.com',
+          'api_key': null,
+          'api_formats': <String>[],
+          'output_model_ids': <String>[],
+          'created_at': '2026-01-01T00:00:00Z',
+          // Intentionally no format_urls key.
+        };
+        final d = Downstream.fromJson(json);
+        expect(d.formatUrls, isEmpty);
+      },
+    );
 
     test('Downstream.fromJson drops null / non-string / empty entries', () {
       // Defensive decoding: a malformed server response (mid-migration
@@ -115,10 +178,7 @@ void main() {
         'created_at': '2026-01-01T00:00:00Z',
       };
       final d = Downstream.fromJson(json);
-      expect(
-        d.formatUrls,
-        equals({'valid_key': 'https://valid.example.com'}),
-      );
+      expect(d.formatUrls, equals({'valid_key': 'https://valid.example.com'}));
       expect(d.formatUrls.containsKey('anthropic'), isFalse);
       expect(d.formatUrls.containsKey('openai'), isFalse);
       expect(d.formatUrls.containsKey('gemini'), isFalse);
@@ -149,9 +209,7 @@ void main() {
         baseUrl: 'https://test.com',
         apiFormats: const [],
         outputModelIds: const [],
-        formatUrls: const {
-          'anthropic': 'https://anthropic.example.com',
-        },
+        formatUrls: const {'anthropic': 'https://anthropic.example.com'},
         createdAt: DateTime(2026, 1, 1),
       );
       final json = d.toJson();

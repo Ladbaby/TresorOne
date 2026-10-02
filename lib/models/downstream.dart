@@ -1,6 +1,43 @@
+import 'dart:convert';
+
 import 'package:json_annotation/json_annotation.dart';
 
 part 'downstream.g.dart';
+
+/// Immutable authentication wire object. Unknown OAuth recipe fields survive
+/// round trips; secret masks are preserved verbatim, not interpreted as edits.
+class DownstreamAuth {
+  final String _json;
+
+  DownstreamAuth.fromJson(Map<String, dynamic> json)
+    : _json = jsonEncode(_canonicalJson(json));
+
+  DownstreamAuth.apiKey(String key)
+    : this.fromJson({'type': 'api_key', 'api_key': key});
+
+  Map<String, dynamic> toJson() => jsonDecode(_json) as Map<String, dynamic>;
+
+  String get type => toJson()['type'] as String? ?? '';
+  String? get apiKey =>
+      type == 'api_key' ? toJson()['api_key'] as String? : null;
+  bool get isOAuth => type == 'oauth';
+
+  @override
+  bool operator ==(Object other) =>
+      other is DownstreamAuth && other._json == _json;
+
+  @override
+  int get hashCode => _json.hashCode;
+}
+
+Object? _canonicalJson(Object? value) {
+  if (value is Map<String, dynamic>) {
+    final keys = value.keys.toList()..sort();
+    return {for (final key in keys) key: _canonicalJson(value[key])};
+  }
+  if (value is List) return value.map(_canonicalJson).toList();
+  return value;
+}
 
 /// Represents a downstream LLM provider configured in Tresor.
 @JsonSerializable()
@@ -9,8 +46,10 @@ class Downstream {
   final String name;
   @JsonKey(name: 'base_url')
   final String baseUrl;
+  final String? _legacyApiKey;
   @JsonKey(name: 'api_key')
-  final String? apiKey;
+  String? get apiKey => auth != null ? auth!.apiKey : _legacyApiKey;
+  final DownstreamAuth? auth;
   @JsonKey(name: 'api_formats')
   final List<String> apiFormats;
   @JsonKey(name: 'output_model_ids')
@@ -33,12 +72,13 @@ class Downstream {
     required this.id,
     required this.name,
     required this.baseUrl,
-    this.apiKey,
+    String? apiKey,
+    this.auth,
     this.apiFormats = const [],
     this.outputModelIds = const [],
     this.formatUrls = const {},
     required this.createdAt,
-  });
+  }) : _legacyApiKey = apiKey;
 
   /// Defensive JSON decoder. The generated [_$DownstreamFromJson] is
   /// strict: it crashes on null array elements and on date strings the
@@ -81,11 +121,16 @@ class Downstream {
     final createdAt = createdAtRaw is String
         ? (DateTime.tryParse(createdAtRaw) ?? DateTime.now())
         : DateTime.now();
+    final authRaw = json['auth'];
+    final auth = authRaw is Map
+        ? DownstreamAuth.fromJson(Map<String, dynamic>.from(authRaw))
+        : null;
     return Downstream(
       id: (json['id'] as String?) ?? '',
       name: (json['name'] as String?) ?? '',
       baseUrl: (json['base_url'] as String?) ?? '',
-      apiKey: json['api_key'] as String?,
+      apiKey: auth != null ? auth.apiKey : json['api_key'] as String?,
+      auth: auth,
       apiFormats: apiFormats,
       outputModelIds: outputModelIds,
       formatUrls: formatUrls,
@@ -116,6 +161,12 @@ class Downstream {
 
   Map<String, dynamic> toJson() {
     final base = _$DownstreamToJson(this);
+    if (auth != null) {
+      base['auth'] = auth!.toJson();
+      base.remove('api_key');
+    } else {
+      base.remove('auth');
+    }
     // Match the Go `omitempty` semantics on the wire: if there are no
     // per-format URL overrides, drop the key entirely so payloads to
     // pre-feature daemons stay byte-identical to what they always saw
@@ -135,19 +186,36 @@ class Downstream {
         other.name == name &&
         other.baseUrl == baseUrl &&
         other.apiKey == apiKey &&
+        other.auth == auth &&
+        jsonEncode(other.apiFormats) == jsonEncode(apiFormats) &&
+        jsonEncode(other.outputModelIds) == jsonEncode(outputModelIds) &&
         other.createdAt == createdAt &&
         _mapEq(other.formatUrls, formatUrls);
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, name, baseUrl, apiKey, createdAt, formatUrls);
+  int get hashCode => Object.hash(
+    id,
+    name,
+    baseUrl,
+    apiKey,
+    auth,
+    Object.hashAll(apiFormats),
+    Object.hashAll(outputModelIds),
+    createdAt,
+    Object.hashAll(formatUrls.keys.toList()..sort()),
+    Object.hashAll(
+      (formatUrls.keys.toList()..sort()).map((k) => formatUrls[k]),
+    ),
+  );
 
   Downstream copyWith({
     String? id,
     String? name,
     String? baseUrl,
     String? apiKey,
+    DownstreamAuth? auth,
+    bool clearAuth = false,
     List<String>? apiFormats,
     List<String>? outputModelIds,
     Map<String, String>? formatUrls,
@@ -157,7 +225,15 @@ class Downstream {
       id: id ?? this.id,
       name: name ?? this.name,
       baseUrl: baseUrl ?? this.baseUrl,
-      apiKey: apiKey ?? this.apiKey,
+      apiKey: clearAuth
+          ? apiKey
+          : apiKey ?? (auth ?? this.auth)?.apiKey ?? this.apiKey,
+      auth: clearAuth
+          ? null
+          : auth ??
+                (apiKey != null && this.auth != null
+                    ? DownstreamAuth.apiKey(apiKey)
+                    : this.auth),
       apiFormats: apiFormats ?? this.apiFormats,
       outputModelIds: outputModelIds ?? this.outputModelIds,
       formatUrls: formatUrls ?? this.formatUrls,
