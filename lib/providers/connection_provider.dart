@@ -10,6 +10,8 @@ import '../core/constants.dart';
 import '../core/http_client.dart';
 import '../core/secure_storage.dart';
 import '../models/connection_config.dart';
+import '../models/daemon_version.dart';
+import '../services/daemon_version_service.dart';
 import '../models/remote_config.dart';
 import '../services/auth_service.dart';
 import '../services/config_service.dart';
@@ -25,6 +27,13 @@ import 'stats_provider.dart';
 import 'window_visible_provider.dart';
 
 part 'connection_provider.g.dart';
+
+/// Isolated transport for optional version probes; injectable for regressions.
+final daemonVersionHttpClientProvider = Provider<http.Client>((ref) {
+  final client = http.Client();
+  ref.onDispose(client.close);
+  return client;
+});
 
 /// Result of verifying a remote daemon connection during [ConnectionNotifier.loadPersisted].
 ///
@@ -57,6 +66,7 @@ class ConnectionState {
   final ConnectionConfig config;
   final String? token;
   final bool isConnected;
+  final DaemonVersion daemonVersion;
 
   /// True while the app is attempting to resume a previously saved
   /// remote connection on startup (network verification in progress).
@@ -74,6 +84,7 @@ class ConnectionState {
   const ConnectionState({
     required this.config,
     this.token,
+    this.daemonVersion = const DaemonVersion(),
     this.isConnected = false,
     this.isResuming = false,
     this.isReconnecting = false,
@@ -113,6 +124,7 @@ class ConnectionState {
   ConnectionState copyWith({
     ConnectionConfig? config,
     String? token,
+    DaemonVersion? daemonVersion,
     bool? isConnected,
     bool? isResuming,
     bool? isReconnecting,
@@ -120,6 +132,11 @@ class ConnectionState {
     return ConnectionState(
       config: config ?? this.config,
       token: token ?? this.token,
+      daemonVersion:
+          daemonVersion ??
+          (config != null || isConnected == false
+              ? const DaemonVersion()
+              : this.daemonVersion),
       isConnected: isConnected ?? this.isConnected,
       isResuming: isResuming ?? this.isResuming,
       isReconnecting: isReconnecting ?? this.isReconnecting,
@@ -166,8 +183,11 @@ class ConnectionNotifier extends _$ConnectionNotifier {
     } catch (_) {}
   }
 
+  bool _versionProbeDisposed = false;
+
   @override
   ConnectionState build() {
+    ref.onDispose(() => _versionProbeDisposed = true);
     // Pause the periodic health check while the app is inactive (hidden,
     // minimized, or unfocused), and resume it with an immediate recovery
     // probe when it becomes active again.
@@ -214,7 +234,33 @@ class ConnectionNotifier extends _$ConnectionNotifier {
   /// Deferred via [Future.microtask] to avoid "modifying a provider while
   /// the widget tree was building" errors when called from [loadPersisted]
   /// (runs inside postFrameCallback).
+  int _versionProbeGeneration = 0;
+
+  /// Optional metadata only. Use an isolated client so a failed version probe
+  /// cannot invoke the shared client's 401-disconnect callback.
+  Future<void> refreshDaemonVersion() async {
+    if (_versionProbeDisposed || !state.isConnected) return;
+    final generation = ++_versionProbeGeneration;
+    final config = state.config;
+    final token = state.token;
+    state = state.copyWith(daemonVersion: const DaemonVersion());
+    final client = ApiClient(
+      client: ref.read(daemonVersionHttpClientProvider),
+      baseUrl: config.baseUrl,
+      token: token,
+      timeout: Constants.apiTimeout,
+    );
+    final version = await DaemonVersionService(client).fetch();
+    if (_versionProbeDisposed || generation != _versionProbeGeneration) return;
+    if (!state.isConnected ||
+        !identical(state.config, config) ||
+        state.token != token)
+      return;
+    state = state.copyWith(daemonVersion: version);
+  }
+
   void _refreshDataProviders() {
+    unawaited(refreshDaemonVersion());
     Future.microtask(() {
       try {
         ref.read(downstreamsProvider.notifier).refresh();
