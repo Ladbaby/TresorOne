@@ -35,6 +35,14 @@ class AliasFormScreen extends ConsumerStatefulWidget {
 }
 
 class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
+  static const _inputModelHelp =
+      'Model name requested by client apps. In Tresor v0.11.0, resolution '
+      'checks an active non-regex exact alias first, then a directly registered '
+      'downstream model, then a regex alias or its announced name. A broad '
+      'catch-all regex does not override an exact downstream model, even when '
+      'its group is ordered earlier. Disabled downstreams are unavailable; '
+      'the daemon owns routing resolution.';
+
   final _formKey = GlobalKey<FormState>();
   final _inputModelController = TextEditingController();
 
@@ -128,12 +136,7 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                     SectionHeader(
                       title: 'Input Model',
                       subtitle: 'Pre-filled from the group',
-                      tooltip:
-                          "Model name used in client apps (e.g, Claude "
-                          "Code, Codex, Gemini CLI). Tresor changes the "
-                          "actual model in use for these apps, by routing "
-                          "requests to the selected downstream model "
-                          "instead.",
+                      tooltip: _inputModelHelp,
                     ),
                     const SizedBox(height: 8),
                     TextFormField(
@@ -155,12 +158,7 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                     SectionHeader(
                       title: 'Input Model',
                       subtitle: 'The model name clients request',
-                      tooltip:
-                          "Model name used in client apps (e.g, Claude "
-                          "Code, Codex, Gemini CLI). Tresor changes the "
-                          "actual model in use for these apps, by routing "
-                          "requests to the selected downstream model "
-                          "instead.",
+                      tooltip: _inputModelHelp,
                     ),
                     const SizedBox(height: 8),
                     TextFormField(

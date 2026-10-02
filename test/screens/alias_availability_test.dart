@@ -30,6 +30,53 @@ class _Aliases extends Aliases {
 }
 
 void main() {
+  for (final input in <String?>[null, 'existing-model']) {
+    testWidgets('alias input help explains v0.11 precedence: $input', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            downstreamsProvider.overrideWith(
+              () => _Downstreams([
+                Downstream(
+                  id: 'ds',
+                  name: 'Provider',
+                  baseUrl: 'https://test',
+                  createdAt: DateTime(2026),
+                ),
+              ]),
+            ),
+            aliasesProvider.overrideWith(_Aliases.new),
+          ],
+          child: MaterialApp(
+            home: AliasFormScreen(prefilledInputModelId: input),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final help = find.byWidgetPredicate(
+        (widget) => widget is Tooltip && widget.message!.contains('v0.11.0'),
+      );
+      expect(help, findsOneWidget);
+      final message = tester.widget<Tooltip>(help).message!;
+      expect(
+        message,
+        contains(
+          'active non-regex exact alias first, then a directly registered '
+          'downstream model, then a regex alias or its announced name',
+        ),
+      );
+      expect(message, contains('even when its group is ordered earlier'));
+      expect(message, contains('Disabled downstreams are unavailable'));
+      expect(message, contains('the daemon owns routing resolution'));
+      tester.state<TooltipState>(help).ensureTooltipVisible();
+      await tester.pumpAndSettle();
+      expect(find.text(message), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final active in [false, true]) {
     testWidgets(
       'collapsed alias header reflects current target availability: $active',
