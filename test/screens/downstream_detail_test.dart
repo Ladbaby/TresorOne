@@ -14,6 +14,7 @@ import 'package:tresor_one/screens/downstreams/downstream_list.dart';
 class _Downstreams extends Downstreams {
   final Downstream downstream;
   _Downstreams(this.downstream);
+  void replaceForTest(Downstream next) => state = AsyncData([next]);
   final saves = <String>[];
   bool failSave = false;
   Completer<void>? toggleGate;
@@ -59,6 +60,49 @@ class _Connected extends connection.ConnectionNotifier {
 }
 
 void main() {
+  testWidgets('request-path section follows empty added and cleared catalogs', (
+    tester,
+  ) async {
+    final downstream = Downstream(
+      id: 'ds',
+      name: 'Provider',
+      baseUrl: 'https://test',
+      createdAt: DateTime(2026),
+    );
+    final notifier = _Downstreams(downstream);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          downstreamsProvider.overrideWith(() => notifier),
+          connection.connectionNotifierProvider.overrideWith(_Connected.new),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(body: DownstreamDetail(downstreamId: 'ds')),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    const help =
+        'Overrides replace the client request path, not the provider base URL. These saved values are read-only here.';
+    expect(find.text('PER-FORMAT REQUEST PATHS'), findsNothing);
+    expect(find.byTooltip(help), findsNothing);
+    notifier.replaceForTest(
+      downstream.copyWith(formatPaths: {'future': '/custom'}),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('PER-FORMAT REQUEST PATHS'), findsOneWidget);
+    expect(find.text('future: /custom'), findsOneWidget);
+    expect(find.byTooltip(help), findsOneWidget);
+    notifier.replaceForTest(downstream.copyWith(formatPaths: {}));
+    await tester.pumpAndSettle();
+    expect(find.text('PER-FORMAT REQUEST PATHS'), findsNothing);
+    expect(find.text('future: /custom'), findsNothing);
+    expect(find.byTooltip(help), findsNothing);
+    expect(notifier.saves, isEmpty);
+    expect(notifier.toggleCalls, 0);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('detail displays saved request paths including unknown formats', (
     tester,
   ) async {

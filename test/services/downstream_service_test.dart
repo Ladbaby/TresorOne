@@ -31,6 +31,70 @@ void main() {
   });
 
   test(
+    'saved discovery rejects non-string IDs and recovers with Unicode IDs',
+    () async {
+      for (final invalid in [
+        null,
+        42,
+        true,
+        <String, dynamic>{'id': 'bad'},
+        <String>['bad'],
+      ]) {
+        when(
+          () => mockClient.post(
+            any(),
+            headers: any(named: 'headers'),
+            body: any(named: 'body'),
+          ),
+        ).thenAnswer(
+          (_) async => http.Response(
+            jsonEncode({
+              'model_ids': ['valid', invalid],
+            }),
+            200,
+          ),
+        );
+        await expectLater(
+          service.fetchModels('ds'),
+          throwsA(
+            isA<FormatException>().having(
+              (error) => error.message,
+              'message',
+              'Invalid model discovery response: model_ids must contain strings.',
+            ),
+          ),
+        );
+      }
+      when(
+        () => mockClient.post(
+          any(),
+          headers: any(named: 'headers'),
+          body: any(named: 'body'),
+        ),
+      ).thenAnswer(
+        (_) async => http.Response(
+          jsonEncode({
+            'model_ids': ['模型/α', 'vendor/model'],
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        ),
+      );
+      final recovered = await service.fetchModels('ds');
+      expect(recovered, ['模型/α', 'vendor/model']);
+      expect(() => recovered.add('extra'), throwsUnsupportedError);
+      verify(
+        () => mockClient.post(
+          Uri.parse('http://127.0.0.1:11510/api/downstreams/ds/fetch-models'),
+          headers: any(named: 'headers'),
+          body: null,
+        ),
+      ).called(6);
+      verifyNoMoreInteractions(mockClient);
+    },
+  );
+
+  test(
     'raw discovery snapshots formats before async HTTP preparation',
     () async {
       final formats = ['openai_responses', 'anthropic'];
@@ -870,21 +934,21 @@ void main() {
       await expectLater(service.fetchModels('ds-1'), throwsA(isA<Exception>()));
     });
 
-    test('coerces non-string IDs to their toString()', () async {
-      // Defensive: if the server somehow returns non-string IDs (e.g.
-      // numbers), we still surface them so the UI can render — better
-      // than crashing the picker dialog.
-      when(
-        () => mockClient.post(
-          any(),
-          headers: any(named: 'headers'),
-          body: any(named: 'body'),
-        ),
-      ).thenAnswer((_) async => http.Response('{"model_ids":[1, 2, 3]}', 200));
+    test(
+      'rejects numeric IDs rather than inventing string model names',
+      () async {
+        when(
+          () => mockClient.post(
+            any(),
+            headers: any(named: 'headers'),
+            body: any(named: 'body'),
+          ),
+        ).thenAnswer(
+          (_) async => http.Response('{"model_ids":[1, 2, 3]}', 200),
+        );
 
-      final ids = await service.fetchModels('ds-1');
-
-      expect(ids, ['1', '2', '3']);
-    });
+        await expectLater(service.fetchModels('ds-1'), throwsFormatException);
+      },
+    );
   });
 }
