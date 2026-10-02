@@ -7,6 +7,62 @@ import 'package:tresor_one/core/http_client.dart';
 import 'package:tresor_one/services/downstream_service.dart';
 
 void main() {
+  test('intentional path writes and clear send only format_paths', () async {
+    final bodies = <Object?>[];
+    final client = ApiClient(
+      client: MockClient((r) async {
+        expect(r.method, 'PUT');
+        expect(
+          r.url.toString(),
+          'http://daemon.test/api/downstreams/provider%2Fa',
+        );
+        bodies.add(jsonDecode(r.body));
+        return http.Response(r.body, 200);
+      }),
+      baseUrl: 'http://daemon.test',
+    );
+    addTearDown(client.dispose);
+    final service = DownstreamService(client);
+    final paths = {
+      'openai_responses': '/responses',
+      'future': '/v1/models?x=%20',
+    };
+    final saved = await service.saveFormatPaths('provider/a', paths);
+    expect(saved.formatPaths, paths);
+    final cleared = await service.saveFormatPaths('provider/a', {});
+    expect(cleared.formatPaths, isEmpty);
+    expect(bodies, [
+      {'format_paths': paths},
+      {'format_paths': {}},
+    ]);
+  });
+
+  test('invalid path drafts do not issue HTTP requests', () async {
+    var calls = 0;
+    final client = ApiClient(
+      client: MockClient((r) async {
+        calls++;
+        return http.Response('{}', 200);
+      }),
+      baseUrl: 'http://daemon.test',
+    );
+    addTearDown(client.dispose);
+    for (final path in [
+      '',
+      'responses',
+      'https://host/responses',
+      '//host/path',
+      '/bad%zz',
+      '/bad\npath',
+    ]) {
+      expect(
+        () => DownstreamService(client).saveFormatPaths('ds', {'openai': path}),
+        throwsArgumentError,
+      );
+    }
+    expect(calls, 0);
+  });
+
   for (final enabled in [false, true]) {
     test(
       'availability toggle sends only explicit is_enabled=$enabled',

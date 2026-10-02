@@ -169,6 +169,27 @@ class DownstreamService {
     throw ApiClient.parseError(response, prefix: 'Downstream');
   }
 
+  /// Intentional path replacement; an empty map explicitly clears overrides.
+  /// Paths replace the request path, not the provider's base URL.
+  Future<Downstream> saveFormatPaths(String id, Map<String, String> paths) {
+    for (final entry in paths.entries) {
+      final path = entry.value;
+      if (!path.startsWith('/') ||
+          path.startsWith('//') ||
+          RegExp(r'[\x00-\x1f\x7f]').hasMatch(path) ||
+          RegExp(r'%(?![0-9a-fA-F]{2})').hasMatch(path) ||
+          Uri.tryParse(path) == null ||
+          Uri.parse(path).isAbsolute) {
+        throw ArgumentError.value(
+          path,
+          entry.key,
+          'Use a nonempty relative request path starting with /, not // or an absolute URL.',
+        );
+      }
+    }
+    return patchFields(id, {'format_paths': Map<String, String>.of(paths)});
+  }
+
   /// Dedicated availability toggle. Never serialize the resource here: auth,
   /// model IDs and routing configuration must remain untouched.
   Future<Downstream> setEnabled(String id, bool enabled) =>
