@@ -12,6 +12,30 @@ import 'package:tresor_one/models/connection_config.dart';
 
 void main() {
   group('Model JSON serialization round-trips', () {
+    test(
+      'Downstream legacy enabled defaults and explicit state round trips',
+      () {
+        expect(Downstream.fromJson({}).isEnabled, isTrue);
+        expect(Downstream.fromJson({'is_enabled': null}).isEnabled, isTrue);
+        for (final enabled in [false, true]) {
+          final ds = Downstream.fromJson({'is_enabled': enabled});
+          expect(ds.isEnabled, enabled);
+          expect(ds.toJson()['is_enabled'], enabled);
+          expect(Downstream.fromJson(ds.toJson()).isEnabled, enabled);
+          expect(ds.copyWith(name: 'renamed').isEnabled, enabled);
+        }
+      },
+    );
+
+    test('Downstream enabled changes participate in equality and hashing', () {
+      final enabled = Downstream.fromJson({});
+      final disabled = enabled.copyWith(isEnabled: false);
+      expect(disabled, isNot(enabled));
+      expect(disabled.copyWith(isEnabled: true), enabled);
+      expect(disabled.copyWith(isEnabled: false).hashCode, disabled.hashCode);
+      expect({enabled, disabled}, hasLength(2));
+      expect(disabled.copyWith(name: 'renamed').isEnabled, isFalse);
+    });
     test('Downstream nested auth wins over legacy key and round trips', () {
       final d = Downstream.fromJson({
         'auth': {'type': 'api_key', 'api_key': '***'},

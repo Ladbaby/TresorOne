@@ -50,6 +50,8 @@ class Downstream {
   @JsonKey(name: 'api_key')
   String? get apiKey => auth != null ? auth!.apiKey : _legacyApiKey;
   final DownstreamAuth? auth;
+  @JsonKey(name: 'is_enabled')
+  final bool isEnabled;
   @JsonKey(name: 'api_formats')
   final List<String> apiFormats;
   @JsonKey(name: 'output_model_ids')
@@ -74,6 +76,7 @@ class Downstream {
     required this.baseUrl,
     String? apiKey,
     this.auth,
+    this.isEnabled = true,
     this.apiFormats = const [],
     this.outputModelIds = const [],
     this.formatUrls = const {},
@@ -131,6 +134,7 @@ class Downstream {
       baseUrl: (json['base_url'] as String?) ?? '',
       apiKey: auth != null ? auth.apiKey : json['api_key'] as String?,
       auth: auth,
+      isEnabled: (json['is_enabled'] as bool?) ?? true,
       apiFormats: apiFormats,
       outputModelIds: outputModelIds,
       formatUrls: formatUrls,
@@ -187,6 +191,7 @@ class Downstream {
         other.baseUrl == baseUrl &&
         other.apiKey == apiKey &&
         other.auth == auth &&
+        other.isEnabled == isEnabled &&
         jsonEncode(other.apiFormats) == jsonEncode(apiFormats) &&
         jsonEncode(other.outputModelIds) == jsonEncode(outputModelIds) &&
         other.createdAt == createdAt &&
@@ -200,6 +205,7 @@ class Downstream {
     baseUrl,
     apiKey,
     auth,
+    isEnabled,
     Object.hashAll(apiFormats),
     Object.hashAll(outputModelIds),
     createdAt,
@@ -216,6 +222,7 @@ class Downstream {
     String? apiKey,
     DownstreamAuth? auth,
     bool clearAuth = false,
+    bool? isEnabled,
     List<String>? apiFormats,
     List<String>? outputModelIds,
     Map<String, String>? formatUrls,
@@ -234,6 +241,7 @@ class Downstream {
                 (apiKey != null && this.auth != null
                     ? DownstreamAuth.apiKey(apiKey)
                     : this.auth),
+      isEnabled: isEnabled ?? this.isEnabled,
       apiFormats: apiFormats ?? this.apiFormats,
       outputModelIds: outputModelIds ?? this.outputModelIds,
       formatUrls: formatUrls ?? this.formatUrls,
