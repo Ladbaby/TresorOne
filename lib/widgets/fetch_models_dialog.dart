@@ -41,6 +41,9 @@ class _FetchModelsDialogState extends ConsumerState<FetchModelsDialog> {
   /// user sees them as "Added" without firing another POST.
   late final Set<String> _added;
 
+  /// Stable, unique discovery rows in provider order for this picker session.
+  late final List<String> _modelIds;
+
   /// IDs currently mid-commit (so the row shows a spinner and the
   /// button is disabled while the request is in flight).
   final Set<String> _busy = {};
@@ -52,6 +55,7 @@ class _FetchModelsDialogState extends ConsumerState<FetchModelsDialog> {
   void initState() {
     super.initState();
     _added = widget.downstream.outputModelIds.toSet();
+    _modelIds = List<String>.unmodifiable(widget.modelIds.toSet());
   }
 
   Future<void> _add(String modelId) async {
@@ -84,7 +88,7 @@ class _FetchModelsDialogState extends ConsumerState<FetchModelsDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final ids = widget.modelIds;
+    final ids = _modelIds;
     final newlyAdded = _newlyAddedCount;
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),

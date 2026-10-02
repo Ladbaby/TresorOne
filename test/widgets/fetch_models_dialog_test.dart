@@ -34,6 +34,47 @@ Widget _host({required Widget child, required Downstream seed}) {
 }
 
 void main() {
+  testWidgets('picker snapshots unique IDs in discovery order', (tester) async {
+    final ids = ['existing', 'new', 'existing', 'new'];
+    final notifier = _RetryDownstreams(failFirst: false);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [downstreamsProvider.overrideWith(() => notifier)],
+        child: MaterialApp(
+          home: Scaffold(
+            body: FetchModelsDialog(
+              downstream: _downstream(outputModelIds: ['existing']),
+              modelIds: ids,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('existing'), findsOneWidget);
+    expect(find.text('new'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('existing')).dy,
+      lessThan(tester.getTopLeft(find.text('new')).dy),
+    );
+    expect(find.text('2 found · 1 already on this downstream'), findsOneWidget);
+    expect(notifier.calls, isEmpty);
+    ids
+      ..clear()
+      ..add('injected');
+    await tester.tap(find.byIcon(Icons.add));
+    await tester.pump();
+    expect(notifier.calls, ['ds-1/new']);
+    expect(find.text('new'), findsOneWidget);
+    expect(find.text('injected'), findsNothing);
+    notifier.retry.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('2 found · 1 added this session'), findsOneWidget);
+    expect(find.text('Added'), findsNWidgets(2));
+    expect(notifier.calls, ['ds-1/new']);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final fails in [false, true]) {
     testWidgets('closing picker ignores late add completion (fails=$fails)', (
       tester,
