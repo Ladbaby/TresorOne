@@ -68,7 +68,6 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
   final _selectedDownstreams = <String>{};
   final _selectedPatternModels = <String>{};
   Map<String, String>? _downstreamIdToName;
-  Map<String, String>? _downstreamNameToId;
 
   /// Pipeline steps
   late final List<PipelineStep> _steps;
@@ -125,16 +124,10 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
         data: (data) {
           final plugins = data['plugins'] as List<Plugin>;
           final downstreams = data['downstreams'] as List<Downstream>;
-          final downstreamNames = downstreams
-              .map<String>((d) => ruleDownstreamLabel(d))
-              .toList();
-          _downstreamIdToName = <String, String>{};
-          _downstreamNameToId = <String, String>{};
-          for (final d in downstreams) {
-            final label = ruleDownstreamLabel(d);
-            _downstreamIdToName![d.id] = label;
-            _downstreamNameToId![label] = d.id;
-          }
+          final downstreamNames = downstreams.map((d) => d.id).toList();
+          _downstreamIdToName = {
+            for (final d in downstreams) d.id: ruleDownstreamLabel(d),
+          };
 
           // Pool of known model IDs for the pattern-model multi-select.
           // Union of every downstream's `outputModelIds`, sorted
@@ -167,9 +160,6 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
     List<String> downstreamNames,
     List<String> knownModelIds,
   ) {
-    final displayDownstreams = _selectedDownstreams
-        .map((id) => _downstreamIdToName![id] ?? id)
-        .toSet();
     return Form(
       key: formKey,
       child: SingleChildScrollView(
@@ -313,11 +303,12 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
             ),
             const SizedBox(height: 8),
             _MultiSelectChips(
-              options: downstreamNames,
-              selected: displayDownstreams,
-              iconBuilder: (name) => ModelIcon(modelId: name, size: 18),
-              onToggle: (option) {
-                final id = _downstreamNameToId![option] ?? option;
+              options: {...downstreamNames, ..._selectedDownstreams}.toList(),
+              selected: _selectedDownstreams,
+              labelBuilder: (id) =>
+                  _downstreamIdToName![id] ?? '$id (unavailable)',
+              iconBuilder: (id) => ModelIcon(modelId: id, size: 18),
+              onToggle: (id) {
                 setState(() {
                   if (_selectedDownstreams.contains(id)) {
                     _selectedDownstreams.remove(id);
@@ -501,12 +492,14 @@ class _MultiSelectChips extends StatelessWidget {
   final Set<String> selected;
   final void Function(String) onToggle;
   final Widget Function(String option)? iconBuilder;
+  final String Function(String option)? labelBuilder;
 
   const _MultiSelectChips({
     required this.options,
     required this.selected,
     required this.onToggle,
     this.iconBuilder,
+    this.labelBuilder,
   });
 
   @override
@@ -529,7 +522,7 @@ class _MultiSelectChips extends StatelessWidget {
           key: ValueKey('$option-$isSelected'),
           showCheckmark: iconBuilder == null,
           avatar: iconBuilder?.call(option),
-          label: Text(option),
+          label: Text(labelBuilder?.call(option) ?? option),
           labelStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
             color: isSelected
                 ? Colors.white

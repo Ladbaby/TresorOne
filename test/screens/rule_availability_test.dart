@@ -40,6 +40,14 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('off: Provider (disabled)'), findsWidgets);
+    final chip = find.byKey(const ValueKey('off-false'));
+    await tester.ensureVisible(chip);
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('off-true')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('off-true')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('off-false')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
