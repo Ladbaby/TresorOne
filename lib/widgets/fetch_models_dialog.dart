@@ -45,8 +45,8 @@ class _FetchModelsDialogState extends ConsumerState<FetchModelsDialog> {
   /// button is disabled while the request is in flight).
   final Set<String> _busy = {};
 
-  /// IDs whose add failed. Cleared on retry.
-  final Set<String> _failed = {};
+  /// Per-row server errors. Cleared on retry and never treated as added.
+  final Map<String, String> _failed = {};
 
   @override
   void initState() {
@@ -72,7 +72,7 @@ class _FetchModelsDialogState extends ConsumerState<FetchModelsDialog> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _failed.add(modelId);
+        _failed[modelId] = e.toString();
         _busy.remove(modelId);
       });
     }
@@ -119,7 +119,7 @@ class _FetchModelsDialogState extends ConsumerState<FetchModelsDialog> {
                             modelId: id,
                             isAdded: _added.contains(id),
                             isBusy: _busy.contains(id),
-                            hasFailed: _failed.contains(id),
+                            error: _failed[id],
                             onAdd: () => _add(id),
                           );
                         },
@@ -301,14 +301,14 @@ class _ModelRow extends StatelessWidget {
   final String modelId;
   final bool isAdded;
   final bool isBusy;
-  final bool hasFailed;
+  final String? error;
   final VoidCallback onAdd;
 
   const _ModelRow({
     required this.modelId,
     required this.isAdded,
     required this.isBusy,
-    required this.hasFailed,
+    required this.error,
     required this.onAdd,
   });
 
@@ -341,11 +341,11 @@ class _ModelRow extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            if (hasFailed)
+            if (error != null)
               Padding(
                 padding: const EdgeInsets.only(right: 4),
                 child: Tooltip(
-                  message: 'Add failed \u2014 tap + to retry',
+                  message: 'Add failed: $error\nTap + to retry.',
                   child: Icon(
                     Icons.error_outline,
                     size: 18,

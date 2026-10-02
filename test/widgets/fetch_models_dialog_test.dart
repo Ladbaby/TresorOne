@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -32,6 +34,53 @@ Widget _host({required Widget child, required Downstream seed}) {
 }
 
 void main() {
+  testWidgets('failed add shows server error and clears it on retry', (
+    tester,
+  ) async {
+    final notifier = _RetryDownstreams();
+    final downstream = _downstream();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [downstreamsProvider.overrideWith(() => notifier)],
+        child: MaterialApp(
+          home: Scaffold(
+            body: FetchModelsDialog(
+              downstream: downstream,
+              modelIds: const ['model'],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(notifier.calls, isEmpty);
+    await tester.tap(find.byIcon(Icons.add));
+    await tester.pumpAndSettle();
+    expect(notifier.calls, ['ds-1/model']);
+    expect(find.text('Added'), findsNothing);
+    expect(
+      find.byTooltip(
+        'Add failed: Exception: permission denied\nTap + to retry.',
+      ),
+      findsOneWidget,
+    );
+    expect(downstream.outputModelIds, isEmpty);
+
+    await tester.tap(find.byIcon(Icons.add));
+    await tester.pump();
+    expect(notifier.calls, ['ds-1/model', 'ds-1/model']);
+    expect(find.byIcon(Icons.error_outline), findsNothing);
+    expect(find.byIcon(Icons.add), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    notifier.retry.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Added'), findsOneWidget);
+    expect(find.text('1 added'), findsOneWidget);
+    expect(find.byIcon(Icons.error_outline), findsNothing);
+    expect(find.byIcon(Icons.add), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('renders an empty state when no IDs are returned', (
     tester,
   ) async {
@@ -136,6 +185,21 @@ void main() {
 /// without standing up a real daemon. The dialog calls
 /// [Downstreams.addModelId] when the user taps `+ Add`; we record the
 /// call so future tests can assert against it.
+class _RetryDownstreams extends Downstreams {
+  final calls = <String>[];
+  final retry = Completer<void>();
+
+  @override
+  AsyncValue<List<Downstream>> build() => const AsyncData([]);
+
+  @override
+  Future<void> addModelId(String id, String modelId) async {
+    calls.add('$id/$modelId');
+    if (calls.length == 1) throw Exception('permission denied');
+    await retry.future;
+  }
+}
+
 class _StubDownstreamsNotifier extends Downstreams {
   _StubDownstreamsNotifier(List<Downstream> seed) {
     state = AsyncValue.data(seed);
