@@ -163,6 +163,10 @@ class DownstreamService {
   /// server so it can choose the correct auth header (Bearer vs x-api-key)
   /// and provider-specific endpoint (e.g. Gemini's `/models` probe).
   /// Optional; old servers ignore it.
+  ///
+  /// This endpoint still uses top-level `api_key` in v0.11.0. Do not reuse
+  /// downstream CRUD auth serialization here: unsaved discovery is API-key
+  /// only, while saved OAuth providers use [fetchModels] after login.
   Future<List<String>> fetchModelsForNew({
     required String baseUrl,
     required String apiKey,

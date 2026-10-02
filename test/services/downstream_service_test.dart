@@ -420,6 +420,106 @@ void main() {
     });
   });
 
+  group('DownstreamService.fetchModelsForNew', () {
+    for (final formats in <List<String>>[
+      [],
+      ['openai_responses', 'anthropic'],
+    ]) {
+      test('keeps raw key discovery contract for formats $formats', () async {
+        when(
+          () => mockClient.post(
+            any(),
+            headers: any(named: 'headers'),
+            body: any(named: 'body'),
+          ),
+        ).thenAnswer(
+          (_) async =>
+              http.Response('{"model_ids":["model-a","model-b"]}', 200),
+        );
+
+        final ids = await service.fetchModelsForNew(
+          baseUrl: 'https://provider.example',
+          apiKey: 'draft-key',
+          formats: formats,
+        );
+        expect(ids, ['model-a', 'model-b']);
+        final body =
+            verify(
+                  () => mockClient.post(
+                    Uri.parse('http://127.0.0.1:11510/api/fetch-models'),
+                    headers: any(named: 'headers'),
+                    body: captureAny(named: 'body'),
+                  ),
+                ).captured.single
+                as String;
+        expect(jsonDecode(body), {
+          'base_url': 'https://provider.example',
+          'api_key': 'draft-key',
+          if (formats.isNotEmpty) 'formats': formats,
+        });
+        // One discovery POST only: no creation or model persistence.
+        verifyNoMoreInteractions(mockClient);
+      });
+    }
+
+    test(
+      'allows an explicitly empty key for unauthenticated providers',
+      () async {
+        when(
+          () => mockClient.post(
+            any(),
+            headers: any(named: 'headers'),
+            body: any(named: 'body'),
+          ),
+        ).thenAnswer((_) async => http.Response('{}', 200));
+        expect(
+          await service.fetchModelsForNew(
+            baseUrl: 'http://localhost:11434',
+            apiKey: '',
+          ),
+          isEmpty,
+        );
+        final body =
+            verify(
+                  () => mockClient.post(
+                    any(),
+                    headers: any(named: 'headers'),
+                    body: captureAny(named: 'body'),
+                  ),
+                ).captured.single
+                as String;
+        expect(jsonDecode(body), {
+          'base_url': 'http://localhost:11434',
+          'api_key': '',
+        });
+      },
+    );
+
+    test('surfaces provider discovery errors', () async {
+      when(
+        () => mockClient.post(
+          any(),
+          headers: any(named: 'headers'),
+          body: any(named: 'body'),
+        ),
+      ).thenAnswer(
+        (_) async =>
+            http.Response('{"error":"upstream rejected credentials"}', 502),
+      );
+      await expectLater(
+        service.fetchModelsForNew(
+          baseUrl: 'https://provider.example',
+          apiKey: 'draft-key',
+        ),
+        throwsA(
+          predicate<Exception>(
+            (e) => e.toString().contains('upstream rejected credentials'),
+          ),
+        ),
+      );
+    });
+  });
+
   group('DownstreamService.fetchModels', () {
     // The server returns {"model_ids": [...]} WITHOUT auto-persisting
     // them. The service must parse this flat response (not a full
