@@ -440,9 +440,59 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
             tooltip: _isApiKeyRevealed ? 'Hide key' : 'Reveal saved key',
             onPressed: _isFetchingModels ? null : () => _toggleReveal(ds),
           ),
+          IconButton(
+            icon: const Icon(Icons.delete_outline, size: 18),
+            tooltip: 'Clear saved key',
+            onPressed: canEdit && hasSavedKey ? () => _clearApiKey(ds) : null,
+          ),
         ],
       ),
     );
+  }
+
+  Future<void> _clearApiKey(Downstream ds) async {
+    final originalConnection = ref.read(connectionNotifierProvider);
+    final confirmed = await showConfirmDialog(
+      context: context,
+      title: 'Clear saved API key?',
+      message:
+          'Remove the credential for ${ds.name}? Requests requiring this '
+          'key will fail until you save a replacement.',
+      confirmText: 'Clear key',
+    );
+    if (!confirmed || !mounted) return;
+    final currentConnection = ref.read(connectionNotifierProvider);
+    final current = _currentDownstream(
+      ref.read(downstreamsProvider).valueOrNull ?? [],
+    );
+    if (widget.downstreamId != ds.id ||
+        current == null ||
+        current.auth?.isOAuth == true ||
+        (current.apiKey ?? '').isEmpty ||
+        !currentConnection.isConnected ||
+        !identical(originalConnection.config, currentConnection.config) ||
+        originalConnection.token != currentConnection.token ||
+        currentConnection.daemonVersion.downstreamAuthContract ==
+            DownstreamAuthContract.unknown) {
+      _showSnack(
+        'Connection or provider changed; clear cancelled.',
+        error: true,
+      );
+      return;
+    }
+    try {
+      await ref.read(downstreamsProvider.notifier).saveApiKey(ds.id, '');
+      if (!mounted) return;
+      setState(() {
+        _isApiKeyRevealed = false;
+        _revealedApiKey = null;
+        _apiKeyJustRevealed = false;
+        _apiKeyController.clear();
+      });
+      _showSnack('API key cleared');
+    } catch (e) {
+      if (mounted) _showSnack('Clear failed: $e', error: true);
+    }
   }
 
   Future<void> _toggleReveal(Downstream ds) async {
@@ -1059,12 +1109,12 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
   void _showSnack(String message, {bool error = false}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: error ? ErrorSnackbar(message: message) : Text(message),
-        backgroundColor: error
-            ? Theme.of(context).colorScheme.error
-            : context.accent,
-      ),
+      error
+          ? ErrorSnackbar(
+              message: message,
+              backgroundColor: Theme.of(context).colorScheme.error,
+            )
+          : SnackBar(content: Text(message), backgroundColor: context.accent),
     );
   }
 
