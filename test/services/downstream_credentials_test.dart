@@ -10,6 +10,64 @@ import 'package:tresor_one/services/downstream_service.dart';
 
 void main() {
   for (final contract in DownstreamAuthContract.values) {
+    test('update credential intent uses contract $contract', () async {
+      final bodies = <Map<String, dynamic>>[];
+      final client = ApiClient(
+        client: MockClient((r) async {
+          bodies.add(jsonDecode(r.body) as Map<String, dynamic>);
+          return http.Response('{"id":"ds"}', 200);
+        }),
+        baseUrl: 'http://daemon.test',
+      );
+      addTearDown(client.dispose);
+      final service = DownstreamService(client);
+      final ds = Downstream(
+        id: 'ds',
+        name: 'Renamed',
+        baseUrl: 'https://provider.test',
+        createdAt: DateTime(2026),
+      );
+      await service.update(ds, contract: contract);
+      await service.update(ds.copyWith(apiKey: '***'), contract: contract);
+      await service.update(
+        ds.copyWith(
+          auth: DownstreamAuth.fromJson({
+            'type': 'oauth',
+            'client_secret': '***',
+            'future_field': true,
+          }),
+        ),
+        contract: contract,
+      );
+      for (final body in bodies) {
+        expect(body.containsKey('auth'), isFalse);
+        expect(body.containsKey('api_key'), isFalse);
+      }
+      final future = service.update(
+        ds.copyWith(apiKey: 'new'),
+        contract: contract,
+      );
+      if (contract == DownstreamAuthContract.unknown) {
+        await expectLater(future, throwsStateError);
+        expect(bodies.length, 3);
+      } else {
+        await future;
+        expect(bodies.last, {
+          'name': 'Renamed',
+          'base_url': 'https://provider.test',
+          'api_formats': [],
+          'output_model_ids': [],
+          'format_urls': {},
+          if (contract == DownstreamAuthContract.nestedAuth)
+            'auth': {'type': 'api_key', 'api_key': 'new'}
+          else
+            'api_key': 'new',
+        });
+      }
+    });
+  }
+
+  for (final contract in DownstreamAuthContract.values) {
     test('creation selects credential schema $contract', () async {
       var calls = 0;
       final client = ApiClient(

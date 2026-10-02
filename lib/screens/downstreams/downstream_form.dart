@@ -609,9 +609,14 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
     final isNew = widget.existing == null;
     final apiKeyText = _apiKeyController.text.trim();
 
-    // If the user didn't change the masked key, don't send it back —
-    // the server would otherwise overwrite the real key with "***".
-    final apiKey = (apiKeyText.isEmpty && _apiKeyIsMasked) ? null : apiKeyText;
+    // Blank/masked/unchanged values preserve the stored credential. Explicit
+    // clearing lives in the confirmed detail action, not an empty draft field.
+    final apiKey =
+        apiKeyText.isEmpty ||
+            apiKeyText == Constants.maskedApiKey ||
+            (!isNew && apiKeyText == widget.existing?.apiKey)
+        ? null
+        : apiKeyText;
 
     final downstream = Downstream(
       id: _id,

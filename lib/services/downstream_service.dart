@@ -85,14 +85,34 @@ class DownstreamService {
     throw ApiClient.parseError(response, prefix: 'Downstream');
   }
 
-  Future<Downstream> update(Downstream downstream) async {
+  /// Full resource update, preserving credentials unless a new static key was
+  /// intentionally supplied. OAuth recipe editing uses a separate explicit
+  /// auth replacement operation; never echo a read-back recipe here.
+  Future<Downstream> update(
+    Downstream downstream, {
+    DownstreamAuthContract contract = DownstreamAuthContract.unknown,
+  }) async {
+    final key = downstream.apiKey;
+    final credentials = <String, dynamic>{};
+    if (key != null && key != Constants.maskedApiKey) {
+      switch (contract) {
+        case DownstreamAuthContract.legacyApiKey:
+          credentials['api_key'] = key;
+        case DownstreamAuthContract.nestedAuth:
+          credentials['auth'] = DownstreamAuth.apiKey(key).toJson();
+        case DownstreamAuthContract.unknown:
+          throw StateError(
+            'Daemon credential API is unknown; key changes are unavailable.',
+          );
+      }
+    }
     final body = <String, dynamic>{
       'name': downstream.name,
       'base_url': downstream.baseUrl,
       'api_formats': downstream.apiFormats,
       'output_model_ids': downstream.outputModelIds,
       'format_urls': downstream.formatUrls,
-      if (downstream.apiKey != null) 'api_key': downstream.apiKey,
+      ...credentials,
     };
     final response = await _client.put(
       '${Constants.apiDownstreams}/${downstream.id}',
