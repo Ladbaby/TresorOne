@@ -34,6 +34,52 @@ Widget _host({required Widget child, required Downstream seed}) {
 }
 
 void main() {
+  testWidgets(
+    'picker counts retain initial configured models after seed mutation',
+    (tester) async {
+      final seed = ['existing', 'existing'];
+      final notifier = _RetryDownstreams(failFirst: false);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [downstreamsProvider.overrideWith(() => notifier)],
+          child: MaterialApp(
+            home: Scaffold(
+              body: FetchModelsDialog(
+                downstream: _downstream(outputModelIds: seed),
+                modelIds: const ['existing', 'new'],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('2 found · 1 already on this downstream'),
+        findsOneWidget,
+      );
+      expect(find.text('Added'), findsOneWidget);
+      expect(notifier.calls, isEmpty);
+      seed
+        ..clear()
+        ..add('new');
+      await tester.tap(find.byIcon(Icons.add));
+      await tester.pump();
+      expect(
+        find.text('2 found · 1 already on this downstream'),
+        findsOneWidget,
+      );
+      expect(find.text('Added'), findsOneWidget);
+      expect(notifier.calls, ['ds-1/new']);
+      notifier.retry.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('2 found · 1 added this session'), findsOneWidget);
+      expect(find.text('Added'), findsNWidgets(2));
+      expect(notifier.calls, ['ds-1/new']);
+      expect(seed, ['new']);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('picker snapshots unique IDs in discovery order', (tester) async {
     final ids = ['existing', 'new', 'existing', 'new'];
     final notifier = _RetryDownstreams(failFirst: false);

@@ -41,6 +41,9 @@ class _FetchModelsDialogState extends ConsumerState<FetchModelsDialog> {
   /// user sees them as "Added" without firing another POST.
   late final Set<String> _added;
 
+  /// Configured models at opening, shared by row state and session counts.
+  late final Set<String> _initialModelIds;
+
   /// Stable, unique discovery rows in provider order for this picker session.
   late final List<String> _modelIds;
 
@@ -54,7 +57,10 @@ class _FetchModelsDialogState extends ConsumerState<FetchModelsDialog> {
   @override
   void initState() {
     super.initState();
-    _added = widget.downstream.outputModelIds.toSet();
+    _initialModelIds = Set<String>.unmodifiable(
+      widget.downstream.outputModelIds,
+    );
+    _added = Set<String>.of(_initialModelIds);
     _modelIds = List<String>.unmodifiable(widget.modelIds.toSet());
   }
 
@@ -82,8 +88,7 @@ class _FetchModelsDialogState extends ConsumerState<FetchModelsDialog> {
     }
   }
 
-  int get _newlyAddedCount =>
-      _added.difference(widget.downstream.outputModelIds.toSet()).length;
+  int get _newlyAddedCount => _added.difference(_initialModelIds).length;
 
   @override
   Widget build(BuildContext context) {
@@ -103,9 +108,7 @@ class _FetchModelsDialogState extends ConsumerState<FetchModelsDialog> {
             _Header(
               newlyAdded: newlyAdded,
               total: ids.length,
-              alreadyPresent: ids
-                  .where((id) => widget.downstream.outputModelIds.contains(id))
-                  .length,
+              alreadyPresent: ids.where(_initialModelIds.contains).length,
               onClose: () => Navigator.of(context).pop(),
             ),
             const Divider(height: 1, thickness: 0.5),
