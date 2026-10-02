@@ -185,6 +185,28 @@ class Downstreams extends _$Downstreams {
     await refresh();
   }
 
+  /// Explicit path replacement, gated to the supported stable v0.11 family.
+  Future<void> saveFormatPaths(String id, Map<String, String> paths) async {
+    final connection = ref.read(connectionNotifierProvider);
+    if (!connection.isConnected) throw StateError('No daemon connected.');
+    if (connection.daemonVersion.downstreamAuthContract !=
+        DownstreamAuthContract.nestedAuth) {
+      throw StateError('Daemon request path capability is unavailable.');
+    }
+    await DownstreamService(
+      ref.read(apiClientProvider),
+    ).saveFormatPaths(id, paths);
+    final current = ref.read(connectionNotifierProvider);
+    if (!current.isConnected ||
+        !identical(current.config, connection.config) ||
+        current.token != connection.token) {
+      throw StateError(
+        'Connection changed during path save; check the original daemon before retrying.',
+      );
+    }
+    await refresh();
+  }
+
   /// Intentional credential replacement, using only detected daemon capability.
   Future<void> saveApiKey(String id, String key) async {
     final connection = ref.read(connectionNotifierProvider);

@@ -32,6 +32,98 @@ class _Downstreams extends Downstreams {
 
 void main() {
   for (final scenario in [
+    'success',
+    'legacy',
+    'unknown',
+    'session change',
+    'server error',
+  ]) {
+    test('path provider save: $scenario', () async {
+      final requests = <http.Request>[];
+      late ProviderContainer container;
+      final client = ApiClient(
+        client: MockClient((r) async {
+          requests.add(r);
+          if (scenario == 'session change') {
+            (container.read(connection.connectionNotifierProvider.notifier)
+                    as _Connection)
+                .replace(
+                  const connection.ConnectionState(
+                    config: ConnectionConfig(host: 'other', port: 11510),
+                    isConnected: true,
+                    token: 'other',
+                    daemonVersion: DaemonVersion(version: 'v0.11.0'),
+                  ),
+                );
+          }
+          return http.Response(
+            scenario == 'server error'
+                ? '{"error":"path rejected"}'
+                : r.method == 'GET'
+                ? '[{"id":"ds","format_paths":{"openai_responses":"/responses"}}]'
+                : '{"id":"ds","format_paths":{"openai_responses":"/responses"}}',
+            scenario == 'server error' ? 400 : 200,
+          );
+        }),
+        baseUrl: 'http://daemon.test',
+      );
+      addTearDown(client.dispose);
+      container = ProviderContainer(
+        overrides: [
+          connection.connectionNotifierProvider.overrideWith(
+            () => _Connection(
+              scenario == 'legacy'
+                  ? 'v0.10.4'
+                  : scenario == 'unknown'
+                  ? null
+                  : 'v0.11.0',
+            ),
+          ),
+          downstreamsProvider.overrideWith(_Downstreams.new),
+          apiClientProvider.overrideWithValue(client),
+        ],
+      );
+      addTearDown(container.dispose);
+      final cached = container.read(downstreamsProvider);
+      final action = container
+          .read(downstreamsProvider.notifier)
+          .saveFormatPaths('ds', {'openai_responses': '/responses'});
+      if (scenario == 'success') {
+        await action;
+        expect(requests.map((r) => r.method), ['PUT', 'GET']);
+        expect(container.read(downstreamsProvider).value!.single.formatPaths, {
+          'openai_responses': '/responses',
+        });
+      } else {
+        await expectLater(
+          action,
+          throwsA(
+            predicate<Object>(
+              (e) => e.toString().contains(
+                scenario == 'session change'
+                    ? 'original daemon'
+                    : scenario == 'server error'
+                    ? 'path rejected'
+                    : 'capability',
+              ),
+            ),
+          ),
+        );
+        expect(
+          requests.map((r) => r.method),
+          ['legacy', 'unknown'].contains(scenario) ? <String>[] : ['PUT'],
+        );
+        expect(identical(container.read(downstreamsProvider), cached), isTrue);
+      }
+      if (requests.isNotEmpty) {
+        expect(jsonDecode(requests.first.body), {
+          'format_paths': {'openai_responses': '/responses'},
+        });
+      }
+    });
+  }
+
+  for (final scenario in [
     'disconnected',
     'disconnect during write',
     'token change',
