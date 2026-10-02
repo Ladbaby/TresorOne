@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -15,6 +16,9 @@ import 'package:tresor_one/models/connection_config.dart';
 import 'package:tresor_one/models/downstream.dart';
 
 class _Connected extends connection.ConnectionNotifier {
+  void replaceForTest(connection.ConnectionState next) => state = next;
+  void disconnectForTest() => state = state.copyWith(isConnected: false);
+
   @override
   connection.ConnectionState build() => const connection.ConnectionState(
     config: ConnectionConfig(host: '127.0.0.1', port: 11510),
@@ -79,6 +83,115 @@ void main() {
       SharedPreferences.resetStatic();
       container.dispose();
     });
+
+    for (final change in ['disconnect', 'token', 'config']) {
+      for (final fails in [false, true]) {
+        test(
+          'late activation $change response (fails=$fails) is ignored',
+          () async {
+            final option = Alias(
+              id: 'al',
+              inputModelId: 'input',
+              downstreamId: 'anthropic',
+              outputModelId: 'model',
+              isActive: false,
+              groupOrder: 0,
+              createdAt: DateTime.utc(2026),
+            );
+            final notifier = container.read(aliasesProvider.notifier);
+            notifier.state = AsyncData([
+              AliasGroup(inputModelId: 'input', options: [option]),
+            ]);
+            final response = Completer<http.Response>();
+            final started = Completer<void>();
+            when(
+              () => mockClient.put(any(), headers: any(named: 'headers')),
+            ).thenAnswer((_) {
+              started.complete();
+              return response.future;
+            });
+            final pending = notifier.activate('al');
+            await started.future;
+            final session = container.read(
+              connection.connectionNotifierProvider,
+            );
+            (container.read(connection.connectionNotifierProvider.notifier)
+                    as _Connected)
+                .replaceForTest(
+                  session.copyWith(
+                    isConnected: change != 'disconnect',
+                    token: change == 'token'
+                        ? 'replacement-token'
+                        : session.token,
+                    config: change == 'config'
+                        ? const ConnectionConfig(
+                            host: 'other.test',
+                            port: 11510,
+                          )
+                        : session.config,
+                  ),
+                );
+            // Even a colliding alias ID in replacement data must stay untouched.
+            final replacement = AsyncData([
+              AliasGroup(inputModelId: 'input', options: [option]),
+            ]);
+            notifier.state = replacement;
+            response.complete(
+              fails
+                  ? http.Response('rejected', 500)
+                  : http.Response(
+                      jsonEncode(option.copyWith(isActive: true).toJson()),
+                      200,
+                    ),
+            );
+            await pending;
+            expect(
+              identical(container.read(aliasesProvider), replacement),
+              isTrue,
+            );
+            verify(
+              () => mockClient.put(any(), headers: any(named: 'headers')),
+            ).called(1);
+            verifyNoMoreInteractions(mockClient);
+          },
+        );
+      }
+    }
+
+    for (final blocked in ['disconnected', 'loading', 'unknown-alias']) {
+      test(
+        '$blocked activation does not write or replace cached state',
+        () async {
+          final option = Alias(
+            id: 'al',
+            inputModelId: 'input',
+            downstreamId: 'anthropic',
+            outputModelId: 'model',
+            isActive: false,
+            groupOrder: 0,
+            createdAt: DateTime(2026),
+          );
+          final notifier = container.read(aliasesProvider.notifier);
+          final cached = AsyncData([
+            AliasGroup(inputModelId: 'input', options: [option]),
+          ]);
+          notifier.state = cached;
+          if (blocked == 'disconnected') {
+            (container.read(connection.connectionNotifierProvider.notifier)
+                    as _Connected)
+                .disconnectForTest();
+          } else if (blocked == 'loading') {
+            container.read(downstreamsProvider.notifier).state =
+                const AsyncLoading();
+          }
+          await notifier.activate(
+            blocked == 'unknown-alias' ? 'unknown' : 'al',
+          );
+          expect(identical(container.read(aliasesProvider), cached), isTrue);
+          verifyZeroInteractions(mockClient);
+        },
+      );
+    }
 
     for (final unavailable in ['disabled', 'missing', 'error']) {
       test(

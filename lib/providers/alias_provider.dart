@@ -12,6 +12,9 @@ part 'alias_provider.g.dart';
 
 @Riverpod(keepAlive: true)
 class Aliases extends _$Aliases {
+  bool _disposed = false;
+  bool _disposalTracked = false;
+
   @override
   AsyncValue<List<AliasGroup>> build() {
     // Auto-refresh on first build so data loads even if the provider was
@@ -86,6 +89,11 @@ class Aliases extends _$Aliases {
 
   /// Activate an alias (hot-switch).
   Future<void> activate(String id) async {
+    if (_disposed) return;
+    if (!_disposalTracked) {
+      _disposalTracked = true;
+      ref.onDispose(() => _disposed = true);
+    }
     final connection = ref.read(connectionNotifierProvider);
     if (!connection.isConnected) return;
     final targets = ref.read(downstreamsProvider);
@@ -99,9 +107,19 @@ class Aliases extends _$Aliases {
       return;
     final client = ref.read(apiClientProvider);
     final service = AliasService(client);
+    bool isOriginalSession() {
+      if (_disposed) return false;
+      final current = ref.read(connectionNotifierProvider);
+      return current.isConnected &&
+          identical(current.config, connection.config) &&
+          current.token == connection.token;
+    }
 
     try {
       final activated = await service.activate(id);
+      // The write may have reached the original daemon, but its response
+      // must not mark an alias active in a replacement session's cache.
+      if (!isOriginalSession()) return;
       // Replace the matching alias in its group with the server's
       // canonical response. This keeps the scroll position intact
       // (unlike calling `refresh()`, which would briefly transition
@@ -123,6 +141,7 @@ class Aliases extends _$Aliases {
         state = AsyncValue.data(updated);
       }
     } catch (e, st) {
+      if (!isOriginalSession()) return;
       state = AsyncValue.error(e, st);
     }
   }

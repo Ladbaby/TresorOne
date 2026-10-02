@@ -15,6 +15,7 @@ class _Downstreams extends Downstreams {
   AsyncValue<List<Downstream>> build() => AsyncData(rows);
   @override
   Future<void> refresh() async {}
+  void replaceState(AsyncValue<List<Downstream>> next) => state = next;
   void disableAll() =>
       state = AsyncData(rows.map((d) => d.copyWith(isEnabled: false)).toList());
 }
@@ -30,6 +31,167 @@ class _Aliases extends Aliases {
 }
 
 void main() {
+  testWidgets('configured active alias styling follows verified availability', (
+    tester,
+  ) async {
+    final targets = _Downstreams([
+      Downstream(
+        id: 'ds',
+        name: 'Provider',
+        baseUrl: 'https://test',
+        createdAt: DateTime(2026),
+      ),
+    ]);
+    final aliases = _Aliases();
+    final option = Alias(
+      id: 'a',
+      inputModelId: 'input',
+      downstreamId: 'ds',
+      outputModelId: 'test-model',
+      isActive: true,
+      groupOrder: 0,
+      createdAt: DateTime(2026),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          downstreamsProvider.overrideWith(() => targets),
+          aliasesProvider.overrideWith(() => aliases),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: AliasListView(
+              groups: [
+                AliasGroup(inputModelId: 'input', options: [option]),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final card = find
+        .ancestor(of: find.text('test-model'), matching: find.byType(InkWell))
+        .first;
+    BoxDecoration decoration() =>
+        (tester.widget<InkWell>(card).child! as Container).decoration!
+            as BoxDecoration;
+    final confirmedColor = decoration().color;
+    expect((decoration().border! as Border).top.width, 1.5);
+    expect(find.text('Active target enabled'), findsOneWidget);
+    await tester.tap(find.text('test-model'));
+    await tester.pump();
+    expect(aliases.activations, 0);
+
+    for (final unavailable in <AsyncValue<List<Downstream>>>[
+      const AsyncLoading(),
+      AsyncError(StateError('catalog failed'), StackTrace.empty),
+    ]) {
+      targets.replaceState(unavailable);
+      await tester.pumpAndSettle();
+      expect(find.text('Configured active target unavailable'), findsOneWidget);
+      expect(
+        find.text('Configured active • target unavailable'),
+        findsOneWidget,
+      );
+      expect(find.text('test-model'), findsOneWidget);
+      expect(tester.widget<InkWell>(card).onTap, isNull);
+      expect((decoration().border! as Border).top.width, 1);
+      expect(decoration().color, isNot(confirmedColor));
+      await tester.tap(find.text('test-model'));
+      await tester.pump();
+      expect(aliases.activations, 0);
+      expect(option.isActive, isTrue);
+    }
+
+    targets.replaceState(AsyncData(targets.rows));
+    await tester.pumpAndSettle();
+    expect(find.text('Active target enabled'), findsOneWidget);
+    expect(find.text('Configured active • target unavailable'), findsNothing);
+    expect((decoration().border! as Border).top.width, 1.5);
+    expect(decoration().color, confirmedColor);
+    await tester.tap(find.text('test-model'));
+    await tester.pump();
+    expect(aliases.activations, 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('alias hot switch rechecks loading and failed target catalogs', (
+    tester,
+  ) async {
+    final targets = _Downstreams([
+      Downstream(
+        id: 'ds',
+        name: 'Provider',
+        baseUrl: 'https://test',
+        createdAt: DateTime(2026),
+      ),
+    ]);
+    final aliases = _Aliases();
+    final option = Alias(
+      id: 'a',
+      inputModelId: 'input',
+      downstreamId: 'ds',
+      outputModelId: 'test-model',
+      isActive: false,
+      groupOrder: 0,
+      createdAt: DateTime(2026),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          downstreamsProvider.overrideWith(() => targets),
+          aliasesProvider.overrideWith(() => aliases),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: AliasListView(
+              groups: [
+                AliasGroup(inputModelId: 'input', options: [option]),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final card = find
+        .ancestor(of: find.text('test-model'), matching: find.byType(InkWell))
+        .first;
+    final retainedTap = tester.widget<InkWell>(card).onTap!;
+    expect(find.text('Target unavailable'), findsNothing);
+    await tester.tap(find.text('test-model'));
+    await tester.pump();
+    expect(aliases.activations, 1);
+
+    for (final unavailable in <AsyncValue<List<Downstream>>>[
+      const AsyncLoading(),
+      AsyncError(StateError('catalog failed'), StackTrace.empty),
+      const AsyncData([]),
+    ]) {
+      targets.replaceState(unavailable);
+      // A callback captured before rebuilding still must reject stale data.
+      retainedTap();
+      expect(aliases.activations, 1);
+      await tester.pumpAndSettle();
+      expect(find.text('test-model'), findsOneWidget);
+      expect(find.text('Target unavailable'), findsOneWidget);
+      expect(tester.widget<InkWell>(card).onTap, isNull);
+      await tester.tap(find.text('test-model'));
+      await tester.pump();
+      expect(aliases.activations, 1);
+    }
+
+    targets.replaceState(AsyncData(targets.rows));
+    await tester.pumpAndSettle();
+    expect(find.text('Target unavailable'), findsNothing);
+    expect(tester.widget<InkWell>(card).onTap, isNotNull);
+    await tester.tap(find.text('test-model'));
+    await tester.pump();
+    expect(aliases.activations, 2);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final input in <String?>[null, 'existing-model']) {
     testWidgets('alias input help explains v0.11 precedence: $input', (
       tester,
