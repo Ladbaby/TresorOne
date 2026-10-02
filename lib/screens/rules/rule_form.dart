@@ -18,6 +18,10 @@ import '../../widgets/api_format_icons.dart';
 import '../../widgets/model_icon.dart';
 import '../../widgets/section_header.dart';
 
+/// Display-only availability marker; rule payloads continue to use IDs.
+String ruleDownstreamLabel(Downstream downstream) =>
+    '${downstream.id}: ${downstream.name}${downstream.isEnabled ? '' : ' (disabled)'}';
+
 /// Phase 4 — Rule Create/Edit screen.
 ///
 /// Form for creating or editing a routing/transformation rule. Supports all
@@ -122,13 +126,14 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
           final plugins = data['plugins'] as List<Plugin>;
           final downstreams = data['downstreams'] as List<Downstream>;
           final downstreamNames = downstreams
-              .map<String>((d) => d.name)
+              .map<String>((d) => ruleDownstreamLabel(d))
               .toList();
           _downstreamIdToName = <String, String>{};
           _downstreamNameToId = <String, String>{};
           for (final d in downstreams) {
-            _downstreamIdToName![d.id] = d.name;
-            _downstreamNameToId![d.name] = d.id;
+            final label = ruleDownstreamLabel(d);
+            _downstreamIdToName![d.id] = label;
+            _downstreamNameToId![label] = d.id;
           }
 
           // Pool of known model IDs for the pattern-model multi-select.
