@@ -252,8 +252,7 @@ class DownstreamService {
       timeout: modelDiscoveryTimeout,
     );
     if (response.statusCode >= 200 && response.statusCode < 300) {
-      final json = jsonDecode(response.body) as Map<String, dynamic>;
-      final ids = (json['model_ids'] as List<dynamic>?) ?? const [];
+      final ids = _decodeDiscoveredModels(response.body);
       return ids.map((e) => e.toString()).toList(growable: false);
     }
     throw ApiClient.parseError(response, prefix: 'Downstream');
@@ -286,11 +285,21 @@ class DownstreamService {
       },
     );
     if (response.statusCode >= 200 && response.statusCode < 300) {
-      final json = jsonDecode(response.body) as Map<String, dynamic>;
-      final ids = (json['model_ids'] as List<dynamic>?) ?? const [];
+      final ids = _decodeDiscoveredModels(response.body);
       return ids.cast<String>();
     }
     throw ApiClient.parseError(response, prefix: 'Downstream');
+  }
+
+  /// An absent/malformed catalog is a protocol failure, not zero models.
+  List<dynamic> _decodeDiscoveredModels(String body) {
+    final json = jsonDecode(body);
+    if (json is! Map<String, dynamic> || json['model_ids'] is! List) {
+      throw const FormatException(
+        'Invalid model discovery response: expected a model_ids list.',
+      );
+    }
+    return json['model_ids'] as List<dynamic>;
   }
 
   /// Remove a single output_model_id from a saved downstream.

@@ -30,6 +30,47 @@ void main() {
     service = DownstreamService(apiClient);
   });
 
+  for (final saved in [true, false]) {
+    test(
+      'discovery rejects malformed catalogs but accepts empty lists (saved=$saved)',
+      () async {
+        var body = '{}';
+        when(
+          () => mockClient.post(
+            any(),
+            headers: any(named: 'headers'),
+            body: any(named: 'body'),
+          ),
+        ).thenAnswer((_) async => http.Response(body, 200));
+        Future<List<String>> discover() => saved
+            ? service.fetchModels('ds-1')
+            : service.fetchModelsForNew(baseUrl: 'https://test', apiKey: 'key');
+        for (final invalid in [
+          '{}',
+          '{"model_ids":null}',
+          '{"model_ids":"model"}',
+          '{"model_ids":{}}',
+          '[]',
+          'null',
+          '<html>bad gateway</html>',
+        ]) {
+          body = invalid;
+          await expectLater(discover(), throwsFormatException);
+        }
+        body = '{"model_ids":[]}';
+        expect(await discover(), isEmpty);
+        verify(
+          () => mockClient.post(
+            any(),
+            headers: any(named: 'headers'),
+            body: any(named: 'body'),
+          ),
+        ).called(8);
+        verifyNoMoreInteractions(mockClient);
+      },
+    );
+  }
+
   test(
     'saved discovery encodes ID as one segment without credential body',
     () async {
@@ -597,7 +638,7 @@ void main() {
             headers: any(named: 'headers'),
             body: any(named: 'body'),
           ),
-        ).thenAnswer((_) async => http.Response('{}', 200));
+        ).thenAnswer((_) async => http.Response('{"model_ids":[]}', 200));
         expect(
           await service.fetchModelsForNew(
             baseUrl: 'http://localhost:11434',
