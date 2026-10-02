@@ -12,6 +12,49 @@ import 'package:tresor_one/models/connection_config.dart';
 
 void main() {
   group('Model JSON serialization round-trips', () {
+    test('ChatGPT Codex recipe preserves base URL paths and device OAuth', () {
+      // Tresor config.example.yaml ChatGPT subscription recipe (v0.11.0).
+      final recipe = <String, dynamic>{
+        'id': 'chatgpt',
+        'name': 'ChatGPT subscription',
+        'api_formats': ['openai_responses'],
+        'base_url': 'https://chatgpt.com/backend-api/codex',
+        'format_paths': {'openai_responses': '/responses'},
+        'auth': {
+          'type': 'oauth',
+          'flow': 'device',
+          'device_auth_url':
+              'https://auth.openai.com/api/accounts/deviceauth/usercode',
+          'device_token_url':
+              'https://auth.openai.com/api/accounts/deviceauth/token',
+          'device_verify_url': 'https://auth.openai.com/codex/device',
+          'token_url': 'https://auth.openai.com/oauth/token',
+          'client_id': 'app_EMoamEEZ73f0CkXaXp7hrann',
+          'device_redirect_uri': 'https://auth.openai.com/deviceauth/callback',
+        },
+        'output_model_ids': ['gpt-6-astra'],
+        'created_at': '2026-01-01T00:00:00Z',
+      };
+      final ds = Downstream.fromJson(recipe);
+      expect(ds.baseUrl, recipe['base_url']);
+      expect(ds.apiFormats, ['openai_responses']);
+      expect(ds.formatPaths, {'openai_responses': '/responses'});
+      expect(ds.formatUrls, isEmpty);
+      expect(ds.auth!.isOAuth, isTrue);
+      expect(ds.apiKey, isNull);
+      expect(ds.auth!.toJson(), recipe['auth']);
+      final renamed = ds.copyWith(name: 'Renamed subscription');
+      expect(renamed.baseUrl, ds.baseUrl);
+      expect(renamed.apiFormats, ds.apiFormats);
+      expect(renamed.formatPaths, ds.formatPaths);
+      expect(renamed.auth, ds.auth);
+      final wire = renamed.toJson();
+      expect(wire['format_paths'], recipe['format_paths']);
+      expect(wire['auth'], recipe['auth']);
+      expect(wire.containsKey('format_urls'), isFalse);
+      expect(Downstream.fromJson(jsonDecode(jsonEncode(wire))), renamed);
+    });
+
     test('Downstream format paths decode defensively and round trip', () {
       for (final raw in [null, 'invalid', <String, dynamic>{}]) {
         expect(Downstream.fromJson({'format_paths': raw}).formatPaths, isEmpty);

@@ -205,7 +205,7 @@ class DownstreamService {
   /// Returns `null` when the downstream has no key saved.
   Future<String?> revealApiKey(String id) async {
     final response = await _client.get(
-      '${Constants.apiDownstreams}/$id?reveal=1',
+      '${Constants.apiDownstreams}/${Uri.encodeComponent(id)}?reveal=1',
     );
     if (response.statusCode == 200) {
       final json = jsonDecode(response.body) as Map<String, dynamic>;

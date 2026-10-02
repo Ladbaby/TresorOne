@@ -30,6 +30,35 @@ void main() {
     service = DownstreamService(apiClient);
   });
 
+  test('key reveal encodes ID and retains only the fixed reveal query', () async {
+    const id = 'team/provider ?reveal=0#%模型';
+    when(
+      () => mockClient.get(any(), headers: any(named: 'headers')),
+    ).thenAnswer(
+      (_) async => http.Response(
+        '{"auth":{"type":"api_key","api_key":"nested-secret"}}',
+        200,
+      ),
+    );
+    expect(await service.revealApiKey(id), 'nested-secret');
+    final uri =
+        verify(
+              () =>
+                  mockClient.get(captureAny(), headers: any(named: 'headers')),
+            ).captured.single
+            as Uri;
+    expect(
+      uri.toString(),
+      'http://127.0.0.1:11510/api/downstreams/${Uri.encodeComponent(id)}?reveal=1',
+    );
+    expect(uri.pathSegments, ['api', 'downstreams', id]);
+    expect(uri.queryParametersAll, {
+      'reveal': ['1'],
+    });
+    expect(uri.fragment, isEmpty);
+    verifyNoMoreInteractions(mockClient);
+  });
+
   test(
     'saved discovery rejects non-string IDs and recovers with Unicode IDs',
     () async {
