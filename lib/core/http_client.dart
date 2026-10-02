@@ -164,9 +164,10 @@ class ApiClient {
     Future<http.Response> Function() request,
     Uri uri, {
     required bool allowRetry,
+    Duration? timeout,
   }) async {
     var response = await request().timeout(
-      _timeout ?? const Duration(seconds: 10),
+      timeout ?? _timeout ?? const Duration(seconds: 10),
     );
     _saveResponseCookies(uri, response);
     if (response.statusCode == 401 && allowRetry) {
@@ -188,10 +189,13 @@ class ApiClient {
     );
   }
 
+  /// [timeout] overrides the response wait for this request only. It does not
+  /// cancel the underlying HTTP request or alter the client's default timeout.
   Future<http.Response> post(
     String path, {
     Map<String, dynamic>? body,
     Map<String, String>? queryParameters,
+    Duration? timeout,
   }) async {
     final uri = _uri(path, queryParameters: queryParameters);
     final headers = await _headers(uri);
@@ -203,6 +207,7 @@ class ApiClient {
       ),
       uri,
       allowRetry: true,
+      timeout: timeout,
     );
   }
 

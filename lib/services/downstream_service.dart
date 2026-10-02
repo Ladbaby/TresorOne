@@ -7,6 +7,10 @@ import '../models/daemon_version.dart';
 
 /// CRUD operations for downstreams.
 class DownstreamService {
+  // Allows the daemon's 15-second Codex manifest probe plus token resolution.
+  // This bounds client waiting only; HTTP cancellation is not yet supported.
+  static const modelDiscoveryTimeout = Duration(seconds: 30);
+
   final ApiClient _client;
 
   DownstreamService(this._client);
@@ -245,6 +249,7 @@ class DownstreamService {
   Future<List<String>> fetchModels(String id) async {
     final response = await _client.post(
       '${Constants.apiDownstreams}/$id/fetch-models',
+      timeout: modelDiscoveryTimeout,
     );
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
@@ -273,6 +278,7 @@ class DownstreamService {
   }) async {
     final response = await _client.post(
       Constants.apiFetchModels,
+      timeout: modelDiscoveryTimeout,
       body: {
         'base_url': baseUrl,
         'api_key': apiKey,

@@ -11,6 +11,7 @@ import 'package:tresor_one/providers/rule_provider.dart';
 import 'package:tresor_one/screens/rules/rule_form.dart';
 
 class _Targets extends Downstreams {
+  void replaceState(AsyncValue<List<Downstream>> next) => state = next;
   void replace(List<Downstream> targets) => state = AsyncData(targets);
 
   @override
@@ -44,6 +45,69 @@ class _SavedRules extends Rules {
 }
 
 void main() {
+  testWidgets(
+    'rule target drafts survive catalog loading and failure recovery',
+    (tester) async {
+      final targets = _Targets();
+      final existing = Rule(
+        id: 'rule',
+        name: 'Existing rule',
+        patternPath: '*',
+        matchDownstreams: const ['off', 'missing'],
+        pipelineConfig: '[]',
+        isEnabled: true,
+        createdAt: DateTime(2026),
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            downstreamsProvider.overrideWith(() => targets),
+            pluginsProvider.overrideWith(_Plugins.new),
+          ],
+          child: MaterialApp(home: RuleFormScreen(existing: existing)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final off = find.byKey(const ValueKey('off-true'));
+      await tester.ensureVisible(off);
+      await tester.tap(off);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('off-false')), findsOneWidget);
+
+      targets.replaceState(const AsyncLoading());
+      // Do not settle while the indeterminate progress indicator is visible.
+      await tester.pump();
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text('Save'), findsNothing);
+      targets.replaceState(
+        AsyncError(StateError('catalog failed'), StackTrace.empty),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Error loading data'), findsOneWidget);
+      expect(find.textContaining('catalog failed'), findsOneWidget);
+      expect(find.text('Save'), findsNothing);
+
+      targets.replace([
+        Downstream(
+          id: 'off',
+          name: 'Renamed',
+          baseUrl: 'https://test',
+          isEnabled: false,
+          createdAt: DateTime(2026),
+        ),
+      ]);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('off-false')), findsOneWidget);
+      expect(find.text('off: Renamed (disabled)'), findsOneWidget);
+      final missing = find.byKey(const ValueKey('missing-true'));
+      expect(missing, findsOneWidget);
+      expect(tester.widget<FilterChip>(missing).selected, isTrue);
+      expect(find.text('missing (unavailable)'), findsOneWidget);
+      expect(existing.matchDownstreams, ['off', 'missing']);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   for (final removeMissing in [false, true]) {
     testWidgets(
       'saving existing rule ${removeMissing ? 'removes explicitly deselected' : 'preserves unavailable'} targets',

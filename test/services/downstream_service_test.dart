@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -27,6 +28,91 @@ void main() {
       baseUrl: 'http://127.0.0.1:11510',
     );
     service = DownstreamService(apiClient);
+  });
+
+  for (final saved in [true, false]) {
+    testWidgets('discovery timeout is bounded and isolated (saved=$saved)', (
+      tester,
+    ) async {
+      apiClient.setTimeout(const Duration(seconds: 1));
+      final response = Completer<http.Response>();
+      when(
+        () => mockClient.post(
+          any(),
+          headers: any(named: 'headers'),
+          body: any(named: 'body'),
+        ),
+      ).thenAnswer((_) => response.future);
+      var completed = false;
+      Object? failure;
+      final pending = (saved
+          ? service.fetchModels('ds-1')
+          : service.fetchModelsForNew(baseUrl: 'https://test', apiKey: 'key'));
+      pending.then<void>(
+        (_) => completed = true,
+        onError: (Object error) {
+          completed = true;
+          failure = error;
+        },
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 16));
+      expect(completed, isFalse);
+      await tester.pump(const Duration(seconds: 14));
+      expect(completed, isTrue);
+      expect(failure, isA<TimeoutException>());
+      // A late empty result must not convert timeout into a successful result.
+      response.complete(http.Response('{"model_ids":[]}', 200));
+      await tester.pump();
+      expect(failure, isA<TimeoutException>());
+
+      final ordinaryResponse = Completer<http.Response>();
+      when(
+        () => mockClient.post(
+          any(),
+          headers: any(named: 'headers'),
+          body: any(named: 'body'),
+        ),
+      ).thenAnswer((_) => ordinaryResponse.future);
+      Object? ordinaryFailure;
+      apiClient
+          .post('/ordinary')
+          .then(
+            (_) {},
+            onError: (Object error) {
+              ordinaryFailure = error;
+            },
+          );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(ordinaryFailure, isA<TimeoutException>());
+      ordinaryResponse.complete(http.Response('{}', 200));
+      await tester.pump();
+    });
+  }
+
+  testWidgets('POST timeout override allows a slower successful response', (
+    tester,
+  ) async {
+    apiClient.setTimeout(const Duration(seconds: 1));
+    final response = Completer<http.Response>();
+    when(
+      () => mockClient.post(
+        any(),
+        headers: any(named: 'headers'),
+        body: any(named: 'body'),
+      ),
+    ).thenAnswer((_) => response.future);
+    List<String>? result;
+    final pending = service.fetchModels('ds-1');
+    pending.then<void>((ids) => result = ids);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 16));
+    expect(result, isNull);
+    response.complete(http.Response('{"model_ids":["model"]}', 200));
+    await tester.pump();
+    expect(await pending, ['model']);
+    expect(result, ['model']);
   });
 
   group('DownstreamService.list', () {
