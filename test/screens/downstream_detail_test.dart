@@ -7,6 +7,7 @@ import 'package:tresor_one/models/connection_config.dart';
 import 'package:tresor_one/providers/connection_provider.dart' as connection;
 import 'package:tresor_one/providers/downstream_provider.dart';
 import 'package:tresor_one/screens/downstreams/downstream_detail.dart';
+import 'package:tresor_one/screens/downstreams/downstream_list.dart';
 
 class _Downstreams extends Downstreams {
   final Downstream downstream;
@@ -34,6 +35,55 @@ class _Connected extends connection.ConnectionNotifier {
 }
 
 void main() {
+  for (final enabled in [false, true]) {
+    testWidgets(
+      'provider list reports enabled state and remains selectable: $enabled',
+      (tester) async {
+        tester.view.physicalSize = const Size(1200, 900);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final ds = Downstream(
+          id: 'ds',
+          name: 'Unknown provider',
+          baseUrl: 'https://example.test',
+          isEnabled: enabled,
+          createdAt: DateTime(2026),
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              downstreamsProvider.overrideWith(() => _Downstreams(ds)),
+              connection.connectionNotifierProvider.overrideWith(
+                _Connected.new,
+              ),
+            ],
+            child: const MaterialApp(home: DownstreamScreen()),
+          ),
+        );
+        await tester.pump();
+        expect(find.text(enabled ? 'ON' : 'OFF'), findsOneWidget);
+        expect(find.text(enabled ? 'OFF' : 'ON'), findsNothing);
+        expect(
+          find.byTooltip(
+            enabled
+                ? 'Provider enabled'
+                : 'Provider disabled — select to manage',
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(
+          find.byWidgetPredicate(
+            (w) => w is Text && w.data == 'Unknown provider',
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(DownstreamDetail), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   for (final confirm in [false, true]) {
     for (final fails in [false, true]) {
       testWidgets('clear key requires confirmation $confirm failure $fails', (

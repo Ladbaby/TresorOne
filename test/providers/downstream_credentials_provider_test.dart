@@ -31,6 +31,71 @@ class _Downstreams extends Downstreams {
 }
 
 void main() {
+  for (final scenario in ['disconnected path', 'clear paths', 'invalid path']) {
+    test('path intent safety: $scenario', () async {
+      final requests = <http.Request>[];
+      final client = ApiClient(
+        client: MockClient((r) async {
+          requests.add(r);
+          return http.Response(
+            r.method == 'GET'
+                ? '[{"id":"ds","format_paths":{}}]'
+                : '{"id":"ds","format_paths":{}}',
+            200,
+          );
+        }),
+        baseUrl: 'http://daemon.test',
+      );
+      addTearDown(client.dispose);
+      final container = ProviderContainer(
+        overrides: [
+          connection.connectionNotifierProvider.overrideWith(
+            () => _Connection('v0.11.0'),
+          ),
+          downstreamsProvider.overrideWith(_Downstreams.new),
+          apiClientProvider.overrideWithValue(client),
+        ],
+      );
+      addTearDown(container.dispose);
+      final cached = container.read(downstreamsProvider);
+      if (scenario == 'disconnected path') {
+        (container.read(connection.connectionNotifierProvider.notifier)
+                as _Connection)
+            .replace(
+              const connection.ConnectionState(
+                config: ConnectionConfig(host: '127.0.0.1', port: 11510),
+                isConnected: false,
+                daemonVersion: DaemonVersion(version: 'v0.11.0'),
+              ),
+            );
+      }
+      final action = container
+          .read(downstreamsProvider.notifier)
+          .saveFormatPaths(
+            'ds',
+            scenario == 'invalid path'
+                ? {'openai_responses': '//host/responses'}
+                : {},
+          );
+      if (scenario == 'clear paths') {
+        await action;
+        expect(requests.map((r) => r.method), ['PUT', 'GET']);
+        expect(jsonDecode(requests.first.body), {'format_paths': {}});
+        expect(
+          container.read(downstreamsProvider).value!.single.formatPaths,
+          isEmpty,
+        );
+      } else {
+        await expectLater(
+          action,
+          scenario == 'invalid path' ? throwsArgumentError : throwsStateError,
+        );
+        expect(requests, isEmpty);
+        expect(identical(container.read(downstreamsProvider), cached), isTrue);
+      }
+    });
+  }
+
   for (final scenario in [
     'success',
     'legacy',

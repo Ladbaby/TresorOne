@@ -396,7 +396,7 @@ class _ProviderListPane extends StatelessWidget {
   }
 }
 
-/// Single search-result / list row: leading icon, name, ON/OFF switch.
+/// Single search-result / list row: leading icon, name, ON/OFF indicator.
 class _ProviderRow extends StatelessWidget {
   final Downstream downstream;
   final bool selected;
@@ -432,7 +432,9 @@ class _ProviderRow extends StatelessWidget {
                     downstream.name,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                      color: selected
+                      color: !downstream.isEnabled
+                          ? theme.colorScheme.onSurface.withValues(alpha: 0.5)
+                          : selected
                           ? context.accent
                           : theme.colorScheme.onSurface,
                     ),
@@ -440,7 +442,12 @@ class _ProviderRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                _OnChip(active: true, theme: theme),
+                Tooltip(
+                  message: downstream.isEnabled
+                      ? 'Provider enabled'
+                      : 'Provider disabled — select to manage',
+                  child: _OnChip(active: downstream.isEnabled, theme: theme),
+                ),
               ],
             ),
           ),
