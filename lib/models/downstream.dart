@@ -67,6 +67,11 @@ class Downstream {
   /// map.
   @JsonKey(name: 'format_urls')
   final Map<String, String> formatUrls;
+
+  /// Per-format request path replacements, distinct from base URL overrides.
+  /// Mutation payloads must express explicit clear separately from omission.
+  @JsonKey(name: 'format_paths')
+  final Map<String, String> formatPaths;
   @JsonKey(name: 'created_at')
   final DateTime createdAt;
 
@@ -80,6 +85,7 @@ class Downstream {
     this.apiFormats = const [],
     this.outputModelIds = const [],
     this.formatUrls = const {},
+    this.formatPaths = const {},
     required this.createdAt,
   }) : _legacyApiKey = apiKey;
 
@@ -120,6 +126,14 @@ class Downstream {
                 )
                 .map((e) => MapEntry(e.key as String, e.value as String)),
           );
+    final pathsRaw = json['format_paths'];
+    final formatPaths = pathsRaw is Map
+        ? Map<String, String>.fromEntries(
+            pathsRaw.entries
+                .where((e) => e.key is String && e.value is String)
+                .map((e) => MapEntry(e.key as String, e.value as String)),
+          )
+        : const <String, String>{};
     final createdAtRaw = json['created_at'];
     final createdAt = createdAtRaw is String
         ? (DateTime.tryParse(createdAtRaw) ?? DateTime.now())
@@ -138,6 +152,7 @@ class Downstream {
       apiFormats: apiFormats,
       outputModelIds: outputModelIds,
       formatUrls: formatUrls,
+      formatPaths: formatPaths,
       createdAt: createdAt,
     );
   }
@@ -179,6 +194,7 @@ class Downstream {
     if (formatUrls.isEmpty) {
       base.remove('format_urls');
     }
+    if (formatPaths.isEmpty) base.remove('format_paths');
     return base;
   }
 
@@ -195,7 +211,8 @@ class Downstream {
         jsonEncode(other.apiFormats) == jsonEncode(apiFormats) &&
         jsonEncode(other.outputModelIds) == jsonEncode(outputModelIds) &&
         other.createdAt == createdAt &&
-        _mapEq(other.formatUrls, formatUrls);
+        _mapEq(other.formatUrls, formatUrls) &&
+        _mapEq(other.formatPaths, formatPaths);
   }
 
   @override
@@ -209,6 +226,11 @@ class Downstream {
     Object.hashAll(apiFormats),
     Object.hashAll(outputModelIds),
     createdAt,
+    Object.hashAll(
+      (formatPaths.keys.toList()..sort()).map(
+        (k) => Object.hash(k, formatPaths[k]),
+      ),
+    ),
     Object.hashAll(formatUrls.keys.toList()..sort()),
     Object.hashAll(
       (formatUrls.keys.toList()..sort()).map((k) => formatUrls[k]),
@@ -226,6 +248,7 @@ class Downstream {
     List<String>? apiFormats,
     List<String>? outputModelIds,
     Map<String, String>? formatUrls,
+    Map<String, String>? formatPaths,
     DateTime? createdAt,
   }) {
     return Downstream(
@@ -245,6 +268,7 @@ class Downstream {
       apiFormats: apiFormats ?? this.apiFormats,
       outputModelIds: outputModelIds ?? this.outputModelIds,
       formatUrls: formatUrls ?? this.formatUrls,
+      formatPaths: formatPaths ?? this.formatPaths,
       createdAt: createdAt ?? this.createdAt,
     );
   }

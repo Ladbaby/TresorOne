@@ -15,6 +15,7 @@ import 'package:tresor_one/providers/downstream_provider.dart';
 class _Connection extends connection.ConnectionNotifier {
   final String? version;
   _Connection(this.version);
+  void replace(connection.ConnectionState next) => state = next;
   @override
   connection.ConnectionState build() => connection.ConnectionState(
     config: const ConnectionConfig(host: '127.0.0.1', port: 11510),
@@ -30,6 +31,89 @@ class _Downstreams extends Downstreams {
 }
 
 void main() {
+  for (final scenario in [
+    'disconnected',
+    'disconnect during write',
+    'token change',
+    'config change',
+    'server error',
+  ]) {
+    test('toggle safety: $scenario preserves cached state', () async {
+      final requests = <http.Request>[];
+      late ProviderContainer container;
+      final client = ApiClient(
+        client: MockClient((request) async {
+          requests.add(request);
+          final notifier =
+              container.read(connection.connectionNotifierProvider.notifier)
+                  as _Connection;
+          if (scenario != 'server error') {
+            notifier.replace(
+              connection.ConnectionState(
+                config: scenario == 'config change'
+                    ? const ConnectionConfig(host: 'other.test', port: 11510)
+                    : container
+                          .read(connection.connectionNotifierProvider)
+                          .config,
+                isConnected: scenario != 'disconnect during write',
+                token: scenario == 'token change' ? 'new-admin' : 'admin',
+                daemonVersion: const DaemonVersion(version: 'v0.11.0'),
+              ),
+            );
+          }
+          return http.Response(
+            scenario == 'server error'
+                ? '{"error":"toggle rejected"}'
+                : '{"id":"ds","is_enabled":false}',
+            scenario == 'server error' ? 400 : 200,
+          );
+        }),
+        baseUrl: 'http://daemon.test',
+      );
+      addTearDown(client.dispose);
+      container = ProviderContainer(
+        overrides: [
+          connection.connectionNotifierProvider.overrideWith(
+            () => _Connection('v0.11.0'),
+          ),
+          downstreamsProvider.overrideWith(_Downstreams.new),
+          apiClientProvider.overrideWithValue(client),
+        ],
+      );
+      addTearDown(container.dispose);
+      final cached = container.read(downstreamsProvider);
+      if (scenario == 'disconnected') {
+        (container.read(connection.connectionNotifierProvider.notifier)
+                as _Connection)
+            .replace(
+              const connection.ConnectionState(
+                config: ConnectionConfig(host: '127.0.0.1', port: 11510),
+                isConnected: false,
+              ),
+            );
+      }
+      await expectLater(
+        container.read(downstreamsProvider.notifier).setEnabled('ds', false),
+        throwsA(
+          predicate<Object>(
+            (e) => e.toString().contains(
+              scenario == 'disconnected'
+                  ? 'No daemon connected'
+                  : scenario == 'server error'
+                  ? 'toggle rejected'
+                  : 'original daemon',
+            ),
+          ),
+        ),
+      );
+      expect(
+        requests.map((r) => r.method),
+        scenario == 'disconnected' ? <String>[] : ['PUT'],
+      );
+      expect(identical(container.read(downstreamsProvider), cached), isTrue);
+    });
+  }
+
   for (final version in <String?>['v0.10.4', 'v0.11.0', null]) {
     test('toggle provider capability gate $version', () async {
       final requests = <http.Request>[];

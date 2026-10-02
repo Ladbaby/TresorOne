@@ -12,6 +12,40 @@ import 'package:tresor_one/models/connection_config.dart';
 
 void main() {
   group('Model JSON serialization round-trips', () {
+    test('Downstream format paths decode defensively and round trip', () {
+      for (final raw in [null, 'invalid', <String, dynamic>{}]) {
+        expect(Downstream.fromJson({'format_paths': raw}).formatPaths, isEmpty);
+      }
+      final ds = Downstream.fromJson({
+        'format_paths': {
+          'openai_responses': '/responses',
+          'future': '/custom',
+          'bad': null,
+        },
+      });
+      expect(ds.formatPaths, {
+        'openai_responses': '/responses',
+        'future': '/custom',
+      });
+      expect(Downstream.fromJson(ds.toJson()), ds);
+      expect(ds.copyWith(name: 'renamed').formatPaths, ds.formatPaths);
+      expect(ds.copyWith(formatPaths: {}).formatPaths, isEmpty);
+      expect(
+        ds.copyWith(formatPaths: {}).toJson().containsKey('format_paths'),
+        isFalse,
+      );
+    });
+
+    test('Downstream path equality and hash are order independent', () {
+      final ds = Downstream.fromJson({
+        'format_paths': {'a': '/a', 'b': '/b'},
+      });
+      final reordered = ds.copyWith(formatPaths: {'b': '/b', 'a': '/a'});
+      expect(reordered, ds);
+      expect(reordered.hashCode, ds.hashCode);
+      expect(ds.copyWith(formatPaths: {'a': '/other'}), isNot(ds));
+      expect(ds.copyWith(formatPaths: {}), isNot(ds));
+    });
     test(
       'Downstream legacy enabled defaults and explicit state round trips',
       () {
