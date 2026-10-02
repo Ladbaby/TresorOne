@@ -5,9 +5,82 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:tresor_one/core/http_client.dart';
 import 'package:tresor_one/models/daemon_version.dart';
+import 'package:tresor_one/models/downstream.dart';
 import 'package:tresor_one/services/downstream_service.dart';
 
 void main() {
+  for (final contract in DownstreamAuthContract.values) {
+    test('creation selects credential schema $contract', () async {
+      var calls = 0;
+      final client = ApiClient(
+        client: MockClient((request) async {
+          calls++;
+          expect(request.method, 'POST');
+          expect(request.url.toString(), 'http://daemon.test/api/downstreams');
+          expect(jsonDecode(request.body), {
+            'id': 'ds',
+            'name': 'Provider',
+            'base_url': 'https://provider.test',
+            'api_formats': [],
+            'output_model_ids': [],
+            'format_urls': {},
+            if (contract == DownstreamAuthContract.nestedAuth)
+              'auth': {'type': 'api_key', 'api_key': 'draft-key'}
+            else
+              'api_key': 'draft-key',
+          });
+          return http.Response('{"id":"ds"}', 201);
+        }),
+        baseUrl: 'http://daemon.test',
+      );
+      addTearDown(client.dispose);
+      final future = DownstreamService(client).create(
+        Downstream(
+          id: 'ds',
+          name: 'Provider',
+          baseUrl: 'https://provider.test',
+          apiKey: 'draft-key',
+          createdAt: DateTime(2026),
+        ),
+        contract: contract,
+      );
+      if (contract == DownstreamAuthContract.unknown) {
+        await expectLater(future, throwsStateError);
+        expect(calls, 0);
+      } else {
+        await future;
+        expect(calls, 1);
+      }
+    });
+  }
+
+  test('creation rejects masked keys and legacy OAuth without HTTP', () async {
+    final client = ApiClient(
+      client: MockClient((_) async => fail('No request allowed')),
+      baseUrl: 'http://daemon.test',
+    );
+    addTearDown(client.dispose);
+    final service = DownstreamService(client);
+    final ds = Downstream(
+      id: 'ds',
+      name: 'Provider',
+      baseUrl: 'https://provider.test',
+      apiKey: '***',
+      createdAt: DateTime(2026),
+    );
+    await expectLater(
+      service.create(ds, contract: DownstreamAuthContract.nestedAuth),
+      throwsArgumentError,
+    );
+    await expectLater(
+      service.create(
+        ds.copyWith(auth: DownstreamAuth.fromJson({'type': 'oauth'})),
+        contract: DownstreamAuthContract.legacyApiKey,
+      ),
+      throwsStateError,
+    );
+  });
+
   for (final contract in [
     DownstreamAuthContract.legacyApiKey,
     DownstreamAuthContract.nestedAuth,

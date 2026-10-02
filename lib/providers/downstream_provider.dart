@@ -49,7 +49,20 @@ class Downstreams extends _$Downstreams {
     final service = DownstreamService(client);
 
     try {
-      await service.create(downstream);
+      final connection = ref.read(connectionNotifierProvider);
+      if (!connection.isConnected) throw StateError('No daemon connected.');
+      await service.create(
+        downstream,
+        contract: connection.daemonVersion.downstreamAuthContract,
+      );
+      final current = ref.read(connectionNotifierProvider);
+      if (!current.isConnected ||
+          !identical(current.config, connection.config) ||
+          current.token != connection.token) {
+        throw StateError(
+          'Connection changed during creation; check the original daemon before retrying.',
+        );
+      }
       _kickIconRefresh();
       await refresh();
     } catch (e) {

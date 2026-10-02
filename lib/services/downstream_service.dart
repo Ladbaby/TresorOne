@@ -34,7 +34,33 @@ class DownstreamService {
     throw ApiClient.parseError(response, prefix: 'Downstream');
   }
 
-  Future<Downstream> create(Downstream downstream) async {
+  Future<Downstream> create(
+    Downstream downstream, {
+    DownstreamAuthContract contract = DownstreamAuthContract.unknown,
+  }) async {
+    final credentials = <String, dynamic>{};
+    final auth = downstream.auth;
+    final key = downstream.apiKey;
+    if (auth != null || key != null) {
+      if (contract == DownstreamAuthContract.unknown) {
+        throw StateError(
+          'Daemon credential API is unknown; creation with credentials is unavailable.',
+        );
+      }
+      if (key == Constants.maskedApiKey) {
+        throw ArgumentError('A masked API key cannot create a new credential.');
+      }
+      if (contract == DownstreamAuthContract.legacyApiKey) {
+        if (auth != null && auth.type != 'api_key') {
+          throw StateError(
+            'This daemon does not support nested OAuth authentication.',
+          );
+        }
+        credentials['api_key'] = key ?? '';
+      } else {
+        credentials['auth'] = (auth ?? DownstreamAuth.apiKey(key!)).toJson();
+      }
+    }
     // Don't include `created_at`: the server assigns it server-side, and
     // Dart's `toIso8601String()` produces a local-time string the Go
     // server's strict time parser can't always handle. `format_urls`
@@ -46,7 +72,7 @@ class DownstreamService {
         'id': downstream.id,
         'name': downstream.name,
         'base_url': downstream.baseUrl,
-        if (downstream.apiKey != null) 'api_key': downstream.apiKey,
+        ...credentials,
         'api_formats': downstream.apiFormats,
         'output_model_ids': downstream.outputModelIds,
         'format_urls': downstream.formatUrls,

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tresor_one/services/downstream_service.dart';
 import 'package:tresor_one/core/http_client.dart';
 import 'package:tresor_one/models/downstream.dart';
+import 'package:tresor_one/models/daemon_version.dart';
 import 'package:http/http.dart' as http;
 import 'package:mocktail/mocktail.dart';
 
@@ -78,7 +79,10 @@ void main() {
         outputModelIds: ['gpt-4'],
         createdAt: testDate,
       );
-      final result = await service.create(newDs);
+      final result = await service.create(
+        newDs,
+        contract: DownstreamAuthContract.legacyApiKey,
+      );
 
       expect(result.id, 'ds-2');
       expect(result.name, 'Test');
@@ -287,7 +291,10 @@ void main() {
         formatUrls: const {'anthropic': 'https://api.deepseek.com/anthropic'},
         createdAt: testDate,
       );
-      final result = await service.create(newDs);
+      final result = await service.create(
+        newDs,
+        contract: DownstreamAuthContract.legacyApiKey,
+      );
 
       expect(
         result.formatUrls,
