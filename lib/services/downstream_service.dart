@@ -169,6 +169,11 @@ class DownstreamService {
     throw ApiClient.parseError(response, prefix: 'Downstream');
   }
 
+  /// Dedicated availability toggle. Never serialize the resource here: auth,
+  /// model IDs and routing configuration must remain untouched.
+  Future<Downstream> setEnabled(String id, bool enabled) =>
+      patchFields(id, {'is_enabled': enabled});
+
   /// Fetch the unmasked API key for a saved downstream. Calls the admin
   /// `GET /api/downstreams/{id}?reveal=1` endpoint, which the Tresor
   /// daemon treats as opt-in (the key is otherwise masked as `"***"`).
