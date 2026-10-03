@@ -32,6 +32,58 @@ void main() {
     }
   });
 
+  test(
+    'latest lookup validates metadata without touching installation',
+    () async {
+      final directory = Directory('${tempDir.path}/untouched');
+      Object? response;
+      final requests = <Uri>[];
+      final client = MockClient((request) async {
+        requests.add(request.url);
+        return http.Response(jsonEncode(response), 200);
+      });
+      addTearDown(client.close);
+      final svc = LocalModeService(
+        client,
+        installationDirectory: directory.path,
+      );
+      final malformed = <Object?>[
+        null,
+        [],
+        'invalid',
+        {},
+        for (final tag in [
+          null,
+          7,
+          false,
+          {},
+          [],
+          '',
+          ' ',
+          ' v0.11.0',
+          'v0.11.0\n',
+        ])
+          {'tag_name': tag},
+      ];
+      for (final envelope in malformed) {
+        response = envelope;
+        await expectLater(svc.getLatestVersion(), throwsFormatException);
+      }
+      for (final tag in ['v0.11.0', 'v0.11.0-rc.3']) {
+        response = {'tag_name': tag};
+        expect(await svc.getLatestVersion(), tag);
+      }
+      expect(requests, hasLength(malformed.length + 2));
+      expect(
+        requests.every(
+          (u) => u.path == '/repos/Ladbaby/Tresor/releases/latest',
+        ),
+        isTrue,
+      );
+      expect(await directory.exists(), isFalse);
+    },
+  );
+
   test('invalid requested tags reject before filesystem and HTTP', () async {
     final directory = Directory('${tempDir.path}/not-created');
     final svc = LocalModeService(

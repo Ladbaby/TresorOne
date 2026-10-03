@@ -268,10 +268,15 @@ class LocalModeService {
         'Failed to fetch latest version: HTTP ${resp.statusCode}',
       );
     }
-    final body = jsonDecode(resp.body) as Map<String, dynamic>;
-    final tag = body['tag_name'] as String?;
-    if (tag == null || tag.isEmpty) {
-      throw Exception('Latest release missing tag_name');
+    final body = jsonDecode(resp.body);
+    if (body is! Map<String, dynamic>) {
+      throw const FormatException('Latest release metadata must be an object');
+    }
+    final tag = body['tag_name'];
+    if (tag is! String || tag.trim().isEmpty || tag != tag.trim()) {
+      throw const FormatException(
+        'Latest release tag_name must be a nonempty string without surrounding whitespace',
+      );
     }
     return tag;
   }
