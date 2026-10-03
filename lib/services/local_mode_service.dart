@@ -125,18 +125,20 @@ class LocalModeService {
     final assetsList = release is Map<String, dynamic>
         ? release['assets'] as List<dynamic>? ?? []
         : <dynamic>[];
-    String? downloadUrl;
-    String? assetName;
-
-    for (final asset in assetsList) {
-      final name = asset['name'] as String? ?? '';
-      // Asset names follow pattern: tresor-{platform}-{arch}-v{version}.{ext}
-      if (name.contains('tresor-$assetPattern')) {
-        assetName = name;
-        downloadUrl = asset['browser_download_url'] as String?;
-        break;
-      }
+    final tag = release is Map<String, dynamic>
+        ? release['tag_name'] as String?
+        : null;
+    if (tag == null || tag.isEmpty) {
+      throw const FormatException('Release missing tag_name');
     }
+    final selected = selectDesktopReleaseAsset(
+      assetsList,
+      platform: platform,
+      arch: arch,
+      tag: tag,
+    );
+    final downloadUrl = selected?['browser_download_url'] as String?;
+    final assetName = selected?['name'] as String?;
 
     if (downloadUrl == null) {
       final availableAssets = assetsList
@@ -172,16 +174,46 @@ class LocalModeService {
     }
 
     // Write the installed-version sidecar so [getInstalledVersion] can
-    // report what the user has on disk. We derive the version from the
-    // matched asset name (e.g. "tresor-windows-amd64-v0.5.0.zip" →
-    // "v0.5.0") which works for both latest and tag-targeted installs.
-    final installedVersion = _extractVersionFromAsset(resolvedAssetName);
-    if (installedVersion != null) {
-      await File(_versionFilePath).writeAsString(installedVersion);
-    }
+    // report the exact release tag, including RC suffixes. Raw Windows
+    // executables have no version in their asset name.
+    await File(_versionFilePath).writeAsString(tag);
 
     onProgress(1.0);
     return targetPath;
+  }
+
+  /// Select only exact desktop release names, independent of asset order.
+  /// Windows prefers its raw executable, with the versioned ZIP as fallback.
+  /// Linux/macOS publish versioned single-binary gzip archives.
+  static Map<String, dynamic>? selectDesktopReleaseAsset(
+    List<dynamic> assets, {
+    required String platform,
+    required String arch,
+    required String tag,
+  }) {
+    final prefix = 'tresor-$platform-$arch';
+    final names = switch (platform) {
+      'windows' => ['$prefix.exe', '$prefix-$tag.zip'],
+      'linux' || 'darwin' => ['$prefix-$tag.gz'],
+      _ => const <String>[],
+    };
+    for (final name in names) {
+      final matches = assets
+          .whereType<Map<String, dynamic>>()
+          .where(
+            (a) =>
+                a['name'] == name &&
+                a['browser_download_url'] is String &&
+                (a['browser_download_url'] as String).isNotEmpty,
+          )
+          .toList();
+      // Duplicate exact names are ambiguous; never select by array order.
+      if (matches.length > 1) {
+        throw FormatException('Ambiguous release asset: $name');
+      }
+      if (matches.isNotEmpty) return matches.single;
+    }
+    return null;
   }
 
   /// Pull the version of the latest Tresor release from GitHub.
@@ -218,16 +250,6 @@ class LocalModeService {
     final raw = await f.readAsString();
     final v = raw.trim();
     return v.isEmpty ? null : v;
-  }
-
-  /// Extract the `vX.Y.Z` prefix from a GitHub release asset name like
-  /// `tresor-windows-amd64-v0.5.0.zip`. Returns null when the name
-  /// doesn't match the expected pattern (which would mean the upstream
-  /// release convention changed and the caller probably wants to fail
-  /// loudly elsewhere rather than write a junk sidecar).
-  String? _extractVersionFromAsset(String assetName) {
-    final m = RegExp(r'v\d+\.\d+\.\d+').firstMatch(assetName);
-    return m?.group(0);
   }
 
   /// Delete [file] with bounded retries. On Windows, the kernel may hold

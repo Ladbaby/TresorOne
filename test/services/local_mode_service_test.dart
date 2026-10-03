@@ -30,6 +30,113 @@ void main() {
     }
   });
 
+  group('desktop release asset selection', () {
+    Map<String, dynamic> asset(String name) => {
+      'name': name,
+      'browser_download_url': 'https://downloads.test/$name',
+    };
+    for (final tag in ['v0.11.0', 'v0.11.0-rc.3']) {
+      test('Windows prefers raw exe in either order: $tag', () {
+        final exe = asset('tresor-windows-amd64.exe');
+        final zip = asset('tresor-windows-amd64-$tag.zip');
+        for (final assets in [
+          [zip, exe],
+          [exe, zip],
+        ]) {
+          expect(
+            LocalModeService.selectDesktopReleaseAsset(
+              assets,
+              platform: 'windows',
+              arch: 'amd64',
+              tag: tag,
+            ),
+            same(exe),
+          );
+        }
+        expect(
+          LocalModeService.selectDesktopReleaseAsset(
+            [zip],
+            platform: 'windows',
+            arch: 'amd64',
+            tag: tag,
+          ),
+          same(zip),
+        );
+      });
+      for (final platform in ['linux', 'darwin']) {
+        for (final arch in ['amd64', 'arm64']) {
+          test('selects exact $platform $arch gzip: $tag', () {
+            final expected = asset('tresor-$platform-$arch-$tag.gz');
+            final distractors = [
+              asset('prefix-tresor-$platform-$arch-$tag.gz'),
+              asset('tresor-$platform-$arch-extra-$tag.gz'),
+              asset('tresor-$platform-$arch-$tag.gz.sha256'),
+              asset('tresor-$platform-$arch-v0.9.0.gz'),
+              asset('tresor-$platform-other-$tag.gz'),
+            ];
+            for (final assets in [
+              [...distractors, expected],
+              [expected, ...distractors.reversed],
+            ]) {
+              expect(
+                LocalModeService.selectDesktopReleaseAsset(
+                  assets,
+                  platform: platform,
+                  arch: arch,
+                  tag: tag,
+                ),
+                same(expected),
+              );
+            }
+            expect(
+              LocalModeService.selectDesktopReleaseAsset(
+                distractors,
+                platform: platform,
+                arch: arch,
+                tag: tag,
+              ),
+              isNull,
+            );
+          });
+        }
+      }
+    }
+    test('rejects ambiguous duplicates and ignores unusable assets', () {
+      final exe = asset('tresor-windows-amd64.exe');
+      expect(
+        () => LocalModeService.selectDesktopReleaseAsset(
+          [exe, Map<String, dynamic>.from(exe)],
+          platform: 'windows',
+          arch: 'amd64',
+          tag: 'v0.11.0',
+        ),
+        throwsFormatException,
+      );
+      expect(
+        LocalModeService.selectDesktopReleaseAsset(
+          [
+            null,
+            'bad',
+            {'name': 'tresor-windows-amd64.exe'},
+          ],
+          platform: 'windows',
+          arch: 'amd64',
+          tag: 'v0.11.0',
+        ),
+        isNull,
+      );
+      expect(
+        LocalModeService.selectDesktopReleaseAsset(
+          [asset('tresor-android-arm64-v8-v0.11.0.gz')],
+          platform: 'android',
+          arch: 'arm64-v8',
+          tag: 'v0.11.0',
+        ),
+        isNull,
+      );
+    });
+  });
+
   group('getLatestVersion', () {
     test('returns tag_name from GitHub latest release', () async {
       when(() => mockClient.get(any())).thenAnswer(

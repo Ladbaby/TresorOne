@@ -72,6 +72,92 @@ class _Connected extends connection.ConnectionNotifier {
 }
 
 void main() {
+  for (final newerFirst in [false, true]) {
+    for (final fails in [false, true]) {
+      testWidgets(
+        'session replacement preserves newer discovery fails=$fails newerFirst=$newerFirst',
+        (tester) async {
+          final ds = Downstream(
+            id: 'ds',
+            name: 'Provider',
+            baseUrl: 'https://test',
+            createdAt: DateTime(2026),
+          );
+          final notifier = _Downstreams(ds);
+          final session = _Connected();
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                downstreamsProvider.overrideWith(() => notifier),
+                connection.connectionNotifierProvider.overrideWith(
+                  () => session,
+                ),
+              ],
+              child: const MaterialApp(
+                home: Scaffold(body: DownstreamDetail(downstreamId: 'ds')),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.ensureVisible(find.text('Fetch Models'));
+          await tester.tap(find.text('Fetch Models'));
+          await tester.pump();
+          session.replaceForTest(
+            session.currentForTest.copyWith(
+              config: ConnectionConfig(host: 'replacement', port: 11510),
+            ),
+          );
+          notifier.replaceForTest(ds.copyWith(name: 'Replacement provider'));
+          final currentGate = Completer<List<String>>();
+          notifier.discoveryGatesById['ds'] = currentGate;
+          await tester.pump();
+          await tester.ensureVisible(find.text('Fetch Models'));
+          await tester.tap(find.text('Fetch Models'));
+          await tester.pump();
+          expect(notifier.discoveryCalls, ['ds', 'ds']);
+          expect(find.text('Fetching…'), findsOneWidget);
+          if (newerFirst) {
+            currentGate.complete(['current-session-model']);
+            await tester.pumpAndSettle();
+            expect(find.byType(Dialog), findsOneWidget);
+            expect(find.text('current-session-model'), findsOneWidget);
+          }
+          if (fails) {
+            notifier.discoveryGate.completeError(
+              Exception('old-session error'),
+            );
+          } else {
+            notifier.discoveryGate.complete(['old-session-model']);
+          }
+          await tester.pump();
+          expect(find.byType(SnackBar), findsNothing);
+          expect(find.text('old-session-model'), findsNothing);
+          if (newerFirst) {
+            expect(find.byType(Dialog), findsOneWidget);
+            expect(find.text('current-session-model'), findsOneWidget);
+            expect(find.text('Fetching…'), findsNothing);
+          } else {
+            expect(find.byType(Dialog), findsNothing);
+            expect(find.text('Fetching…'), findsOneWidget);
+            currentGate.complete(['current-session-model']);
+          }
+          await tester.pumpAndSettle();
+          expect(find.byType(Dialog), findsOneWidget);
+          expect(find.text('current-session-model'), findsOneWidget);
+          expect(find.text('old-session-model'), findsNothing);
+          expect(find.byType(SnackBar), findsNothing);
+          await tester.tap(find.text('Done'));
+          await tester.pumpAndSettle();
+          expect(find.byType(Dialog), findsNothing);
+          expect(find.text('Fetch Models'), findsOneWidget);
+          expect(find.text('Fetching…'), findsNothing);
+          expect(notifier.discoveryCalls, ['ds', 'ds']);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
+
   testWidgets('disconnected discovery disables UI and retained callback', (
     tester,
   ) async {
