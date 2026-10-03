@@ -92,8 +92,17 @@ class LocalModeNotifier extends _$LocalModeNotifier {
   /// Whether the local daemon is currently running.
   bool get isRunning => state.isRunning;
 
+  Future<void>? _binaryCheck;
+
   /// Check if the binary exists on disk and update state.
-  Future<void> checkBinary() async {
+  /// Overlapping callers share the same pending filesystem probe.
+  Future<void> checkBinary() {
+    return _binaryCheck ??= _checkBinary().whenComplete(() {
+      _binaryCheck = null;
+    });
+  }
+
+  Future<void> _checkBinary() async {
     final service = _ensureService();
     try {
       final exists = await service.checkBinaryExists();

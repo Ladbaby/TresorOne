@@ -44,6 +44,19 @@ class _StubLocalModeNotifier extends LocalModeNotifier {
   Future<void> reinstall({bool autoStart = false}) async {}
 }
 
+class _GatedProbeService extends LocalModeService {
+  _GatedProbeService(super.client);
+  final result = Completer<bool>();
+  int probes = 0;
+
+  @override
+  Future<bool> checkBinaryExists() async {
+    probes++;
+    if (probes == 1) return result.future;
+    return false;
+  }
+}
+
 class _ProbeFailureService extends LocalModeService {
   _ProbeFailureService(super.client);
   int probes = 0;
@@ -177,6 +190,58 @@ Widget _host(LocalModeState initial) {
 }
 
 void main() {
+  for (final fails in [false, true]) {
+    test(
+      'binary checks coalesce and release pending probe fails=$fails',
+      () async {
+        final client = MockClient(
+          (_) async => throw StateError('Unexpected HTTP'),
+        );
+        addTearDown(client.close);
+        final service = _GatedProbeService(client);
+        final container = ProviderContainer(
+          overrides: [
+            localModeNotifierProvider.overrideWith(
+              () => _SeededLocalModeNotifier(
+                const LocalModeState(hasBinary: true),
+                service,
+              ),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+        final subscription = container.listen(
+          localModeNotifierProvider,
+          (_, _) {},
+        );
+        addTearDown(subscription.close);
+        final notifier = container.read(localModeNotifierProvider.notifier);
+        final first = notifier.checkBinary();
+        final second = notifier.checkBinary();
+        expect(identical(first, second), isTrue);
+        expect(service.probes, 1);
+        if (fails) {
+          service.result.completeError(
+            const FileSystemException('Probe unavailable'),
+          );
+        } else {
+          service.result.complete(true);
+        }
+        await Future.wait([first, second]);
+        expect(container.read(localModeNotifierProvider).hasBinary, !fails);
+        expect(
+          container.read(localModeNotifierProvider).error,
+          fails ? contains('Probe unavailable') : isNull,
+        );
+        final retry = notifier.checkBinary();
+        expect(identical(first, retry), isFalse);
+        await retry;
+        expect(service.probes, 2);
+        expect(container.read(localModeNotifierProvider).hasBinary, isFalse);
+      },
+    );
+  }
+
   for (final fails in [false, true]) {
     test(
       'installed refresh coalesces and releases pending work fails=$fails',
