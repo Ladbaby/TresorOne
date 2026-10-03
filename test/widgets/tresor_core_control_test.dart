@@ -75,6 +75,31 @@ void main() {
     },
   );
 
+  test(
+    'retry clears previous error while progress preserves current errors',
+    () {
+      const failed = LocalModeState(
+        error: 'Release has no supported asset',
+        hasBinary: true,
+        installedVersion: 'v0.11.0-rc.3',
+      );
+      expect(failed.copyWith(downloadProgress: 0.2).error, failed.error);
+      final retry = failed.copyWith(isCheckingUpdate: true, error: null);
+      expect(retry.error, isNull);
+      expect(retry.installedVersion, failed.installedVersion);
+      expect(retry.hasBinary, isTrue);
+      expect(
+        retry.copyWith(isCheckingUpdate: false, latestVersion: 'v0.11.0').error,
+        isNull,
+      );
+      final refailed = retry.copyWith(error: 'HTTP 503');
+      expect(refailed.error, 'HTTP 503');
+      expect(refailed.copyWith(downloadProgress: 0.5).error, 'HTTP 503');
+      expect(refailed.copyWith(isDownloading: true, error: null).error, isNull);
+      expect(failed.error, 'Release has no supported asset');
+    },
+  );
+
   group('TresorCoreControl', () {
     testWidgets('shows "Not installed" when nothing is on disk', (
       tester,
