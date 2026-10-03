@@ -44,6 +44,18 @@ class _StubLocalModeNotifier extends LocalModeNotifier {
   Future<void> reinstall({bool autoStart = false}) async {}
 }
 
+class _ProbeFailureService extends LocalModeService {
+  _ProbeFailureService(super.client);
+  int probes = 0;
+
+  @override
+  Future<bool> checkBinaryExists() async {
+    probes++;
+    if (probes == 1) throw const FileSystemException('Installation unreadable');
+    return true;
+  }
+}
+
 class _FailingStopService extends LocalModeService {
   _FailingStopService(super.client);
 
@@ -121,6 +133,45 @@ Widget _host(LocalModeState initial) {
 }
 
 void main() {
+  test(
+    'binary probe failure is captured and later probe can recover presence',
+    () async {
+      final client = MockClient(
+        (_) async => throw StateError('Unexpected HTTP'),
+      );
+      addTearDown(client.close);
+      final service = _ProbeFailureService(client);
+      const initial = LocalModeState(
+        hasBinary: true,
+        installedVersion: 'v0.11.0-rc.3',
+        latestVersion: 'v0.11.0',
+      );
+      final container = ProviderContainer(
+        overrides: [
+          localModeNotifierProvider.overrideWith(
+            () => _SeededLocalModeNotifier(initial, service),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      final subscription = container.listen(
+        localModeNotifierProvider,
+        (_, _) {},
+      );
+      addTearDown(subscription.close);
+      final notifier = container.read(localModeNotifierProvider.notifier);
+      await notifier.checkBinary();
+      final failed = container.read(localModeNotifierProvider);
+      expect(failed.hasBinary, isFalse);
+      expect(failed.error, contains('Installation unreadable'));
+      expect(failed.installedVersion, initial.installedVersion);
+      expect(failed.latestVersion, initial.latestVersion);
+      await notifier.checkBinary();
+      expect(container.read(localModeNotifierProvider).hasBinary, isTrue);
+      expect(service.probes, 2);
+    },
+  );
+
   testWidgets(
     'unsupported local settings avoids provider and install controls',
     (tester) async {

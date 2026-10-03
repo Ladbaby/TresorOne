@@ -95,8 +95,12 @@ class LocalModeNotifier extends _$LocalModeNotifier {
   /// Check if the binary exists on disk and update state.
   Future<void> checkBinary() async {
     final service = _ensureService();
-    final exists = await service.checkBinaryExists();
-    state = state.copyWith(hasBinary: exists);
+    try {
+      final exists = await service.checkBinaryExists();
+      state = state.copyWith(hasBinary: exists);
+    } catch (e) {
+      state = state.copyWith(hasBinary: false, error: e.toString());
+    }
   }
 
   /// Download the Tresor binary and auto-start the daemon after download.
