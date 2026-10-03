@@ -70,6 +70,68 @@ class _Connected extends connection.ConnectionNotifier {
 }
 
 void main() {
+  for (final unavailable in ['removed', 'loading', 'error', 'available']) {
+    testWidgets(
+      'discovery failure feedback requires current resource: $unavailable',
+      (tester) async {
+        final ds = Downstream(
+          id: 'ds',
+          name: 'Provider',
+          baseUrl: 'https://test',
+          createdAt: DateTime(2026),
+        );
+        final notifier = _Downstreams(ds);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              downstreamsProvider.overrideWith(() => notifier),
+              connection.connectionNotifierProvider.overrideWith(
+                _Connected.new,
+              ),
+            ],
+            child: const MaterialApp(
+              home: Scaffold(body: DownstreamDetail(downstreamId: 'ds')),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Fetch Models'));
+        await tester.tap(find.text('Fetch Models'));
+        await tester.pump();
+        final previous = AsyncData<List<Downstream>>([ds]);
+        notifier.catalogForTest(switch (unavailable) {
+          'removed' => const AsyncData<List<Downstream>>([]),
+          'loading' => const AsyncLoading<List<Downstream>>().copyWithPrevious(
+            previous,
+          ),
+          'error' => AsyncError<List<Downstream>>(
+            Exception('catalog unavailable'),
+            StackTrace.current,
+          ).copyWithPrevious(previous),
+          _ => previous,
+        });
+        await tester.pump();
+        notifier.discoveryGate.completeError(Exception('discovery rejected'));
+        await tester.pump();
+        expect(find.byType(Dialog), findsNothing);
+        expect(
+          find.textContaining('Fetch failed: Exception: discovery rejected'),
+          unavailable == 'available' ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.byType(SnackBar),
+          unavailable == 'available' ? findsOneWidget : findsNothing,
+        );
+        notifier.replaceForTest(ds);
+        await tester.pumpAndSettle();
+        expect(find.text('Fetch Models'), findsOneWidget);
+        expect(find.text('Fetching…'), findsNothing);
+        expect(notifier.discoveryCalls, ['ds']);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   for (final unavailable in ['removed', 'loading', 'error']) {
     testWidgets(
       'discovery does not use stale resource when catalog is $unavailable',

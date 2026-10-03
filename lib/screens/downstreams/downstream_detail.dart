@@ -1127,6 +1127,15 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     } catch (e) {
       if (!mounted || generation != _discoveryGeneration) return;
       setState(() => _isFetchingModels = false);
+      // An error from a removed or currently unverified resource is no
+      // longer actionable here, just like a successful obsolete catalog.
+      final catalog = ref.read(downstreamsProvider);
+      if (catalog.hasError || catalog.isLoading) return;
+      if (!(catalog.valueOrNull ?? const <Downstream>[]).any(
+        (d) => d.id == ds.id,
+      )) {
+        return;
+      }
       // 1.8s — matches the Tresor Go reference's toast lifetime.
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
