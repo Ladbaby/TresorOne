@@ -265,9 +265,27 @@ class LocalModeNotifier extends _$LocalModeNotifier {
   /// Core page when it mounts so the page always shows a fresh value.
   Future<void> refreshInstalledVersion() async {
     final service = _ensureService();
-    final exists = await service.checkBinaryExists();
-    final installed = exists ? await service.getInstalledVersion() : null;
-    state = state.copyWith(installedVersion: installed, hasBinary: exists);
+    bool exists;
+    try {
+      exists = await service.checkBinaryExists();
+    } catch (e) {
+      state = state.copyWith(
+        hasBinary: false,
+        installedVersion: null,
+        error: e.toString(),
+      );
+      return;
+    }
+    try {
+      final installed = exists ? await service.getInstalledVersion() : null;
+      state = state.copyWith(installedVersion: installed, hasBinary: exists);
+    } catch (e) {
+      state = state.copyWith(
+        hasBinary: exists,
+        installedVersion: null,
+        error: e.toString(),
+      );
+    }
   }
 
   /// Install the latest Tresor release (no version pinning).

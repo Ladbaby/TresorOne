@@ -56,6 +56,26 @@ class _ProbeFailureService extends LocalModeService {
   }
 }
 
+class _RefreshFailureService extends LocalModeService {
+  _RefreshFailureService(super.client, this.probeFails);
+  final bool probeFails;
+  bool fail = true;
+  int versionReads = 0;
+
+  @override
+  Future<bool> checkBinaryExists() async {
+    if (fail && probeFails) throw const FileSystemException('Probe unreadable');
+    return true;
+  }
+
+  @override
+  Future<String?> getInstalledVersion() async {
+    versionReads++;
+    if (fail) throw const FileSystemException('Sidecar unreadable');
+    return 'v0.11.0-rc.3';
+  }
+}
+
 class _FailingStopService extends LocalModeService {
   _FailingStopService(super.client);
 
@@ -133,6 +153,57 @@ Widget _host(LocalModeState initial) {
 }
 
 void main() {
+  for (final probeFails in [false, true]) {
+    test(
+      'installed refresh captures read errors and recovers probeFails=$probeFails',
+      () async {
+        final client = MockClient(
+          (_) async => throw StateError('Unexpected HTTP'),
+        );
+        addTearDown(client.close);
+        final service = _RefreshFailureService(client, probeFails);
+        const initial = LocalModeState(
+          hasBinary: true,
+          installedVersion: 'v0.10.4',
+          latestVersion: 'v0.11.0',
+          processOutput: 'keep',
+        );
+        final container = ProviderContainer(
+          overrides: [
+            localModeNotifierProvider.overrideWith(
+              () => _SeededLocalModeNotifier(initial, service),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+        final subscription = container.listen(
+          localModeNotifierProvider,
+          (_, _) {},
+        );
+        addTearDown(subscription.close);
+        final notifier = container.read(localModeNotifierProvider.notifier);
+        await notifier.refreshInstalledVersion();
+        final failed = container.read(localModeNotifierProvider);
+        expect(failed.hasBinary, !probeFails);
+        expect(failed.installedVersion, isNull);
+        expect(
+          failed.error,
+          contains(probeFails ? 'Probe unreadable' : 'Sidecar unreadable'),
+        );
+        expect(failed.latestVersion, initial.latestVersion);
+        expect(failed.processOutput, initial.processOutput);
+        expect(service.versionReads, probeFails ? 0 : 1);
+        service.fail = false;
+        await notifier.refreshInstalledVersion();
+        expect(container.read(localModeNotifierProvider).hasBinary, isTrue);
+        expect(
+          container.read(localModeNotifierProvider).installedVersion,
+          'v0.11.0-rc.3',
+        );
+      },
+    );
+  }
+
   test(
     'binary probe failure is captured and later probe can recover presence',
     () async {
