@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -30,6 +31,92 @@ void main() {
       await tempDir.delete(recursive: true);
     }
   });
+
+  for (final fails in [false, true]) {
+    test(
+      'overlapping install rejects and guard recovers fails=$fails',
+      () async {
+        final gate = Completer<http.Response>();
+        final entered = Completer<void>();
+        final requests = <Uri>[];
+        final platform = Platform.isWindows
+            ? 'windows'
+            : Platform.isMacOS
+            ? 'darwin'
+            : 'linux';
+        final client = MockClient((request) async {
+          requests.add(request.url);
+          if (requests.length == 1) {
+            entered.complete();
+            return gate.future;
+          }
+          if (request.url.host == 'downloads.test') {
+            return http.Response.bytes(
+              Platform.isWindows
+                  ? [77, 90, 7]
+                  : GZipEncoder().encode([77, 90, 7])!,
+              200,
+            );
+          }
+          return http.Response('{"tag_name":"v0.11.0","assets":[]}', 200);
+        });
+        addTearDown(client.close);
+        final svc = LocalModeService(
+          client,
+          installationDirectory: tempDir.path,
+        );
+        final first = svc.download(onProgress: (v) => v);
+        await entered.future;
+        final overlapProgress = <double>[];
+        await expectLater(
+          svc.download(
+            version: 'v0.10.4',
+            onProgress: (v) {
+              overlapProgress.add(v);
+              return v;
+            },
+          ),
+          throwsStateError,
+        );
+        expect(requests, hasLength(1));
+        expect(overlapProgress, isEmpty);
+        expect(await tempDir.list().toList(), isEmpty);
+        gate.complete(
+          http.Response(
+            jsonEncode({
+              'tag_name': 'v0.11.0',
+              'assets': [
+                for (final arch in ['amd64', 'arm64'])
+                  {
+                    'name': Platform.isWindows
+                        ? 'tresor-windows-$arch.exe'
+                        : 'tresor-$platform-$arch-v0.11.0.gz',
+                    'browser_download_url': 'https://downloads.test/candidate',
+                  },
+              ],
+            }),
+            fails ? 503 : 200,
+          ),
+        );
+        if (fails) {
+          await expectLater(first, throwsException);
+        } else {
+          await first;
+          expect(await svc.getInstalledVersion(), 'v0.11.0');
+        }
+        final beforeRetry = requests.length;
+        await expectLater(
+          svc.download(version: 'v0.11.0', onProgress: (v) => v),
+          throwsException,
+        );
+        expect(requests, hasLength(beforeRetry + 1));
+        expect(
+          requests.last.path,
+          '/repos/Ladbaby/Tresor/releases/tags/v0.11.0',
+        );
+      },
+    );
+  }
 
   for (final includeExpected in [false, true]) {
     for (final expectedFirst in [false, true]) {

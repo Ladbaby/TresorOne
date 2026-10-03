@@ -72,6 +72,8 @@ class LocalModeService {
     return File(_binaryPath!).exists();
   }
 
+  bool _isDownloading = false;
+
   /// Download the Tresor binary for the current platform.
   ///
   /// If [version] is null (default) the latest release is installed.
@@ -79,7 +81,23 @@ class LocalModeService {
   /// required — GitHub returns 404 without it) and that exact release is
   /// fetched. The candidate is downloaded and extracted in an isolated
   /// staging directory before the existing binary is replaced.
+  /// Overlapping calls on this instance reject instead of racing installs.
   Future<String> download({
+    required double Function(double) onProgress,
+    String? version,
+  }) async {
+    if (_isDownloading) {
+      throw StateError('A Tresor installation is already in progress.');
+    }
+    _isDownloading = true;
+    try {
+      return await _download(onProgress: onProgress, version: version);
+    } finally {
+      _isDownloading = false;
+    }
+  }
+
+  Future<String> _download({
     required double Function(double) onProgress,
     String? version,
   }) async {
