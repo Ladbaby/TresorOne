@@ -47,6 +47,34 @@ Widget _host(LocalModeState initial) {
 }
 
 void main() {
+  test(
+    'installed-version copy supports preserve, replace and explicit clear',
+    () {
+      const original = LocalModeState(
+        hasBinary: true,
+        installedVersion: 'v0.11.0-rc.3',
+        latestVersion: 'v0.11.0',
+      );
+      expect(
+        original.copyWith(isCheckingUpdate: true).installedVersion,
+        'v0.11.0-rc.3',
+      );
+      expect(
+        original.copyWith(installedVersion: 'v0.10.4').installedVersion,
+        'v0.10.4',
+      );
+      final cleared = original.copyWith(
+        installedVersion: null,
+        hasBinary: false,
+      );
+      expect(cleared.installedVersion, isNull);
+      expect(cleared.hasBinary, isFalse);
+      expect(cleared.latestVersion, 'v0.11.0');
+      expect(original.installedVersion, 'v0.11.0-rc.3');
+      expect(cleared.copyWith(downloadProgress: 0.5).installedVersion, isNull);
+    },
+  );
+
   group('TresorCoreControl', () {
     testWidgets('shows "Not installed" when nothing is on disk', (
       tester,

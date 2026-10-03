@@ -9,6 +9,7 @@ part 'local_mode_provider.g.dart';
 
 /// State of the local daemon.
 class LocalModeState {
+  static const _unchanged = Object();
   final bool isDownloading;
   final double downloadProgress;
   final bool isStarting;
@@ -52,7 +53,7 @@ class LocalModeState {
     String? processOutput,
     String? latestVersion,
     bool? isCheckingUpdate,
-    String? installedVersion,
+    Object? installedVersion = _unchanged,
   }) {
     return LocalModeState(
       isDownloading: isDownloading ?? this.isDownloading,
@@ -64,7 +65,9 @@ class LocalModeState {
       processOutput: processOutput ?? this.processOutput,
       latestVersion: latestVersion ?? this.latestVersion,
       isCheckingUpdate: isCheckingUpdate ?? this.isCheckingUpdate,
-      installedVersion: installedVersion ?? this.installedVersion,
+      installedVersion: identical(installedVersion, _unchanged)
+          ? this.installedVersion
+          : installedVersion as String?,
     );
   }
 }
