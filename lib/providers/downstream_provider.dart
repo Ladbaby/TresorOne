@@ -256,8 +256,7 @@ class Downstreams extends _$Downstreams {
     }
     final client = ref.read(apiClientProvider);
     final service = DownstreamService(client);
-    try {
-      await service.addModelId(id, modelId);
+    void checkSession() {
       final current = ref.read(connectionNotifierProvider);
       if (!current.isConnected ||
           !identical(current.config, connection.config) ||
@@ -266,11 +265,17 @@ class Downstreams extends _$Downstreams {
           'Connection changed during model addition; check the original daemon before retrying.',
         );
       }
-      _kickIconRefresh();
-      await refresh();
-    } catch (e) {
+    }
+
+    try {
+      await service.addModelId(id, modelId);
+    } catch (_) {
+      checkSession();
       rethrow;
     }
+    checkSession();
+    _kickIconRefresh();
+    await refresh();
   }
 
   /// Best-effort icon index refresh when downstreams change. Just like
