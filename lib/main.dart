@@ -159,7 +159,14 @@ ThemeMode _parseLegacyMode(String? value) {
 class AppInitializer extends ConsumerWidget {
   final Widget child;
 
-  const AppInitializer({required this.child, super.key});
+  const AppInitializer({
+    required this.child,
+    super.key,
+    this.localModeSupported,
+  });
+
+  /// Optional capability override for isolated startup tests.
+  final bool? localModeSupported;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -212,14 +219,16 @@ class AppInitializer extends ConsumerWidget {
       // Load known remotes
       ref.read(remoteConnectionHistoryProvider.notifier).load();
 
-      // Check if local binary exists
-      ref.read(localModeNotifierProvider.notifier).checkBinary();
+      final supportsLocalMode = localModeSupported ?? isDesktop;
+      // Unsupported platforms must not probe native executable storage.
+      if (supportsLocalMode) {
+        ref.read(localModeNotifierProvider.notifier).checkBinary();
+      }
 
       // If a connection was restored, navigate to the dashboard.
       // This handles the case where go_router's redirect fired before
       // loadPersisted completed, landing on /connect.
       final conn = ref.read(connectionNotifierProvider);
-      final localState = ref.read(localModeNotifierProvider);
       final landingPath = await resolveDefaultTabPath();
 
       if (conn.isConnected) {
@@ -227,6 +236,9 @@ class AppInitializer extends ConsumerWidget {
         appRouter.go(landingPath);
         return;
       }
+
+      if (!supportsLocalMode) return;
+      final localState = ref.read(localModeNotifierProvider);
 
       // Local mode: if binary exists and daemon is running, navigate
       if (localState.isRunning) {

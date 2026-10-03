@@ -67,6 +67,14 @@ class _StubLocalModeNotifier extends LocalModeNotifier {
   Future<void> start() async {}
 }
 
+class _DisconnectedLocalConnectionNotifier
+    extends _TestConnectedLocalConnectionNotifier {
+  @override
+  ConnectionState build() => const ConnectionState(
+    config: ConnectionConfig(host: '127.0.0.1', port: 11510, isLocalMode: true),
+  );
+}
+
 void main() {
   // window_manager dispatches every method call over this channel.
   const channel = MethodChannel('window_manager');
@@ -124,6 +132,52 @@ void main() {
     // Fire the first-frame post-frame callback. pumpAndSettle drains
     // the awaits inside the callback up to the next pending timer.
     await tester.pumpAndSettle();
+  }
+
+  for (final connected in [false, true]) {
+    testWidgets(
+      'unsupported initializer avoids local provider connected=$connected',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        var localCreated = 0;
+        final container = ProviderContainer(
+          overrides: [
+            connectionNotifierProvider.overrideWith(
+              () => connected
+                  ? _TestConnectedLocalConnectionNotifier()
+                  : _DisconnectedLocalConnectionNotifier(),
+            ),
+            localModeNotifierProvider.overrideWith(() {
+              localCreated++;
+              throw StateError('Local provider must not be initialized');
+            }),
+            trayReadyProvider.overrideWith((ref) => true),
+          ],
+        );
+        addTearDown(container.dispose);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const MaterialApp(
+              home: Scaffold(
+                body: AppInitializer(
+                  localModeSupported: false,
+                  child: Text('remote surface'),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(localCreated, 0);
+        expect(tester.takeException(), isNull);
+        expect(find.text('remote surface'), findsOneWidget);
+        expect(
+          container.read(connectionNotifierProvider).isConnected,
+          connected,
+        );
+      },
+    );
   }
 
   testWidgets('AppInitializer applies silent-launch hide even when connection '
