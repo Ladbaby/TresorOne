@@ -1609,16 +1609,24 @@ class ApplicationPage extends SettingsSubPage {
 /// drive button-level spinners and snackbar side effects; the actual
 /// truth lives in [LocalModeState].
 class TresorCoreControl extends ConsumerStatefulWidget {
-  const TresorCoreControl();
+  const TresorCoreControl({this.localModeSupported});
+
+  /// Optional capability override for isolated widget tests.
+  final bool? localModeSupported;
 
   @override
   ConsumerState<TresorCoreControl> createState() => _TresorCoreControlState();
 }
 
 class _TresorCoreControlState extends ConsumerState<TresorCoreControl> {
+  bool get _supportsLocalMode =>
+      widget.localModeSupported ??
+      (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
+
   @override
   void initState() {
     super.initState();
+    if (!_supportsLocalMode) return;
     // Refresh installed version on mount so the page always shows the
     // disk truth (the initial provider state is "not installed").
     Future.microtask(
@@ -1716,6 +1724,18 @@ class _TresorCoreControlState extends ConsumerState<TresorCoreControl> {
 
   @override
   Widget build(BuildContext context) {
+    if (!_supportsLocalMode) {
+      return const Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _SectionHeader(label: 'Local Daemon', icon: Icons.developer_board),
+          SizedBox(height: 12),
+          Text(
+            'Local mode requires Windows, macOS or Linux. Use remote mode to manage a separately running Tresor daemon. Android releases target Termux, not native app execution.',
+          ),
+        ],
+      );
+    }
     final theme = Theme.of(context);
     final state = ref.watch(localModeNotifierProvider);
     final scheme = theme.colorScheme;

@@ -121,6 +121,39 @@ Widget _host(LocalModeState initial) {
 }
 
 void main() {
+  testWidgets(
+    'unsupported local settings avoids provider and install controls',
+    (tester) async {
+      var created = 0;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            localModeNotifierProvider.overrideWith(() {
+              created++;
+              throw StateError('Local provider must not be initialized');
+            }),
+          ],
+          child: const MaterialApp(
+            home: Scaffold(body: TresorCoreControl(localModeSupported: false)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(created, 0);
+      expect(tester.takeException(), isNull);
+      expect(find.text('Local Daemon'), findsOneWidget);
+      expect(find.textContaining('Use remote mode'), findsOneWidget);
+      expect(
+        find.textContaining('Android releases target Termux'),
+        findsOneWidget,
+      );
+      expect(find.text('Install Tresor'), findsNothing);
+      expect(find.text('Re-install Tresor'), findsNothing);
+      expect(find.text('Check for Update'), findsNothing);
+      expect(find.byType(FilledButton), findsNothing);
+    },
+  );
+
   for (final reinstall in [false, true]) {
     test('install aborts on stop failure reinstall=$reinstall', () async {
       final client = MockClient(
