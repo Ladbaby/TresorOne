@@ -83,6 +83,19 @@ void main() {
             ),
           ),
         );
+        for (var attempt = 0; attempt < 2; attempt++) {
+          await expectLater(
+            svc.stop(),
+            throwsA(
+              isA<StateError>().having(
+                (e) => e.message,
+                'stop diagnostic',
+                'Tresor startup is in progress. Wait for it to finish before stopping local mode.',
+              ),
+            ),
+          );
+        }
+        expect(svc.isRunning, isFalse);
         expect(svc.port, port);
         expect(svc.adminPassword, password);
         expect(await binary.readAsBytes(), [7, 8, 9]);
@@ -92,6 +105,12 @@ void main() {
         gate.complete(http.Response('failed', 503));
         await starting;
       }
+      await svc.stop();
+      await svc.stop();
+      expect(svc.isRunning, isFalse);
+      expect((await tempDir.list().toList()).map((f) => f.uri).toSet(), {
+        binary.uri,
+      });
       await expectLater(svc.download(onProgress: (v) => v), throwsException);
       expect(requests, hasLength(2));
       expect(requests.last.path, '/repos/Ladbaby/Tresor/releases/latest');

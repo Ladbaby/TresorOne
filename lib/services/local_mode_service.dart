@@ -522,6 +522,11 @@ class LocalModeService {
 
   /// Stop the daemon gracefully.
   Future<void> stop() async {
+    if (_isStarting) {
+      throw StateError(
+        'Tresor startup is in progress. Wait for it to finish before stopping local mode.',
+      );
+    }
     if (_process == null) {
       _processRunning = false;
       return;
