@@ -237,7 +237,15 @@ class LocalModeNotifier extends _$LocalModeNotifier {
   ///
   /// On failure the error is captured in [LocalModeState.error] (same
   /// convention as [download]) so the UI can surface it via a snackbar.
-  Future<void> checkForUpdate() async {
+  Future<void>? _updateCheck;
+
+  Future<void> checkForUpdate() {
+    return _updateCheck ??= _checkForUpdate().whenComplete(() {
+      _updateCheck = null;
+    });
+  }
+
+  Future<void> _checkForUpdate() async {
     state = state.copyWith(isCheckingUpdate: true, error: null);
     final service = _ensureService();
     try {

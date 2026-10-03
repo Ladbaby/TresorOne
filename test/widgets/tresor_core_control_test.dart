@@ -1,4 +1,7 @@
+import 'dart:async';
 import 'dart:io';
+
+import 'package:http/http.dart' as http;
 
 import 'package:http/testing.dart';
 import 'package:tresor_one/services/local_mode_service.dart';
@@ -100,6 +103,147 @@ Widget _host(LocalModeState initial) {
 }
 
 void main() {
+  for (final fail in [false, true]) {
+    test('overlapping update checks coalesce and recover fail=$fail', () async {
+      final gate = Completer<http.Response>();
+      final entered = Completer<void>();
+      var requests = 0;
+      final client = MockClient((_) async {
+        requests++;
+        if (requests == 1) {
+          entered.complete();
+          return gate.future;
+        }
+        return http.Response('{"tag_name":"v0.11.0"}', 200);
+      });
+      addTearDown(client.close);
+      final container = ProviderContainer(
+        overrides: [
+          localModeNotifierProvider.overrideWith(
+            () => LocalModeNotifier(service: LocalModeService(client)),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      final subscription = container.listen(
+        localModeNotifierProvider,
+        (_, _) {},
+      );
+      addTearDown(subscription.close);
+      final notifier = container.read(localModeNotifierProvider.notifier);
+      final first = notifier.checkForUpdate();
+      final second = notifier.checkForUpdate();
+      try {
+        await entered.future;
+        expect(identical(first, second), isTrue);
+        expect(requests, 1);
+        expect(
+          container.read(localModeNotifierProvider).isCheckingUpdate,
+          isTrue,
+        );
+      } finally {
+        gate.complete(
+          fail
+              ? http.Response('failed', 503)
+              : http.Response('{"tag_name":"v0.11.0-rc.3"}', 200),
+        );
+        await Future.wait([first, second]);
+      }
+      expect(
+        container.read(localModeNotifierProvider).isCheckingUpdate,
+        isFalse,
+      );
+      expect(
+        container.read(localModeNotifierProvider).error,
+        fail ? contains('HTTP 503') : isNull,
+      );
+      expect(
+        container.read(localModeNotifierProvider).latestVersion,
+        fail ? isNull : 'v0.11.0-rc.3',
+      );
+      await notifier.checkForUpdate();
+      expect(requests, 2);
+      expect(
+        container.read(localModeNotifierProvider).latestVersion,
+        'v0.11.0',
+      );
+      expect(container.read(localModeNotifierProvider).error, isNull);
+    });
+  }
+
+  test(
+    'real update check clears failed metadata error and recovers exact RC',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('tresor_update_');
+      addTearDown(() => directory.delete(recursive: true));
+      final target = Directory('${directory.path}/untouched');
+      final gate = Completer<http.Response>();
+      final entered = Completer<void>();
+      final requests = <Uri>[];
+      final client = MockClient((request) async {
+        requests.add(request.url);
+        if (requests.length == 1) return http.Response('unavailable', 503);
+        entered.complete();
+        return gate.future;
+      });
+      addTearDown(client.close);
+      final container = ProviderContainer(
+        overrides: [
+          localModeNotifierProvider.overrideWith(
+            () => LocalModeNotifier(
+              service: LocalModeService(
+                client,
+                installationDirectory: target.path,
+              ),
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      final subscription = container.listen(
+        localModeNotifierProvider,
+        (_, _) {},
+      );
+      addTearDown(subscription.close);
+      final notifier = container.read(localModeNotifierProvider.notifier);
+      await notifier.checkForUpdate();
+      expect(
+        container.read(localModeNotifierProvider).error,
+        contains('HTTP 503'),
+      );
+      expect(
+        container.read(localModeNotifierProvider).isCheckingUpdate,
+        isFalse,
+      );
+      final retry = notifier.checkForUpdate();
+      try {
+        await entered.future;
+        expect(container.read(localModeNotifierProvider).error, isNull);
+        expect(
+          container.read(localModeNotifierProvider).isCheckingUpdate,
+          isTrue,
+        );
+      } finally {
+        gate.complete(http.Response('{"tag_name":"v0.11.0-rc.3"}', 200));
+        await retry;
+      }
+      final state = container.read(localModeNotifierProvider);
+      expect(state.error, isNull);
+      expect(state.isCheckingUpdate, isFalse);
+      expect(state.latestVersion, 'v0.11.0-rc.3');
+      expect(state.hasBinary, isFalse);
+      expect(state.installedVersion, isNull);
+      expect(requests, hasLength(2));
+      expect(
+        requests.every(
+          (u) => u.path == '/repos/Ladbaby/Tresor/releases/latest',
+        ),
+        isTrue,
+      );
+      expect(await target.exists(), isFalse);
+    },
+  );
+
   for (final daemonOnly in [false, true]) {
     test(
       'successful stop retains exact version metadata daemonOnly=$daemonOnly',
