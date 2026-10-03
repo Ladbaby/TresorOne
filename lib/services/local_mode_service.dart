@@ -421,6 +421,11 @@ class LocalModeService {
     if (isRunning) return;
 
     final tresorDir = await _ensureTresorDir();
+    if (!await File(_binaryPath!).exists()) {
+      throw StateError(
+        'Tresor binary is not installed. Install a compatible release before starting local mode.',
+      );
+    }
 
     // Find an available port
     _port = await _findAvailablePort(11510);

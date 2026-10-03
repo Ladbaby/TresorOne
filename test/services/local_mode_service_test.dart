@@ -32,6 +32,40 @@ void main() {
     }
   });
 
+  for (final existingConfig in [false, true]) {
+    test(
+      'missing binary start preserves state and config: $existingConfig',
+      () async {
+        final config = File('${tempDir.path}/tresor_local.yaml');
+        const contents =
+            'bind_addr: localhost:11510\nadmin_password: keep-me\n';
+        if (existingConfig) await config.writeAsString(contents);
+        await File('${tempDir.path}/tresor.version').writeAsString('v0.11.0');
+        for (var attempt = 0; attempt < 2; attempt++) {
+          await expectLater(
+            service.start(),
+            throwsA(
+              isA<StateError>().having(
+                (e) => e.message,
+                'diagnostic',
+                'Tresor binary is not installed. Install a compatible release before starting local mode.',
+              ),
+            ),
+          );
+          expect(service.isRunning, isFalse);
+          expect(service.port, isNull);
+          expect(service.adminPassword, isNull);
+          expect(service.processOutputText, isEmpty);
+          expect(await config.exists(), existingConfig);
+          if (existingConfig) expect(await config.readAsString(), contents);
+          expect(await service.getInstalledVersion(), 'v0.11.0');
+        }
+        expect((await tempDir.list().toList()).length, existingConfig ? 2 : 1);
+        verifyZeroInteractions(mockClient);
+      },
+    );
+  }
+
   test(
     'latest lookup validates metadata without touching installation',
     () async {
