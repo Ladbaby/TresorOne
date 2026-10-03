@@ -14,7 +14,8 @@ import '../core/constants.dart';
 class LocalModeService {
   final http.Client _client;
 
-  LocalModeService(this._client);
+  LocalModeService(this._client, {String? installationDirectory})
+    : _tresorDir = installationDirectory;
 
   /// Tresor installation directory: TresorOne executable dir / Tresor/
   String? _tresorDir;
@@ -22,8 +23,7 @@ class LocalModeService {
 
   /// Returns the Tresor directory path, creating it if needed.
   Future<String> _ensureTresorDir() async {
-    if (_tresorDir != null) return _tresorDir!;
-    _tresorDir = '${_appDir.path}/Tresor';
+    _tresorDir ??= '${_appDir.path}/Tresor';
     final dir = Directory(_tresorDir!);
     if (!await dir.exists()) {
       await dir.create(recursive: true);
@@ -77,9 +77,8 @@ class LocalModeService {
   /// If [version] is null (default) the latest release is installed.
   /// Otherwise [version] must be a tag like `v1.2.3` (the `v` prefix is
   /// required — GitHub returns 404 without it) and that exact release is
-  /// fetched. Existing binary is deleted first so re-install actually
-  /// replaces the file (otherwise the early-return below would skip the
-  /// download).
+  /// fetched. The candidate is downloaded and extracted in an isolated
+  /// staging directory before the existing binary is replaced.
   Future<String> download({
     required double Function(double) onProgress,
     String? version,
@@ -87,21 +86,6 @@ class LocalModeService {
     final tresorDir = await _ensureTresorDir();
     final binaryName = Platform.isWindows ? 'tresor.exe' : 'tresor';
     final targetPath = '$tresorDir/$binaryName';
-
-    // If a binary is already on disk, delete it so this download actually
-    // replaces it. (The early-return below would otherwise skip the work
-    // for callers like `reinstall()` that explicitly want a fresh copy.)
-    //
-    // On Windows the OS can hold a file lock for a short window after
-    // the owning process is killed (the kernel releases it asynchronously
-    // even after `taskkill /F`). Try the delete a few times with a short
-    // delay between attempts — the success case is one-shot but the
-    // occasional retry covers the race without making the happy path
-    // slower.
-    final existing = File(targetPath);
-    if (await existing.exists()) {
-      await _deleteWithRetry(existing);
-    }
 
     // Find the correct download URL via GitHub API
     final platform = _platformName();
@@ -172,18 +156,29 @@ class LocalModeService {
       throw Exception('Download failed: HTTP ${resp.statusCode}');
     }
 
-    // Extract the binary from the archive
-    await _extractToPath(resp.bodyBytes, resolvedAssetName, targetPath);
-
-    // Make executable on Unix
-    if (!Platform.isWindows) {
-      await Process.run('chmod', ['+x', targetPath]);
+    final staging = await Directory(tresorDir).createTemp('.install-');
+    try {
+      final candidate = File('${staging.path}/$binaryName');
+      await _extractToPath(resp.bodyBytes, resolvedAssetName, candidate.path);
+      if (await candidate.length() == 0) {
+        throw const FormatException('Downloaded binary is empty');
+      }
+      if (!Platform.isWindows) {
+        final result = await Process.run('chmod', ['+x', candidate.path]);
+        if (result.exitCode != 0) {
+          throw Exception('Failed to make downloaded binary executable');
+        }
+      }
+      // Only prepared candidates reach replacement. Keep the existing
+      // bounded Windows lock retry behavior at this final boundary.
+      final existing = File(targetPath);
+      if (await existing.exists()) await _deleteWithRetry(existing);
+      await candidate.rename(targetPath);
+      // Raw Windows asset names omit versions; retain the exact release tag.
+      await File(_versionFilePath).writeAsString(tag);
+    } finally {
+      await staging.delete(recursive: true);
     }
-
-    // Write the installed-version sidecar so [getInstalledVersion] can
-    // report the exact release tag, including RC suffixes. Raw Windows
-    // executables have no version in their asset name.
-    await File(_versionFilePath).writeAsString(tag);
 
     onProgress(1.0);
     return targetPath;

@@ -20,8 +20,8 @@ void main() {
 
   setUp(() async {
     mockClient = MockHttpClient();
-    service = LocalModeService(mockClient);
     tempDir = await Directory.systemTemp.createTemp('tresor_test_');
+    service = LocalModeService(mockClient, installationDirectory: tempDir.path);
   });
 
   tearDown(() async {
@@ -29,6 +29,78 @@ void main() {
       await tempDir.delete(recursive: true);
     }
   });
+
+  for (final failure in [
+    'metadata',
+    'missing',
+    'download',
+    'extraction',
+    'empty',
+  ]) {
+    test(
+      'failed candidate preparation preserves installation: $failure',
+      () async {
+        final binary = File(
+          '${tempDir.path}/${Platform.isWindows ? "tresor.exe" : "tresor"}',
+        );
+        final sidecar = File('${tempDir.path}/tresor.version');
+        await binary.writeAsBytes([1, 2, 3]);
+        await sidecar.writeAsString('v0.10.4');
+        final requests = <Uri>[];
+        final client = MockClient((request) async {
+          requests.add(request.url);
+          if (request.url.host == 'downloads.test') {
+            expect(await binary.readAsBytes(), [1, 2, 3]);
+            expect(await sidecar.readAsString(), 'v0.10.4');
+            return http.Response(
+              failure == 'empty' ? '' : 'invalid archive',
+              failure == 'download' ? 503 : 200,
+            );
+          }
+          final platform = Platform.isWindows
+              ? 'windows'
+              : Platform.isMacOS
+              ? 'darwin'
+              : 'linux';
+          final assets = failure == 'missing'
+              ? []
+              : [
+                  for (final arch in ['amd64', 'arm64'])
+                    {
+                      'name': failure == 'empty' && Platform.isWindows
+                          ? 'tresor-windows-$arch.exe'
+                          : 'tresor-$platform-$arch-v0.11.0.${Platform.isWindows ? "zip" : "gz"}',
+                      'browser_download_url':
+                          'https://downloads.test/candidate',
+                    },
+                ];
+          return http.Response(
+            jsonEncode({'tag_name': 'v0.11.0', 'assets': assets}),
+            failure == 'metadata' ? 503 : 200,
+          );
+        });
+        addTearDown(client.close);
+        final svc = LocalModeService(
+          client,
+          installationDirectory: tempDir.path,
+        );
+        await expectLater(
+          svc.download(onProgress: (v) => v),
+          throwsA(anything),
+        );
+        expect(await binary.readAsBytes(), [1, 2, 3]);
+        expect(await sidecar.readAsString(), 'v0.10.4');
+        expect(
+          requests,
+          hasLength(failure == 'metadata' || failure == 'missing' ? 1 : 2),
+        );
+        expect((await tempDir.list().toList()).map((f) => f.uri).toSet(), {
+          binary.uri,
+          sidecar.uri,
+        });
+      },
+    );
+  }
 
   group('desktop release asset selection', () {
     Map<String, dynamic> asset(String name) => {
@@ -164,7 +236,10 @@ void main() {
             );
           });
           addTearDown(client.close);
-          final svc = LocalModeService(client);
+          final svc = LocalModeService(
+            client,
+            installationDirectory: tempDir.path,
+          );
           final progress = <double>[];
           await expectLater(
             svc.download(
@@ -289,7 +364,10 @@ void main() {
         }
         return http.Response('not found', 404);
       });
-      final svc = LocalModeService(mockHttp);
+      final svc = LocalModeService(
+        mockHttp,
+        installationDirectory: tempDir.path,
+      );
 
       try {
         await svc.download(onProgress: (_) => 0.0, version: 'v0.4.5');
@@ -317,7 +395,10 @@ void main() {
         }
         return http.Response('not found', 404);
       });
-      final svc = LocalModeService(mockHttp);
+      final svc = LocalModeService(
+        mockHttp,
+        installationDirectory: tempDir.path,
+      );
 
       try {
         await svc.download(onProgress: (_) => 0.0);
@@ -350,7 +431,10 @@ void main() {
           200,
         );
       });
-      final svc = LocalModeService(mockHttp);
+      final svc = LocalModeService(
+        mockHttp,
+        installationDirectory: tempDir.path,
+      );
 
       expect(await svc.getLatestVersion(), 'v1.2.3');
     });
