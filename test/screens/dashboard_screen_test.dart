@@ -2,6 +2,7 @@ import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tresor_one/models/connection_config.dart';
+import 'package:tresor_one/screens/dashboard_screen.dart';
 import 'package:tresor_one/providers/connection_provider.dart';
 
 /// Test seam: lets us simulate a ConnectionState reaching the
@@ -64,6 +65,35 @@ class _BannerProbe extends ConsumerWidget {
 }
 
 void main() {
+  testWidgets(
+    'unsupported dashboard mode control disables local and keeps remote action',
+    (tester) async {
+      var remoteCalls = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: UnsupportedLocalModeControl(onRemote: () => remoteCalls++),
+          ),
+        ),
+      );
+      expect(
+        find.textContaining('Android releases target Termux'),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<TextButton>(find.widgetWithText(TextButton, 'Local'))
+            .onPressed,
+        isNull,
+      );
+      await tester.tap(find.text('Local'));
+      expect(remoteCalls, 0);
+      await tester.tap(find.text('Remote'));
+      expect(remoteCalls, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   group('Reconnect banner loading indicator', () {
     testWidgets('shows plain Reconnect button when not reconnecting', (
       tester,

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -263,6 +265,11 @@ Widget _buildModeToggle(
   ConnectionState connection,
   LocalModeState localMode,
 ) {
+  if (!(Platform.isWindows || Platform.isMacOS || Platform.isLinux)) {
+    return UnsupportedLocalModeControl(
+      onRemote: () => _switchToRemote(context, ref, connection),
+    );
+  }
   final theme = Theme.of(context);
   final isLocalMode = connection.config.isLocalMode;
 
@@ -339,6 +346,28 @@ Widget _buildModeToggle(
             ),
           ],
         ),
+      ],
+    ),
+  );
+}
+
+/// Dashboard mode controls for platforms without native daemon execution.
+class UnsupportedLocalModeControl extends StatelessWidget {
+  const UnsupportedLocalModeControl({super.key, required this.onRemote});
+
+  final VoidCallback onRemote;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Local mode requires Windows, macOS or Linux. Use remote mode; Android releases target Termux, not native app execution.',
+        ),
+        const TextButton(onPressed: null, child: Text('Local')),
+        TextButton(onPressed: onRemote, child: const Text('Remote')),
       ],
     ),
   );
