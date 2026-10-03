@@ -95,6 +95,11 @@ class LocalModeService {
         'Use a release tag such as v0.11.0 or v0.11.0-rc.3.',
       );
     }
+    if (_isStarting || isRunning) {
+      throw StateError(
+        'Tresor is starting or running. Stop local mode before installing a release.',
+      );
+    }
     if (_isDownloading) {
       throw StateError('A Tresor installation is already in progress.');
     }
@@ -416,8 +421,22 @@ class LocalModeService {
     return resp.body;
   }
 
+  bool _isStarting = false;
+
   /// Generate a config YAML and start the daemon.
   Future<void> start() async {
+    if (_isStarting) {
+      throw StateError('Tresor startup is already in progress.');
+    }
+    _isStarting = true;
+    try {
+      await _start();
+    } finally {
+      _isStarting = false;
+    }
+  }
+
+  Future<void> _start() async {
     if (_isDownloading) {
       throw StateError(
         'A Tresor installation is in progress. Wait for it to finish before starting local mode.',

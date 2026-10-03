@@ -32,6 +32,85 @@ void main() {
     }
   });
 
+  test(
+    'pending startup excludes installs and other starts then releases guard',
+    () async {
+      final gate = Completer<http.Response>();
+      final entered = Completer<void>();
+      final requests = <Uri>[];
+      final client = MockClient((request) async {
+        requests.add(request.url);
+        if (requests.length == 1) {
+          entered.complete();
+          return gate.future;
+        }
+        return http.Response('{"tag_name":"v0.11.0","assets":[]}', 200);
+      });
+      addTearDown(client.close);
+      final binary = File(
+        '${tempDir.path}/${Platform.isWindows ? "tresor.exe" : "tresor"}',
+      );
+      await binary.writeAsBytes([7, 8, 9]);
+      final svc = LocalModeService(client, installationDirectory: tempDir.path);
+      final starting = expectLater(svc.start(), throwsException);
+      try {
+        await entered.future;
+        final port = svc.port;
+        final password = svc.adminPassword;
+        await expectLater(
+          svc.start(),
+          throwsA(
+            isA<StateError>().having(
+              (e) => e.message,
+              'diagnostic',
+              'Tresor startup is already in progress.',
+            ),
+          ),
+        );
+        final progress = <double>[];
+        await expectLater(
+          svc.download(
+            onProgress: (v) {
+              progress.add(v);
+              return v;
+            },
+          ),
+          throwsA(
+            isA<StateError>().having(
+              (e) => e.message,
+              'diagnostic',
+              'Tresor is starting or running. Stop local mode before installing a release.',
+            ),
+          ),
+        );
+        expect(svc.port, port);
+        expect(svc.adminPassword, password);
+        expect(await binary.readAsBytes(), [7, 8, 9]);
+        expect(progress, isEmpty);
+        expect(requests, hasLength(1));
+      } finally {
+        gate.complete(http.Response('failed', 503));
+        await starting;
+      }
+      await expectLater(svc.download(onProgress: (v) => v), throwsException);
+      expect(requests, hasLength(2));
+      expect(requests.last.path, '/repos/Ladbaby/Tresor/releases/latest');
+      await binary.delete();
+      await expectLater(
+        svc.start(),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'start guard recovered',
+            contains('binary is not installed'),
+          ),
+        ),
+      );
+      expect(svc.isRunning, isFalse);
+      expect(await tempDir.list().toList(), isEmpty);
+    },
+  );
+
   test('start rejects pending install without mutating local state', () async {
     final gate = Completer<http.Response>();
     final entered = Completer<void>();
