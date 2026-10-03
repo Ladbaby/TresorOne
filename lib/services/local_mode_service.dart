@@ -133,6 +133,11 @@ class LocalModeService {
     if (tag == null || tag.isEmpty) {
       throw const FormatException('Release missing tag_name');
     }
+    if (version != null && tag != version) {
+      throw FormatException(
+        'Requested release $version but received metadata for $tag.',
+      );
+    }
     final selected = selectDesktopReleaseAsset(
       assetsList,
       platform: platform,

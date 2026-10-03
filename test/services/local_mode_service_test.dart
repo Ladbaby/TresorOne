@@ -32,6 +32,73 @@ void main() {
     }
   });
 
+  for (final requested in ['v0.11.0', 'v0.11.0-rc.3']) {
+    test('explicit release rejects mismatched metadata: $requested', () async {
+      final reported = requested == 'v0.11.0' ? 'v0.11.0-rc.3' : 'v0.11.0';
+      final binary = File(
+        '${tempDir.path}/${Platform.isWindows ? "tresor.exe" : "tresor"}',
+      );
+      final sidecar = File('${tempDir.path}/tresor.version');
+      await binary.writeAsBytes([1, 2, 3]);
+      await sidecar.writeAsString('v0.10.4');
+      final platform = Platform.isWindows
+          ? 'windows'
+          : Platform.isMacOS
+          ? 'darwin'
+          : 'linux';
+      final requests = <Uri>[];
+      final progress = <double>[];
+      final client = MockClient((request) async {
+        requests.add(request.url);
+        return http.Response(
+          jsonEncode({
+            'tag_name': reported,
+            'assets': [
+              for (final arch in ['amd64', 'arm64'])
+                {
+                  'name': Platform.isWindows
+                      ? 'tresor-windows-$arch.exe'
+                      : 'tresor-$platform-$arch-$reported.gz',
+                  'browser_download_url': 'https://downloads.test/candidate',
+                },
+            ],
+          }),
+          200,
+        );
+      });
+      addTearDown(client.close);
+      final svc = LocalModeService(client, installationDirectory: tempDir.path);
+      await expectLater(
+        svc.download(
+          version: requested,
+          onProgress: (v) {
+            progress.add(v);
+            return v;
+          },
+        ),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            'Requested release $requested but received metadata for $reported.',
+          ),
+        ),
+      );
+      expect(requests, hasLength(1));
+      expect(
+        requests.single.path,
+        '/repos/Ladbaby/Tresor/releases/tags/$requested',
+      );
+      expect(progress, isEmpty);
+      expect(await binary.readAsBytes(), [1, 2, 3]);
+      expect(await sidecar.readAsString(), 'v0.10.4');
+      expect((await tempDir.list().toList()).map((f) => f.uri).toSet(), {
+        binary.uri,
+        sidecar.uri,
+      });
+    });
+  }
+
   for (final fails in [false, true]) {
     test(
       'overlapping install rejects and guard recovers fails=$fails',
