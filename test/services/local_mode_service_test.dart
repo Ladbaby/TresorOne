@@ -137,6 +137,73 @@ void main() {
     });
   });
 
+  for (final version in [null, 'v0.11.0-rc.3']) {
+    for (final empty in [false, true]) {
+      test(
+        'missing-platform diagnostic version=$version empty=$empty',
+        () async {
+          final requests = <Uri>[];
+          final tag = version ?? 'v0.11.0';
+          final client = MockClient((request) async {
+            requests.add(request.url);
+            return http.Response(
+              jsonEncode({
+                'tag_name': tag,
+                'assets': empty
+                    ? []
+                    : [
+                        null,
+                        'malformed',
+                        {'name': 7},
+                        {'name': 'z-other-platform.gz'},
+                        {'name': 'a-other-platform.gz'},
+                        {'name': 'z-other-platform.gz'},
+                      ],
+              }),
+              200,
+            );
+          });
+          addTearDown(client.close);
+          final svc = LocalModeService(client);
+          final progress = <double>[];
+          await expectLater(
+            svc.download(
+              onProgress: (value) {
+                progress.add(value);
+                return value;
+              },
+              version: version,
+            ),
+            throwsA(
+              isA<Exception>().having(
+                (e) => e.toString(),
+                'diagnostic',
+                allOf(
+                  contains('Release $tag has no supported asset for '),
+                  contains('Releases may include only selected platforms'),
+                  contains('choose an explicit release version'),
+                  contains(
+                    empty
+                        ? 'Available: none'
+                        : 'Available: a-other-platform.gz, z-other-platform.gz',
+                  ),
+                ),
+              ),
+            ),
+          );
+          expect(requests, hasLength(1));
+          expect(
+            requests.single.path,
+            version == null
+                ? '/repos/Ladbaby/Tresor/releases/latest'
+                : '/repos/Ladbaby/Tresor/releases/tags/$version',
+          );
+          expect(progress, isEmpty);
+        },
+      );
+    }
+  }
+
   group('getLatestVersion', () {
     test('returns tag_name from GitHub latest release', () async {
       when(() => mockClient.get(any())).thenAnswer(

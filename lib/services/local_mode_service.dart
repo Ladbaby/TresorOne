@@ -141,12 +141,19 @@ class LocalModeService {
     final assetName = selected?['name'] as String?;
 
     if (downloadUrl == null) {
-      final availableAssets = assetsList
-          .map((a) => a['name'] as String)
-          .toList();
+      final availableAssets =
+          assetsList
+              .whereType<Map<String, dynamic>>()
+              .map((a) => a['name'])
+              .whereType<String>()
+              .toSet()
+              .toList()
+            ..sort();
       throw Exception(
-        'No matching asset found for $assetPattern.\n'
-        'Available: ${availableAssets.join(", ")}',
+        'Release $tag has no supported asset for $assetPattern. '
+        'Releases may include only selected platforms; choose an explicit '
+        'release version that includes this platform and try again.\n'
+        'Available: ${availableAssets.isEmpty ? "none" : availableAssets.join(", ")}',
       );
     }
 
