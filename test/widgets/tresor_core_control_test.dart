@@ -56,6 +56,24 @@ class _FailingStopService extends LocalModeService {
   }
 }
 
+class _RunningFailingStopService extends _FailingStopService {
+  _RunningFailingStopService(super.client);
+
+  int downloads = 0;
+
+  @override
+  bool get isRunning => true;
+
+  @override
+  Future<String> download({
+    required double Function(double) onProgress,
+    String? version,
+  }) async {
+    downloads++;
+    throw StateError('Download must not be reached');
+  }
+}
+
 class _DisconnectSpy extends connection.ConnectionNotifier {
   int calls = 0;
 
@@ -103,6 +121,56 @@ Widget _host(LocalModeState initial) {
 }
 
 void main() {
+  for (final reinstall in [false, true]) {
+    test('install aborts on stop failure reinstall=$reinstall', () async {
+      final client = MockClient(
+        (_) async => throw StateError('Unexpected HTTP'),
+      );
+      addTearDown(client.close);
+      final service = _RunningFailingStopService(client);
+      const initial = LocalModeState(
+        isRunning: true,
+        hasBinary: true,
+        installedVersion: 'v0.11.0-rc.3',
+        latestVersion: 'v0.11.0',
+        processOutput: 'preserve',
+        downloadProgress: 1.0,
+      );
+      final container = ProviderContainer(
+        overrides: [
+          localModeNotifierProvider.overrideWith(
+            () => _SeededLocalModeNotifier(initial, service),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      final subscription = container.listen(
+        localModeNotifierProvider,
+        (_, _) {},
+      );
+      addTearDown(subscription.close);
+      final notifier = container.read(localModeNotifierProvider.notifier);
+      for (var attempt = 0; attempt < 2; attempt++) {
+        if (reinstall) {
+          await notifier.reinstall();
+        } else {
+          await notifier.installLatest();
+        }
+        final state = container.read(localModeNotifierProvider);
+        expect(state.isRunning, isTrue);
+        expect(state.isDownloading, isFalse);
+        expect(state.hasBinary, isTrue);
+        expect(state.installedVersion, initial.installedVersion);
+        expect(state.latestVersion, initial.latestVersion);
+        expect(state.processOutput, initial.processOutput);
+        expect(state.downloadProgress, initial.downloadProgress);
+        expect(state.error, 'Bad state: Stop rejected');
+      }
+      expect(service.stopCalls, 2);
+      expect(service.downloads, 0);
+    });
+  }
+
   for (final fail in [false, true]) {
     test('overlapping update checks coalesce and recover fail=$fail', () async {
       final gate = Completer<http.Response>();

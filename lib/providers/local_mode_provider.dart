@@ -305,9 +305,9 @@ class LocalModeNotifier extends _$LocalModeNotifier {
     if (service.isRunning) {
       try {
         await service.stop();
-      } catch (_) {
-        // Swallow stop errors — the install attempt will fail more
-        // informatively below if the file lock is the real problem.
+      } catch (e) {
+        state = state.copyWith(error: e.toString());
+        return;
       }
     }
 
