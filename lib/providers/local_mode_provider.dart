@@ -194,12 +194,11 @@ class LocalModeNotifier extends _$LocalModeNotifier {
     try {
       final service = _ensureService();
       await service.stop();
-      state = LocalModeState(
+      state = state.copyWith(
         isRunning: false,
         isStarting: false,
         isDownloading: false,
-        downloadProgress: state.downloadProgress,
-        hasBinary: state.hasBinary,
+        error: null,
       );
     } catch (e) {
       // A rejected stop is not evidence that startup or the process ended.
@@ -216,12 +215,11 @@ class LocalModeNotifier extends _$LocalModeNotifier {
     try {
       final service = _ensureService();
       await service.stop();
-      state = LocalModeState(
+      state = state.copyWith(
         isRunning: false,
         isStarting: false,
         isDownloading: false,
-        downloadProgress: state.downloadProgress,
-        hasBinary: state.hasBinary,
+        error: null,
       );
       // Disconnect the connection now that the daemon is stopped
       await ref.read(connectionNotifierProvider.notifier).disconnect();

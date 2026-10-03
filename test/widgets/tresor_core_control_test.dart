@@ -5,6 +5,8 @@ import 'package:tresor_one/services/local_mode_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tresor_one/providers/connection_provider.dart' as connection;
+import 'package:tresor_one/models/connection_config.dart';
 import 'package:tresor_one/providers/local_mode_provider.dart';
 import 'package:tresor_one/screens/settings/settings_pages.dart';
 
@@ -51,6 +53,31 @@ class _FailingStopService extends LocalModeService {
   }
 }
 
+class _DisconnectSpy extends connection.ConnectionNotifier {
+  int calls = 0;
+
+  @override
+  connection.ConnectionState build() => const connection.ConnectionState(
+    config: ConnectionConfig(host: 'localhost', port: 11510),
+  );
+
+  @override
+  Future<void> disconnect() async {
+    calls++;
+  }
+}
+
+class _SuccessfulStopService extends LocalModeService {
+  _SuccessfulStopService(super.client);
+
+  int stopCalls = 0;
+
+  @override
+  Future<void> stop() async {
+    stopCalls++;
+  }
+}
+
 class _SeededLocalModeNotifier extends LocalModeNotifier {
   _SeededLocalModeNotifier(this.initial, LocalModeService service)
     : super(service: service);
@@ -73,6 +100,63 @@ Widget _host(LocalModeState initial) {
 }
 
 void main() {
+  for (final daemonOnly in [false, true]) {
+    test(
+      'successful stop retains exact version metadata daemonOnly=$daemonOnly',
+      () async {
+        final client = MockClient(
+          (_) async => throw StateError('Unexpected HTTP'),
+        );
+        addTearDown(client.close);
+        final service = _SuccessfulStopService(client);
+        final spy = _DisconnectSpy();
+        const initial = LocalModeState(
+          isRunning: true,
+          hasBinary: true,
+          installedVersion: 'v0.11.0-rc.3',
+          latestVersion: 'v0.11.0',
+          processOutput: 'diagnostics',
+          error: 'old failure',
+          downloadProgress: 1.0,
+        );
+        final container = ProviderContainer(
+          overrides: [
+            localModeNotifierProvider.overrideWith(
+              () => _SeededLocalModeNotifier(initial, service),
+            ),
+            connection.connectionNotifierProvider.overrideWith(() => spy),
+          ],
+        );
+        addTearDown(container.dispose);
+        final subscription = container.listen(
+          localModeNotifierProvider,
+          (_, _) {},
+        );
+        addTearDown(subscription.close);
+        final notifier = container.read(localModeNotifierProvider.notifier);
+        for (var attempt = 0; attempt < 2; attempt++) {
+          if (daemonOnly) {
+            await notifier.stopDaemon();
+          } else {
+            await notifier.stop();
+          }
+          final state = container.read(localModeNotifierProvider);
+          expect(state.isRunning, isFalse);
+          expect(state.isStarting, isFalse);
+          expect(state.isDownloading, isFalse);
+          expect(state.error, isNull);
+          expect(state.hasBinary, isTrue);
+          expect(state.installedVersion, initial.installedVersion);
+          expect(state.latestVersion, initial.latestVersion);
+          expect(state.processOutput, initial.processOutput);
+          expect(state.downloadProgress, initial.downloadProgress);
+        }
+        expect(service.stopCalls, 2);
+        expect(spy.calls, daemonOnly ? 0 : 2);
+      },
+    );
+  }
+
   for (final daemonOnly in [false, true]) {
     for (final starting in [false, true]) {
       test(
