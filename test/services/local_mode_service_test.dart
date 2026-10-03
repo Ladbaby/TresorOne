@@ -32,6 +32,75 @@ void main() {
     }
   });
 
+  test(
+    'malformed release envelopes preserve installation and permit retry',
+    () async {
+      final binary = File(
+        '${tempDir.path}/${Platform.isWindows ? "tresor.exe" : "tresor"}',
+      );
+      final sidecar = File('${tempDir.path}/tresor.version');
+      await binary.writeAsBytes([1, 2, 3]);
+      await sidecar.writeAsString('v0.10.4');
+      final malformed = <Object?>[
+        null,
+        [],
+        'bad',
+        {'assets': []},
+        for (final tag in [null, 7, false, {}, [], '', ' ', ' v0.11.0'])
+          {'tag_name': tag, 'assets': []},
+        for (final assets in [null, 7, false, {}, 'bad'])
+          {'tag_name': 'v0.11.0', 'assets': assets},
+        {'tag_name': 'v0.11.0'},
+      ];
+      Object? response;
+      final requests = <Uri>[];
+      final progress = <double>[];
+      final client = MockClient((request) async {
+        requests.add(request.url);
+        return http.Response(jsonEncode(response), 200);
+      });
+      addTearDown(client.close);
+      final svc = LocalModeService(client, installationDirectory: tempDir.path);
+      for (final envelope in malformed) {
+        response = envelope;
+        await expectLater(
+          svc.download(
+            onProgress: (v) {
+              progress.add(v);
+              return v;
+            },
+          ),
+          throwsFormatException,
+        );
+        expect(await binary.readAsBytes(), [1, 2, 3]);
+        expect(await sidecar.readAsString(), 'v0.10.4');
+      }
+      response = {'tag_name': 'v0.11.0', 'assets': []};
+      await expectLater(
+        svc.download(onProgress: (v) => v),
+        throwsA(
+          isA<Exception>().having(
+            (e) => e.toString(),
+            'valid empty-catalog feedback',
+            contains('no supported asset'),
+          ),
+        ),
+      );
+      expect(requests, hasLength(malformed.length + 1));
+      expect(
+        requests.every(
+          (u) => u.path == '/repos/Ladbaby/Tresor/releases/latest',
+        ),
+        isTrue,
+      );
+      expect(progress, isEmpty);
+      expect((await tempDir.list().toList()).map((f) => f.uri).toSet(), {
+        binary.uri,
+        sidecar.uri,
+      });
+    },
+  );
+
   for (final requested in ['v0.11.0', 'v0.11.0-rc.3']) {
     test('explicit release rejects mismatched metadata: $requested', () async {
       final reported = requested == 'v0.11.0' ? 'v0.11.0-rc.3' : 'v0.11.0';

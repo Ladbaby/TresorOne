@@ -124,14 +124,18 @@ class LocalModeService {
 
     // Parse the release JSON to find the matching asset
     final release = jsonDecode(releaseResp.body);
-    final assetsList = release is Map<String, dynamic>
-        ? release['assets'] as List<dynamic>? ?? []
-        : <dynamic>[];
-    final tag = release is Map<String, dynamic>
-        ? release['tag_name'] as String?
-        : null;
-    if (tag == null || tag.isEmpty) {
-      throw const FormatException('Release missing tag_name');
+    if (release is! Map<String, dynamic>) {
+      throw const FormatException('Release metadata must be an object');
+    }
+    final tag = release['tag_name'];
+    if (tag is! String || tag.trim().isEmpty || tag != tag.trim()) {
+      throw const FormatException(
+        'Release tag_name must be a nonempty string without surrounding whitespace',
+      );
+    }
+    final assetsList = release['assets'];
+    if (assetsList is! List<dynamic>) {
+      throw const FormatException('Release assets must be a list');
     }
     if (version != null && tag != version) {
       throw FormatException(
