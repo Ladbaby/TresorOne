@@ -249,7 +249,7 @@ class AppInitializer extends ConsumerWidget {
       // Local mode: if binary exists but daemon is not running, auto-start
       if (localState.hasBinary && conn.config.isLocalMode) {
         await ref.read(localModeNotifierProvider.notifier).start();
-        if (context.mounted) {
+        if (context.mounted && ref.read(localModeNotifierProvider).isRunning) {
           appRouter.go(landingPath);
         }
       }

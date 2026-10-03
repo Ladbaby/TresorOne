@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tresor_one/app.dart';
 import 'package:tresor_one/main.dart';
 import 'package:tresor_one/models/connection_config.dart';
 import 'package:tresor_one/providers/connection_provider.dart';
@@ -99,6 +100,26 @@ class _GatedBinaryNotifier extends _StubLocalModeNotifier {
   }
 }
 
+class _StartOutcomeNotifier extends _StubLocalModeNotifier {
+  _StartOutcomeNotifier(this.succeeds);
+  final bool succeeds;
+  int starts = 0;
+
+  @override
+  Future<void> checkBinary() async {
+    state = state.copyWith(hasBinary: true);
+  }
+
+  @override
+  Future<void> start() async {
+    starts++;
+    state = state.copyWith(
+      isRunning: succeeds,
+      error: succeeds ? null : 'Startup failed',
+    );
+  }
+}
+
 void main() {
   // window_manager dispatches every method call over this channel.
   const channel = MethodChannel('window_manager');
@@ -156,6 +177,57 @@ void main() {
     // Fire the first-frame post-frame callback. pumpAndSettle drains
     // the awaits inside the callback up to the next pending timer.
     await tester.pumpAndSettle();
+  }
+
+  for (final succeeds in [false, true]) {
+    testWidgets(
+      'auto-start navigates only for running outcome succeeds=$succeeds',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        appRouter.go('/connect');
+        addTearDown(() => appRouter.go('/connect'));
+        final local = _StartOutcomeNotifier(succeeds);
+        final container = ProviderContainer(
+          overrides: [
+            connectionNotifierProvider.overrideWith(
+              _DisconnectedLocalConnectionNotifier.new,
+            ),
+            localModeNotifierProvider.overrideWith(() => local),
+            trayReadyProvider.overrideWith((ref) => true),
+          ],
+        );
+        addTearDown(container.dispose);
+        final subscription = container.listen(
+          localModeNotifierProvider,
+          (_, _) {},
+        );
+        addTearDown(subscription.close);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const MaterialApp(
+              home: Scaffold(
+                body: AppInitializer(
+                  localModeSupported: true,
+                  child: SizedBox(),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(local.starts, 1);
+        expect(container.read(localModeNotifierProvider).isRunning, succeeds);
+        expect(
+          appRouter.routeInformationProvider.value.uri.path,
+          succeeds ? '/dashboard' : '/connect',
+        );
+        expect(
+          container.read(localModeNotifierProvider).error,
+          succeeds ? isNull : 'Startup failed',
+        );
+      },
+    );
   }
 
   for (final exists in [false, true]) {
