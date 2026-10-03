@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tresor_one/models/downstream.dart';
+import 'package:tresor_one/models/connection_config.dart';
+import 'package:tresor_one/providers/connection_provider.dart' as connection;
 import 'package:tresor_one/providers/downstream_provider.dart';
 import 'package:tresor_one/widgets/fetch_models_dialog.dart';
 
@@ -27,6 +29,7 @@ Downstream _downstream({
 Widget _host({required Widget child, required Downstream seed}) {
   return ProviderScope(
     overrides: [
+      connection.connectionNotifierProvider.overrideWith(_Connected.new),
       downstreamsProvider.overrideWith(() => _StubDownstreamsNotifier([seed])),
     ],
     child: MaterialApp(home: Scaffold(body: child)),
@@ -34,6 +37,90 @@ Widget _host({required Widget child, required Downstream seed}) {
 }
 
 void main() {
+  for (final change in ['disconnect', 'token', 'config', 'round-trip']) {
+    for (final fails in [false, true]) {
+      testWidgets('open picker invalidates $change pending add fails=$fails', (
+        tester,
+      ) async {
+        final session = _Connected();
+        final notifier = _RetryDownstreams(failFirst: false);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              connection.connectionNotifierProvider.overrideWith(() => session),
+              downstreamsProvider.overrideWith(() => notifier),
+            ],
+            child: MaterialApp(
+              home: Scaffold(
+                body: FetchModelsDialog(
+                  downstream: _downstream(),
+                  modelIds: const ['pending', 'untouched'],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final retained = tester
+            .widget<IconButton>(
+              find
+                  .byWidgetPredicate(
+                    (widget) =>
+                        widget is IconButton &&
+                        widget.tooltip == 'Add to this downstream',
+                  )
+                  .last,
+            )
+            .onPressed!;
+        await tester.tap(find.byIcon(Icons.add).first);
+        await tester.pump();
+        expect(notifier.calls, ['ds-1/pending']);
+        final original = session.current;
+        switch (change) {
+          case 'token':
+            session.replace(original.copyWith(token: 'replacement'));
+          case 'config':
+            session.replace(
+              original.copyWith(
+                config: ConnectionConfig(host: 'localhost', port: 11510),
+              ),
+            );
+          default:
+            session.replace(original.copyWith(isConnected: false));
+            if (change == 'round-trip') session.replace(original);
+        }
+        await tester.pump();
+        expect(
+          find.textContaining('Connection changed or unavailable.'),
+          findsOneWidget,
+        );
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+        for (final button in tester.widgetList<IconButton>(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is IconButton &&
+                widget.tooltip == 'Add to this downstream',
+          ),
+        )) {
+          expect(button.onPressed, isNull);
+        }
+        retained();
+        await tester.pump();
+        expect(notifier.calls, ['ds-1/pending']);
+        if (fails) {
+          notifier.retry.completeError(Exception('old daemon rejection'));
+        } else {
+          notifier.retry.complete();
+        }
+        await tester.pumpAndSettle();
+        expect(find.text('Added'), findsNothing);
+        expect(find.byIcon(Icons.error_outline), findsNothing);
+        expect(notifier.calls, ['ds-1/pending']);
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
   testWidgets(
     'picker counts retain initial configured models after seed mutation',
     (tester) async {
@@ -41,7 +128,10 @@ void main() {
       final notifier = _RetryDownstreams(failFirst: false);
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [downstreamsProvider.overrideWith(() => notifier)],
+          overrides: [
+            connection.connectionNotifierProvider.overrideWith(_Connected.new),
+            downstreamsProvider.overrideWith(() => notifier),
+          ],
           child: MaterialApp(
             home: Scaffold(
               body: FetchModelsDialog(
@@ -85,7 +175,10 @@ void main() {
     final notifier = _RetryDownstreams(failFirst: false);
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [downstreamsProvider.overrideWith(() => notifier)],
+        overrides: [
+          connection.connectionNotifierProvider.overrideWith(_Connected.new),
+          downstreamsProvider.overrideWith(() => notifier),
+        ],
         child: MaterialApp(
           home: Scaffold(
             body: FetchModelsDialog(
@@ -126,9 +219,13 @@ void main() {
       tester,
     ) async {
       final notifier = _RetryDownstreams(failFirst: false);
+      final session = _Connected();
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [downstreamsProvider.overrideWith(() => notifier)],
+          overrides: [
+            connection.connectionNotifierProvider.overrideWith(() => session),
+            downstreamsProvider.overrideWith(() => notifier),
+          ],
           child: MaterialApp(
             home: Builder(
               builder: (context) => Scaffold(
@@ -156,8 +253,11 @@ void main() {
       await tester.tap(find.byTooltip('Close'));
       // The outgoing route still animates a spinner until disposed.
       await tester.pump();
+      session.replace(session.current.copyWith(token: 'during-exit'));
       await tester.pump(const Duration(seconds: 1));
       expect(find.byType(FetchModelsDialog), findsNothing);
+      session.replace(session.current.copyWith(isConnected: false));
+      await tester.pump();
       if (fails) {
         notifier.retry.completeError(Exception('late rejection'));
       } else {
@@ -179,7 +279,10 @@ void main() {
     final downstream = _downstream();
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [downstreamsProvider.overrideWith(() => notifier)],
+        overrides: [
+          connection.connectionNotifierProvider.overrideWith(_Connected.new),
+          downstreamsProvider.overrideWith(() => notifier),
+        ],
         child: MaterialApp(
           home: Scaffold(
             body: FetchModelsDialog(
@@ -323,6 +426,18 @@ void main() {
 /// without standing up a real daemon. The dialog calls
 /// [Downstreams.addModelId] when the user taps `+ Add`; we record the
 /// call so future tests can assert against it.
+class _Connected extends connection.ConnectionNotifier {
+  @override
+  connection.ConnectionState build() => const connection.ConnectionState(
+    config: ConnectionConfig(host: 'localhost', port: 11510),
+    isConnected: true,
+    token: 'initial',
+  );
+
+  connection.ConnectionState get current => state;
+  void replace(connection.ConnectionState next) => state = next;
+}
+
 class _RetryDownstreams extends Downstreams {
   _RetryDownstreams({this.failFirst = true});
 

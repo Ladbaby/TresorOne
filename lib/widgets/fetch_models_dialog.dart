@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/theme.dart';
 import '../models/downstream.dart';
 import '../providers/downstream_provider.dart';
+import '../providers/connection_provider.dart' as connection;
 import 'model_icon.dart';
 
 /// Modal picker that mirrors the Go reference's "Fetch Models from
@@ -54,9 +55,34 @@ class _FetchModelsDialogState extends ConsumerState<FetchModelsDialog> {
   /// Per-row server errors. Cleared on retry and never treated as added.
   final Map<String, String> _failed = {};
 
+  late final connection.ConnectionState _openingSession;
+  bool _sessionInvalidated = false;
+
+  bool get _canAdd {
+    final current = ref.read(connection.connectionNotifierProvider);
+    return !_sessionInvalidated &&
+        _openingSession.isConnected &&
+        current.isConnected &&
+        identical(current.config, _openingSession.config) &&
+        current.token == _openingSession.token;
+  }
+
   @override
   void initState() {
     super.initState();
+    _openingSession = ref.read(connection.connectionNotifierProvider);
+    ref.listenManual(connection.connectionNotifierProvider, (previous, next) {
+      if (!mounted || previous == null || _sessionInvalidated) return;
+      if (previous.isConnected != next.isConnected ||
+          !identical(previous.config, next.config) ||
+          previous.token != next.token) {
+        setState(() {
+          _sessionInvalidated = true;
+          _busy.clear();
+          _failed.clear();
+        });
+      }
+    });
     _initialModelIds = Set<String>.unmodifiable(
       widget.downstream.outputModelIds,
     );
@@ -65,7 +91,7 @@ class _FetchModelsDialogState extends ConsumerState<FetchModelsDialog> {
   }
 
   Future<void> _add(String modelId) async {
-    if (_busy.contains(modelId) || _added.contains(modelId)) return;
+    if (!_canAdd || _busy.contains(modelId) || _added.contains(modelId)) return;
     setState(() {
       _busy.add(modelId);
       _failed.remove(modelId);
@@ -74,13 +100,13 @@ class _FetchModelsDialogState extends ConsumerState<FetchModelsDialog> {
       await ref
           .read(downstreamsProvider.notifier)
           .addModelId(widget.downstream.id, modelId);
-      if (!mounted) return;
+      if (!mounted || !_canAdd) return;
       setState(() {
         _added.add(modelId);
         _busy.remove(modelId);
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || !_canAdd) return;
       setState(() {
         _failed[modelId] = e.toString();
         _busy.remove(modelId);
@@ -112,6 +138,13 @@ class _FetchModelsDialogState extends ConsumerState<FetchModelsDialog> {
               onClose: () => Navigator.of(context).pop(),
             ),
             const Divider(height: 1, thickness: 0.5),
+            if (!_canAdd)
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text(
+                  'Connection changed or unavailable. Close this picker and fetch models again. Already-sent additions may still complete on the original daemon.',
+                ),
+              ),
             Flexible(
               child: ids.isEmpty
                   ? const _EmptyState()
@@ -127,7 +160,7 @@ class _FetchModelsDialogState extends ConsumerState<FetchModelsDialog> {
                             isAdded: _added.contains(id),
                             isBusy: _busy.contains(id),
                             error: _failed[id],
-                            onAdd: () => _add(id),
+                            onAdd: _canAdd ? () => _add(id) : null,
                           );
                         },
                       ),
@@ -309,7 +342,7 @@ class _ModelRow extends StatelessWidget {
   final bool isAdded;
   final bool isBusy;
   final String? error;
-  final VoidCallback onAdd;
+  final VoidCallback? onAdd;
 
   const _ModelRow({
     required this.modelId,
@@ -422,7 +455,7 @@ class _AddedPill extends StatelessWidget {
 /// Subtle add button: filled accent-tinted circle with a small `+`.
 /// Smaller and less heavy than `Icons.add_circle_outline`.
 class _AddButton extends StatelessWidget {
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
   const _AddButton({required this.onPressed});
 
   @override
