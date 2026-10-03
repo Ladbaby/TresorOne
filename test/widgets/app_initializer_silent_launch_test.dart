@@ -104,9 +104,11 @@ class _StartOutcomeNotifier extends _StubLocalModeNotifier {
   _StartOutcomeNotifier(this.succeeds);
   final bool succeeds;
   int starts = 0;
+  int probes = 0;
 
   @override
   Future<void> checkBinary() async {
+    probes++;
     state = state.copyWith(hasBinary: true);
   }
 
@@ -178,6 +180,43 @@ void main() {
     // the awaits inside the callback up to the next pending timer.
     await tester.pumpAndSettle();
   }
+
+  testWidgets('parent rebuild does not repeat failed startup initialization', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final local = _StartOutcomeNotifier(false);
+    final container = ProviderContainer(
+      overrides: [
+        connectionNotifierProvider.overrideWith(
+          _DisconnectedLocalConnectionNotifier.new,
+        ),
+        localModeNotifierProvider.overrideWith(() => local),
+        trayReadyProvider.overrideWith((ref) => true),
+      ],
+    );
+    addTearDown(container.dispose);
+    final subscription = container.listen(localModeNotifierProvider, (_, _) {});
+    addTearDown(subscription.close);
+    Widget host(String label) => UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp(
+        home: Scaffold(
+          body: AppInitializer(localModeSupported: true, child: Text(label)),
+        ),
+      ),
+    );
+    await tester.pumpWidget(host('first'));
+    await tester.pumpAndSettle();
+    expect(local.probes, 1);
+    expect(local.starts, 1);
+    await tester.pumpWidget(host('second'));
+    await tester.pumpAndSettle();
+    expect(find.text('second'), findsOneWidget);
+    expect(local.probes, 1);
+    expect(local.starts, 1);
+    expect(container.read(localModeNotifierProvider).error, 'Startup failed');
+  });
 
   for (final succeeds in [false, true]) {
     testWidgets(

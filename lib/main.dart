@@ -156,7 +156,7 @@ ThemeMode _parseLegacyMode(String? value) {
 /// Loads persisted state (connection, theme, known remotes, local binary)
 /// after the first frame so the router redirect can re-evaluate once state
 /// is restored.
-class AppInitializer extends ConsumerWidget {
+class AppInitializer extends ConsumerStatefulWidget {
   final Widget child;
 
   const AppInitializer({
@@ -169,10 +169,17 @@ class AppInitializer extends ConsumerWidget {
   final bool? localModeSupported;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    // Defer async initialization to after the first frame to avoid
+  ConsumerState<AppInitializer> createState() => _AppInitializerState();
+}
+
+class _AppInitializerState extends ConsumerState<AppInitializer> {
+  @override
+  void initState() {
+    super.initState();
+    // Defer async initialization once per mount to avoid
     // "modifying a provider during build" errors in Riverpod.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
       // Apply silent-launch AFTER the native runner has been told to skip
       // the first-frame show (see main()'s prepareSilentLaunchWindow call).
       // On Windows/Linux the window is already hidden by the time we get
@@ -219,7 +226,7 @@ class AppInitializer extends ConsumerWidget {
       // Load known remotes
       ref.read(remoteConnectionHistoryProvider.notifier).load();
 
-      final supportsLocalMode = localModeSupported ?? isDesktop;
+      final supportsLocalMode = widget.localModeSupported ?? isDesktop;
       // Unsupported platforms must not probe native executable storage.
       if (supportsLocalMode) {
         await ref.read(localModeNotifierProvider.notifier).checkBinary();
@@ -254,7 +261,8 @@ class AppInitializer extends ConsumerWidget {
         }
       }
     });
-
-    return child;
   }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
