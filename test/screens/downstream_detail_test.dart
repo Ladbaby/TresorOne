@@ -72,6 +72,48 @@ class _Connected extends connection.ConnectionNotifier {
 }
 
 void main() {
+  testWidgets('disconnected discovery disables UI and retained callback', (
+    tester,
+  ) async {
+    final ds = Downstream(
+      id: 'ds',
+      name: 'Provider',
+      baseUrl: 'https://test',
+      createdAt: DateTime(2026),
+    );
+    final notifier = _Downstreams(ds);
+    final session = _Connected();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          downstreamsProvider.overrideWith(() => notifier),
+          connection.connectionNotifierProvider.overrideWith(() => session),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(body: DownstreamDetail(downstreamId: 'ds')),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Fetch Models'));
+    final button = find.widgetWithText(OutlinedButton, 'Fetch Models');
+    final retained = tester.widget<OutlinedButton>(button).onPressed!;
+    final original = session.currentForTest;
+    session.replaceForTest(original.copyWith(isConnected: false));
+    await tester.pump();
+    expect(tester.widget<OutlinedButton>(button).onPressed, isNull);
+    retained();
+    await tester.pump();
+    expect(notifier.discoveryCalls, isEmpty);
+    expect(find.text('Fetching…'), findsNothing);
+    expect(find.byType(Dialog), findsNothing);
+    expect(find.byType(SnackBar), findsNothing);
+    session.replaceForTest(original);
+    await tester.pump();
+    expect(tester.widget<OutlinedButton>(button).onPressed, isNotNull);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final change in ['disconnect', 'token', 'config', 'round-trip']) {
     for (final fails in [false, true]) {
       testWidgets('discovery ignores session change $change fails=$fails', (

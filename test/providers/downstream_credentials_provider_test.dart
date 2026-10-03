@@ -55,6 +55,49 @@ class _Rules extends Rules {
 }
 
 void main() {
+  for (final version in ['v0.10.4', 'v0.11.0', null]) {
+    test(
+      'discovery connection preflight preserves compatibility: $version',
+      () async {
+        final requests = <http.Request>[];
+        final client = ApiClient(
+          client: MockClient((request) async {
+            requests.add(request);
+            return http.Response('{"model_ids":["discovered"]}', 200);
+          }),
+          baseUrl: 'http://daemon.test',
+        );
+        addTearDown(client.dispose);
+        final session = _Connection(version);
+        final container = ProviderContainer(
+          overrides: [
+            connection.connectionNotifierProvider.overrideWith(() => session),
+            downstreamsProvider.overrideWith(_Downstreams.new),
+            apiClientProvider.overrideWithValue(client),
+          ],
+        );
+        addTearDown(container.dispose);
+        final notifier = container.read(downstreamsProvider.notifier);
+        final cache = container.read(downstreamsProvider);
+        final original = container.read(connection.connectionNotifierProvider);
+        session.replace(original.copyWith(isConnected: false));
+        await expectLater(notifier.fetchModels('ds'), throwsStateError);
+        expect(requests, isEmpty);
+        expect(identical(container.read(downstreamsProvider), cache), isTrue);
+        session.replace(original);
+        expect(await notifier.fetchModels('ds'), ['discovered']);
+        expect(requests, hasLength(1));
+        expect(requests.single.method, 'POST');
+        expect(
+          requests.single.url.toString(),
+          'http://daemon.test/api/downstreams/ds/fetch-models',
+        );
+        expect(requests.single.body, isEmpty);
+        expect(identical(container.read(downstreamsProvider), cache), isTrue);
+      },
+    );
+  }
+
   for (final fails in [false, true]) {
     test(
       'toggle refreshes dependent routing only after success: $fails',

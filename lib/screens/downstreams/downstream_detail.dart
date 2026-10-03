@@ -971,7 +971,11 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                 side: BorderSide(color: context.accent.withValues(alpha: 0.5)),
                 minimumSize: Size.zero,
               ),
-              onPressed: _isFetchingModels ? null : () => _fetchModels(ds),
+              onPressed:
+                  _isFetchingModels ||
+                      !ref.watch(connectionNotifierProvider).isConnected
+                  ? null
+                  : () => _fetchModels(ds),
             ),
             const SizedBox(width: 8),
             OutlinedButton.icon(
@@ -1110,6 +1114,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
   }
 
   Future<void> _fetchModels(Downstream ds) async {
+    if (!ref.read(connectionNotifierProvider).isConnected) return;
     final generation = ++_discoveryGeneration;
     setState(() => _isFetchingModels = true);
     try {

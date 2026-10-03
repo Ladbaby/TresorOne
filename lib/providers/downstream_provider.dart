@@ -123,6 +123,9 @@ class Downstreams extends _$Downstreams {
   /// the server didn't mutate anything — the only state change happens
   /// later, when [addModelId] POSTs per row.
   Future<List<String>> fetchModels(String id) async {
+    if (!ref.read(connectionNotifierProvider).isConnected) {
+      throw StateError('Connect to a daemon before discovering models.');
+    }
     final client = ref.read(apiClientProvider);
     final service = DownstreamService(client);
     try {
