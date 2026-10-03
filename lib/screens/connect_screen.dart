@@ -40,13 +40,18 @@ bool get _isDesktopOS =>
 /// - **Default**: One-click local mode (download binary, auto-start, auto-connect)
 /// - **Advanced**: Remote connection with endpoint URL and optional password
 class ConnectScreen extends ConsumerStatefulWidget {
-  const ConnectScreen({super.key});
+  const ConnectScreen({super.key, this.localModeSupported});
+
+  /// Optional capability override for isolated UI tests.
+  final bool? localModeSupported;
 
   @override
   ConnectScreenState createState() => ConnectScreenState();
 }
 
 class ConnectScreenState extends ConsumerState<ConnectScreen> {
+  bool get _supportsLocalMode => widget.localModeSupported ?? _isDesktopOS;
+
   // Mode selector: 'default' (local) or 'advanced' (remote)
   String _selectedMode = 'default';
 
@@ -63,6 +68,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
   @override
   void initState() {
     super.initState();
+    if (!_supportsLocalMode) _selectedMode = 'advanced';
     // Load known remotes on first build
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(remoteConnectionHistoryProvider.notifier).load();
@@ -217,37 +223,50 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
 
   /// Segmented button to choose between Default (local) and Advanced (remote)
   Widget _buildModeSelector(ThemeData theme) {
-    return SegmentedButton<String>(
-      style: ButtonStyle(
-        backgroundColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) {
-            return context.accent.withValues(alpha: 0.15);
-          }
-          return theme.colorScheme.surfaceContainerHighest.withValues(
-            alpha: 0.1,
-          );
-        }),
-      ),
-      segments: const [
-        ButtonSegment(
-          value: 'default',
-          label: Text('Default'),
-          icon: Icon(Icons.home_outlined),
-        ),
-        ButtonSegment(
-          value: 'advanced',
-          label: Text('Advanced'),
-          icon: Icon(Icons.settings_outlined),
+    return Column(
+      children: [
+        if (!_supportsLocalMode)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 12),
+            child: Text(
+              'Local mode requires Windows, macOS or Linux. Use remote mode to connect to a separately running Tresor daemon. Android releases target Termux, not native app execution.',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        SegmentedButton<String>(
+          style: ButtonStyle(
+            backgroundColor: WidgetStateProperty.resolveWith((states) {
+              if (states.contains(WidgetState.selected)) {
+                return context.accent.withValues(alpha: 0.15);
+              }
+              return theme.colorScheme.surfaceContainerHighest.withValues(
+                alpha: 0.1,
+              );
+            }),
+          ),
+          segments: [
+            ButtonSegment(
+              enabled: _supportsLocalMode,
+              value: 'default',
+              label: Text('Default'),
+              icon: Icon(Icons.home_outlined),
+            ),
+            ButtonSegment(
+              value: 'advanced',
+              label: Text('Advanced'),
+              icon: Icon(Icons.settings_outlined),
+            ),
+          ],
+          selected: {_selectedMode},
+          onSelectionChanged: (selected) {
+            feedBack();
+            setState(() {
+              _selectedMode = selected.first;
+              _errorMessage = null;
+            });
+          },
         ),
       ],
-      selected: {_selectedMode},
-      onSelectionChanged: (selected) {
-        feedBack();
-        setState(() {
-          _selectedMode = selected.first;
-          _errorMessage = null;
-        });
-      },
     );
   }
 

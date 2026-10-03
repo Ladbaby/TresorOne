@@ -4,6 +4,48 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tresor_one/screens/connect_screen.dart';
 
 void main() {
+  testWidgets(
+    'unsupported local capability opens remote and disables local selection',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(800, 1200);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      await tester.pumpWidget(
+        const ProviderScope(
+          child: MaterialApp(home: ConnectScreen(localModeSupported: false)),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Remote Connection'), findsOneWidget);
+      expect(find.text('Start Local Mode'), findsNothing);
+      expect(
+        find.textContaining('Android releases target Termux'),
+        findsOneWidget,
+      );
+      final selector = tester.widget<SegmentedButton<String>>(
+        find.byType(SegmentedButton<String>),
+      );
+      expect(selector.selected, {'advanced'});
+      expect(selector.segments.first.enabled, isFalse);
+      await tester.tap(find.text('Default'));
+      await tester.pump();
+      expect(find.text('Remote Connection'), findsOneWidget);
+      expect(find.text('Start Local Mode'), findsNothing);
+      expect(find.widgetWithText(TextFormField, 'Endpoint'), findsOneWidget);
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Endpoint'),
+        '',
+      );
+      await tester.tap(find.text('Connect'));
+      await tester.pump();
+      expect(
+        find.text('Enter a valid endpoint (e.g. http://host:port)'),
+        findsOneWidget,
+      );
+    },
+  );
+
   group('ConnectScreen mode selector', () {
     testWidgets('shows branding and mode selector', (tester) async {
       await tester.pumpWidget(
