@@ -15,6 +15,9 @@ part 'downstream_provider.g.dart';
 
 @Riverpod(keepAlive: true)
 class Downstreams extends _$Downstreams {
+  bool _modelAddDisposed = false;
+  bool _modelAddDisposalTracked = false;
+
   @override
   AsyncValue<List<Downstream>> build() {
     // Auto-refresh on first build so data loads even if the provider was
@@ -250,6 +253,15 @@ class Downstreams extends _$Downstreams {
   /// Append a model ID to a saved downstream without opening the form.
   /// Mirrors [DownstreamService.addModelId].
   Future<void> addModelId(String id, String modelId) async {
+    if (_modelAddDisposed) {
+      throw StateError(
+        'Model-add provider is disposed; reconnect before adding models.',
+      );
+    }
+    if (!_modelAddDisposalTracked) {
+      _modelAddDisposalTracked = true;
+      ref.onDispose(() => _modelAddDisposed = true);
+    }
     final connection = ref.read(connectionNotifierProvider);
     if (!connection.isConnected) {
       throw StateError('Connect to a daemon before adding models.');
@@ -257,6 +269,11 @@ class Downstreams extends _$Downstreams {
     final client = ref.read(apiClientProvider);
     final service = DownstreamService(client);
     void checkSession() {
+      if (_modelAddDisposed) {
+        throw StateError(
+          'Model-add provider was disposed during model addition; check the original daemon before retrying.',
+        );
+      }
       final current = ref.read(connectionNotifierProvider);
       if (!current.isConnected ||
           !identical(current.config, connection.config) ||

@@ -70,6 +70,77 @@ class _IconIndex extends IconIndexInfo {
 }
 
 void main() {
+  for (final outcome in ['success', 'rejected', 'transport']) {
+    test('disposed model add ignores response: $outcome', () async {
+      final response = Completer<http.Response>();
+      final entered = Completer<void>();
+      final requests = <http.Request>[];
+      final client = ApiClient(
+        client: MockClient((request) async {
+          requests.add(request);
+          entered.complete();
+          return response.future;
+        }),
+        baseUrl: 'http://daemon.test',
+      );
+      addTearDown(client.dispose);
+      final icons = _IconIndex();
+      final container = ProviderContainer(
+        overrides: [
+          connection.connectionNotifierProvider.overrideWith(
+            () => _Connection('v0.11.0'),
+          ),
+          downstreamsProvider.overrideWith(_Downstreams.new),
+          iconIndexInfoProvider.overrideWith(() => icons),
+          apiClientProvider.overrideWithValue(client),
+        ],
+      );
+      container.read(iconIndexInfoProvider);
+      final notifier = container.read(downstreamsProvider.notifier);
+      final assertion = expectLater(
+        notifier.addModelId('ds', 'model'),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            allOf(contains('disposed'), contains('original daemon')),
+          ),
+        ),
+      );
+      await entered.future;
+      container.dispose();
+      if (outcome == 'transport') {
+        response.completeError(http.ClientException('late transport failure'));
+      } else {
+        response.complete(
+          http.Response(
+            outcome == 'rejected' ? '{"error":"denied"}' : '{"id":"ds"}',
+            outcome == 'rejected' ? 403 : 200,
+          ),
+        );
+      }
+      await assertion;
+      await expectLater(
+        notifier.addModelId('ds', 'another'),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            contains('disposed'),
+          ),
+        ),
+      );
+      expect(requests, hasLength(1));
+      expect(requests.single.method, 'POST');
+      expect(
+        requests.single.url.toString(),
+        'http://daemon.test/api/downstreams/ds/models',
+      );
+      expect(jsonDecode(requests.single.body), {'model_id': 'model'});
+      expect(icons.refreshes, 0);
+    });
+  }
+
   for (final scenario in [
     'disconnect',
     'token',
@@ -78,8 +149,13 @@ void main() {
     'disconnect rejected',
     'token rejected',
     'config rejected',
+    'transport',
+    'disconnect transport',
+    'token transport',
+    'config transport',
   ]) {
     final rejected = scenario.contains('rejected');
+    final transportFailure = http.ClientException('original transport failure');
     test('model add completion safety: $scenario', () async {
       final response = Completer<http.Response>();
       final entered = Completer<void>();
@@ -113,7 +189,9 @@ void main() {
       final action = downstreams.addModelId('ds', 'model');
       final assertion = expectLater(
         action,
-        scenario == 'rejected'
+        scenario == 'transport'
+            ? throwsA(same(transportFailure))
+            : scenario == 'rejected'
             ? throwsA(
                 isA<Exception>().having(
                   (error) => error.toString(),
@@ -152,12 +230,16 @@ void main() {
         ),
       ]);
       downstreams.replaceForTest(replacementCache);
-      response.complete(
-        http.Response(
-          rejected ? '{"error":"denied"}' : '{"id":"ds"}',
-          rejected ? 403 : 200,
-        ),
-      );
+      if (scenario.contains('transport')) {
+        response.completeError(transportFailure);
+      } else {
+        response.complete(
+          http.Response(
+            rejected ? '{"error":"denied"}' : '{"id":"ds"}',
+            rejected ? 403 : 200,
+          ),
+        );
+      }
       await assertion;
       expect(requests, hasLength(1));
       expect(requests.single.method, 'POST');
