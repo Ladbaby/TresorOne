@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -29,6 +30,205 @@ void main() {
       await tempDir.delete(recursive: true);
     }
   });
+
+  for (final includeExpected in [false, true]) {
+    for (final expectedFirst in [false, true]) {
+      test(
+        'ZIP requires exact daemon entry expected=$includeExpected first=$expectedFirst',
+        () async {
+          final binary = File('${tempDir.path}/tresor.exe');
+          final sidecar = File('${tempDir.path}/tresor.version');
+          await binary.writeAsBytes([1, 2, 3]);
+          await sidecar.writeAsString('v0.10.4');
+          final expected = ArchiveFile('tresor-windows-amd64.exe', 3, [
+            7,
+            8,
+            9,
+          ]);
+          final distractors = [
+            ArchiveFile('helper.exe', 1, [4]),
+            ArchiveFile('nested/tresor-windows-amd64.exe', 1, [5]),
+            ArchiveFile('tresor-windows-arm64.exe', 1, [6]),
+          ];
+          final archive = Archive();
+          for (final file in [
+            if (includeExpected && expectedFirst) expected,
+            ...distractors,
+            if (includeExpected && !expectedFirst) expected,
+          ]) {
+            archive.addFile(file);
+          }
+          final requests = <Uri>[];
+          final client = MockClient((request) async {
+            requests.add(request.url);
+            if (request.url.host == 'downloads.test') {
+              return http.Response.bytes(ZipEncoder().encode(archive)!, 200);
+            }
+            return http.Response(
+              jsonEncode({
+                'tag_name': 'v0.11.0',
+                'assets': [
+                  {
+                    'name': 'tresor-windows-amd64-v0.11.0.zip',
+                    'browser_download_url': 'https://downloads.test/archive',
+                  },
+                ],
+              }),
+              200,
+            );
+          });
+          addTearDown(client.close);
+          final svc = LocalModeService(
+            client,
+            installationDirectory: tempDir.path,
+          );
+          final result = svc.download(version: 'v0.11.0', onProgress: (v) => v);
+          if (includeExpected) {
+            await result;
+            expect(await binary.readAsBytes(), [7, 8, 9]);
+            expect(await sidecar.readAsString(), 'v0.11.0');
+          } else {
+            await expectLater(result, throwsFormatException);
+            expect(await binary.readAsBytes(), [1, 2, 3]);
+            expect(await sidecar.readAsString(), 'v0.10.4');
+          }
+          expect(requests, hasLength(2));
+          expect((await tempDir.list().toList()).map((f) => f.uri).toSet(), {
+            binary.uri,
+            sidecar.uri,
+          });
+        },
+        skip: !Platform.isWindows,
+      );
+    }
+  }
+
+  for (final tag in ['v0.11.0', 'v0.11.0-rc.3']) {
+    for (final archiveOnly in [false, true]) {
+      for (final freshLatest in [false, true]) {
+        test(
+          'install persists exact tag and preserves user files: $tag archive=$archiveOnly freshLatest=$freshLatest',
+          () async {
+            final installDir = freshLatest
+                ? Directory('${tempDir.path}/fresh')
+                : tempDir;
+            final binary = File(
+              '${installDir.path}/${Platform.isWindows ? "tresor.exe" : "tresor"}',
+            );
+            final sidecar = File('${installDir.path}/tresor.version');
+            final config = File('${tempDir.path}/config.yaml');
+            final database = File('${tempDir.path}/tresor.db');
+            if (!freshLatest) {
+              await binary.writeAsBytes([1, 2, 3]);
+              await sidecar.writeAsString('v0.10.4');
+            } else {
+              expect(await installDir.exists(), isFalse);
+            }
+            await config.writeAsString('user configuration');
+            await database.writeAsBytes([9, 8, 7]);
+            final candidate = [77, 90, 10, 20, 30];
+            final platform = Platform.isWindows
+                ? 'windows'
+                : Platform.isMacOS
+                ? 'darwin'
+                : 'linux';
+            final requests = <Uri>[];
+            final progress = <double>[];
+            final client = MockClient((request) async {
+              requests.add(request.url);
+              if (request.url.host == 'downloads.test') {
+                if (freshLatest) {
+                  expect(await binary.exists(), isFalse);
+                  expect(await sidecar.exists(), isFalse);
+                  expect(await installDir.exists(), isTrue);
+                } else {
+                  expect(await binary.readAsBytes(), [1, 2, 3]);
+                  expect(await sidecar.readAsString(), 'v0.10.4');
+                }
+                final bytes = Platform.isWindows
+                    ? archiveOnly
+                          ? ZipEncoder().encode(
+                              Archive()..addFile(
+                                ArchiveFile(
+                                  'tresor-windows-amd64.exe',
+                                  candidate.length,
+                                  candidate,
+                                ),
+                              ),
+                            )
+                          : candidate
+                    : GZipEncoder().encode(candidate);
+                return http.Response.bytes(bytes!, 200);
+              }
+              return http.Response(
+                jsonEncode({
+                  'tag_name': tag,
+                  'assets': [
+                    for (final arch in ['amd64', 'arm64']) ...[
+                      {
+                        'name':
+                            'tresor-$platform-$arch-$tag.${Platform.isWindows ? "zip" : "gz"}',
+                        'browser_download_url':
+                            'https://downloads.test/archive-$arch',
+                      },
+                      if (Platform.isWindows && !archiveOnly)
+                        {
+                          'name': 'tresor-windows-$arch.exe',
+                          'browser_download_url':
+                              'https://downloads.test/raw-$arch',
+                        },
+                    ],
+                  ],
+                }),
+                200,
+              );
+            });
+            addTearDown(client.close);
+            final svc = LocalModeService(
+              client,
+              installationDirectory: installDir.path,
+            );
+            final result = await svc.download(
+              version: freshLatest ? null : tag,
+              onProgress: (v) {
+                progress.add(v);
+                return v;
+              },
+            );
+            expect(File(result).uri, binary.uri);
+            expect(await binary.readAsBytes(), candidate);
+            expect(await svc.getInstalledVersion(), tag);
+            expect(await sidecar.readAsString(), tag);
+            expect(await config.readAsString(), 'user configuration');
+            expect(await database.readAsBytes(), [9, 8, 7]);
+            expect(requests, hasLength(2));
+            expect(
+              requests.first.path,
+              freshLatest
+                  ? '/repos/Ladbaby/Tresor/releases/latest'
+                  : '/repos/Ladbaby/Tresor/releases/tags/$tag',
+            );
+            expect(
+              requests.last.path,
+              startsWith(
+                Platform.isWindows && !archiveOnly ? '/raw-' : '/archive-',
+              ),
+            );
+            expect(progress, [0.01, 1.0]);
+            expect(
+              (await installDir.list().toList()).map((f) => f.uri).toSet(),
+              {
+                binary.uri,
+                sidecar.uri,
+                if (!freshLatest) config.uri,
+                if (!freshLatest) database.uri,
+              },
+            );
+          },
+        );
+      }
+    }
+  }
 
   for (final failure in [
     'metadata',

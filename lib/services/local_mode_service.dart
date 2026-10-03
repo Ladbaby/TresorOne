@@ -343,27 +343,19 @@ class LocalModeService {
       // Windows: ZIP archive
       final zipDecoder = ZipDecoder();
       final archive = zipDecoder.decodeBytes(bytes);
-      String? extractedPath;
-
-      // Look for the binary by name
-      for (final file in archive.files) {
-        if (file.isFile && file.name.endsWith('.exe')) {
-          extractedPath = file.name;
-          break;
-        }
-      }
-
-      if (extractedPath == null) {
-        throw Exception(
-          'Binary not found in ZIP archive. Contents: '
-          '${archive.files.where((f) => f.isFile).map((f) => f.name).join(", ")}',
+      final match = RegExp(
+        r'^(tresor-windows-(?:amd64|arm64))-.*\.zip$',
+      ).firstMatch(assetName);
+      final expectedName = match == null ? null : '${match.group(1)}.exe';
+      final binaries = archive.files
+          .where((file) => file.isFile && file.name == expectedName)
+          .toList();
+      if (binaries.length != 1) {
+        throw FormatException(
+          'Expected exactly one $expectedName in ZIP archive.',
         );
       }
-
-      // Write the binary to target path
-      await File(targetPath).writeAsBytes(
-        archive.files.firstWhere((f) => f.name == extractedPath).content,
-      );
+      await File(targetPath).writeAsBytes(binaries.single.content);
     } else if (assetName.endsWith('.gz')) {
       // Linux/macOS: GZipped binary
       final binaryBytes = await GZip().decompress(bytes as Uint8List);
