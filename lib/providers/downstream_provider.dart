@@ -151,8 +151,7 @@ class Downstreams extends _$Downstreams {
     }
     final client = ref.read(apiClientProvider);
     final service = DownstreamService(client);
-    try {
-      await service.removeModelId(id, modelId);
+    void checkSession() {
       final current = ref.read(connectionNotifierProvider);
       if (!current.isConnected ||
           !identical(current.config, connection.config) ||
@@ -161,11 +160,17 @@ class Downstreams extends _$Downstreams {
           'Connection changed during model removal; check the original daemon before retrying.',
         );
       }
-      _kickIconRefresh();
-      await refresh();
-    } catch (e) {
+    }
+
+    try {
+      await service.removeModelId(id, modelId);
+    } catch (_) {
+      checkSession();
       rethrow;
     }
+    checkSession();
+    _kickIconRefresh();
+    await refresh();
   }
 
   /// Patch a subset of fields on a saved downstream (e.g. toggle a

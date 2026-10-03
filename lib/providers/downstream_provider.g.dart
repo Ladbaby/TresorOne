@@ -6,7 +6,7 @@ part of 'downstream_provider.dart';
 // RiverpodGenerator
 // **************************************************************************
 
-String _$downstreamsHash() => r'375f836495298c60ca4166d0565e6c72e4272a79';
+String _$downstreamsHash() => r'1706f44e3fcccb577de36336f64f3a06e17e24a2';
 
 /// See also [Downstreams].
 @ProviderFor(Downstreams)

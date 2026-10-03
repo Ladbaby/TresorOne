@@ -70,7 +70,16 @@ class _IconIndex extends IconIndexInfo {
 }
 
 void main() {
-  for (final scenario in ['disconnect', 'token', 'config', 'rejected']) {
+  for (final scenario in [
+    'disconnect',
+    'token',
+    'config',
+    'rejected',
+    'disconnect rejected',
+    'token rejected',
+    'config rejected',
+  ]) {
+    final rejected = scenario.contains('rejected');
     test('model removal completion safety: $scenario', () async {
       final response = Completer<http.Response>();
       final entered = Completer<void>();
@@ -121,7 +130,7 @@ void main() {
       );
       await entered.future;
       final original = container.read(connection.connectionNotifierProvider);
-      switch (scenario) {
+      switch (scenario.split(' ').first) {
         case 'disconnect':
           session.replace(original.copyWith(isConnected: false));
         case 'token':
@@ -145,8 +154,8 @@ void main() {
       downstreams.replaceForTest(replacementCache);
       response.complete(
         http.Response(
-          scenario == 'rejected' ? '{"error":"denied"}' : '{"id":"ds"}',
-          scenario == 'rejected' ? 403 : 200,
+          rejected ? '{"error":"denied"}' : '{"id":"ds"}',
+          rejected ? 403 : 200,
         ),
       );
       await assertion;
