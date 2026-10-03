@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tresor_one/models/downstream.dart';
+import 'package:tresor_one/models/daemon_version.dart';
 import 'package:tresor_one/models/connection_config.dart';
 import 'package:tresor_one/providers/connection_provider.dart' as connection;
 import 'package:tresor_one/providers/downstream_provider.dart';
@@ -37,6 +38,105 @@ Widget _host({required Widget child, required Downstream seed}) {
 }
 
 void main() {
+  testWidgets('disconnected opening stays read-only after reconnect', (
+    tester,
+  ) async {
+    final session = _Connected(connected: false);
+    final notifier = _RetryDownstreams(failFirst: false);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          connection.connectionNotifierProvider.overrideWith(() => session),
+          downstreamsProvider.overrideWith(() => notifier),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: FetchModelsDialog(
+              downstream: _downstream(outputModelIds: ['existing']),
+              modelIds: const ['existing', 'new'],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final add = find.byWidgetPredicate(
+      (widget) =>
+          widget is IconButton && widget.tooltip == 'Add to this downstream',
+    );
+    expect(add, findsOneWidget);
+    expect(tester.widget<IconButton>(add).onPressed, isNull);
+    expect(
+      find.textContaining('Connection changed or unavailable.'),
+      findsOneWidget,
+    );
+    expect(find.text('Added'), findsOneWidget);
+    expect(notifier.calls, isEmpty);
+    session.replace(session.current.copyWith(isConnected: true));
+    await tester.pumpAndSettle();
+    expect(tester.widget<IconButton>(add).onPressed, isNull);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    expect(notifier.calls, isEmpty);
+    expect(find.text('2 found · 1 already on this downstream'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('same-session metadata updates retain pending add eligibility', (
+    tester,
+  ) async {
+    final session = _Connected();
+    final notifier = _RetryDownstreams(failFirst: false);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          connection.connectionNotifierProvider.overrideWith(() => session),
+          downstreamsProvider.overrideWith(() => notifier),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: FetchModelsDialog(
+              downstream: _downstream(),
+              modelIds: const ['model'],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final original = session.current;
+    session.replace(
+      original.copyWith(
+        daemonVersion: const DaemonVersion(version: 'v0.11.0'),
+        isResuming: true,
+        isReconnecting: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Connection changed or unavailable.'),
+      findsNothing,
+    );
+    await tester.tap(find.byIcon(Icons.add));
+    await tester.pump();
+    expect(notifier.calls, ['ds-1/model']);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    session.replace(original);
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    notifier.retry.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Added'), findsOneWidget);
+    expect(find.text('1 found · 1 added this session'), findsOneWidget);
+    expect(
+      find.textContaining('Connection changed or unavailable.'),
+      findsNothing,
+    );
+    expect(notifier.calls, ['ds-1/model']);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final change in ['disconnect', 'token', 'config', 'round-trip']) {
     for (final fails in [false, true]) {
       testWidgets('open picker invalidates $change pending add fails=$fails', (
@@ -427,10 +527,13 @@ void main() {
 /// [Downstreams.addModelId] when the user taps `+ Add`; we record the
 /// call so future tests can assert against it.
 class _Connected extends connection.ConnectionNotifier {
+  _Connected({this.connected = true});
+  final bool connected;
+
   @override
-  connection.ConnectionState build() => const connection.ConnectionState(
-    config: ConnectionConfig(host: 'localhost', port: 11510),
-    isConnected: true,
+  connection.ConnectionState build() => connection.ConnectionState(
+    config: const ConnectionConfig(host: 'localhost', port: 11510),
+    isConnected: connected,
     token: 'initial',
   );
 

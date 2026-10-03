@@ -250,13 +250,22 @@ class Downstreams extends _$Downstreams {
   /// Append a model ID to a saved downstream without opening the form.
   /// Mirrors [DownstreamService.addModelId].
   Future<void> addModelId(String id, String modelId) async {
-    if (!ref.read(connectionNotifierProvider).isConnected) {
+    final connection = ref.read(connectionNotifierProvider);
+    if (!connection.isConnected) {
       throw StateError('Connect to a daemon before adding models.');
     }
     final client = ref.read(apiClientProvider);
     final service = DownstreamService(client);
     try {
       await service.addModelId(id, modelId);
+      final current = ref.read(connectionNotifierProvider);
+      if (!current.isConnected ||
+          !identical(current.config, connection.config) ||
+          current.token != connection.token) {
+        throw StateError(
+          'Connection changed during model addition; check the original daemon before retrying.',
+        );
+      }
       _kickIconRefresh();
       await refresh();
     } catch (e) {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -32,6 +33,8 @@ class _Connection extends connection.ConnectionNotifier {
 }
 
 class _Downstreams extends Downstreams {
+  void replaceForTest(AsyncValue<List<Downstream>> next) => state = next;
+
   @override
   AsyncValue<List<Downstream>> build() => const AsyncData([]);
 }
@@ -67,6 +70,95 @@ class _IconIndex extends IconIndexInfo {
 }
 
 void main() {
+  for (final scenario in ['disconnect', 'token', 'config', 'rejected']) {
+    test('model add completion safety: $scenario', () async {
+      final response = Completer<http.Response>();
+      final entered = Completer<void>();
+      final requests = <http.Request>[];
+      final client = ApiClient(
+        client: MockClient((request) async {
+          requests.add(request);
+          if (request.method == 'POST') {
+            entered.complete();
+            return response.future;
+          }
+          return http.Response('[]', 200);
+        }),
+        baseUrl: 'http://daemon.test',
+      );
+      addTearDown(client.dispose);
+      final session = _Connection('v0.11.0');
+      final icons = _IconIndex();
+      final downstreams = _Downstreams();
+      final container = ProviderContainer(
+        overrides: [
+          connection.connectionNotifierProvider.overrideWith(() => session),
+          downstreamsProvider.overrideWith(() => downstreams),
+          iconIndexInfoProvider.overrideWith(() => icons),
+          apiClientProvider.overrideWithValue(client),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.read(iconIndexInfoProvider);
+      container.read(downstreamsProvider);
+      final action = downstreams.addModelId('ds', 'model');
+      final assertion = expectLater(
+        action,
+        scenario == 'rejected'
+            ? throwsException
+            : throwsA(
+                isA<StateError>().having(
+                  (error) => error.message,
+                  'message',
+                  contains('original daemon'),
+                ),
+              ),
+      );
+      await entered.future;
+      final original = container.read(connection.connectionNotifierProvider);
+      switch (scenario) {
+        case 'disconnect':
+          session.replace(original.copyWith(isConnected: false));
+        case 'token':
+          session.replace(original.copyWith(token: 'replacement'));
+        case 'config':
+          session.replace(
+            original.copyWith(
+              config: ConnectionConfig(host: 'replacement', port: 11510),
+            ),
+          );
+      }
+      final replacementCache = AsyncData<List<Downstream>>([
+        Downstream(
+          id: 'ds',
+          name: 'replacement',
+          baseUrl: 'https://replacement',
+          createdAt: DateTime(2026),
+        ),
+      ]);
+      downstreams.replaceForTest(replacementCache);
+      response.complete(
+        http.Response(
+          scenario == 'rejected' ? '{"error":"denied"}' : '{"id":"ds"}',
+          scenario == 'rejected' ? 403 : 200,
+        ),
+      );
+      await assertion;
+      expect(requests, hasLength(1));
+      expect(requests.single.method, 'POST');
+      expect(
+        requests.single.url.toString(),
+        'http://daemon.test/api/downstreams/ds/models',
+      );
+      expect(jsonDecode(requests.single.body), {'model_id': 'model'});
+      expect(icons.refreshes, 0);
+      expect(
+        identical(container.read(downstreamsProvider), replacementCache),
+        isTrue,
+      );
+    });
+  }
+
   for (final version in ['v0.10.4', 'v0.11.0', null]) {
     test('model add connection preflight and recovery: $version', () async {
       final requests = <http.Request>[];
