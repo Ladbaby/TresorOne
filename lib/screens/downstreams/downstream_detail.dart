@@ -158,6 +158,17 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    ref.listen(connectionNotifierProvider, (previous, next) {
+      if (previous != null &&
+          (previous.isConnected != next.isConnected ||
+              !identical(previous.config, next.config) ||
+              previous.token != next.token)) {
+        setState(() {
+          _discoveryGeneration++;
+          _isFetchingModels = false;
+        });
+      }
+    });
     final downstreamsAsync = ref.watch(downstreamsProvider);
 
     return downstreamsAsync.when(

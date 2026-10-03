@@ -61,6 +61,8 @@ class _CapabilityConnection extends connection.ConnectionNotifier {
 }
 
 class _Connected extends connection.ConnectionNotifier {
+  void replaceForTest(connection.ConnectionState next) => state = next;
+  connection.ConnectionState get currentForTest => state;
   @override
   connection.ConnectionState build() => const connection.ConnectionState(
     config: ConnectionConfig(host: '127.0.0.1', port: 11510),
@@ -70,6 +72,65 @@ class _Connected extends connection.ConnectionNotifier {
 }
 
 void main() {
+  for (final change in ['disconnect', 'token', 'config', 'round-trip']) {
+    for (final fails in [false, true]) {
+      testWidgets('discovery ignores session change $change fails=$fails', (
+        tester,
+      ) async {
+        final ds = Downstream(
+          id: 'ds',
+          name: 'Provider',
+          baseUrl: 'https://test',
+          createdAt: DateTime(2026),
+        );
+        final notifier = _Downstreams(ds);
+        final session = _Connected();
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              downstreamsProvider.overrideWith(() => notifier),
+              connection.connectionNotifierProvider.overrideWith(() => session),
+            ],
+            child: const MaterialApp(
+              home: Scaffold(body: DownstreamDetail(downstreamId: 'ds')),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Fetch Models'));
+        await tester.tap(find.text('Fetch Models'));
+        await tester.pump();
+        final original = session.currentForTest;
+        session.replaceForTest(switch (change) {
+          'token' => original.copyWith(token: 'replacement'),
+          'config' => original.copyWith(
+            config: ConnectionConfig(host: 'replacement', port: 11510),
+          ),
+          _ => original.copyWith(isConnected: false),
+        });
+        await tester.pump();
+        if (change == 'round-trip') {
+          session.replaceForTest(original);
+          await tester.pump();
+        }
+        notifier.replaceForTest(ds.copyWith(name: 'Replacement provider'));
+        await tester.pump();
+        expect(find.text('Fetching…'), findsNothing);
+        if (fails) {
+          notifier.discoveryGate.completeError(Exception('old-session error'));
+        } else {
+          notifier.discoveryGate.complete(['old-session-model']);
+        }
+        await tester.pumpAndSettle();
+        expect(find.byType(Dialog), findsNothing);
+        expect(find.byType(SnackBar), findsNothing);
+        expect(find.text('Fetch Models'), findsOneWidget);
+        expect(notifier.discoveryCalls, ['ds']);
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
   for (final unavailable in ['removed', 'loading', 'error', 'available']) {
     testWidgets(
       'discovery failure feedback requires current resource: $unavailable',
