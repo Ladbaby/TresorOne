@@ -153,6 +153,11 @@ void main() {
     'disconnect transport',
     'token transport',
     'config transport',
+    'disconnect-roundtrip',
+    'disconnect-roundtrip rejected',
+    'disconnect-roundtrip transport',
+    'token-roundtrip',
+    'config-roundtrip',
   ]) {
     final rejected = scenario.contains('rejected');
     final transportFailure = http.ClientException('original transport failure');
@@ -211,15 +216,28 @@ void main() {
       final original = container.read(connection.connectionNotifierProvider);
       switch (scenario.split(' ').first) {
         case 'disconnect':
+        case 'disconnect-roundtrip':
           session.replace(original.copyWith(isConnected: false));
         case 'token':
+        case 'token-roundtrip':
           session.replace(original.copyWith(token: 'replacement'));
         case 'config':
+        case 'config-roundtrip':
           session.replace(
             original.copyWith(
               config: ConnectionConfig(host: 'replacement', port: 11510),
             ),
           );
+      }
+      if (scenario.contains('roundtrip')) {
+        session.replace(original);
+        expect(
+          identical(
+            container.read(connection.connectionNotifierProvider),
+            original,
+          ),
+          isTrue,
+        );
       }
       final replacementCache = AsyncData<List<Downstream>>([
         Downstream(

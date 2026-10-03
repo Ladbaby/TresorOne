@@ -17,6 +17,7 @@ part 'downstream_provider.g.dart';
 class Downstreams extends _$Downstreams {
   bool _modelAddDisposed = false;
   bool _modelAddDisposalTracked = false;
+  int _modelAddSessionGeneration = 0;
 
   @override
   AsyncValue<List<Downstream>> build() {
@@ -261,7 +262,16 @@ class Downstreams extends _$Downstreams {
     if (!_modelAddDisposalTracked) {
       _modelAddDisposalTracked = true;
       ref.onDispose(() => _modelAddDisposed = true);
+      ref.listen(connectionNotifierProvider, (previous, next) {
+        if (previous != null &&
+            (previous.isConnected != next.isConnected ||
+                !identical(previous.config, next.config) ||
+                previous.token != next.token)) {
+          _modelAddSessionGeneration++;
+        }
+      });
     }
+    final sessionGeneration = _modelAddSessionGeneration;
     final connection = ref.read(connectionNotifierProvider);
     if (!connection.isConnected) {
       throw StateError('Connect to a daemon before adding models.');
@@ -275,7 +285,8 @@ class Downstreams extends _$Downstreams {
         );
       }
       final current = ref.read(connectionNotifierProvider);
-      if (!current.isConnected ||
+      if (_modelAddSessionGeneration != sessionGeneration ||
+          !current.isConnected ||
           !identical(current.config, connection.config) ||
           current.token != connection.token) {
         throw StateError(
