@@ -87,6 +87,7 @@ class LocalModeService {
     required double Function(double) onProgress,
     String? version,
   }) async {
+    requireSupportedLocalPlatform(Platform.operatingSystem);
     if (version != null &&
         !RegExp(r'^v\d+\.\d+\.\d+(?:-rc\.\d+)?$').hasMatch(version)) {
       throw ArgumentError.value(
@@ -425,6 +426,7 @@ class LocalModeService {
 
   /// Generate a config YAML and start the daemon.
   Future<void> start() async {
+    requireSupportedLocalPlatform(Platform.operatingSystem);
     if (_isStarting) {
       throw StateError('Tresor startup is already in progress.');
     }
@@ -611,10 +613,20 @@ class LocalModeService {
     return List.generate(24, (_) => chars[rng.nextInt(chars.length)]).join();
   }
 
+  /// Native local execution is supported only on desktop platforms.
+  /// Android release assets target Termux, not execution inside a Flutter APK.
+  static void requireSupportedLocalPlatform(String operatingSystem) {
+    if (!{'windows', 'macos', 'linux'}.contains(operatingSystem)) {
+      throw UnsupportedError(
+        'Local mode is not supported on $operatingSystem. Use remote mode to connect to a separately running Tresor daemon. Android assets target Termux, not native app execution.',
+      );
+    }
+  }
+
   String _platformName() {
+    requireSupportedLocalPlatform(Platform.operatingSystem);
     if (Platform.isWindows) return 'windows';
     if (Platform.isMacOS) return 'darwin';
-    if (Platform.isLinux) return 'linux';
     return 'linux';
   }
 

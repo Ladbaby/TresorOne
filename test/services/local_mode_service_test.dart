@@ -32,6 +32,28 @@ void main() {
     }
   });
 
+  test('local execution platform policy accepts desktop only', () {
+    for (final platform in ['windows', 'macos', 'linux']) {
+      expect(
+        () => LocalModeService.requireSupportedLocalPlatform(platform),
+        returnsNormally,
+      );
+    }
+    for (final platform in ['android', 'ios', 'fuchsia', 'unknown']) {
+      expect(
+        () => LocalModeService.requireSupportedLocalPlatform(platform),
+        throwsA(
+          isA<UnsupportedError>().having(
+            (e) => e.message,
+            'explanation',
+            'Local mode is not supported on $platform. Use remote mode to connect to a separately running Tresor daemon. Android assets target Termux, not native app execution.',
+          ),
+        ),
+      );
+    }
+    verifyZeroInteractions(mockClient);
+  });
+
   test(
     'pending startup excludes installs and other starts then releases guard',
     () async {
