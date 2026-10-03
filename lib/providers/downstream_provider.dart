@@ -18,6 +18,9 @@ class Downstreams extends _$Downstreams {
   bool _modelAddDisposed = false;
   bool _modelAddDisposalTracked = false;
   int _modelAddSessionGeneration = 0;
+  bool _modelRemoveDisposed = false;
+  bool _modelRemoveTracking = false;
+  int _modelRemoveSessionGeneration = 0;
 
   @override
   AsyncValue<List<Downstream>> build() {
@@ -145,6 +148,24 @@ class Downstreams extends _$Downstreams {
   /// Remove a single model id from a saved downstream without opening
   /// the form. Used by the detail pane's chip swipe-to-delete.
   Future<void> removeModelId(String id, String modelId) async {
+    if (_modelRemoveDisposed) {
+      throw StateError(
+        'Model-remove provider is disposed; reconnect before removing models.',
+      );
+    }
+    if (!_modelRemoveTracking) {
+      _modelRemoveTracking = true;
+      ref.onDispose(() => _modelRemoveDisposed = true);
+      ref.listen(connectionNotifierProvider, (previous, next) {
+        if (previous != null &&
+            (previous.isConnected != next.isConnected ||
+                !identical(previous.config, next.config) ||
+                previous.token != next.token)) {
+          _modelRemoveSessionGeneration++;
+        }
+      });
+    }
+    final sessionGeneration = _modelRemoveSessionGeneration;
     final connection = ref.read(connectionNotifierProvider);
     if (!connection.isConnected) {
       throw StateError('Connect to a daemon before removing models.');
@@ -152,8 +173,14 @@ class Downstreams extends _$Downstreams {
     final client = ref.read(apiClientProvider);
     final service = DownstreamService(client);
     void checkSession() {
+      if (_modelRemoveDisposed) {
+        throw StateError(
+          'Model-remove provider was disposed during model removal; check the original daemon before retrying.',
+        );
+      }
       final current = ref.read(connectionNotifierProvider);
-      if (!current.isConnected ||
+      if (_modelRemoveSessionGeneration != sessionGeneration ||
+          !current.isConnected ||
           !identical(current.config, connection.config) ||
           current.token != connection.token) {
         throw StateError(

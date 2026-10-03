@@ -78,8 +78,23 @@ void main() {
     'disconnect rejected',
     'token rejected',
     'config rejected',
+    'transport',
+    'disconnect transport',
+    'token transport',
+    'config transport',
+    'disconnect-roundtrip',
+    'disconnect-roundtrip rejected',
+    'disconnect-roundtrip transport',
+    'token-roundtrip',
+    'config-roundtrip',
+    'disposed',
+    'disposed rejected',
+    'disposed transport',
   ]) {
     final rejected = scenario.contains('rejected');
+    final transportFailure = http.ClientException(
+      'original removal transport failure',
+    );
     test('model removal completion safety: $scenario', () async {
       final response = Completer<http.Response>();
       final entered = Completer<void>();
@@ -112,7 +127,9 @@ void main() {
       container.read(downstreamsProvider);
       final assertion = expectLater(
         downstreams.removeModelId('ds', 'model'),
-        scenario == 'rejected'
+        scenario == 'transport'
+            ? throwsA(same(transportFailure))
+            : scenario == 'rejected'
             ? throwsA(
                 isA<Exception>().having(
                   (error) => error.toString(),
@@ -132,15 +149,28 @@ void main() {
       final original = container.read(connection.connectionNotifierProvider);
       switch (scenario.split(' ').first) {
         case 'disconnect':
+        case 'disconnect-roundtrip':
           session.replace(original.copyWith(isConnected: false));
         case 'token':
+        case 'token-roundtrip':
           session.replace(original.copyWith(token: 'replacement'));
         case 'config':
+        case 'config-roundtrip':
           session.replace(
             original.copyWith(
               config: ConnectionConfig(host: 'replacement', port: 11510),
             ),
           );
+      }
+      if (scenario.contains('roundtrip')) {
+        session.replace(original);
+        expect(
+          identical(
+            container.read(connection.connectionNotifierProvider),
+            original,
+          ),
+          isTrue,
+        );
       }
       final replacementCache = AsyncData<List<Downstream>>([
         Downstream(
@@ -152,12 +182,17 @@ void main() {
         ),
       ]);
       downstreams.replaceForTest(replacementCache);
-      response.complete(
-        http.Response(
-          rejected ? '{"error":"denied"}' : '{"id":"ds"}',
-          rejected ? 403 : 200,
-        ),
-      );
+      if (scenario.startsWith('disposed')) container.dispose();
+      if (scenario.contains('transport')) {
+        response.completeError(transportFailure);
+      } else {
+        response.complete(
+          http.Response(
+            rejected ? '{"error":"denied"}' : '{"id":"ds"}',
+            rejected ? 403 : 200,
+          ),
+        );
+      }
       await assertion;
       expect(requests, hasLength(1));
       expect(requests.single.method, 'DELETE');
@@ -167,10 +202,24 @@ void main() {
       );
       expect(requests.single.body, isEmpty);
       expect(icons.refreshes, 0);
-      expect(
-        identical(container.read(downstreamsProvider), replacementCache),
-        isTrue,
-      );
+      if (scenario.startsWith('disposed')) {
+        await expectLater(
+          downstreams.removeModelId('ds', 'another'),
+          throwsA(
+            isA<StateError>().having(
+              (error) => error.message,
+              'message',
+              contains('disposed'),
+            ),
+          ),
+        );
+        expect(requests, hasLength(1));
+      } else {
+        expect(
+          identical(container.read(downstreamsProvider), replacementCache),
+          isTrue,
+        );
+      }
     });
   }
 
