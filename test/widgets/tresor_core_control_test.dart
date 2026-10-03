@@ -56,6 +56,30 @@ class _ProbeFailureService extends LocalModeService {
   }
 }
 
+class _GatedRefreshService extends LocalModeService {
+  _GatedRefreshService(super.client);
+  final entered = Completer<void>();
+  final result = Completer<String?>();
+  int probes = 0;
+  int reads = 0;
+
+  @override
+  Future<bool> checkBinaryExists() async {
+    probes++;
+    return true;
+  }
+
+  @override
+  Future<String?> getInstalledVersion() async {
+    reads++;
+    if (reads == 1) {
+      entered.complete();
+      return result.future;
+    }
+    return 'v0.11.0-rc.3';
+  }
+}
+
 class _RefreshFailureService extends LocalModeService {
   _RefreshFailureService(super.client, this.probeFails);
   final bool probeFails;
@@ -153,6 +177,64 @@ Widget _host(LocalModeState initial) {
 }
 
 void main() {
+  for (final fails in [false, true]) {
+    test(
+      'installed refresh coalesces and releases pending work fails=$fails',
+      () async {
+        final client = MockClient(
+          (_) async => throw StateError('Unexpected HTTP'),
+        );
+        addTearDown(client.close);
+        final service = _GatedRefreshService(client);
+        final container = ProviderContainer(
+          overrides: [
+            localModeNotifierProvider.overrideWith(
+              () => _SeededLocalModeNotifier(const LocalModeState(), service),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+        final subscription = container.listen(
+          localModeNotifierProvider,
+          (_, _) {},
+        );
+        addTearDown(subscription.close);
+        final notifier = container.read(localModeNotifierProvider.notifier);
+        final first = notifier.refreshInstalledVersion();
+        await service.entered.future;
+        final second = notifier.refreshInstalledVersion();
+        expect(identical(first, second), isTrue);
+        expect(service.probes, 1);
+        expect(service.reads, 1);
+        if (fails) {
+          service.result.completeError(const FileSystemException('Unreadable'));
+        } else {
+          service.result.complete('v0.10.4');
+        }
+        await Future.wait([first, second]);
+        expect(
+          container.read(localModeNotifierProvider).installedVersion,
+          fails ? isNull : 'v0.10.4',
+        );
+        if (fails) {
+          expect(
+            container.read(localModeNotifierProvider).error,
+            contains('Unreadable'),
+          );
+        }
+        final retry = notifier.refreshInstalledVersion();
+        expect(identical(first, retry), isFalse);
+        await retry;
+        expect(service.probes, 2);
+        expect(service.reads, 2);
+        expect(
+          container.read(localModeNotifierProvider).installedVersion,
+          'v0.11.0-rc.3',
+        );
+      },
+    );
+  }
+
   for (final probeFails in [false, true]) {
     test(
       'installed refresh captures read errors and recovers probeFails=$probeFails',

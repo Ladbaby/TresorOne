@@ -263,7 +263,15 @@ class LocalModeNotifier extends _$LocalModeNotifier {
   /// Re-read the sidecar file and update [LocalModeState.installedVersion]
   /// and [LocalModeState.hasBinary] accordingly. Called by the Tresor
   /// Core page when it mounts so the page always shows a fresh value.
-  Future<void> refreshInstalledVersion() async {
+  Future<void>? _installedRefresh;
+
+  Future<void> refreshInstalledVersion() {
+    return _installedRefresh ??= _refreshInstalledVersion().whenComplete(() {
+      _installedRefresh = null;
+    });
+  }
+
+  Future<void> _refreshInstalledVersion() async {
     final service = _ensureService();
     bool exists;
     try {
