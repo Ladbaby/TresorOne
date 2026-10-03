@@ -32,6 +32,59 @@ void main() {
     }
   });
 
+  test('start rejects pending install without mutating local state', () async {
+    final gate = Completer<http.Response>();
+    final entered = Completer<void>();
+    final requests = <Uri>[];
+    final client = MockClient((request) async {
+      requests.add(request.url);
+      entered.complete();
+      return gate.future;
+    });
+    addTearDown(client.close);
+    final config = File('${tempDir.path}/tresor_local.yaml');
+    await config.writeAsString('admin_password: preserve\n');
+    final svc = LocalModeService(client, installationDirectory: tempDir.path);
+    final install = svc.download(onProgress: (v) => v);
+    final installFailure = expectLater(install, throwsException);
+    try {
+      await entered.future;
+      await expectLater(
+        svc.start(),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'diagnostic',
+            'A Tresor installation is in progress. Wait for it to finish before starting local mode.',
+          ),
+        ),
+      );
+      expect(svc.port, isNull);
+      expect(svc.adminPassword, isNull);
+      expect(svc.isRunning, isFalse);
+      expect(await config.readAsString(), 'admin_password: preserve\n');
+      expect(requests, hasLength(1));
+    } finally {
+      gate.complete(http.Response('failed', 503));
+      await installFailure;
+    }
+    await expectLater(
+      svc.start(),
+      throwsA(
+        isA<StateError>().having(
+          (e) => e.message,
+          'guard recovered',
+          contains('binary is not installed'),
+        ),
+      ),
+    );
+    expect(requests, hasLength(1));
+    expect(await config.readAsString(), 'admin_password: preserve\n');
+    expect((await tempDir.list().toList()).map((f) => f.uri).toSet(), {
+      config.uri,
+    });
+  });
+
   for (final existingConfig in [false, true]) {
     test(
       'missing binary start preserves state and config: $existingConfig',

@@ -418,6 +418,11 @@ class LocalModeService {
 
   /// Generate a config YAML and start the daemon.
   Future<void> start() async {
+    if (_isDownloading) {
+      throw StateError(
+        'A Tresor installation is in progress. Wait for it to finish before starting local mode.',
+      );
+    }
     if (isRunning) return;
 
     final tresorDir = await _ensureTresorDir();
