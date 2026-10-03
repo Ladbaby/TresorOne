@@ -145,6 +145,9 @@ class Downstreams extends _$Downstreams {
   /// Remove a single model id from a saved downstream without opening
   /// the form. Used by the detail pane's chip swipe-to-delete.
   Future<void> removeModelId(String id, String modelId) async {
+    if (!ref.read(connectionNotifierProvider).isConnected) {
+      throw StateError('Connect to a daemon before removing models.');
+    }
     final client = ref.read(apiClientProvider);
     final service = DownstreamService(client);
     try {

@@ -70,6 +70,261 @@ class _IconIndex extends IconIndexInfo {
 }
 
 void main() {
+  for (final newerFirst in [false, true]) {
+    for (final oldOutcome in ['success', 'rejected', 'transport']) {
+      test(
+        'overlapping model adds newerFirst=$newerFirst oldOutcome=$oldOutcome',
+        () async {
+          final oldResponse = Completer<http.Response>();
+          final newResponse = Completer<http.Response>();
+          final oldEntered = Completer<void>();
+          final newEntered = Completer<void>();
+          final requests = <http.Request>[];
+          final client = ApiClient(
+            client: MockClient((request) async {
+              requests.add(request);
+              if (request.method == 'POST') {
+                final model =
+                    (jsonDecode(request.body)
+                        as Map<String, dynamic>)['model_id'];
+                if (model == 'old') {
+                  oldEntered.complete();
+                  return oldResponse.future;
+                }
+                newEntered.complete();
+                return newResponse.future;
+              }
+              return http.Response(
+                '[{"id":"ds","output_model_ids":["new"]}]',
+                200,
+              );
+            }),
+            baseUrl: 'http://daemon.test',
+          );
+          addTearDown(client.dispose);
+          final session = _Connection('v0.11.0');
+          final icons = _IconIndex();
+          final container = ProviderContainer(
+            overrides: [
+              connection.connectionNotifierProvider.overrideWith(() => session),
+              downstreamsProvider.overrideWith(_Downstreams.new),
+              iconIndexInfoProvider.overrideWith(() => icons),
+              apiClientProvider.overrideWithValue(client),
+            ],
+          );
+          addTearDown(container.dispose);
+          container.read(iconIndexInfoProvider);
+          final notifier = container.read(downstreamsProvider.notifier);
+          final initialCache = container.read(downstreamsProvider);
+          final original = container.read(
+            connection.connectionNotifierProvider,
+          );
+          final oldAssertion = expectLater(
+            notifier.addModelId('ds', 'old'),
+            throwsA(
+              isA<StateError>().having(
+                (error) => error.message,
+                'message',
+                contains('original daemon'),
+              ),
+            ),
+          );
+          await oldEntered.future;
+          session.replace(original.copyWith(isConnected: false));
+          session.replace(original);
+          var newCompleted = false;
+          final newAction = notifier
+              .addModelId('ds', 'new')
+              .then((_) => newCompleted = true);
+          await newEntered.future;
+          Future<void> finishOld() async {
+            if (oldOutcome == 'transport') {
+              oldResponse.completeError(
+                http.ClientException('old session transport failure'),
+              );
+            } else {
+              oldResponse.complete(
+                http.Response(
+                  oldOutcome == 'rejected'
+                      ? '{"error":"old denied"}'
+                      : '{"id":"ds"}',
+                  oldOutcome == 'rejected' ? 403 : 200,
+                ),
+              );
+            }
+            await oldAssertion;
+          }
+
+          Future<void> finishNew() async {
+            newResponse.complete(http.Response('{"id":"ds"}', 200));
+            await newAction;
+          }
+
+          if (newerFirst) {
+            await finishNew();
+            expect(newCompleted, isTrue);
+            expect(icons.refreshes, 1);
+            expect(requests, hasLength(3));
+            final confirmedCache = container.read(downstreamsProvider);
+            expect(confirmedCache.requireValue.single.outputModelIds, ['new']);
+            await finishOld();
+            expect(
+              identical(container.read(downstreamsProvider), confirmedCache),
+              isTrue,
+            );
+          } else {
+            await finishOld();
+            expect(newCompleted, isFalse);
+            expect(requests, hasLength(2));
+            expect(icons.refreshes, 0);
+            expect(
+              identical(container.read(downstreamsProvider), initialCache),
+              isTrue,
+            );
+            await finishNew();
+          }
+          expect(newCompleted, isTrue);
+          expect(requests, hasLength(3));
+          expect(requests.take(2).map((request) => request.method), [
+            'POST',
+            'POST',
+          ]);
+          for (final request in requests.take(2)) {
+            expect(
+              request.url.toString(),
+              'http://daemon.test/api/downstreams/ds/models',
+            );
+          }
+          expect(jsonDecode(requests[0].body), {'model_id': 'old'});
+          expect(jsonDecode(requests[1].body), {'model_id': 'new'});
+          expect(requests.last.method, 'GET');
+          expect(
+            requests.last.url.toString(),
+            'http://daemon.test/api/downstreams',
+          );
+          expect(requests.last.body, isEmpty);
+          expect(icons.refreshes, 1);
+          expect(
+            container
+                .read(downstreamsProvider)
+                .requireValue
+                .single
+                .outputModelIds,
+            ['new'],
+          );
+        },
+      );
+    }
+  }
+
+  for (final outcome in ['success', 'rejected', 'transport']) {
+    test('model add tolerates same-session metadata: $outcome', () async {
+      final response = Completer<http.Response>();
+      final entered = Completer<void>();
+      final requests = <http.Request>[];
+      final transportFailure = http.ClientException(
+        'original transport failure',
+      );
+      final client = ApiClient(
+        client: MockClient((request) async {
+          requests.add(request);
+          if (request.method == 'POST') {
+            entered.complete();
+            return response.future;
+          }
+          return http.Response(
+            '[{"id":"ds","output_model_ids":["model"]}]',
+            200,
+          );
+        }),
+        baseUrl: 'http://daemon.test',
+      );
+      addTearDown(client.dispose);
+      final session = _Connection(null);
+      final icons = _IconIndex();
+      final container = ProviderContainer(
+        overrides: [
+          connection.connectionNotifierProvider.overrideWith(() => session),
+          downstreamsProvider.overrideWith(_Downstreams.new),
+          iconIndexInfoProvider.overrideWith(() => icons),
+          apiClientProvider.overrideWithValue(client),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.read(iconIndexInfoProvider);
+      final notifier = container.read(downstreamsProvider.notifier);
+      final cache = container.read(downstreamsProvider);
+      final original = container.read(connection.connectionNotifierProvider);
+      final action = notifier.addModelId('ds', 'model');
+      final assertion = outcome == 'success'
+          ? expectLater(action, completes)
+          : expectLater(
+              action,
+              outcome == 'transport'
+                  ? throwsA(same(transportFailure))
+                  : throwsA(
+                      isA<Exception>().having(
+                        (error) => error.toString(),
+                        'original error',
+                        'Exception: Downstream error: denied',
+                      ),
+                    ),
+            );
+      await entered.future;
+      session.replace(
+        original.copyWith(
+          daemonVersion: const DaemonVersion(version: 'v0.11.0'),
+          isResuming: true,
+          isReconnecting: true,
+        ),
+      );
+      final updated = container.read(connection.connectionNotifierProvider);
+      expect(identical(updated.config, original.config), isTrue);
+      expect(updated.token, original.token);
+      expect(updated.isConnected, isTrue);
+      expect(updated.daemonVersion.version, 'v0.11.0');
+      expect(updated.isResuming, isTrue);
+      expect(updated.isReconnecting, isTrue);
+      if (outcome == 'transport') {
+        response.completeError(transportFailure);
+      } else {
+        response.complete(
+          http.Response(
+            outcome == 'rejected' ? '{"error":"denied"}' : '{"id":"ds"}',
+            outcome == 'rejected' ? 403 : 200,
+          ),
+        );
+      }
+      await assertion;
+      expect(requests, hasLength(outcome == 'success' ? 2 : 1));
+      expect(requests.first.method, 'POST');
+      expect(
+        requests.first.url.toString(),
+        'http://daemon.test/api/downstreams/ds/models',
+      );
+      expect(jsonDecode(requests.first.body), {'model_id': 'model'});
+      expect(icons.refreshes, outcome == 'success' ? 1 : 0);
+      if (outcome == 'success') {
+        expect(requests.last.method, 'GET');
+        expect(
+          requests.last.url.toString(),
+          'http://daemon.test/api/downstreams',
+        );
+        expect(requests.last.body, isEmpty);
+        expect(
+          container
+              .read(downstreamsProvider)
+              .requireValue
+              .single
+              .outputModelIds,
+          ['model'],
+        );
+      } else {
+        expect(identical(container.read(downstreamsProvider), cache), isTrue);
+      }
+    });
+  }
+
   for (final outcome in ['success', 'rejected', 'transport']) {
     test('disposed model add ignores response: $outcome', () async {
       final response = Completer<http.Response>();
@@ -275,65 +530,90 @@ void main() {
   }
 
   for (final version in ['v0.10.4', 'v0.11.0', null]) {
-    test('model add connection preflight and recovery: $version', () async {
-      final requests = <http.Request>[];
-      final client = ApiClient(
-        client: MockClient((request) async {
-          requests.add(request);
-          return http.Response(
-            request.method == 'GET'
-                ? '[{"id":"ds","output_model_ids":["model"]}]'
-                : '{"id":"ds"}',
-            200,
+    for (final remove in [false, true]) {
+      test(
+        'model ${remove ? 'remove' : 'add'} connection preflight and recovery: $version',
+        () async {
+          final requests = <http.Request>[];
+          final client = ApiClient(
+            client: MockClient((request) async {
+              requests.add(request);
+              return http.Response(
+                request.method == 'GET'
+                    ? (remove
+                          ? '[{"id":"ds","output_model_ids":[]}]'
+                          : '[{"id":"ds","output_model_ids":["model"]}]')
+                    : '{"id":"ds"}',
+                200,
+              );
+            }),
+            baseUrl: 'http://daemon.test',
           );
-        }),
-        baseUrl: 'http://daemon.test',
+          addTearDown(client.dispose);
+          var clientReads = 0;
+          final session = _Connection(version);
+          final icons = _IconIndex();
+          final container = ProviderContainer(
+            overrides: [
+              connection.connectionNotifierProvider.overrideWith(() => session),
+              downstreamsProvider.overrideWith(_Downstreams.new),
+              iconIndexInfoProvider.overrideWith(() => icons),
+              apiClientProvider.overrideWith((ref) {
+                clientReads++;
+                return client;
+              }),
+            ],
+          );
+          addTearDown(container.dispose);
+          container.read(iconIndexInfoProvider);
+          final notifier = container.read(downstreamsProvider.notifier);
+          final cache = container.read(downstreamsProvider);
+          final original = container.read(
+            connection.connectionNotifierProvider,
+          );
+          session.replace(original.copyWith(isConnected: false));
+          Future<void> mutate() => remove
+              ? notifier.removeModelId('ds', 'model')
+              : notifier.addModelId('ds', 'model');
+          await expectLater(mutate(), throwsStateError);
+          expect(clientReads, 0);
+          expect(requests, isEmpty);
+          expect(icons.refreshes, 0);
+          expect(identical(container.read(downstreamsProvider), cache), isTrue);
+          session.replace(original);
+          await mutate();
+          expect(clientReads, 1);
+          expect(requests, hasLength(2));
+          expect(requests[0].method, remove ? 'DELETE' : 'POST');
+          expect(
+            requests[0].url.toString(),
+            remove
+                ? 'http://daemon.test/api/downstreams/ds/models/model'
+                : 'http://daemon.test/api/downstreams/ds/models',
+          );
+          if (remove) {
+            expect(requests[0].body, isEmpty);
+          } else {
+            expect(jsonDecode(requests[0].body), {'model_id': 'model'});
+          }
+          expect(requests[1].method, 'GET');
+          expect(
+            requests[1].url.toString(),
+            'http://daemon.test/api/downstreams',
+          );
+          expect(requests[1].body, isEmpty);
+          expect(icons.refreshes, 1);
+          expect(
+            container
+                .read(downstreamsProvider)
+                .requireValue
+                .single
+                .outputModelIds,
+            remove ? <String>[] : ['model'],
+          );
+        },
       );
-      addTearDown(client.dispose);
-      var clientReads = 0;
-      final session = _Connection(version);
-      final icons = _IconIndex();
-      final container = ProviderContainer(
-        overrides: [
-          connection.connectionNotifierProvider.overrideWith(() => session),
-          downstreamsProvider.overrideWith(_Downstreams.new),
-          iconIndexInfoProvider.overrideWith(() => icons),
-          apiClientProvider.overrideWith((ref) {
-            clientReads++;
-            return client;
-          }),
-        ],
-      );
-      addTearDown(container.dispose);
-      container.read(iconIndexInfoProvider);
-      final notifier = container.read(downstreamsProvider.notifier);
-      final cache = container.read(downstreamsProvider);
-      final original = container.read(connection.connectionNotifierProvider);
-      session.replace(original.copyWith(isConnected: false));
-      await expectLater(notifier.addModelId('ds', 'model'), throwsStateError);
-      expect(clientReads, 0);
-      expect(requests, isEmpty);
-      expect(icons.refreshes, 0);
-      expect(identical(container.read(downstreamsProvider), cache), isTrue);
-      session.replace(original);
-      await notifier.addModelId('ds', 'model');
-      expect(clientReads, 1);
-      expect(requests, hasLength(2));
-      expect(requests[0].method, 'POST');
-      expect(
-        requests[0].url.toString(),
-        'http://daemon.test/api/downstreams/ds/models',
-      );
-      expect(jsonDecode(requests[0].body), {'model_id': 'model'});
-      expect(requests[1].method, 'GET');
-      expect(requests[1].url.toString(), 'http://daemon.test/api/downstreams');
-      expect(requests[1].body, isEmpty);
-      expect(icons.refreshes, 1);
-      expect(
-        container.read(downstreamsProvider).requireValue.single.outputModelIds,
-        ['model'],
-      );
-    });
+    }
   }
   for (final version in ['v0.10.4', 'v0.11.0', null]) {
     test(
