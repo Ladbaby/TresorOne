@@ -32,7 +32,10 @@ class Downstreams extends _$Downstreams {
     return const AsyncValue.loading();
   }
 
-  Future<void> refresh() async {
+  Future<void> refresh() => _refresh();
+
+  Future<void> _refresh({void Function()? validateSession}) async {
+    validateSession?.call();
     final connection = ref.read(connectionNotifierProvider);
     if (!connection.isConnected) return;
 
@@ -48,8 +51,10 @@ class Downstreams extends _$Downstreams {
 
     try {
       final list = await service.list();
+      validateSession?.call();
       state = AsyncValue.data(list);
     } catch (e, st) {
+      validateSession?.call();
       state = AsyncValue.error(e, st);
     }
   }
@@ -197,7 +202,7 @@ class Downstreams extends _$Downstreams {
     }
     checkSession();
     _kickIconRefresh();
-    await refresh();
+    await _refresh(validateSession: checkSession);
   }
 
   /// Patch a subset of fields on a saved downstream (e.g. toggle a
