@@ -74,6 +74,8 @@ class LocalModeState {
 
 @riverpod
 class LocalModeNotifier extends _$LocalModeNotifier {
+  LocalModeNotifier({LocalModeService? service}) : _service = service;
+
   LocalModeService? _service;
   bool _stopping = false;
 
@@ -94,9 +96,7 @@ class LocalModeNotifier extends _$LocalModeNotifier {
   Future<void> checkBinary() async {
     final service = _ensureService();
     final exists = await service.checkBinaryExists();
-    if (exists && !state.hasBinary) {
-      state = state.copyWith(hasBinary: true);
-    }
+    state = state.copyWith(hasBinary: exists);
   }
 
   /// Download the Tresor binary and auto-start the daemon after download.
@@ -267,11 +267,9 @@ class LocalModeNotifier extends _$LocalModeNotifier {
   /// Core page when it mounts so the page always shows a fresh value.
   Future<void> refreshInstalledVersion() async {
     final service = _ensureService();
-    final installed = await service.getInstalledVersion();
-    state = state.copyWith(
-      installedVersion: installed,
-      hasBinary: installed != null,
-    );
+    final exists = await service.checkBinaryExists();
+    final installed = exists ? await service.getInstalledVersion() : null;
+    state = state.copyWith(installedVersion: installed, hasBinary: exists);
   }
 
   /// Install the latest Tresor release (no version pinning).

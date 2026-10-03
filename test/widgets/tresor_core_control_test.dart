@@ -1,3 +1,7 @@
+import 'dart:io';
+
+import 'package:http/testing.dart';
+import 'package:tresor_one/services/local_mode_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -47,6 +51,74 @@ Widget _host(LocalModeState initial) {
 }
 
 void main() {
+  test(
+    'provider refresh separates executable presence from sidecar metadata',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'tresor_provider_',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final client = MockClient(
+        (_) async => throw StateError('Unexpected HTTP'),
+      );
+      addTearDown(client.close);
+      final container = ProviderContainer(
+        overrides: [
+          localModeNotifierProvider.overrideWith(
+            () => LocalModeNotifier(
+              service: LocalModeService(
+                client,
+                installationDirectory: directory.path,
+              ),
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      final subscription = container.listen(
+        localModeNotifierProvider,
+        (_, _) {},
+      );
+      addTearDown(subscription.close);
+      final notifier = container.read(localModeNotifierProvider.notifier);
+      final binary = File(
+        '${directory.path}/${Platform.isWindows ? "tresor.exe" : "tresor"}',
+      );
+      final sidecar = File('${directory.path}/tresor.version');
+      await binary.writeAsBytes([7, 8, 9]);
+      await notifier.refreshInstalledVersion();
+      expect(container.read(localModeNotifierProvider).hasBinary, isTrue);
+      expect(
+        container.read(localModeNotifierProvider).installedVersion,
+        isNull,
+      );
+      await sidecar.writeAsString('v0.11.0-rc.3');
+      await notifier.refreshInstalledVersion();
+      expect(
+        container.read(localModeNotifierProvider).installedVersion,
+        'v0.11.0-rc.3',
+      );
+      await sidecar.delete();
+      await notifier.refreshInstalledVersion();
+      expect(
+        container.read(localModeNotifierProvider).installedVersion,
+        isNull,
+      );
+      expect(container.read(localModeNotifierProvider).hasBinary, isTrue);
+      await sidecar.writeAsString('v0.11.0');
+      await binary.delete();
+      await notifier.checkBinary();
+      expect(container.read(localModeNotifierProvider).hasBinary, isFalse);
+      await notifier.refreshInstalledVersion();
+      expect(container.read(localModeNotifierProvider).hasBinary, isFalse);
+      expect(
+        container.read(localModeNotifierProvider).installedVersion,
+        isNull,
+      );
+      expect(await sidecar.readAsString(), 'v0.11.0');
+    },
+  );
+
   test(
     'installed-version copy supports preserve, replace and explicit clear',
     () {
