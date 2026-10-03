@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -75,6 +77,28 @@ class _DisconnectedLocalConnectionNotifier
   );
 }
 
+class _GatedBinaryNotifier extends _StubLocalModeNotifier {
+  _GatedBinaryNotifier(this.exists);
+
+  final bool exists;
+  final entered = Completer<void>();
+  final release = Completer<void>();
+  int starts = 0;
+
+  @override
+  Future<void> checkBinary() async {
+    entered.complete();
+    await release.future;
+    state = state.copyWith(hasBinary: exists);
+  }
+
+  @override
+  Future<void> start() async {
+    starts++;
+    state = state.copyWith(isRunning: true);
+  }
+}
+
 void main() {
   // window_manager dispatches every method call over this channel.
   const channel = MethodChannel('window_manager');
@@ -132,6 +156,54 @@ void main() {
     // Fire the first-frame post-frame callback. pumpAndSettle drains
     // the awaits inside the callback up to the next pending timer.
     await tester.pumpAndSettle();
+  }
+
+  for (final exists in [false, true]) {
+    testWidgets('desktop startup waits for binary discovery exists=$exists', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      final local = _GatedBinaryNotifier(exists);
+      final container = ProviderContainer(
+        overrides: [
+          connectionNotifierProvider.overrideWith(
+            _DisconnectedLocalConnectionNotifier.new,
+          ),
+          localModeNotifierProvider.overrideWith(() => local),
+          trayReadyProvider.overrideWith((ref) => true),
+        ],
+      );
+      addTearDown(container.dispose);
+      final subscription = container.listen(
+        localModeNotifierProvider,
+        (_, _) {},
+      );
+      addTearDown(subscription.close);
+      try {
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const MaterialApp(
+              home: Scaffold(
+                body: AppInitializer(
+                  localModeSupported: true,
+                  child: SizedBox(),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(local.entered.isCompleted, isTrue);
+        expect(local.starts, 0);
+        expect(container.read(localModeNotifierProvider).hasBinary, isFalse);
+      } finally {
+        local.release.complete();
+        await tester.pumpAndSettle();
+      }
+      expect(local.starts, exists ? 1 : 0);
+      expect(container.read(localModeNotifierProvider).hasBinary, exists);
+    });
   }
 
   for (final connected in [false, true]) {

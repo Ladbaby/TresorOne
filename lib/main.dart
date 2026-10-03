@@ -222,7 +222,7 @@ class AppInitializer extends ConsumerWidget {
       final supportsLocalMode = localModeSupported ?? isDesktop;
       // Unsupported platforms must not probe native executable storage.
       if (supportsLocalMode) {
-        ref.read(localModeNotifierProvider.notifier).checkBinary();
+        await ref.read(localModeNotifierProvider.notifier).checkBinary();
       }
 
       // If a connection was restored, navigate to the dashboard.
