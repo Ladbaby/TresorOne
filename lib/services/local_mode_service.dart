@@ -69,6 +69,7 @@ class LocalModeService {
 
   /// Check if the binary has been downloaded.
   Future<bool> checkBinaryExists() async {
+    await _ensureTresorDir();
     return File(_binaryPath!).exists();
   }
 

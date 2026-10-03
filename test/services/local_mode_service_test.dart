@@ -33,6 +33,50 @@ void main() {
   });
 
   test(
+    'binary check initializes missing installation directory without HTTP',
+    () async {
+      final directory = Directory('${tempDir.path}/new-install');
+      final svc = LocalModeService(
+        mockClient,
+        installationDirectory: directory.path,
+      );
+      expect(await directory.exists(), isFalse);
+      expect(await svc.checkBinaryExists(), isFalse);
+      expect(await directory.exists(), isTrue);
+      expect(svc.tresorDir, directory.path);
+      expect(
+        File(svc.binaryPath!).uri,
+        File(
+          '${directory.path}/${Platform.isWindows ? "tresor.exe" : "tresor"}',
+        ).uri,
+      );
+      expect(await directory.list().toList(), isEmpty);
+      verifyZeroInteractions(mockClient);
+    },
+  );
+
+  test(
+    'new service detects existing binary and subsequent removal without HTTP',
+    () async {
+      final binary = File(
+        '${tempDir.path}/${Platform.isWindows ? "tresor.exe" : "tresor"}',
+      );
+      await binary.writeAsBytes([7, 8, 9]);
+      await File('${tempDir.path}/tresor.version').writeAsString('v0.11.0');
+      final svc = LocalModeService(
+        mockClient,
+        installationDirectory: tempDir.path,
+      );
+      expect(await svc.checkBinaryExists(), isTrue);
+      expect(await binary.readAsBytes(), [7, 8, 9]);
+      await binary.delete();
+      expect(await svc.checkBinaryExists(), isFalse);
+      expect(await svc.getInstalledVersion(), 'v0.11.0');
+      verifyZeroInteractions(mockClient);
+    },
+  );
+
+  test(
     'malformed release envelopes preserve installation and permit retry',
     () async {
       final binary = File(
