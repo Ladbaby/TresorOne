@@ -32,6 +32,59 @@ void main() {
     }
   });
 
+  test('invalid requested tags reject before filesystem and HTTP', () async {
+    final directory = Directory('${tempDir.path}/not-created');
+    final svc = LocalModeService(
+      mockClient,
+      installationDirectory: directory.path,
+    );
+    final progress = <double>[];
+    for (final tag in [
+      '',
+      '0.11.0',
+      ' v0.11.0',
+      'v0.11.0 ',
+      'v0.11',
+      'v0.11.0-rc',
+      'v0.11.0-rc.x',
+      'v0.11.0/extra',
+      'v0.11.0?query=1',
+      'v0.11.0#fragment',
+      '../latest',
+      'v0.11.0\n',
+    ]) {
+      await expectLater(
+        svc.download(
+          version: tag,
+          onProgress: (v) {
+            progress.add(v);
+            return v;
+          },
+        ),
+        throwsArgumentError,
+      );
+      expect(await directory.exists(), isFalse);
+    }
+    expect(progress, isEmpty);
+    verifyZeroInteractions(mockClient);
+    when(() => mockClient.get(any())).thenAnswer(
+      (_) async =>
+          http.Response('{"tag_name":"v0.11.0-rc.3","assets":[]}', 200),
+    );
+    await expectLater(
+      svc.download(version: 'v0.11.0-rc.3', onProgress: (v) => v),
+      throwsException,
+    );
+    verify(
+      () => mockClient.get(
+        Uri.parse(
+          'https://api.github.com/repos/Ladbaby/Tresor/releases/tags/v0.11.0-rc.3',
+        ),
+      ),
+    ).called(1);
+    expect(await directory.exists(), isTrue);
+  });
+
   test(
     'binary check initializes missing installation directory without HTTP',
     () async {

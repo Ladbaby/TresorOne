@@ -87,6 +87,14 @@ class LocalModeService {
     required double Function(double) onProgress,
     String? version,
   }) async {
+    if (version != null &&
+        !RegExp(r'^v\d+\.\d+\.\d+(?:-rc\.\d+)?$').hasMatch(version)) {
+      throw ArgumentError.value(
+        version,
+        'version',
+        'Use a release tag such as v0.11.0 or v0.11.0-rc.3.',
+      );
+    }
     if (_isDownloading) {
       throw StateError('A Tresor installation is already in progress.');
     }
