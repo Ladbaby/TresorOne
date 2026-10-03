@@ -352,7 +352,7 @@ class Downstreams extends _$Downstreams {
     }
     checkSession();
     _kickIconRefresh();
-    await refresh();
+    await _refresh(validateSession: checkSession);
   }
 
   /// Best-effort icon index refresh when downstreams change. Just like

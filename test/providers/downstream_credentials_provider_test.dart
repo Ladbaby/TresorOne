@@ -70,107 +70,131 @@ class _IconIndex extends IconIndexInfo {
 }
 
 void main() {
-  for (final transition in [
-    'disconnect',
-    'token',
-    'config',
-    'roundtrip',
-    'disposed',
-  ]) {
-    for (final outcome in ['success', 'rejected', 'transport']) {
-      test('removal confirming refresh safety: $transition $outcome', () async {
-        final response = Completer<http.Response>();
-        final entered = Completer<void>();
-        final requests = <http.Request>[];
-        final client = ApiClient(
-          client: MockClient((request) async {
-            requests.add(request);
-            if (request.method == 'DELETE') {
-              return http.Response('{"id":"ds"}', 200);
-            }
-            entered.complete();
-            return response.future;
-          }),
-          baseUrl: 'http://daemon.test',
-        );
-        addTearDown(client.dispose);
-        final session = _Connection('v0.11.0');
-        final downstreams = _Downstreams();
-        final icons = _IconIndex();
-        final container = ProviderContainer(
-          overrides: [
-            connection.connectionNotifierProvider.overrideWith(() => session),
-            downstreamsProvider.overrideWith(() => downstreams),
-            iconIndexInfoProvider.overrideWith(() => icons),
-            apiClientProvider.overrideWithValue(client),
-          ],
-        );
-        addTearDown(container.dispose);
-        container.read(iconIndexInfoProvider);
-        container.read(downstreamsProvider);
-        final assertion = expectLater(
-          downstreams.removeModelId('ds', 'model'),
-          throwsA(
-            isA<StateError>().having(
-              (error) => error.message,
-              'message',
-              contains('original daemon'),
-            ),
-          ),
-        );
-        await entered.future;
-        final original = container.read(connection.connectionNotifierProvider);
-        switch (transition) {
-          case 'disconnect':
-          case 'roundtrip':
-            session.replace(original.copyWith(isConnected: false));
-          case 'token':
-            session.replace(original.copyWith(token: 'replacement'));
-          case 'config':
-            session.replace(
-              original.copyWith(
-                config: const ConnectionConfig(
-                  host: 'replacement',
-                  port: 11510,
+  for (final mutation in ['add', 'remove']) {
+    for (final transition in [
+      'disconnect',
+      'token',
+      'config',
+      'roundtrip',
+      'disposed',
+    ]) {
+      for (final outcome in ['success', 'rejected', 'transport']) {
+        test(
+          '$mutation confirming refresh safety: $transition $outcome',
+          () async {
+            final response = Completer<http.Response>();
+            final entered = Completer<void>();
+            final requests = <http.Request>[];
+            final client = ApiClient(
+              client: MockClient((request) async {
+                requests.add(request);
+                if (request.method == (mutation == 'add' ? 'POST' : 'DELETE')) {
+                  return http.Response('{"id":"ds"}', 200);
+                }
+                entered.complete();
+                return response.future;
+              }),
+              baseUrl: 'http://daemon.test',
+            );
+            addTearDown(client.dispose);
+            final session = _Connection('v0.11.0');
+            final downstreams = _Downstreams();
+            final icons = _IconIndex();
+            final container = ProviderContainer(
+              overrides: [
+                connection.connectionNotifierProvider.overrideWith(
+                  () => session,
+                ),
+                downstreamsProvider.overrideWith(() => downstreams),
+                iconIndexInfoProvider.overrideWith(() => icons),
+                apiClientProvider.overrideWithValue(client),
+              ],
+            );
+            addTearDown(container.dispose);
+            container.read(iconIndexInfoProvider);
+            container.read(downstreamsProvider);
+            final assertion = expectLater(
+              mutation == 'add'
+                  ? downstreams.addModelId('ds', 'model')
+                  : downstreams.removeModelId('ds', 'model'),
+              throwsA(
+                isA<StateError>().having(
+                  (error) => error.message,
+                  'message',
+                  contains('original daemon'),
                 ),
               ),
             );
-        }
-        if (transition == 'roundtrip') session.replace(original);
-        final cache = AsyncData<List<Downstream>>([
-          Downstream(
-            id: 'replacement',
-            name: 'replacement',
-            baseUrl: 'https://replacement',
-            createdAt: DateTime(2026),
-          ),
-        ]);
-        downstreams.replaceForTest(cache);
-        if (transition == 'disposed') container.dispose();
-        if (outcome == 'transport') {
-          response.completeError(
-            http.ClientException('stale refresh transport'),
-          );
-        } else {
-          response.complete(
-            http.Response(
-              outcome == 'success' ? '[{"id":"stale"}]' : '{"error":"denied"}',
-              outcome == 'success' ? 200 : 403,
-            ),
-          );
-        }
-        await assertion;
-        expect(requests.map((request) => request.method), ['DELETE', 'GET']);
-        expect(requests.map((request) => request.url.toString()), [
-          'http://daemon.test/api/downstreams/ds/models/model',
-          'http://daemon.test/api/downstreams',
-        ]);
-        expect(requests.every((request) => request.body.isEmpty), isTrue);
-        expect(icons.refreshes, 1);
-        if (transition != 'disposed') {
-          expect(identical(container.read(downstreamsProvider), cache), isTrue);
-        }
-      });
+            await entered.future;
+            final original = container.read(
+              connection.connectionNotifierProvider,
+            );
+            switch (transition) {
+              case 'disconnect':
+              case 'roundtrip':
+                session.replace(original.copyWith(isConnected: false));
+              case 'token':
+                session.replace(original.copyWith(token: 'replacement'));
+              case 'config':
+                session.replace(
+                  original.copyWith(
+                    config: const ConnectionConfig(
+                      host: 'replacement',
+                      port: 11510,
+                    ),
+                  ),
+                );
+            }
+            if (transition == 'roundtrip') session.replace(original);
+            final cache = AsyncData<List<Downstream>>([
+              Downstream(
+                id: 'replacement',
+                name: 'replacement',
+                baseUrl: 'https://replacement',
+                createdAt: DateTime(2026),
+              ),
+            ]);
+            downstreams.replaceForTest(cache);
+            if (transition == 'disposed') container.dispose();
+            if (outcome == 'transport') {
+              response.completeError(
+                http.ClientException('stale refresh transport'),
+              );
+            } else {
+              response.complete(
+                http.Response(
+                  outcome == 'success'
+                      ? '[{"id":"stale"}]'
+                      : '{"error":"denied"}',
+                  outcome == 'success' ? 200 : 403,
+                ),
+              );
+            }
+            await assertion;
+            expect(requests.map((request) => request.method), [
+              mutation == 'add' ? 'POST' : 'DELETE',
+              'GET',
+            ]);
+            expect(requests.map((request) => request.url.toString()), [
+              'http://daemon.test/api/downstreams/ds/models${mutation == 'add' ? '' : '/model'}',
+              'http://daemon.test/api/downstreams',
+            ]);
+            if (mutation == 'add') {
+              expect(jsonDecode(requests.first.body), {'model_id': 'model'});
+            } else {
+              expect(requests.first.body, isEmpty);
+            }
+            expect(requests.last.body, isEmpty);
+            expect(icons.refreshes, 1);
+            if (transition != 'disposed') {
+              expect(
+                identical(container.read(downstreamsProvider), cache),
+                isTrue,
+              );
+            }
+          },
+        );
+      }
     }
   }
   for (final scenario in [
