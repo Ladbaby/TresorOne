@@ -250,6 +250,9 @@ class Downstreams extends _$Downstreams {
   /// Append a model ID to a saved downstream without opening the form.
   /// Mirrors [DownstreamService.addModelId].
   Future<void> addModelId(String id, String modelId) async {
+    if (!ref.read(connectionNotifierProvider).isConnected) {
+      throw StateError('Connect to a daemon before adding models.');
+    }
     final client = ref.read(apiClientProvider);
     final service = DownstreamService(client);
     try {

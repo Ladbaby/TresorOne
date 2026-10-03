@@ -14,6 +14,8 @@ import 'package:tresor_one/providers/downstream_provider.dart';
 import 'package:tresor_one/providers/alias_provider.dart';
 import 'package:tresor_one/providers/rule_provider.dart';
 import 'package:tresor_one/models/alias.dart';
+import 'package:tresor_one/services/icon_service.dart';
+import 'package:tresor_one/providers/icon_provider.dart';
 import 'package:tresor_one/models/rule.dart';
 
 class _Connection extends connection.ConnectionNotifier {
@@ -54,7 +56,78 @@ class _Rules extends Rules {
   }
 }
 
+class _IconIndex extends IconIndexInfo {
+  int refreshes = 0;
+  @override
+  IconIndexStatus build() => IconIndexStatus.empty;
+  @override
+  Future<void> refresh() async {
+    refreshes++;
+  }
+}
+
 void main() {
+  for (final version in ['v0.10.4', 'v0.11.0', null]) {
+    test('model add connection preflight and recovery: $version', () async {
+      final requests = <http.Request>[];
+      final client = ApiClient(
+        client: MockClient((request) async {
+          requests.add(request);
+          return http.Response(
+            request.method == 'GET'
+                ? '[{"id":"ds","output_model_ids":["model"]}]'
+                : '{"id":"ds"}',
+            200,
+          );
+        }),
+        baseUrl: 'http://daemon.test',
+      );
+      addTearDown(client.dispose);
+      var clientReads = 0;
+      final session = _Connection(version);
+      final icons = _IconIndex();
+      final container = ProviderContainer(
+        overrides: [
+          connection.connectionNotifierProvider.overrideWith(() => session),
+          downstreamsProvider.overrideWith(_Downstreams.new),
+          iconIndexInfoProvider.overrideWith(() => icons),
+          apiClientProvider.overrideWith((ref) {
+            clientReads++;
+            return client;
+          }),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.read(iconIndexInfoProvider);
+      final notifier = container.read(downstreamsProvider.notifier);
+      final cache = container.read(downstreamsProvider);
+      final original = container.read(connection.connectionNotifierProvider);
+      session.replace(original.copyWith(isConnected: false));
+      await expectLater(notifier.addModelId('ds', 'model'), throwsStateError);
+      expect(clientReads, 0);
+      expect(requests, isEmpty);
+      expect(icons.refreshes, 0);
+      expect(identical(container.read(downstreamsProvider), cache), isTrue);
+      session.replace(original);
+      await notifier.addModelId('ds', 'model');
+      expect(clientReads, 1);
+      expect(requests, hasLength(2));
+      expect(requests[0].method, 'POST');
+      expect(
+        requests[0].url.toString(),
+        'http://daemon.test/api/downstreams/ds/models',
+      );
+      expect(jsonDecode(requests[0].body), {'model_id': 'model'});
+      expect(requests[1].method, 'GET');
+      expect(requests[1].url.toString(), 'http://daemon.test/api/downstreams');
+      expect(requests[1].body, isEmpty);
+      expect(icons.refreshes, 1);
+      expect(
+        container.read(downstreamsProvider).requireValue.single.outputModelIds,
+        ['model'],
+      );
+    });
+  }
   for (final version in ['v0.10.4', 'v0.11.0', null]) {
     test(
       'discovery connection preflight preserves compatibility: $version',
