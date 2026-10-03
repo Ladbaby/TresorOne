@@ -202,14 +202,8 @@ class LocalModeNotifier extends _$LocalModeNotifier {
         hasBinary: state.hasBinary,
       );
     } catch (e) {
-      state = LocalModeState(
-        isRunning: false,
-        isStarting: false,
-        isDownloading: false,
-        downloadProgress: state.downloadProgress,
-        hasBinary: state.hasBinary,
-        error: e.toString(),
-      );
+      // A rejected stop is not evidence that startup or the process ended.
+      state = state.copyWith(error: e.toString());
     } finally {
       _stopping = false;
     }
@@ -232,14 +226,8 @@ class LocalModeNotifier extends _$LocalModeNotifier {
       // Disconnect the connection now that the daemon is stopped
       await ref.read(connectionNotifierProvider.notifier).disconnect();
     } catch (e) {
-      state = LocalModeState(
-        isRunning: false,
-        isStarting: false,
-        isDownloading: false,
-        downloadProgress: state.downloadProgress,
-        hasBinary: state.hasBinary,
-        error: e.toString(),
-      );
+      // A rejected stop is not evidence that startup or the process ended.
+      state = state.copyWith(error: e.toString());
     } finally {
       _stopping = false;
     }

@@ -39,6 +39,28 @@ class _StubLocalModeNotifier extends LocalModeNotifier {
   Future<void> reinstall({bool autoStart = false}) async {}
 }
 
+class _FailingStopService extends LocalModeService {
+  _FailingStopService(super.client);
+
+  int stopCalls = 0;
+
+  @override
+  Future<void> stop() async {
+    stopCalls++;
+    throw StateError('Stop rejected');
+  }
+}
+
+class _SeededLocalModeNotifier extends LocalModeNotifier {
+  _SeededLocalModeNotifier(this.initial, LocalModeService service)
+    : super(service: service);
+
+  final LocalModeState initial;
+
+  @override
+  LocalModeState build() => initial;
+}
+
 Widget _host(LocalModeState initial) {
   return ProviderScope(
     overrides: [
@@ -51,6 +73,61 @@ Widget _host(LocalModeState initial) {
 }
 
 void main() {
+  for (final daemonOnly in [false, true]) {
+    for (final starting in [false, true]) {
+      test(
+        'failed stop retains lifecycle metadata daemonOnly=$daemonOnly starting=$starting',
+        () async {
+          final client = MockClient(
+            (_) async => throw StateError('Unexpected HTTP'),
+          );
+          addTearDown(client.close);
+          final service = _FailingStopService(client);
+          final initial = LocalModeState(
+            isStarting: starting,
+            isRunning: !starting,
+            hasBinary: true,
+            installedVersion: 'v0.11.0-rc.3',
+            latestVersion: 'v0.11.0',
+            processOutput: 'keep output',
+            downloadProgress: 0.75,
+          );
+          final container = ProviderContainer(
+            overrides: [
+              localModeNotifierProvider.overrideWith(
+                () => _SeededLocalModeNotifier(initial, service),
+              ),
+            ],
+          );
+          addTearDown(container.dispose);
+          final subscription = container.listen(
+            localModeNotifierProvider,
+            (_, _) {},
+          );
+          addTearDown(subscription.close);
+          final notifier = container.read(localModeNotifierProvider.notifier);
+          for (var attempt = 0; attempt < 2; attempt++) {
+            if (daemonOnly) {
+              await notifier.stopDaemon();
+            } else {
+              await notifier.stop();
+            }
+            final state = container.read(localModeNotifierProvider);
+            expect(state.isStarting, starting);
+            expect(state.isRunning, !starting);
+            expect(state.hasBinary, isTrue);
+            expect(state.installedVersion, initial.installedVersion);
+            expect(state.latestVersion, initial.latestVersion);
+            expect(state.processOutput, initial.processOutput);
+            expect(state.downloadProgress, initial.downloadProgress);
+            expect(state.error, contains('Stop rejected'));
+          }
+          expect(service.stopCalls, 2);
+        },
+      );
+    }
+  }
+
   test(
     'provider refresh separates executable presence from sidecar metadata',
     () async {
