@@ -108,9 +108,6 @@ void main() {
       expect(jsonDecode(update[1] as String), {
         'name': 'Provider',
         'base_url': 'https://test',
-        'api_formats': ['openai_responses'],
-        'output_model_ids': ['model'],
-        'format_urls': {},
       });
       verifyNoMoreInteractions(mockClient);
     },
@@ -792,7 +789,7 @@ void main() {
       );
     });
 
-    test('update PUTs format_urls in the request body', () async {
+    test('update omits read-back format_urls without edit baseline', () async {
       String? capturedBody;
       when(
         () => mockClient.put(
@@ -821,16 +818,11 @@ void main() {
 
       expect(capturedBody, isNotNull);
       final decoded = jsonDecode(capturedBody!) as Map<String, dynamic>;
-      expect(
-        decoded['format_urls'],
-        equals({'anthropic': 'https://api.deepseek.com/anthropic'}),
-      );
+      expect(decoded.containsKey('format_urls'), isFalse);
     });
 
-    test('update sends an empty format_urls map when none configured', () async {
-      // Empty map must still be transmitted so the server can fully
-      // replace any existing overrides. Skipping the key would let
-      // the server preserve stale state.
+    test('update omits empty format_urls without explicit edits', () async {
+      // Empty read-back collections are not an explicit clear request.
       String? capturedBody;
       when(
         () => mockClient.put(
@@ -859,8 +851,7 @@ void main() {
 
       expect(capturedBody, isNotNull);
       final decoded = jsonDecode(capturedBody!) as Map<String, dynamic>;
-      expect(decoded.containsKey('format_urls'), isTrue);
-      expect(decoded['format_urls'], equals(<String, String>{}));
+      expect(decoded.containsKey('format_urls'), isFalse);
     });
 
     test('list parses format_urls from each downstream row', () async {

@@ -85,26 +85,36 @@ class Downstreams extends _$Downstreams {
     }
   }
 
-  Future<void> update(Downstream downstream, {String? apiKeyChange}) async {
+  Future<void> update(
+    Downstream downstream, {
+    String? apiKeyChange,
+    Downstream? baseline,
+  }) async {
     final client = ref.read(apiClientProvider);
     final service = DownstreamService(client);
 
     try {
       final connection = ref.read(connectionNotifierProvider);
       if (!connection.isConnected) throw StateError('No daemon connected.');
+      void checkSession() {
+        final current = ref.read(connectionNotifierProvider);
+        if (!current.isConnected ||
+            !identical(current.config, connection.config) ||
+            current.token != connection.token) {
+          throw StateError(
+            'Connection changed during update; check the original daemon before retrying.',
+          );
+        }
+      }
+
       await service.update(
         downstream,
         apiKeyChange: apiKeyChange,
+        baseline: baseline,
+        validateSession: checkSession,
         contract: connection.daemonVersion.downstreamAuthContract,
       );
-      final current = ref.read(connectionNotifierProvider);
-      if (!current.isConnected ||
-          !identical(current.config, connection.config) ||
-          current.token != connection.token) {
-        throw StateError(
-          'Connection changed during update; check the original daemon before retrying.',
-        );
-      }
+      checkSession();
       _kickIconRefresh();
       await refresh();
     } catch (e) {

@@ -625,6 +625,7 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
       apiKey: (apiKey == null || apiKey.isEmpty) ? null : apiKey,
       apiFormats: _selectedFormats.toList(),
       outputModelIds: List.unmodifiable(_modelIds),
+      formatUrls: widget.existing?.formatUrls ?? const {},
       createdAt: widget.existing?.createdAt ?? DateTime.now(),
     );
 
@@ -634,7 +635,11 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
       } else {
         await ref
             .read(downstreamsProvider.notifier)
-            .update(downstream, apiKeyChange: apiKey);
+            .update(
+              downstream,
+              apiKeyChange: apiKey,
+              baseline: widget.existing,
+            );
       }
 
       if (mounted) {

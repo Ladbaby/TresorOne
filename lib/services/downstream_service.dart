@@ -91,14 +91,21 @@ class DownstreamService {
     throw ApiClient.parseError(response, prefix: 'Downstream');
   }
 
-  /// Full resource update. Model credentials are never read-back write intent.
+  /// Editor update. Without [baseline], collection fields are omitted. With a
+  /// baseline, only collection deltas are reconciled against a fresh GET.
+  /// Model credentials are never read-back write intent.
   /// Omit [apiKeyChange] to preserve the entire stored auth object (including
   /// unknown OAuth fields); an explicit empty string clears the static key.
   Future<Downstream> update(
     Downstream downstream, {
     String? apiKeyChange,
+    Downstream? baseline,
+    void Function()? validateSession,
     DownstreamAuthContract contract = DownstreamAuthContract.unknown,
   }) async {
+    if (baseline != null && baseline.id != downstream.id) {
+      throw ArgumentError('Editor baseline must identify the same downstream.');
+    }
     final key = apiKeyChange;
     final credentials = <String, dynamic>{};
     if (key == Constants.maskedApiKey) {
@@ -119,11 +126,75 @@ class DownstreamService {
     final body = <String, dynamic>{
       'name': downstream.name,
       'base_url': downstream.baseUrl,
-      'api_formats': downstream.apiFormats,
-      'output_model_ids': downstream.outputModelIds,
-      'format_urls': downstream.formatUrls,
       ...credentials,
     };
+    // Only explicit editor deltas may replace collections. Reconcile against
+    // fresh state so other admins' additions survive. This is not atomic CAS:
+    // the daemon has no revision precondition for the final PUT.
+    if (baseline != null) {
+      bool changed(List<String> before, List<String> after) =>
+          before.toSet().difference(after.toSet()).isNotEmpty ||
+          after.toSet().difference(before.toSet()).isNotEmpty;
+      final formatsChanged = changed(
+        baseline.apiFormats,
+        downstream.apiFormats,
+      );
+      final modelsChanged = changed(
+        baseline.outputModelIds,
+        downstream.outputModelIds,
+      );
+      final urlKeys = {
+        ...baseline.formatUrls.keys,
+        ...downstream.formatUrls.keys,
+      };
+      final editedUrls = urlKeys
+          .where(
+            (key) => baseline.formatUrls[key] != downstream.formatUrls[key],
+          )
+          .toList();
+      if (formatsChanged || modelsChanged || editedUrls.isNotEmpty) {
+        validateSession?.call();
+        final current = await get(downstream.id);
+        validateSession?.call();
+        List<String> reconcile(
+          List<String> before,
+          List<String> draft,
+          List<String> latest,
+        ) => [
+          ...{
+            ...latest.where((id) => !before.contains(id) || draft.contains(id)),
+            ...draft.where((id) => !before.contains(id)),
+          },
+        ];
+        if (formatsChanged) {
+          body['api_formats'] = reconcile(
+            baseline.apiFormats,
+            downstream.apiFormats,
+            current.apiFormats,
+          );
+        }
+        if (modelsChanged) {
+          body['output_model_ids'] = reconcile(
+            baseline.outputModelIds,
+            downstream.outputModelIds,
+            current.outputModelIds,
+          );
+        }
+        if (editedUrls.isNotEmpty) {
+          final urls = Map<String, String>.of(current.formatUrls);
+          for (final key in editedUrls) {
+            final value = downstream.formatUrls[key];
+            if (value == null) {
+              urls.remove(key);
+            } else {
+              urls[key] = value;
+            }
+          }
+          body['format_urls'] = urls;
+        }
+      }
+    }
+    validateSession?.call();
     final response = await _client.put(
       '${Constants.apiDownstreams}/${Uri.encodeComponent(downstream.id)}',
       body: body,
