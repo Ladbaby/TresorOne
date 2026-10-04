@@ -6,11 +6,180 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:tresor_one/core/http_client.dart';
+import 'package:tresor_one/services/local_mode_service.dart';
 import 'package:tresor_one/services/alias_service.dart';
 
 // Explicit opt-in: no downloads, accounts, production config or token migration.
 void main() {
   final binary = Platform.environment['TRESOR_TEST_BINARY'];
+  final legacy = Platform.environment['TRESOR_LEGACY_TEST_BINARY'];
+  test(
+    'legacy SQLite and YAML migrate, write back and survive restart',
+    () async {
+      final temp = await Directory.systemTemp.createTemp('tresor-migration-');
+      final reservation = await ServerSocket.bind(
+        InternetAddress.loopbackIPv4,
+        0,
+      );
+      final port = reservation.port;
+      await reservation.close();
+      final config = File('${temp.path}/tresor_local.yaml');
+      final password = List.generate(
+        32,
+        (_) => Random.secure().nextInt(256),
+      ).join();
+      final client = http.Client();
+      Process? process;
+      final output = StringBuffer();
+      Future<void> waitForWrite(String text) async {
+        for (var i = 0; i < 100; i++) {
+          if ((await config.readAsString()).contains(text)) return;
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+        fail('Daemon config write-back did not contain $text');
+      }
+
+      Future<void> stop() async {
+        final running = process;
+        process = null;
+        if (running != null) {
+          final exited = running.exitCode;
+          if (Platform.isWindows) {
+            final result = await Process.run('powershell.exe', [
+              '-NoProfile',
+              '-Command',
+              'Stop-Process -Id ${running.pid} -Force -ErrorAction Stop',
+            ]);
+            expect(
+              result.exitCode,
+              0,
+              reason: '${result.stdout} ${result.stderr}',
+            );
+          } else {
+            running.kill(ProcessSignal.sigkill);
+          }
+          await exited.timeout(const Duration(seconds: 60));
+        }
+      }
+
+      Future<void> start(String executable) async {
+        process = await Process.start(executable, [
+          'run',
+          '--config',
+          config.path,
+        ], workingDirectory: temp.path);
+        process!.stdout.transform(utf8.decoder).listen(output.write);
+        process!.stderr.transform(utf8.decoder).listen(output.write);
+        for (var i = 0; i < 100; i++) {
+          try {
+            final response = await client
+                .get(
+                  Uri.parse('http://127.0.0.1:$port/api/downstreams'),
+                  headers: {'Authorization': 'Bearer $password'},
+                )
+                .timeout(const Duration(seconds: 1));
+            if (response.statusCode == 200) return;
+          } on Exception {
+            /* Wait for listener. */
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+        fail('Daemon not ready: $output');
+      }
+
+      final api = ApiClient(
+        client: client,
+        baseUrl: 'http://127.0.0.1:$port',
+        token: password,
+      );
+      try {
+        await config.writeAsString('''
+bind_addr: 127.0.0.1:$port
+admin_password: "$password"
+db_path: ${jsonEncode('${temp.path}/tresor_local.db')}
+downstreams:
+  - id: legacy
+    name: Original
+    base_url: https://example.invalid
+    api_key: legacy-test-key
+    api_formats: [openai]
+    output_model_ids: [legacy-model]
+''');
+        await start(legacy!);
+        final version = await api.get('/api/version');
+        expect(jsonDecode(version.body)['version'], 'v0.10.4');
+        expect(
+          (await api.put(
+            '/api/downstreams/legacy',
+            body: {'name': 'Persisted'},
+          )).statusCode,
+          200,
+        );
+        await waitForWrite('Persisted');
+        await stop();
+        final backup = await LocalModeService.backupManagedData(temp.path);
+        expect(backup, isNotNull);
+        final originalYaml = await File(
+          '${backup!.path}/tresor_local.yaml',
+        ).readAsBytes();
+        final originalDb = await File(
+          '${backup.path}/tresor_local.db',
+        ).readAsBytes();
+        expect(originalDb, isNotEmpty);
+        await start(binary!);
+        var response = await api.get(
+          '/api/downstreams/legacy',
+          queryParameters: {'reveal': '1'},
+        );
+        var data = jsonDecode(response.body) as Map<String, dynamic>;
+        expect(data['name'], 'Persisted');
+        expect(data['auth'], {'type': 'api_key', 'api_key': 'legacy-test-key'});
+        expect(data['output_model_ids'], ['legacy-model']);
+        expect(
+          (await api.put(
+            '/api/downstreams/legacy',
+            body: {
+              'is_enabled': false,
+              'format_paths': {'openai': '/custom'},
+            },
+          )).statusCode,
+          200,
+        );
+        // Changing a field forces daemon-owned SQLite -> YAML write-back.
+        await waitForWrite('/custom');
+        final yaml = await config.readAsString();
+        expect(yaml, contains('auth:'));
+        expect(yaml, contains('/custom'));
+        await stop();
+        await start(binary);
+        response = await api.get(
+          '/api/downstreams/legacy',
+          queryParameters: {'reveal': '1'},
+        );
+        data = jsonDecode(response.body) as Map<String, dynamic>;
+        expect(data['is_enabled'], false);
+        expect(data['format_paths'], {'openai': '/custom'});
+        expect(data['auth']['api_key'], 'legacy-test-key');
+        expect(
+          await File('${backup.path}/tresor_local.yaml').readAsBytes(),
+          originalYaml,
+        );
+        expect(
+          await File('${backup.path}/tresor_local.db').readAsBytes(),
+          originalDb,
+        );
+      } finally {
+        await stop();
+        client.close();
+        await temp.delete(recursive: true);
+      }
+    },
+    skip: binary == null || legacy == null
+        ? 'Set TRESOR_TEST_BINARY and TRESOR_LEGACY_TEST_BINARY (v0.10.4).'
+        : false,
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
+
   test(
     'real daemon routing precedence survives reorder and disabled targets',
     () async {

@@ -718,8 +718,8 @@ void main() {
               '${installDir.path}/${Platform.isWindows ? "tresor.exe" : "tresor"}',
             );
             final sidecar = File('${installDir.path}/tresor.version');
-            final config = File('${tempDir.path}/config.yaml');
-            final database = File('${tempDir.path}/tresor.db');
+            final config = File('${tempDir.path}/tresor_local.yaml');
+            final database = File('${tempDir.path}/tresor_local.db');
             if (!freshLatest) {
               await binary.writeAsBytes([1, 2, 3]);
               await sidecar.writeAsString('v0.10.4');
@@ -803,6 +803,28 @@ void main() {
             expect(await sidecar.readAsString(), tag);
             expect(await config.readAsString(), 'user configuration');
             expect(await database.readAsBytes(), [9, 8, 7]);
+            if (!freshLatest) {
+              final backups = await installDir
+                  .list()
+                  .where(
+                    (entry) =>
+                        entry is Directory && entry.path.contains('backup-'),
+                  )
+                  .toList();
+              expect(backups, hasLength(1));
+              expect(
+                await File(
+                  '${backups.single.path}/tresor_local.yaml',
+                ).readAsString(),
+                'user configuration',
+              );
+              expect(
+                await File(
+                  '${backups.single.path}/tresor_local.db',
+                ).readAsBytes(),
+                [9, 8, 7],
+              );
+            }
             expect(requests, hasLength(2));
             expect(
               requests.first.path,
@@ -818,7 +840,10 @@ void main() {
             );
             expect(progress, [0.01, 1.0]);
             expect(
-              (await installDir.list().toList()).map((f) => f.uri).toSet(),
+              (await installDir.list().toList())
+                  .where((f) => !f.path.contains('backup-'))
+                  .map((f) => f.uri)
+                  .toSet(),
               {
                 binary.uri,
                 sidecar.uri,

@@ -213,6 +213,14 @@ class LocalModeService {
       }
       // Only prepared candidates reach replacement. Keep the existing
       // bounded Windows lock retry behavior at this final boundary.
+      // Migration happens on next launch. Snapshot the stopped daemon's
+      // complete SQLite file set (including any uncheckpointed WAL) first.
+      if (isRunning) {
+        throw StateError(
+          'Stop the managed daemon before reinstalling or upgrading.',
+        );
+      }
+      await backupManagedData(tresorDir);
       final existing = File(targetPath);
       if (await existing.exists()) await _deleteWithRetry(existing);
       await candidate.rename(targetPath);
@@ -224,6 +232,33 @@ class LocalModeService {
 
     onProgress(1.0);
     return targetPath;
+  }
+
+  /// Call only with the managed daemon stopped. Keep DB/WAL/SHM together;
+  /// copying only the main DB can omit committed WAL transactions.
+  static Future<Directory?> backupManagedData(String directory) async {
+    final names = [
+      'tresor_local.yaml',
+      'tresor_local.db',
+      'tresor_local.db-wal',
+      'tresor_local.db-shm',
+    ];
+    final files = <File>[];
+    for (final name in names) {
+      final file = File('$directory/$name');
+      if (await file.exists()) files.add(file);
+    }
+    if (files.isEmpty) return null;
+    final backup = await Directory(directory).createTemp('backup-');
+    try {
+      for (final file in files) {
+        await file.copy('${backup.path}/${file.uri.pathSegments.last}');
+      }
+      return backup;
+    } catch (_) {
+      await backup.delete(recursive: true);
+      rethrow;
+    }
   }
 
   /// Select only exact desktop release names, independent of asset order.
