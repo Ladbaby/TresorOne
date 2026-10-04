@@ -21,6 +21,7 @@ import '../../widgets/fetch_models_dialog.dart';
 import '../../widgets/help_icon.dart';
 import '../../widgets/model_icon.dart';
 import '../../widgets/oauth_recipe_dialog.dart';
+import '../../widgets/oauth_recipe_editor.dart';
 
 /// Right pane of the master-detail Downstreams screen (and the only
 /// screen on phone widths when a provider is selected). Every field is
@@ -159,8 +160,10 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     // by the size of [apiFormatOptions] (4 today) and reclaimed when
     // the user navigates away from the detail pane.
     for (final entry in _pathControllers.entries) {
-      if (!entry.key.startsWith('${ds.id}:') || _dirtyPaths.contains(entry.key))
+      if (!entry.key.startsWith('${ds.id}:') ||
+          _dirtyPaths.contains(entry.key)) {
         continue;
+      }
       final format = entry.key.substring(ds.id.length + 1);
       final text = ds.formatPaths[format] ?? '';
       if (entry.value.text != text) entry.value.text = text;
@@ -312,6 +315,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
   }
 
   Widget _buildContent(ThemeData theme, Downstream ds) {
+    final authSession = ref.watch(connectionNotifierProvider);
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -364,7 +368,13 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
           Align(
             alignment: Alignment.centerLeft,
             child: SegmentedButton<String>(
+              showSelectedIcon: false,
               style: ButtonStyle(
+                shape: WidgetStatePropertyAll(
+                  RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
                 backgroundColor: WidgetStateProperty.resolveWith(
                   (states) => states.contains(WidgetState.selected)
                       ? context.accent
@@ -396,43 +406,32 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
           ),
           const SizedBox(height: 16),
           if (ds.auth?.isOAuth == true) ...[
-            const _SectionLabel(
-              label: 'AUTHENTICATION',
-              tooltip:
-                  'OAuth credentials are managed by the Tresor daemon, '
-                  'not a static API key. A configured recipe does not imply login.',
-            ),
-            const SizedBox(height: 8),
-            const Text('OAuth authentication configured'),
-            TextButton(
-              onPressed: () => showOAuthRecipeDialog(
-                context: context,
-                recipe: ds.auth!,
-                onSave: (recipe, secret) => ref
+            OAuthRecipeEditor(
+              key: ValueKey('oauth-recipe-${ds.id}:$_discoveryGeneration'),
+              recipe: ds.auth!,
+              enabled:
+                  authSession.isConnected &&
+                  authSession.daemonVersion.supportsV011Features,
+              onSave: (recipe, secret) async {
+                if (!mounted) throw StateError('Authentication editor closed.');
+                final session = ref.read(connectionNotifierProvider);
+                if (!session.isConnected ||
+                    widget.downstreamId != ds.id ||
+                    !identical(session.config, authSession.config) ||
+                    session.token != authSession.token) {
+                  throw StateError(
+                    'Provider or connection changed; reopen authentication settings.',
+                  );
+                }
+                await ref
                     .read(downstreamsProvider.notifier)
-                    .saveOAuthRecipe(ds.id, recipe, clientSecret: secret),
-              ),
-              child: const Text('Edit OAuth recipe'),
+                    .saveOAuthRecipe(ds.id, recipe, clientSecret: secret);
+              },
             ),
+            const SizedBox(height: 12),
             DownstreamOAuthStatus(
               key: ValueKey('${ds.id}:$_discoveryGeneration'),
               downstreamId: ds.id,
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Browser login returns to the Tresor daemon, not this app. '
-              'With normal TCP startup, the daemon uses '
-              'http://<bind_addr>/api/oauth/callback; this takes precedence '
-              'over the recipe redirect_port and redirect_path. '
-              'On a remote daemon, localhost or 127.0.0.1 points to the '
-              'browser’s machine, not the remote server. Wildcard listener '
-              'addresses (0.0.0.0 or ::) are not valid browser destinations; '
-              'the daemon substitutes 127.0.0.1 for wildcard callback hosts, '
-              'which still points to the browser’s machine for remote setups. '
-              'Prefer device flow when the browser cannot reach the daemon '
-              'callback. For local mode, the browser must be on the daemon’s '
-              'machine. Returned callback URLs are not rewritten, and a '
-              'native app callback listener cannot fix the daemon-side exchange.',
             ),
           ] else ...[
             const _SectionLabel(
@@ -613,8 +612,9 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                               );
                               if (mounted) _showSnack('Copied "$path"');
                             } catch (error) {
-                              if (mounted)
+                              if (mounted) {
                                 _showSnack('Copy failed: $error', error: true);
+                              }
                             }
                           },
                   ),
@@ -640,8 +640,9 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
         final current = ref.read(connectionNotifierProvider);
         if (!current.isConnected ||
             !identical(current.config, session.config) ||
-            current.token != session.token)
+            current.token != session.token) {
           return;
+        }
         final ds = _currentDownstream(
           ref.read(downstreamsProvider).value ?? [],
         );
@@ -656,8 +657,9 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
           await ref
               .read(downstreamsProvider.notifier)
               .saveFormatPaths(id, paths);
-          if (_pathControllers[key]?.text.trim() == path)
+          if (_pathControllers[key]?.text.trim() == path) {
             _dirtyPaths.remove(key);
+          }
         } catch (error) {
           if (mounted) _showSnack('Path save failed: $error', error: true);
         }
@@ -1357,6 +1359,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                   vertical: 3,
                 ),
                 side: BorderSide(color: context.accent.withValues(alpha: 0.5)),
+                minimumSize: const Size(0, 32),
                 visualDensity: VisualDensity.standard,
                 tapTargetSize: MaterialTapTargetSize.padded,
               ),
@@ -1379,6 +1382,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                   vertical: 3,
                 ),
                 side: BorderSide(color: context.accent.withValues(alpha: 0.5)),
+                minimumSize: const Size(0, 32),
                 visualDensity: VisualDensity.standard,
                 tapTargetSize: MaterialTapTargetSize.padded,
               ),

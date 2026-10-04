@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tresor_one/widgets/oauth_recipe_editor.dart';
+import 'package:tresor_one/services/downstream_service.dart';
 import 'package:tresor_one/widgets/oauth_recipe_dialog.dart';
 import 'package:tresor_one/widgets/downstream_oauth_status.dart';
 import 'package:tresor_one/models/downstream.dart';
@@ -115,6 +117,48 @@ class _Connected extends connection.ConnectionNotifier {
 }
 
 void main() {
+  testWidgets('inline OAuth saves validated scopes and header rows on blur', (
+    tester,
+  ) async {
+    final writes = <Map<String, dynamic>>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: OAuthRecipeEditor(
+              recipe: DownstreamAuth.fromJson({
+                'type': 'oauth',
+                'flow': 'device',
+                'device_auth_url': 'https://provider.test/device',
+                'device_token_url': 'https://provider.test/token',
+                'future_field': 'kept',
+              }),
+              onSave: (recipe, secret) async {
+                expect(secret, isA<ClearSecret>());
+                writes.add(recipe.toJson());
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    final scopes = find.byKey(const ValueKey('oauth-scopes'));
+    await tester.ensureVisible(scopes);
+    await tester.enterText(scopes, 'openid offline_access');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(writes.single['scopes'], 'openid offline_access');
+    expect(writes.single['future_field'], 'kept');
+    final url = find.byKey(const ValueKey('oauth-device_auth_url'));
+    await tester.ensureVisible(url);
+    await tester.enterText(url, 'bad-url');
+    await tester.pump();
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    expect(writes.length, 1);
+    expect(find.textContaining('absolute HTTP'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets(
     'unsaved OAuth defers discovery without losing static key draft',
     (tester) async {
@@ -334,8 +378,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Login with provider'));
-      await tester.tap(find.text('Login with provider'));
+      await tester.ensureVisible(find.text('Connect'));
+      await tester.tap(find.text('Connect'));
       await tester.pumpAndSettle();
       expect(find.text('Device code: TEST-CODE'), findsOneWidget);
       expect(find.text('Copy device code'), findsOneWidget);
@@ -351,7 +395,7 @@ void main() {
       await tester.pump(const Duration(seconds: 6));
       expect(notifier.statusCalls, completed);
       expect(find.text('Device code: TEST-CODE'), findsNothing);
-      await tester.tap(find.text('Login with provider'));
+      await tester.tap(find.text('Connect'));
       await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox());
       final disposed = notifier.statusCalls;
@@ -394,15 +438,19 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Provider login required'), findsNothing);
       expect(
-        find.textContaining('Tresor refreshes tokens when needed'),
+        find.byWidgetPredicate(
+          (w) =>
+              w is Tooltip &&
+              w.message?.contains('Tresor refreshes retained tokens') == true,
+        ),
         findsOneWidget,
       );
       notifier.failStatus = true;
-      await tester.ensureVisible(find.text('Refresh OAuth status'));
-      await tester.tap(find.text('Refresh OAuth status'));
+      await tester.ensureVisible(find.byTooltip('Refresh OAuth status'));
+      await tester.tap(find.byTooltip('Refresh OAuth status'));
       await tester.pumpAndSettle();
-      expect(find.text('Provider OAuth status: connected'), findsOneWidget);
-      expect(find.text('Disconnect OAuth'), findsOneWidget);
+      expect(find.text('Connected'), findsOneWidget);
+      expect(find.text('Disconnect'), findsOneWidget);
       expect(
         find.textContaining('Showing last confirmed provider state'),
         findsOneWidget,
@@ -410,7 +458,7 @@ void main() {
       expect(notifier.disconnectCalls, 0);
       notifier.failStatus = false;
       notifier.statusJson['needs_login'] = true;
-      await tester.tap(find.text('Refresh OAuth status'));
+      await tester.tap(find.byTooltip('Refresh OAuth status'));
       await tester.pumpAndSettle();
       expect(find.text('Provider login required'), findsOneWidget);
       expect(notifier.disconnectCalls, 0);
@@ -445,14 +493,19 @@ void main() {
     expect(notifier.statusCalls, 1);
     expect(find.text('Provider OAuth status: failed'), findsOneWidget);
     expect(find.text('Provider login required'), findsOneWidget);
-    await tester.ensureVisible(find.text('Disconnect OAuth'));
-    await tester.tap(find.text('Disconnect OAuth'));
-    await tester.pumpAndSettle();
-    expect(notifier.disconnectCalls, 0);
+    await tester.ensureVisible(find.text('Disconnect'));
     await tester.tap(find.text('Disconnect'));
     await tester.pumpAndSettle();
+    expect(notifier.disconnectCalls, 0);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Disconnect'),
+      ),
+    );
+    await tester.pumpAndSettle();
     expect(notifier.disconnectCalls, 1);
-    expect(find.text('OAuth authentication configured'), findsNothing);
+    expect(find.text('Flow'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -479,10 +532,15 @@ void main() {
         ),
       ),
     );
-    await tester.ensureVisible(find.textContaining('Browser login returns'));
     final guidance = tester
-        .widget<Text>(find.textContaining('Browser login returns'))
-        .data!;
+        .widget<Tooltip>(
+          find.byWidgetPredicate(
+            (w) =>
+                w is Tooltip &&
+                w.message?.startsWith('Browser login returns') == true,
+          ),
+        )
+        .message;
     expect(guidance, contains('http://<bind_addr>/api/oauth/callback'));
     expect(guidance, contains('redirect_port and redirect_path'));
     expect(guidance, contains('browser’s machine, not the remote server'));
@@ -1135,7 +1193,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     const help =
-        'Per-format URL + Path will determine the request's destination. Leave blank to use each API format's default path.';
+        "Per-format URL + Path will determine the request's destination. Leave blank to use each API format's default path.";
     expect(find.text('PER-FORMAT REQUEST PATHS'), findsNothing);
     await tester.ensureVisible(find.text('ADVANCED'));
     await tester.tap(find.text('ADVANCED'));
@@ -1195,7 +1253,7 @@ void main() {
     expect(find.text('/custom'), findsOneWidget);
     expect(
       find.byTooltip(
-        'Per-format URL + Path will determine the request's destination. Leave blank to use each API format's default path.',
+        "Per-format URL + Path will determine the request's destination. Leave blank to use each API format's default path.",
       ),
       findsOneWidget,
     );
@@ -1353,6 +1411,84 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('device OAuth recipe uses readable compact detail presentation', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final ds = Downstream(
+      id: 'oauth-device',
+      name: 'Device Provider',
+      baseUrl: 'https://provider.test',
+      auth: DownstreamAuth.fromJson({
+        'type': 'oauth',
+        'flow': 'device',
+        'device_auth_url': 'https://provider.test/device',
+        'device_token_url': 'https://provider.test/device/token',
+        'verification_url': 'https://provider.test/verify',
+        'token_url': 'https://provider.test/token',
+        'client_id': 'device-client',
+        'scopes': ['openid', 'profile'],
+      }),
+      createdAt: DateTime(2026),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          downstreamsProvider.overrideWith(() => _Downstreams(ds)),
+          connection.connectionNotifierProvider.overrideWith(_Connected.new),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(body: DownstreamDetail(downstreamId: 'oauth-device')),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    for (final label in [
+      'Device Auth URL',
+      'Device Token URL',
+      'Verify URL',
+      'Token URL (code exchange)',
+      'Client ID',
+      'Scopes',
+    ]) {
+      expect(find.text(label), findsOneWidget);
+    }
+    expect(find.text('Edit OAuth recipe'), findsNothing);
+    expect(find.textContaining('OAuth recipe'), findsNothing);
+
+    final authSegment = find.descendant(
+      of: find.byType(SegmentedButton<String>),
+      matching: find.text('OAuth'),
+    );
+    final segment = tester.widget<SegmentedButton<String>>(
+      find.byType(SegmentedButton<String>),
+    );
+    expect(segment.selected, contains('oauth'));
+    expect(segment.style!.shape!.resolve({}), isA<RoundedRectangleBorder>());
+    final shape = segment.style!.shape!.resolve({}) as RoundedRectangleBorder;
+    expect(shape.borderRadius, BorderRadius.circular(8));
+    expect(authSegment, findsOneWidget);
+
+    for (final label in ['Fetch Models', 'Add Model']) {
+      final button = find.widgetWithText(OutlinedButton, label);
+      expect(button, findsOneWidget);
+      expect(
+        tester
+            .widget<OutlinedButton>(button)
+            .style!
+            .minimumSize!
+            .resolve({})!
+            .height,
+        32,
+      );
+    }
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('phone detail model actions wrap without overflow', (
     tester,
@@ -1521,10 +1657,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(
-        find.text('OAuth authentication configured'),
-        oauth ? findsOneWidget : findsNothing,
-      );
+      expect(find.text('Flow'), oauth ? findsOneWidget : findsNothing);
       expect(find.text('API KEY'), oauth ? findsNothing : findsOneWidget);
       expect(find.text('do-not-render'), findsNothing);
       if (oauth)

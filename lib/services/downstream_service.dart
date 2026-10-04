@@ -330,6 +330,17 @@ class DownstreamService {
       throw ArgumentError('OAuth recipes require nested OAuth authentication.');
     }
     final auth = recipe.toJson()..remove('client_secret');
+    // Older client drafts used arrays; Tresor's wire contract is a
+    // space-separated string. Normalize without mutating the caller's draft.
+    final scopes = auth['scopes'];
+    if (scopes is List) {
+      if (scopes.any((scope) => scope is! String)) {
+        throw ArgumentError('OAuth scopes must contain only strings.');
+      }
+      auth['scopes'] = scopes.cast<String>().join(' ');
+    } else if (scopes != null && scopes is! String) {
+      throw ArgumentError('OAuth scopes must be a space-separated string.');
+    }
     switch (clientSecret) {
       case PreserveSecret():
         final current = await get(id);

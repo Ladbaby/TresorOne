@@ -206,27 +206,80 @@ class _OAuthStatusState extends ConsumerState<DownstreamOAuthStatus> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Provider OAuth is separate from your Tresor admin session. '
-          'Provider login or refresh errors do not mean the admin session expired. '
-          'Tresor owns token storage, refresh, PKCE/state and callback handling; '
-          'this app does not save provider access or refresh tokens.',
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            FilledButton(
+              style: FilledButton.styleFrom(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              onPressed: _busy || _loginPending ? null : _startLogin,
+              child: const Text('Connect'),
+            ),
+            if (_status?.connected == true ||
+                _status?.hasToken == true ||
+                _loginPending)
+              OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                onPressed: _busy ? null : _disconnect,
+                child: const Text('Disconnect'),
+              ),
+            IconButton(
+              tooltip: 'Refresh OAuth status',
+              onPressed: _busy ? null : _load,
+              icon: const Icon(Icons.refresh, size: 20),
+            ),
+          ],
         ),
-        if (_status != null) Text('Provider OAuth status: ${_status!.status}'),
-        if (_status?.needsLogin == true)
-          const Text('Provider login required')
-        else if (_status?.hasToken == true)
-          const Text(
-            'Provider credential retained. Tresor refreshes tokens when needed; '
-            'an expiry timestamp alone does not require login.',
+        if (_status?.needsLogin == true) const Text('Provider login required'),
+        if (_status != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              (_status!.connected ||
+                          _status!.hasToken &&
+                              _status!.status == 'connected') &&
+                      !_status!.needsLogin
+                  ? (_status!.flow == 'device'
+                        ? 'Connected via device code'
+                        : 'Connected')
+                  : _status!.status == 'pending'
+                  ? 'Waiting for you to complete login…'
+                  : 'Provider OAuth status: ${_status!.status}',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color:
+                    (_status!.connected ||
+                            _status!.hasToken &&
+                                _status!.status == 'connected') &&
+                        !_status!.needsLogin
+                    ? Colors.green
+                    : Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
           ),
         if (_error != null && _status != null)
           const Text(
             'Showing last confirmed provider state. A status-check failure '
             'does not remove the daemon credential.',
           ),
-        if (_status?.error?.isNotEmpty == true) Text(_status!.error!),
-        if (_error != null) Text(_error!),
+        if (_status?.error?.isNotEmpty == true)
+          Text(
+            _status!.error!,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        if (_error != null)
+          Text(
+            _error!,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
         if (_login?.userCode != null) ...[
           SelectableText('Device code: ${_login!.userCode}'),
           TextButton(
@@ -238,24 +291,6 @@ class _OAuthStatusState extends ConsumerState<DownstreamOAuthStatus> {
         if ((_login?.authorizeUrl ?? _login?.verificationUrl) != null)
           SelectableText(_login!.authorizeUrl ?? _login!.verificationUrl!),
         if (_busy) const LinearProgressIndicator(),
-        Wrap(
-          spacing: 8,
-          children: [
-            TextButton(
-              onPressed: _busy || _loginPending ? null : _startLogin,
-              child: const Text('Login with provider'),
-            ),
-            TextButton(
-              onPressed: _busy ? null : _load,
-              child: const Text('Refresh OAuth status'),
-            ),
-            if (_status?.hasToken == true || _loginPending)
-              TextButton(
-                onPressed: _busy ? null : _disconnect,
-                child: const Text('Disconnect OAuth'),
-              ),
-          ],
-        ),
       ],
     );
   }

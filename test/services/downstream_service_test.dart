@@ -106,6 +106,7 @@ void main() {
       'type': 'oauth',
       'flow': 'device',
       'client_secret': 'stale',
+      'scopes': ['openid', 'offline_access'],
       'future_field': {'value': 1},
     });
     for (final intent in [
@@ -133,6 +134,7 @@ void main() {
           'auth': {
             'type': 'oauth',
             'flow': 'device',
+            'scopes': 'openid offline_access',
             'future_field': {'value': 1},
             'client_secret': secret,
           },
