@@ -916,6 +916,28 @@ void main() {
         tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
         fails,
       );
+      expect(
+        find.textContaining(
+          'This provider is disabled and unavailable for gateway routing.',
+        ),
+        fails ? findsNothing : findsOneWidget,
+      );
+      if (!fails) {
+        final tile = tester.widget<SwitchListTile>(find.byType(SwitchListTile));
+        expect(tile.onChanged, isNotNull);
+        tile.onChanged!(true);
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining(
+            'This provider is disabled and unavailable for gateway routing.',
+          ),
+          findsNothing,
+        );
+        expect(
+          tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+          isTrue,
+        );
+      }
       if (fails) expect(find.textContaining('Toggle failed:'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });

@@ -237,6 +237,34 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                 ? (enabled) => _toggleEnabled(ds, enabled)
                 : null,
           ),
+          if (!ds.isEnabled)
+            Semantics(
+              liveRegion: true,
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.pause_circle_outline,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Text(
+                        'This provider is disabled and unavailable for gateway routing. '
+                        'Its models and configuration are retained. Turn on Provider enabled '
+                        'above to restore availability.',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           const SizedBox(height: 24),
           _SectionLabel(
             label: 'API FORMATS',
