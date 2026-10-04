@@ -29,15 +29,18 @@ class _Downstreams extends Downstreams {
   final pathSaves = <Map<String, String>>[];
   int statusCalls = 0;
   int disconnectCalls = 0;
+  bool failStatus = false;
+  Map<String, dynamic> statusJson = {
+    'status': 'failed',
+    'has_token': true,
+    'needs_login': true,
+    'error': 'Provider denied refresh',
+  };
   @override
   Future<DownstreamOAuth> oauthStatus(String id) async {
     statusCalls++;
-    return DownstreamOAuth.fromJson({
-      'status': 'failed',
-      'has_token': true,
-      'needs_login': true,
-      'error': 'Provider denied refresh',
-    });
+    if (failStatus) throw TimeoutException('status unavailable');
+    return DownstreamOAuth.fromJson(statusJson);
   }
 
   @override
@@ -99,6 +102,63 @@ class _Connected extends connection.ConnectionNotifier {
 }
 
 void main() {
+  testWidgets(
+    'OAuth reconnect follows server state, not expiry or status timeout',
+    (tester) async {
+      final ds = Downstream(
+        id: 'oauth',
+        name: 'Provider',
+        baseUrl: 'https://test',
+        auth: DownstreamAuth.fromJson({'type': 'oauth'}),
+        createdAt: DateTime(2026),
+      );
+      final notifier = _Downstreams(ds)
+        ..statusJson = {
+          'status': 'connected',
+          'connected': true,
+          'has_token': true,
+          'needs_login': false,
+          'expires_at': '2000-01-01T00:00:00Z',
+        };
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            downstreamsProvider.overrideWith(() => notifier),
+            connection.connectionNotifierProvider.overrideWith(
+              () => _Connected(),
+            ),
+          ],
+          child: const MaterialApp(
+            home: Scaffold(body: DownstreamDetail(downstreamId: 'oauth')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Provider login required'), findsNothing);
+      expect(
+        find.textContaining('Tresor refreshes tokens when needed'),
+        findsOneWidget,
+      );
+      notifier.failStatus = true;
+      await tester.ensureVisible(find.text('Refresh OAuth status'));
+      await tester.tap(find.text('Refresh OAuth status'));
+      await tester.pumpAndSettle();
+      expect(find.text('Provider OAuth status: connected'), findsOneWidget);
+      expect(find.text('Disconnect OAuth'), findsOneWidget);
+      expect(
+        find.textContaining('Showing last confirmed provider state'),
+        findsOneWidget,
+      );
+      expect(notifier.disconnectCalls, 0);
+      notifier.failStatus = false;
+      notifier.statusJson['needs_login'] = true;
+      await tester.tap(find.text('Refresh OAuth status'));
+      await tester.pumpAndSettle();
+      expect(find.text('Provider login required'), findsOneWidget);
+      expect(notifier.disconnectCalls, 0);
+    },
+  );
+
   testWidgets('persisted failed OAuth token remains disconnectable', (
     tester,
   ) async {

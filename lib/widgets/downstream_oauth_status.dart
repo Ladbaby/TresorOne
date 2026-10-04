@@ -122,7 +122,18 @@ class _OAuthStatusState extends ConsumerState<DownstreamOAuthStatus> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (_status != null) Text('Provider OAuth status: ${_status!.status}'),
-        if (_status?.needsLogin == true) const Text('Provider login required'),
+        if (_status?.needsLogin == true)
+          const Text('Provider login required')
+        else if (_status?.hasToken == true)
+          const Text(
+            'Provider credential retained. Tresor refreshes tokens when needed; '
+            'an expiry timestamp alone does not require login.',
+          ),
+        if (_error != null && _status != null)
+          const Text(
+            'Showing last confirmed provider state. A status-check failure '
+            'does not remove the daemon credential.',
+          ),
         if (_status?.error?.isNotEmpty == true) Text(_status!.error!),
         if (_error != null) Text(_error!),
         if (_busy) const LinearProgressIndicator(),
