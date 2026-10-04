@@ -9,6 +9,7 @@ import 'package:tresor_one/models/connection_config.dart';
 import 'package:tresor_one/providers/connection_provider.dart' as connection;
 import 'package:tresor_one/providers/downstream_provider.dart';
 import 'package:tresor_one/screens/downstreams/downstream_detail.dart';
+import 'package:tresor_one/screens/downstreams/downstream_form.dart';
 import 'package:tresor_one/screens/downstreams/downstream_list.dart';
 
 class _Downstreams extends Downstreams {
@@ -72,6 +73,45 @@ class _Connected extends connection.ConnectionNotifier {
 }
 
 void main() {
+  testWidgets(
+    'saved OAuth form fetches without a static key and surfaces login errors',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1000, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final ds = Downstream(
+        id: 'oauth-provider',
+        name: 'OAuth Provider',
+        baseUrl: 'https://test',
+        auth: DownstreamAuth.fromJson({'type': 'oauth', 'flow': 'device'}),
+        createdAt: DateTime(2026),
+      );
+      final notifier = _Downstreams(ds);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [downstreamsProvider.overrideWith(() => notifier)],
+          child: MaterialApp(home: DownstreamFormScreen(existing: ds)),
+        ),
+      );
+      expect(find.text('OAuth authentication'), findsOneWidget);
+      expect(find.widgetWithText(TextFormField, 'API Key'), findsNothing);
+      await tester.tap(find.text('Models'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Fetch Models'));
+      await tester.pump();
+      expect(notifier.discoveryCalls, ['oauth-provider']);
+      notifier.discoveryGate.completeError(
+        Exception('OAuth login required: reconnect provider'),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('OAuth login required: reconnect provider'),
+        findsOneWidget,
+      );
+      expect(find.text('Enter an API key first'), findsNothing);
+      expect(notifier.saves, isEmpty);
+    },
+  );
+
   for (final newerFirst in [false, true]) {
     for (final fails in [false, true]) {
       testWidgets(

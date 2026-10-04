@@ -258,38 +258,50 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
           },
         ),
         const SizedBox(height: 16),
-        TextFormField(
-          controller: _apiKeyController,
-          obscureText: !_isApiKeyVisible,
-          onChanged: (_) {
-            if (_apiKeyIsMasked) {
-              _apiKeyIsMasked = false;
-            }
-          },
-          decoration: InputDecoration(
-            labelText: 'API Key',
-            border: const OutlineInputBorder(),
-            prefixIcon: const Icon(Icons.key_outlined),
-            hintText: isNew
-                ? 'Optional'
-                : (_apiKeyIsMasked
-                      ? 'Enter a new key to replace the existing one'
-                      : 'Optional'),
-            helperText: !isNew && _apiKeyIsMasked
-                ? 'The current key is hidden by the server. Leave blank to keep it.'
-                : null,
-            suffixIcon: IconButton(
-              icon: Icon(
-                _isApiKeyVisible
-                    ? Icons.visibility_outlined
-                    : Icons.visibility_off_outlined,
+        if (widget.existing?.auth?.isOAuth == true)
+          const ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.verified_user_outlined),
+            title: Text('OAuth authentication'),
+            subtitle: Text(
+              'Credentials are managed by Tresor. Model discovery uses the '
+              'saved provider login, not a static API key. If login is required, '
+              'connect this provider in the daemon before fetching models.',
+            ),
+          )
+        else
+          TextFormField(
+            controller: _apiKeyController,
+            obscureText: !_isApiKeyVisible,
+            onChanged: (_) {
+              if (_apiKeyIsMasked) {
+                _apiKeyIsMasked = false;
+              }
+            },
+            decoration: InputDecoration(
+              labelText: 'API Key',
+              border: const OutlineInputBorder(),
+              prefixIcon: const Icon(Icons.key_outlined),
+              hintText: isNew
+                  ? 'Optional'
+                  : (_apiKeyIsMasked
+                        ? 'Enter a new key to replace the existing one'
+                        : 'Optional'),
+              helperText: !isNew && _apiKeyIsMasked
+                  ? 'The current key is hidden by the server. Leave blank to keep it.'
+                  : null,
+              suffixIcon: IconButton(
+                icon: Icon(
+                  _isApiKeyVisible
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                ),
+                onPressed: () =>
+                    setState(() => _isApiKeyVisible = !_isApiKeyVisible),
+                tooltip: _isApiKeyVisible ? 'Hide key' : 'Show key',
               ),
-              onPressed: () =>
-                  setState(() => _isApiKeyVisible = !_isApiKeyVisible),
-              tooltip: _isApiKeyVisible ? 'Hide key' : 'Show key',
             ),
           ),
-        ),
       ],
     );
   }
@@ -529,12 +541,14 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
   /// that probes the provider using the stored credentials; for new
   /// downstreams we pass the in-form credentials instead.
   Future<void> _fetchFromProvider() async {
+    final isNew = widget.existing == null;
     final baseUrl = _baseUrlController.text.trim();
-    if (baseUrl.isEmpty || Uri.tryParse(baseUrl)?.hasScheme != true) {
+    // Saved discovery uses the daemon's persisted host/auth, not this draft.
+    if (isNew &&
+        (baseUrl.isEmpty || Uri.tryParse(baseUrl)?.hasScheme != true)) {
       _showError('Enter a valid Base URL first');
       return;
     }
-    final isNew = widget.existing == null;
     final apiKey = _apiKeyController.text.trim();
 
     // For new downstreams we must send credentials in the request body,
@@ -563,10 +577,13 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
         // _modelIds list (this is the only place the form commits
         // them — the server doesn't auto-persist, mirroring the Tresor
         // Go reference's behaviour).
-        final ids = await service.fetchModels(widget.existing!.id);
+        final ids = await ref
+            .read(downstreamsProvider.notifier)
+            .fetchModels(widget.existing!.id);
         discovered = ids.where((id) => !_modelIds.contains(id)).toList();
       }
 
+      if (!mounted) return;
       if (discovered.isEmpty) {
         if (mounted) {
           ScaffoldMessenger.of(
