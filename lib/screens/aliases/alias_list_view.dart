@@ -186,11 +186,6 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
               ) ==
               true,
         );
-    final routeStatus = activeOptions.isEmpty
-        ? 'No configured active option'
-        : activeAvailable
-        ? 'Active target enabled'
-        : 'Configured active target unavailable';
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Material(
@@ -233,7 +228,6 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
                         ),
                         overflow: TextOverflow.ellipsis,
                       ),
-                      Text(routeStatus, style: theme.textTheme.labelSmall),
                       if (isRegexGroup || widget.group.options.length > 1) ...[
                         const SizedBox(height: 2),
                         Row(
