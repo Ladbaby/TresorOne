@@ -413,14 +413,16 @@ class LocalModeService {
     }
   }
 
-  /// Download the example config from GitHub.
-  Future<String> _downloadConfig() async {
-    final resp = await _client.get(Uri.parse(Constants.tresorConfigExample));
-    if (resp.statusCode != 200) {
-      throw Exception('Failed to download config: HTTP ${resp.statusCode}');
-    }
-    return resp.body;
-  }
+  /// Minimal startup schema shared by v0.10.4 and v0.11.0. Let the installed
+  /// daemon supply defaults; never seed example providers or OAuth recipes.
+  static String initialConfig({
+    required int port,
+    required String adminPassword,
+    required String databasePath,
+  }) =>
+      'bind_addr: ${jsonEncode('127.0.0.1:$port')}\n'
+      'admin_password: ${jsonEncode(adminPassword)}\n'
+      'db_path: ${jsonEncode(databasePath)}\n';
 
   bool _isStarting = false;
 
@@ -459,13 +461,16 @@ class LocalModeService {
 
     final configPath = '$tresorDir/tresor_local.yaml';
 
-    // Only download config from GitHub if it doesn't already exist locally.
-    // If it exists, reuse it — only substitute dynamic values.
+    // Reuse user configuration; fresh installs need only stable server fields.
     String configContent;
     if (await File(configPath).exists()) {
       configContent = await File(configPath).readAsString();
     } else {
-      configContent = await _downloadConfig();
+      configContent = initialConfig(
+        port: _port!,
+        adminPassword: _adminPassword!,
+        databasePath: '$tresorDir/tresor_local.db',
+      );
     }
     // Substitute the bind address, admin password, and db path
     configContent = configContent
@@ -479,7 +484,7 @@ class LocalModeService {
         )
         .replaceAllMapped(
           RegExp(r'^(db_path\s*:\s*\S+)', multiLine: true),
-          (m) => 'db_path: $tresorDir/tresor_local.db',
+          (m) => 'db_path: ${jsonEncode('$tresorDir/tresor_local.db')}',
         );
 
     // Write config

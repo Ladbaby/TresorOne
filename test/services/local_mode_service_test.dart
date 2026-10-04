@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:yaml/yaml.dart';
 import 'package:tresor_one/services/local_mode_service.dart';
 
 class MockHttpClient extends Mock implements http.Client {}
@@ -30,6 +31,26 @@ void main() {
     if (await tempDir.exists()) {
       await tempDir.delete(recursive: true);
     }
+  });
+
+  test('initial config quotes YAML scalars without seeding routing data', () {
+    const path = r'C:\Users\Test #1\Tresor\local.db';
+    const password = 'secret: # "quoted"';
+    final config =
+        loadYaml(
+              LocalModeService.initialConfig(
+                port: 11510,
+                adminPassword: password,
+                databasePath: path,
+              ),
+            )
+            as YamlMap;
+    expect(config, {
+      'bind_addr': '127.0.0.1:11510',
+      'admin_password': password,
+      'db_path': path,
+    });
+    verifyZeroInteractions(mockClient);
   });
 
   test('local execution platform policy accepts desktop only', () {
@@ -57,15 +78,9 @@ void main() {
   test(
     'pending startup excludes installs and other starts then releases guard',
     () async {
-      final gate = Completer<http.Response>();
-      final entered = Completer<void>();
       final requests = <Uri>[];
       final client = MockClient((request) async {
         requests.add(request.url);
-        if (requests.length == 1) {
-          entered.complete();
-          return gate.future;
-        }
         return http.Response('{"tag_name":"v0.11.0","assets":[]}', 200);
       });
       addTearDown(client.close);
@@ -76,7 +91,6 @@ void main() {
       final svc = LocalModeService(client, installationDirectory: tempDir.path);
       final starting = expectLater(svc.start(), throwsException);
       try {
-        await entered.future;
         final port = svc.port;
         final password = svc.adminPassword;
         await expectLater(
@@ -122,19 +136,28 @@ void main() {
         expect(svc.adminPassword, password);
         expect(await binary.readAsBytes(), [7, 8, 9]);
         expect(progress, isEmpty);
-        expect(requests, hasLength(1));
+        expect(requests, isEmpty);
       } finally {
-        gate.complete(http.Response('failed', 503));
         await starting;
       }
+      final config =
+          loadYaml(
+                await File('${tempDir.path}/tresor_local.yaml').readAsString(),
+              )
+              as YamlMap;
+      expect(config.keys.toSet(), {'bind_addr', 'admin_password', 'db_path'});
+      expect(config['bind_addr'], '127.0.0.1:${svc.port}');
+      expect(config['admin_password'], svc.adminPassword);
+      expect(config['db_path'], '${tempDir.path}/tresor_local.db');
       await svc.stop();
       await svc.stop();
       expect(svc.isRunning, isFalse);
       expect((await tempDir.list().toList()).map((f) => f.uri).toSet(), {
         binary.uri,
+        File('${tempDir.path}/tresor_local.yaml').uri,
       });
       await expectLater(svc.download(onProgress: (v) => v), throwsException);
-      expect(requests, hasLength(2));
+      expect(requests, hasLength(1));
       expect(requests.last.path, '/repos/Ladbaby/Tresor/releases/latest');
       await binary.delete();
       await expectLater(
@@ -148,7 +171,7 @@ void main() {
         ),
       );
       expect(svc.isRunning, isFalse);
-      expect(await tempDir.list().toList(), isEmpty);
+      expect(await tempDir.list().toList(), hasLength(1));
     },
   );
 
