@@ -151,6 +151,88 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     }
   }
 
+  Future<void> _editAuthentication(Downstream ds, String mode) async {
+    final original = ref.read(connectionNotifierProvider);
+    final id = ds.id;
+    void checkDraft() {
+      final current = ref.read(connectionNotifierProvider);
+      if (!mounted ||
+          widget.downstreamId != id ||
+          !current.isConnected ||
+          !identical(current.config, original.config) ||
+          current.token != original.token) {
+        throw StateError(
+          'Provider or connection changed; reopen authentication settings.',
+        );
+      }
+    }
+
+    if (mode == 'oauth') {
+      await showOAuthRecipeDialog(
+        context: context,
+        recipe: ds.auth?.isOAuth == true
+            ? ds.auth!
+            : DownstreamAuth.fromJson({'type': 'oauth', 'flow': 'auth_code'}),
+        onSave: (recipe, secret) async {
+          checkDraft();
+          await ref
+              .read(downstreamsProvider.notifier)
+              .saveOAuthRecipe(id, recipe, clientSecret: secret);
+        },
+      );
+    } else if (ds.auth?.isOAuth == true) {
+      var draftKey = '';
+      try {
+        final key = await showDialog<String>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Switch to API-key authentication?'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Saving replaces the OAuth recipe. Leave the key empty only for a public provider. This does not preserve OAuth authentication.',
+                ),
+                TextField(
+                  onChanged: (value) => draftKey = value,
+                  obscureText: true,
+                  decoration: const InputDecoration(labelText: 'New API key'),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, draftKey),
+                child: const Text('Save API-key mode'),
+              ),
+            ],
+          ),
+        );
+        if (key != null) {
+          checkDraft();
+          await ref.read(downstreamsProvider.notifier).saveApiKey(id, key);
+        }
+      } catch (error) {
+        if (mounted) {
+          _showSnack('Authentication not saved: $error', error: true);
+        }
+      }
+    }
+    if (mounted && widget.downstreamId == id) {
+      final current = ref.read(connectionNotifierProvider);
+      if (identical(current.config, original.config) &&
+          current.token == original.token) {
+        setState(() => _authSelectorGeneration++);
+      }
+    }
+  }
+
+  int _authSelectorGeneration = 0;
+
   Downstream? _currentDownstream(List<Downstream> list) {
     for (final d in list) {
       if (d.id == widget.downstreamId) return d;
@@ -276,6 +358,25 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
           const SizedBox(height: 8),
           _buildFormatChips(ds),
           const SizedBox(height: 20),
+          DropdownButtonFormField<String>(
+            key: ValueKey(
+              'auth-mode-${ds.id}-${ds.auth?.isOAuth}-$_authSelectorGeneration',
+            ),
+            initialValue: ds.auth?.isOAuth == true ? 'oauth' : 'api_key',
+            decoration: const InputDecoration(labelText: 'Authentication mode'),
+            items: const [
+              DropdownMenuItem(value: 'api_key', child: Text('API key')),
+              DropdownMenuItem(value: 'oauth', child: Text('OAuth')),
+            ],
+            onChanged:
+                ref.watch(connectionNotifierProvider).isConnected &&
+                    ref
+                        .watch(connectionNotifierProvider)
+                        .daemonVersion
+                        .supportsV011Features
+                ? (mode) => _editAuthentication(ds, mode!)
+                : null,
+          ),
           if (ds.auth?.isOAuth == true) ...[
             const _SectionLabel(
               label: 'AUTHENTICATION',

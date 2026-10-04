@@ -117,6 +117,7 @@ class _RecipeDialogState extends State<_RecipeDialog> {
   void initState() {
     super.initState();
     final json = widget.recipe.toJson();
+    secretIntent = json['client_secret'] is String ? 'preserve' : 'clear';
     flow = json['flow'] == 'device' ? 'device' : 'auth_code';
     for (final field in [...strings, ...integers, ...jsonFields]) {
       final value = json[field];
