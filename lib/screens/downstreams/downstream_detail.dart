@@ -283,6 +283,22 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
             ),
             const SizedBox(height: 8),
             const Text('OAuth authentication configured'),
+            const SizedBox(height: 8),
+            const Text(
+              'Browser login returns to the Tresor daemon, not this app. '
+              'With normal TCP startup, the daemon uses '
+              'http://<bind_addr>/api/oauth/callback; this takes precedence '
+              'over the recipe redirect_port and redirect_path. '
+              'On a remote daemon, localhost or 127.0.0.1 points to the '
+              'browser’s machine, not the remote server. Wildcard listener '
+              'addresses (0.0.0.0 or ::) are not valid browser destinations; '
+              'the daemon substitutes 127.0.0.1 for wildcard callback hosts, '
+              'which still points to the browser’s machine for remote setups. '
+              'Prefer device flow when the browser cannot reach the daemon '
+              'callback. For local mode, the browser must be on the daemon’s '
+              'machine. Returned callback URLs are not rewritten, and a '
+              'native app callback listener cannot fix the daemon-side exchange.',
+            ),
           ] else ...[
             const _SectionLabel(
               label: 'API KEY',

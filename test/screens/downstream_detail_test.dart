@@ -79,6 +79,43 @@ class _Connected extends connection.ConnectionNotifier {
 }
 
 void main() {
+  testWidgets('OAuth detail explains daemon-side callback topology', (
+    tester,
+  ) async {
+    final ds = Downstream(
+      id: 'oauth',
+      name: 'OAuth Provider',
+      baseUrl: 'https://provider.test',
+      auth: DownstreamAuth.fromJson({'type': 'oauth', 'flow': 'auth_code'}),
+      createdAt: DateTime(2026),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          downstreamsProvider.overrideWith(() => _Downstreams(ds)),
+          connection.connectionNotifierProvider.overrideWith(
+            () => _Connected(),
+          ),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(body: DownstreamDetail(downstreamId: 'oauth')),
+        ),
+      ),
+    );
+    await tester.ensureVisible(find.textContaining('Browser login returns'));
+    final guidance = tester
+        .widget<Text>(find.textContaining('Browser login returns'))
+        .data!;
+    expect(guidance, contains('http://<bind_addr>/api/oauth/callback'));
+    expect(guidance, contains('redirect_port and redirect_path'));
+    expect(guidance, contains('browser’s machine, not the remote server'));
+    expect(guidance, contains('0.0.0.0 or ::'));
+    expect(guidance, contains('Prefer device flow'));
+    expect(guidance, contains('URLs are not rewritten'));
+    expect(guidance, contains('native app callback listener cannot fix'));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'request path editor saves intentionally and preserves unknown keys',
     (tester) async {
