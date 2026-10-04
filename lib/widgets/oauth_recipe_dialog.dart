@@ -5,6 +5,69 @@ import 'package:flutter/material.dart';
 import '../models/downstream.dart';
 import '../services/downstream_service.dart';
 
+/// Validates a complete draft before any credential replacement is sent.
+String? validateOAuthRecipe(Map<String, dynamic> recipe) {
+  final flow = recipe['flow'];
+  if (flow != 'auth_code' && flow != 'device')
+    return 'Choose auth_code or device flow.';
+  for (final field in [
+    'authorization_url',
+    'token_url',
+    'discovery_url',
+    'device_auth_url',
+    'device_token_url',
+    'device_verify_url',
+    'device_redirect_uri',
+  ]) {
+    final value = recipe[field];
+    if (value == null || value == '') continue;
+    final uri = value is String ? Uri.tryParse(value) : null;
+    if (uri == null ||
+        !['http', 'https'].contains(uri.scheme) ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasFragment) {
+      return '$field must be an absolute HTTP(S) URL without credentials or a fragment.';
+    }
+  }
+  bool missing(String field) => recipe[field] == null || recipe[field] == '';
+  if (flow == 'auth_code' &&
+      missing('discovery_url') &&
+      (missing('authorization_url') || missing('token_url'))) {
+    return 'Auth-code flow requires authorization_url and token_url, or discovery_url.';
+  }
+  if (flow == 'device' &&
+      (missing('device_auth_url') || missing('device_token_url'))) {
+    return 'Device flow requires device_auth_url and device_token_url. Supply token_url too when the provider exchanges a code.';
+  }
+  final port = recipe['redirect_port'];
+  if (port != null && (port is! int || port < 0 || port > 65535)) {
+    return 'redirect_port must be 0 (default) or a port between 1 and 65535.';
+  }
+  final path = recipe['redirect_path'];
+  if (path != null &&
+      path != '' &&
+      (path is! String || validateFormatPath(path) != null)) {
+    return 'redirect_path must be a relative path starting with /, not //.';
+  }
+  for (final field in ['extra_authorize_params', 'extra_headers']) {
+    final value = recipe[field];
+    if (value != null &&
+        (value is! Map<String, dynamic> ||
+            value.entries.any(
+              (entry) =>
+                  entry.key.isEmpty ||
+                  entry.value is! String ||
+                  (field == 'extra_headers' &&
+                      (RegExp(r'[\r\n]').hasMatch(entry.key) ||
+                          RegExp(r'[\r\n]').hasMatch(entry.value as String))),
+            ))) {
+      return '$field must contain nonempty keys and string values (headers cannot contain newlines).';
+    }
+  }
+  return null;
+}
+
 /// Complete daemon wire recipe, edited locally until an explicit save.
 Future<void> showOAuthRecipeDialog({
   required BuildContext context,
@@ -95,8 +158,9 @@ class _RecipeDialogState extends State<_RecipeDialog> {
         }
         if (integers.contains(field)) {
           final number = int.tryParse(text);
-          if (number == null || number < 0)
+          if (number == null || number < 0) {
             throw FormatException('$field must be a nonnegative integer');
+          }
           json[field] = number;
         } else if (jsonFields.contains(field)) {
           final value = jsonDecode(text);
@@ -117,6 +181,8 @@ class _RecipeDialogState extends State<_RecipeDialog> {
           json[field] = text;
         }
       }
+      final validation = validateOAuthRecipe(json);
+      if (validation != null) throw FormatException(validation);
       final intent = switch (secretIntent) {
         'change' => SecretIntent.change(secret.text),
         'clear' => const SecretIntent.clear(),

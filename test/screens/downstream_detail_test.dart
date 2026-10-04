@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tresor_one/widgets/oauth_recipe_dialog.dart';
 import 'package:tresor_one/widgets/downstream_oauth_status.dart';
 import 'package:tresor_one/models/downstream.dart';
 import 'package:tresor_one/models/downstream_oauth.dart';
@@ -113,6 +114,80 @@ class _Connected extends connection.ConnectionNotifier {
 }
 
 void main() {
+  test('OAuth flow validation rejects unsafe or incomplete recipes', () {
+    final device = <String, dynamic>{
+      'flow': 'device',
+      'device_auth_url': 'https://provider.test/device',
+      'device_token_url': 'https://provider.test/poll',
+      'token_url': 'https://provider.test/token',
+    };
+    expect(validateOAuthRecipe(device), isNull);
+    expect(
+      validateOAuthRecipe({
+        'flow': 'auth_code',
+        'discovery_url':
+            'https://provider.test/.well-known/openid-configuration',
+      }),
+      isNull,
+    );
+    for (final patch in [
+      {'device_auth_url': ''},
+      {'token_url': 'ftp://provider.test/token'},
+      {'redirect_port': 65536},
+      {'redirect_path': '//host/path'},
+      {
+        'extra_headers': {'X-Test': 'bad\r\nheader'},
+      },
+      {
+        'extra_authorize_params': {'prompt': 2},
+      },
+    ]) {
+      expect(validateOAuthRecipe({...device, ...patch}), isNotNull);
+    }
+    expect(
+      validateOAuthRecipe({
+        'flow': 'auth_code',
+        'authorization_url': 'https://test/auth',
+      }),
+      isNotNull,
+    );
+  });
+
+  testWidgets('invalid OAuth draft never saves and keeps token URL visible', (
+    tester,
+  ) async {
+    var saves = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showOAuthRecipeDialog(
+              context: context,
+              recipe: DownstreamAuth.fromJson({
+                'type': 'oauth',
+                'flow': 'device',
+              }),
+              onSave: (_, _) async {
+                saves++;
+              },
+            ),
+            child: const Text('Open recipe'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open recipe'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, 'token_url'), findsOneWidget);
+    await tester.tap(find.text('Save recipe'));
+    await tester.pumpAndSettle();
+    expect(saves, 0);
+    final error = find.textContaining('Device flow requires');
+    await tester.ensureVisible(error);
+    expect(error, findsOneWidget);
+    expect(find.text('Save recipe'), findsOneWidget);
+  });
+
   testWidgets(
     'device login shows code and stops polling on completion and disposal',
     (tester) async {
