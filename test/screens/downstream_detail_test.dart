@@ -64,6 +64,7 @@ class _Downstreams extends Downstreams {
   @override
   Future<void> saveFormatPaths(String id, Map<String, String> paths) async {
     pathSaves.add(Map.of(paths));
+    state = AsyncData([state.value!.single.copyWith(formatPaths: paths)]);
   }
 
   @override
@@ -501,6 +502,7 @@ void main() {
         id: 'ds',
         name: 'Provider',
         baseUrl: 'https://test',
+        apiFormats: const ['anthropic', 'openai_responses'],
         formatPaths: {'future': '/custom'},
         createdAt: DateTime(2026),
       );
@@ -523,44 +525,42 @@ void main() {
           ),
         ),
       );
-      await tester.ensureVisible(find.text('Edit request paths'));
-      await tester.tap(find.text('Edit request paths'));
+      await tester.ensureVisible(find.text('ADVANCED'));
+      await tester.tap(find.text('ADVANCED'));
       await tester.pumpAndSettle();
+      expect(find.text('Edit request paths'), findsNothing);
       expect(notifier.pathSaves, isEmpty);
+      final path = find.byKey(const ValueKey('path-ds-openai_responses'));
+      expect(
+        tester
+            .widget<TextField>(
+              find.descendant(of: path, matching: find.byType(TextField)),
+            )
+            .decoration!
+            .hintText,
+        '/v1/responses',
+      );
       for (final invalid in [
         'https://evil.test/path',
         '//evil.test/path',
         'responses',
         '/bad%escape',
       ]) {
-        await tester.enterText(
-          find.widgetWithText(TextField, 'openai_responses'),
-          invalid,
-        );
-        await tester.tap(find.text('Save paths'));
-        await tester.pumpAndSettle();
-        expect(
-          find.textContaining('Use a nonempty relative request path'),
-          findsOneWidget,
-        );
-        expect(find.text('Request path overrides'), findsOneWidget);
+        await tester.ensureVisible(path);
+        await tester.enterText(path, invalid);
+        await tester.pumpAndSettle(const Duration(milliseconds: 500));
         expect(notifier.pathSaves, isEmpty);
       }
-      await tester.enterText(
-        find.widgetWithText(TextField, 'openai_responses'),
-        '/responses',
-      );
-      await tester.tap(find.text('Save paths'));
-      await tester.pumpAndSettle();
+      await tester.enterText(path, '/responses');
+      await tester.pumpAndSettle(const Duration(milliseconds: 500));
       expect(notifier.pathSaves, [
         {'future': '/custom', 'openai_responses': '/responses'},
       ]);
-      await tester.tap(find.text('Edit request paths'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.widgetWithText(TextField, 'future'), '');
-      await tester.tap(find.text('Save paths'));
-      await tester.pumpAndSettle();
-      expect(notifier.pathSaves.last, isEmpty);
+      final future = find.byKey(const ValueKey('path-ds-future'));
+      await tester.ensureVisible(future);
+      await tester.enterText(future, '');
+      await tester.pumpAndSettle(const Duration(milliseconds: 500));
+      expect(notifier.pathSaves.last, {'openai_responses': '/responses'});
       expect(tester.takeException(), isNull);
     },
   );
@@ -1135,7 +1135,11 @@ void main() {
     );
     await tester.pumpAndSettle();
     const help =
-        'Overrides replace the client request path, not the provider base URL. Empty fields remove overrides.';
+        'Per-format URL + Path will determine the request's destination. Leave blank to use each API format's default path.';
+    expect(find.text('PER-FORMAT REQUEST PATHS'), findsNothing);
+    await tester.ensureVisible(find.text('ADVANCED'));
+    await tester.tap(find.text('ADVANCED'));
+    await tester.pumpAndSettle();
     expect(find.text('PER-FORMAT REQUEST PATHS'), findsOneWidget);
     expect(find.byTooltip(help), findsOneWidget);
     notifier.replaceForTest(
@@ -1143,12 +1147,12 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('PER-FORMAT REQUEST PATHS'), findsOneWidget);
-    expect(find.text('future: /custom'), findsOneWidget);
+    expect(find.text('/custom'), findsOneWidget);
     expect(find.byTooltip(help), findsOneWidget);
     notifier.replaceForTest(downstream.copyWith(formatPaths: {}));
     await tester.pumpAndSettle();
     expect(find.text('PER-FORMAT REQUEST PATHS'), findsOneWidget);
-    expect(find.text('future: /custom'), findsNothing);
+    expect(find.text('/custom'), findsNothing);
     expect(find.byTooltip(help), findsOneWidget);
     expect(notifier.saves, isEmpty);
     expect(notifier.toggleCalls, 0);
@@ -1182,12 +1186,16 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.text('PER-FORMAT REQUEST PATHS'), findsNothing);
+    await tester.ensureVisible(find.text('ADVANCED'));
+    await tester.tap(find.text('ADVANCED'));
+    await tester.pumpAndSettle();
     expect(find.text('PER-FORMAT REQUEST PATHS'), findsOneWidget);
-    expect(find.text('openai_responses: /responses'), findsOneWidget);
-    expect(find.text('future: /custom'), findsOneWidget);
+    expect(find.text('/responses'), findsOneWidget);
+    expect(find.text('/custom'), findsOneWidget);
     expect(
       find.byTooltip(
-        'Overrides replace the client request path, not the provider base URL. Empty fields remove overrides.',
+        'Per-format URL + Path will determine the request's destination. Leave blank to use each API format's default path.',
       ),
       findsOneWidget,
     );
@@ -1224,14 +1232,10 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        final callback = tester
-            .widget<SwitchListTile>(find.byType(SwitchListTile))
-            .onChanged!;
+        final callback = tester.widget<Switch>(find.byType(Switch)).onChanged!;
         callback(false);
         await tester.pump();
-        final pending = tester.widget<SwitchListTile>(
-          find.byType(SwitchListTile),
-        );
+        final pending = tester.widget<Switch>(find.byType(Switch));
         expect(pending.onChanged, isNull);
         expect(pending.value, isTrue);
         callback(
@@ -1240,9 +1244,7 @@ void main() {
         expect(notifier.toggleCalls, 1);
         notifier.toggleGate!.complete();
         await tester.pumpAndSettle();
-        final completed = tester.widget<SwitchListTile>(
-          find.byType(SwitchListTile),
-        );
+        final completed = tester.widget<Switch>(find.byType(Switch));
         expect(completed.onChanged, isNotNull);
         expect(completed.value, fails);
         expect(notifier.toggleCalls, 1);
@@ -1286,16 +1288,13 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final tile = tester.widget<SwitchListTile>(find.byType(SwitchListTile));
+      final tile = tester.widget<Switch>(find.byType(Switch));
       expect(tile.value, isFalse);
       if (scenario == 'reenable') {
         expect(tile.onChanged, isNotNull);
         await tester.tap(find.byType(Switch));
         await tester.pumpAndSettle();
-        expect(
-          tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
-          isTrue,
-        );
+        expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
       } else {
         expect(tile.onChanged, isNull);
       }
@@ -1330,10 +1329,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byType(Switch));
       await tester.pumpAndSettle();
-      expect(
-        tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
-        fails,
-      );
+      expect(tester.widget<Switch>(find.byType(Switch)).value, fails);
       expect(
         find.textContaining(
           'This provider is disabled and unavailable for gateway routing.',
@@ -1341,7 +1337,7 @@ void main() {
         fails ? findsNothing : findsOneWidget,
       );
       if (!fails) {
-        final tile = tester.widget<SwitchListTile>(find.byType(SwitchListTile));
+        final tile = tester.widget<Switch>(find.byType(Switch));
         expect(tile.onChanged, isNotNull);
         tile.onChanged!(true);
         await tester.pumpAndSettle();
@@ -1351,10 +1347,7 @@ void main() {
           ),
           findsNothing,
         );
-        expect(
-          tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
-          isTrue,
-        );
+        expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
       }
       if (fails) expect(find.textContaining('Toggle failed:'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -1370,6 +1363,8 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     final ds = Downstream(
       id: 'ds',
+      apiFormats: const ['openai', 'anthropic'],
+      formatPaths: const {'openai': '/custom'},
       name: 'Unknown provider',
       baseUrl: 'https://example.test',
       createdAt: DateTime(2026),
@@ -1385,6 +1380,16 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Authentication'), findsOneWidget);
+    expect(find.byType(SegmentedButton<String>), findsOneWidget);
+    expect(
+      tester.getCenter(find.byType(Switch)).dx,
+      lessThan(tester.getCenter(find.byTooltip('Delete')).dx),
+    );
+    await tester.ensureVisible(find.text('ADVANCED'));
+    await tester.tap(find.text('ADVANCED'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     await tester.ensureVisible(find.text('Add Model'));

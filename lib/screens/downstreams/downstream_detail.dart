@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
@@ -63,6 +65,11 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
   /// of `_apiKeyController`. The Tresor web UI calls this same map
   /// "format_urls" and autosaves on blur (full-map replacement).
   final Map<String, TextEditingController> _formatUrlControllers = {};
+  final _pathControllers = <String, TextEditingController>{};
+  final _dirtyPaths = <String>{};
+  final _pathTimers = <String, Timer>{};
+  Future<void> _pathWrites = Future.value();
+  bool _advancedOpen = false;
 
   @override
   void initState() {
@@ -78,6 +85,12 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
   void didUpdateWidget(covariant DownstreamDetail oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.downstreamId != widget.downstreamId) {
+      _advancedOpen = false;
+      for (final timer in _pathTimers.values) {
+        timer.cancel();
+      }
+      _pathTimers.clear();
+      _dirtyPaths.clear();
       _discoveryGeneration++;
       _isFetchingModels = false;
     }
@@ -91,6 +104,12 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     _addModelController.dispose();
     for (final c in _formatUrlControllers.values) {
       c.dispose();
+    }
+    for (final timer in _pathTimers.values) {
+      timer.cancel();
+    }
+    for (final controller in _pathControllers.values) {
+      controller.dispose();
     }
     super.dispose();
   }
@@ -139,6 +158,13 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     // (one controller per format the user has ever edited), bounded
     // by the size of [apiFormatOptions] (4 today) and reclaimed when
     // the user navigates away from the detail pane.
+    for (final entry in _pathControllers.entries) {
+      if (!entry.key.startsWith('${ds.id}:') || _dirtyPaths.contains(entry.key))
+        continue;
+      final format = entry.key.substring(ds.id.length + 1);
+      final text = ds.formatPaths[format] ?? '';
+      if (entry.value.text != text) entry.value.text = text;
+    }
     for (final entry in ds.formatUrls.entries) {
       final existing = _formatUrlControllers[entry.key];
       if (existing == null) {
@@ -222,16 +248,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
         }
       }
     }
-    if (mounted && widget.downstreamId == id) {
-      final current = ref.read(connectionNotifierProvider);
-      if (identical(current.config, original.config) &&
-          current.token == original.token) {
-        setState(() => _authSelectorGeneration++);
-      }
-    }
   }
-
-  int _authSelectorGeneration = 0;
 
   Downstream? _currentDownstream(List<Downstream> list) {
     for (final d in list) {
@@ -301,26 +318,6 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _buildHeader(theme, ds),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              ds.isEnabled ? 'Provider enabled' : 'Provider disabled',
-            ),
-            subtitle: const Text(
-              'Disabled providers retain their models and configuration.',
-            ),
-            value: ds.isEnabled,
-            onChanged:
-                !_isTogglingEnabled &&
-                    ref.watch(connectionNotifierProvider).isConnected &&
-                    ref
-                            .watch(connectionNotifierProvider)
-                            .daemonVersion
-                            .downstreamAuthContract ==
-                        DownstreamAuthContract.nestedAuth
-                ? (enabled) => _toggleEnabled(ds, enabled)
-                : null,
-          ),
           if (!ds.isEnabled)
             Semantics(
               liveRegion: true,
@@ -341,8 +338,8 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                     const Expanded(
                       child: Text(
                         'This provider is disabled and unavailable for gateway routing. '
-                        'Its models and configuration are retained. Turn on Provider enabled '
-                        'above to restore availability.',
+                        'Its models and configuration are retained. Use the header switch '
+                        'to restore availability.',
                       ),
                     ),
                   ],
@@ -358,25 +355,46 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
           const SizedBox(height: 8),
           _buildFormatChips(ds),
           const SizedBox(height: 20),
-          DropdownButtonFormField<String>(
-            key: ValueKey(
-              'auth-mode-${ds.id}-${ds.auth?.isOAuth}-$_authSelectorGeneration',
-            ),
-            initialValue: ds.auth?.isOAuth == true ? 'oauth' : 'api_key',
-            decoration: const InputDecoration(labelText: 'Authentication mode'),
-            items: const [
-              DropdownMenuItem(value: 'api_key', child: Text('API key')),
-              DropdownMenuItem(value: 'oauth', child: Text('OAuth')),
-            ],
-            onChanged:
-                ref.watch(connectionNotifierProvider).isConnected &&
-                    ref
-                        .watch(connectionNotifierProvider)
-                        .daemonVersion
-                        .supportsV011Features
-                ? (mode) => _editAuthentication(ds, mode!)
-                : null,
+          const _SectionLabel(
+            label: 'Authentication',
+            tooltip:
+                'Whether the provider is authenticated using API key or OAuth. e.g., Deepseek is API key, while ChatGPT subscription is OAuth. ',
           ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: SegmentedButton<String>(
+              style: ButtonStyle(
+                backgroundColor: WidgetStateProperty.resolveWith(
+                  (states) => states.contains(WidgetState.selected)
+                      ? context.accent
+                      : null,
+                ),
+                foregroundColor: WidgetStateProperty.resolveWith(
+                  (states) => states.contains(WidgetState.selected)
+                      ? (ThemeData.estimateBrightnessForColor(context.accent) ==
+                                Brightness.dark
+                            ? Colors.white
+                            : Colors.black)
+                      : null,
+                ),
+              ),
+              segments: const [
+                ButtonSegment(value: 'api_key', label: Text('API key')),
+                ButtonSegment(value: 'oauth', label: Text('OAuth')),
+              ],
+              selected: {ds.auth?.isOAuth == true ? 'oauth' : 'api_key'},
+              onSelectionChanged:
+                  ref.watch(connectionNotifierProvider).isConnected &&
+                      ref
+                          .watch(connectionNotifierProvider)
+                          .daemonVersion
+                          .supportsV011Features
+                  ? (selection) => _editAuthentication(ds, selection.single)
+                  : null,
+            ),
+          ),
+          const SizedBox(height: 16),
           if (ds.auth?.isOAuth == true) ...[
             const _SectionLabel(
               label: 'AUTHENTICATION',
@@ -435,30 +453,55 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
           const SizedBox(height: 8),
           _buildHostField(ds),
           const SizedBox(height: 20),
-          _buildFormatUrlsSection(theme, ds),
-          const SizedBox(height: 20),
-          const _SectionLabel(
-            label: 'PER-FORMAT REQUEST PATHS',
-            tooltip:
-                'Overrides replace the client request path, not the provider base URL. Empty fields remove overrides.',
-          ),
-          const SizedBox(height: 8),
-          for (final entry in ds.formatPaths.entries)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: SelectableText('${entry.key}: ${entry.value}'),
+          Container(
+            decoration: BoxDecoration(
+              border: Border.all(color: theme.colorScheme.outlineVariant),
+              borderRadius: BorderRadius.circular(8),
             ),
-          OutlinedButton.icon(
-            icon: const Icon(Icons.edit_outlined),
-            label: const Text('Edit request paths'),
-            onPressed:
-                ref.watch(connectionNotifierProvider).isConnected &&
-                    ref
-                        .watch(connectionNotifierProvider)
-                        .daemonVersion
-                        .supportsV011Features
-                ? () => _editRequestPaths(ds)
-                : null,
+            child: Column(
+              children: [
+                InkWell(
+                  onTap: () => setState(() => _advancedOpen = !_advancedOpen),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(
+                      children: [
+                        Icon(
+                          _advancedOpen
+                              ? Icons.arrow_drop_down
+                              : Icons.arrow_right,
+                          size: 18,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          'ADVANCED',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 0.8,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (_advancedOpen) ...[
+                  Divider(height: 1, color: theme.colorScheme.outlineVariant),
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      children: [
+                        _buildFormatUrlsSection(theme, ds),
+                        const SizedBox(height: 20),
+                        _buildFormatPathsSection(theme, ds),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
           const SizedBox(height: 20),
           _buildModelsSection(theme, ds),
@@ -468,97 +511,158 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     );
   }
 
-  Future<void> _editRequestPaths(Downstream ds) async {
-    final session = ref.read(connectionNotifierProvider);
-    final controllers = {
-      for (final format in {
-        ...apiFormatOptions.map((format) => format.id),
-        ...ds.formatPaths.keys,
-      })
-        format: TextEditingController(text: ds.formatPaths[format] ?? ''),
-    };
-    final formKey = GlobalKey<FormState>();
-    final route = DialogRoute<Map<String, String>>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Request path overrides'),
-        content: SizedBox(
-          width: 440,
-          child: Form(
-            key: formKey,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
+  Widget _buildFormatPathsSection(ThemeData theme, Downstream ds) {
+    final formats = {...ds.apiFormats, ...ds.formatPaths.keys};
+    final canEdit =
+        ref.watch(connectionNotifierProvider).isConnected &&
+        ref
+            .watch(connectionNotifierProvider)
+            .daemonVersion
+            .supportsV011Features;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _SectionLabel(
+          label: 'PER-FORMAT REQUEST PATHS',
+          tooltip:
+              "Per-format URL + Path will determine the request's destination. Leave blank to use each API format's default path.",
+        ),
+        const SizedBox(height: 8),
+        for (final format in formats)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Container(
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerHighest.withValues(
+                  alpha: 0.4,
+                ),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: theme.colorScheme.outlineVariant),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              child: Row(
                 children: [
-                  const Text(
-                    'Use relative paths starting with /, not URLs or //host. '
-                    'An override replaces the request path, not the base URL. '
-                    'Leave blank to remove an override.',
+                  ApiFormatIcons(formats: [format], size: 18, spacing: 0),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 110,
+                    child: Text(
+                      apiFormatOptions
+                              .where((o) => o.id == format)
+                              .firstOrNull
+                              ?.label ??
+                          format,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
-                  for (final entry in controllers.entries)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: TextFormField(
-                        controller: entry.value,
-                        validator: (value) {
-                          final path = value?.trim() ?? '';
-                          return path.isEmpty ? null : validateFormatPath(path);
-                        },
-                        decoration: InputDecoration(
-                          labelText: entry.key,
-                          hintText: '/responses',
+                  Expanded(
+                    child: TextFormField(
+                      key: ValueKey('path-${ds.id}-$format'),
+                      controller: _pathControllers.putIfAbsent(
+                        '${ds.id}:$format',
+                        () => TextEditingController(
+                          text: ds.formatPaths[format] ?? '',
                         ),
                       ),
+                      enabled: canEdit,
+                      autovalidateMode: AutovalidateMode.onUserInteraction,
+                      validator: (value) => (value ?? '').trim().isEmpty
+                          ? null
+                          : validateFormatPath(value!.trim()),
+                      onChanged: (value) =>
+                          _schedulePathSave(ds.id, format, value),
+                      decoration: InputDecoration(
+                        border: InputBorder.none,
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          vertical: 12,
+                        ),
+                        hintText:
+                            const {
+                              'openai': '/v1/chat/completions',
+                              'openai_responses': '/v1/responses',
+                              'anthropic': '/v1/messages',
+                              'gemini': '/v1beta/models',
+                            }[format] ??
+                            '',
+                        hintStyle: TextStyle(
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: 0.4,
+                          ),
+                          fontFamily: 'Consolas',
+                        ),
+                      ),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontFamily: 'Consolas',
+                      ),
                     ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.copy, size: 16),
+                    tooltip: 'Copy request path',
+                    onPressed: (ds.formatPaths[format] ?? '').isEmpty
+                        ? null
+                        : () async {
+                            try {
+                              final path = ds.formatPaths[format]!;
+                              await Clipboard.setData(
+                                ClipboardData(text: path),
+                              );
+                              if (mounted) _showSnack('Copied "$path"');
+                            } catch (error) {
+                              if (mounted)
+                                _showSnack('Copy failed: $error', error: true);
+                            }
+                          },
+                  ),
                 ],
               ),
             ),
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (!formKey.currentState!.validate()) return;
-              Navigator.pop(context, {
-                for (final entry in controllers.entries)
-                  if (entry.value.text.trim().isNotEmpty)
-                    entry.key: entry.value.text.trim(),
-              });
-            },
-            child: const Text('Save paths'),
-          ),
-        ],
-      ),
+      ],
     );
-    final draft = await Navigator.of(context).push(route);
-    route.completed.then((_) {
-      for (final controller in controllers.values) {
-        controller.dispose();
-      }
+  }
+
+  void _schedulePathSave(String id, String format, String value) {
+    final key = '$id:$format';
+    _dirtyPaths.add(key);
+    _pathTimers.remove(key)?.cancel();
+    final path = value.trim();
+    if (path.isNotEmpty && validateFormatPath(path) != null) return;
+    final session = ref.read(connectionNotifierProvider);
+    _pathTimers[key] = Timer(const Duration(milliseconds: 400), () {
+      _pathTimers.remove(key);
+      _pathWrites = _pathWrites.then((_) async {
+        if (!mounted || widget.downstreamId != id) return;
+        final current = ref.read(connectionNotifierProvider);
+        if (!current.isConnected ||
+            !identical(current.config, session.config) ||
+            current.token != session.token)
+          return;
+        final ds = _currentDownstream(
+          ref.read(downstreamsProvider).value ?? [],
+        );
+        if (ds == null || (ds.formatPaths[format] ?? '') == path) return;
+        final paths = Map<String, String>.from(ds.formatPaths);
+        if (path.isEmpty) {
+          paths.remove(format);
+        } else {
+          paths[format] = path;
+        }
+        try {
+          await ref
+              .read(downstreamsProvider.notifier)
+              .saveFormatPaths(id, paths);
+          if (_pathControllers[key]?.text.trim() == path)
+            _dirtyPaths.remove(key);
+        } catch (error) {
+          if (mounted) _showSnack('Path save failed: $error', error: true);
+        }
+      });
     });
-    if (draft == null || !mounted) return;
-    final currentSession = ref.read(connectionNotifierProvider);
-    if (widget.downstreamId != ds.id ||
-        !currentSession.isConnected ||
-        !identical(session.config, currentSession.config) ||
-        session.token != currentSession.token) {
-      return;
-    }
-    try {
-      await ref
-          .read(downstreamsProvider.notifier)
-          .saveFormatPaths(ds.id, draft);
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(ErrorSnackbar(message: 'Path save failed: $e'));
-      }
-    }
   }
 
   Future<void> _toggleEnabled(Downstream ds, bool enabled) async {
@@ -600,6 +704,22 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
             textCapitalization: TextCapitalization.words,
             onFieldSubmitted: (value) => _commitName(ds, value),
             onEditingComplete: () => _commitName(ds, _nameController.text),
+          ),
+        ),
+        Tooltip(
+          message: ds.isEnabled ? 'Disable provider' : 'Enable provider',
+          child: Switch(
+            value: ds.isEnabled,
+            onChanged:
+                !_isTogglingEnabled &&
+                    ref.watch(connectionNotifierProvider).isConnected &&
+                    ref
+                            .watch(connectionNotifierProvider)
+                            .daemonVersion
+                            .downstreamAuthContract ==
+                        DownstreamAuthContract.nestedAuth
+                ? (enabled) => _toggleEnabled(ds, enabled)
+                : null,
           ),
         ),
         IconButton(
@@ -1031,10 +1151,13 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     // Render rows in the canonical order from `apiFormatOptions` so
     // the layout is stable across builds (saved edits don't reshuffle
     // the order on every refresh).
-    final selectedIds = ds.apiFormats.toSet();
-    final rendered = apiFormatOptions
-        .where((o) => selectedIds.contains(o.id))
-        .toList(growable: false);
+    final rendered = ds.apiFormats
+        .map(
+          (id) =>
+              apiFormatOptions.where((o) => o.id == id).firstOrNull ??
+              ApiFormatOption(id, id),
+        )
+        .toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1231,10 +1354,11 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                 foregroundColor: context.accent,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
-                  vertical: 4,
+                  vertical: 3,
                 ),
                 side: BorderSide(color: context.accent.withValues(alpha: 0.5)),
-                minimumSize: Size.zero,
+                visualDensity: VisualDensity.standard,
+                tapTargetSize: MaterialTapTargetSize.padded,
               ),
               onPressed:
                   _isFetchingModels ||
@@ -1242,7 +1366,6 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                   ? null
                   : () => _fetchModels(ds),
             ),
-            const SizedBox(width: 8),
             OutlinedButton.icon(
               icon: Icon(_showAddModelRow ? Icons.close : Icons.add, size: 14),
               label: Text(
@@ -1253,10 +1376,11 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                 foregroundColor: context.accent,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
-                  vertical: 4,
+                  vertical: 3,
                 ),
                 side: BorderSide(color: context.accent.withValues(alpha: 0.5)),
-                minimumSize: Size.zero,
+                visualDensity: VisualDensity.standard,
+                tapTargetSize: MaterialTapTargetSize.padded,
               ),
               onPressed: () {
                 setState(() {
