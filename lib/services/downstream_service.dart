@@ -40,10 +40,18 @@ class DownstreamService {
     throw ApiClient.parseError(response, prefix: 'Downstream');
   }
 
+  /// Creation uses the daemon's enabled default. Disable only after creation
+  /// with [setEnabled]; POST ignores disabled intent in the audited daemon.
   Future<Downstream> create(
     Downstream downstream, {
     DownstreamAuthContract contract = DownstreamAuthContract.unknown,
   }) async {
+    if (!downstream.isEnabled) {
+      throw ArgumentError(
+        'Downstreams are created enabled. Create first, then disable the '
+        'saved provider using the availability toggle.',
+      );
+    }
     final credentials = <String, dynamic>{};
     final auth = downstream.auth;
     final key = downstream.apiKey;

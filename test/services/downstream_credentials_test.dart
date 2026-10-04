@@ -10,6 +10,58 @@ import 'package:tresor_one/services/downstream_service.dart';
 
 void main() {
   test(
+    'creation rejects disabled intent; disable requires saved PUT',
+    () async {
+      final requests = <http.Request>[];
+      final client = ApiClient(
+        client: MockClient((request) async {
+          requests.add(request);
+          final enabled = request.method == 'POST';
+          return http.Response(
+            jsonEncode({'id': 'ds', 'is_enabled': enabled}),
+            200,
+          );
+        }),
+        baseUrl: 'http://daemon.test',
+      );
+      addTearDown(client.dispose);
+      final service = DownstreamService(client);
+      final draft = Downstream(
+        id: 'ds',
+        name: 'Provider',
+        baseUrl: 'https://provider.test',
+        isEnabled: false,
+        createdAt: DateTime(2026),
+      );
+      for (final contract in DownstreamAuthContract.values) {
+        await expectLater(
+          service.create(draft, contract: contract),
+          throwsA(
+            isA<ArgumentError>().having(
+              (e) => e.message,
+              'guidance',
+              contains('Create first, then disable'),
+            ),
+          ),
+        );
+      }
+      expect(requests, isEmpty);
+      final created = await service.create(draft.copyWith(isEnabled: true));
+      expect(created.isEnabled, isTrue);
+      expect(requests.single.method, 'POST');
+      expect(
+        (jsonDecode(requests.single.body) as Map).containsKey('is_enabled'),
+        isFalse,
+      );
+      final disabled = await service.setEnabled(created.id, false);
+      expect(disabled.isEnabled, isFalse);
+      expect(requests.last.method, 'PUT');
+      expect(requests.last.url.path, '/api/downstreams/ds');
+      expect(jsonDecode(requests.last.body), {'is_enabled': false});
+    },
+  );
+
+  test(
     'collection edits reconcile deltas and omit unchanged collections',
     () async {
       final methods = <String>[];
