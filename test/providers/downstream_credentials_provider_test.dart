@@ -70,6 +70,75 @@ class _IconIndex extends IconIndexInfo {
 }
 
 void main() {
+  for (final switchSession in [false, true]) {
+    test(
+      'toggle confirms catalog before dependent refresh sessionChange=$switchSession',
+      () async {
+        final entered = Completer<void>();
+        final reply = Completer<http.Response>();
+        final client = ApiClient(
+          client: MockClient((request) async {
+            if (request.method == 'PUT') {
+              expect(jsonDecode(request.body), {'is_enabled': false});
+              return http.Response('{"id":"ds","is_enabled":false}', 200);
+            }
+            entered.complete();
+            return reply.future;
+          }),
+          baseUrl: 'http://daemon.test',
+        );
+        addTearDown(client.dispose);
+        final session = _Connection('v0.11.0');
+        final downstreams = _Downstreams();
+        final aliases = _Aliases();
+        final rules = _Rules();
+        final container = ProviderContainer(
+          overrides: [
+            connection.connectionNotifierProvider.overrideWith(() => session),
+            downstreamsProvider.overrideWith(() => downstreams),
+            aliasesProvider.overrideWith(() => aliases),
+            rulesProvider.overrideWith(() => rules),
+            apiClientProvider.overrideWithValue(client),
+          ],
+        );
+        addTearDown(container.dispose);
+        container.read(downstreamsProvider);
+        container.read(aliasesProvider);
+        container.read(rulesProvider);
+        final pending = downstreams.setEnabled('ds', false);
+        final checked = switchSession
+            ? expectLater(pending, throwsStateError)
+            : pending;
+        await entered.future;
+        expect(aliases.refreshes, 0);
+        expect(rules.refreshes, 0);
+        if (switchSession) {
+          session.replace(
+            container
+                .read(connection.connectionNotifierProvider)
+                .copyWith(token: 'new'),
+          );
+        }
+        reply.complete(
+          http.Response(
+            '[{"id":"ds","is_enabled":false,"output_model_ids":["retained"]}]',
+            200,
+          ),
+        );
+        await checked;
+        expect(aliases.refreshes, switchSession ? 0 : 1);
+        expect(rules.refreshes, switchSession ? 0 : 1);
+        final catalog = container.read(downstreamsProvider).requireValue;
+        if (switchSession) {
+          expect(catalog, isEmpty);
+        } else {
+          expect(catalog.single.isEnabled, isFalse);
+          expect(catalog.single.outputModelIds, ['retained']);
+        }
+      },
+    );
+  }
+
   for (final mutation in ['add', 'remove']) {
     for (final transition in [
       'disconnect',

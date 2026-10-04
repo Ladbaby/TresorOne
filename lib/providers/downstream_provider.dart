@@ -243,19 +243,27 @@ class Downstreams extends _$Downstreams {
     await DownstreamService(
       ref.read(apiClientProvider),
     ).setEnabled(id, enabled);
-    final current = ref.read(connectionNotifierProvider);
-    if (!current.isConnected ||
-        !identical(current.config, connection.config) ||
-        current.token != connection.token) {
-      throw StateError(
-        'Connection changed during toggle; check the original daemon before retrying.',
-      );
+    void checkSession() {
+      final current = ref.read(connectionNotifierProvider);
+      if (!current.isConnected ||
+          !identical(current.config, connection.config) ||
+          current.token != connection.token) {
+        throw StateError(
+          'Connection changed during toggle; check the original daemon before retrying.',
+        );
+      }
     }
+
+    checkSession();
+    // Publish confirmed availability before dependent editors rebuild their
+    // model choices. Never publish the old daemon's catalog after reconnect.
+    await _refresh(validateSession: checkSession);
+    checkSession();
     await Future.wait([
-      refresh(),
       ref.read(aliasesProvider.notifier).refresh(),
       ref.read(rulesProvider.notifier).refresh(),
     ]);
+    checkSession();
   }
 
   /// Explicit path replacement, gated to the supported stable v0.11 family.
