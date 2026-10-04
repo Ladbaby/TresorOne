@@ -61,6 +61,10 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
   bool _isFetchingModels = false;
   bool _isApiKeyVisible = false;
 
+  // Setup intent only: OAuth recipes are configured on a saved downstream.
+  // Never send an incomplete auth block to the raw API-key discovery route.
+  bool _setupOAuthAfterSave = false;
+
   /// Whether the manual "Add model ID" row is visible. The row is
   /// hidden by default to keep the Models tab compact; users reveal it
   /// by tapping the "Add Model" button next to "Fetch Models".
@@ -258,7 +262,24 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
           },
         ),
         const SizedBox(height: 16),
-        if (widget.existing?.auth?.isOAuth == true)
+        if (isNew) ...[
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Set up OAuth after saving'),
+            subtitle: const Text(
+              'Save this provider, configure its OAuth recipe in the detail view, then log in before fetching models. No incomplete OAuth recipe is saved here.',
+            ),
+            value: _setupOAuthAfterSave,
+            onChanged: _isLoading || _isFetchingModels
+                ? null
+                : (value) => setState(() => _setupOAuthAfterSave = value),
+          ),
+        ],
+        if (_setupOAuthAfterSave)
+          const Text(
+            'Model discovery is deferred until this provider is saved and its OAuth login is connected.',
+          )
+        else if (widget.existing?.auth?.isOAuth == true)
           const ListTile(
             contentPadding: EdgeInsets.zero,
             leading: Icon(Icons.verified_user_outlined),
@@ -371,7 +392,9 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
             const SizedBox(width: 8),
             Expanded(
               child: OutlinedButton.icon(
-                onPressed: _isFetchingModels ? null : _fetchFromProvider,
+                onPressed: _isFetchingModels || _setupOAuthAfterSave
+                    ? null
+                    : _fetchFromProvider,
                 icon: _isFetchingModels
                     ? const SizedBox(
                         width: 16,
@@ -542,6 +565,12 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
   /// downstreams we pass the in-form credentials instead.
   Future<void> _fetchFromProvider() async {
     final isNew = widget.existing == null;
+    if (_setupOAuthAfterSave) {
+      _showError(
+        'Save the provider, configure OAuth and connect its login before fetching models.',
+      );
+      return;
+    }
     final baseUrl = _baseUrlController.text.trim();
     // Saved discovery uses the daemon's persisted host/auth, not this draft.
     if (isNew &&
@@ -624,7 +653,9 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
     setState(() => _isLoading = true);
 
     final isNew = widget.existing == null;
-    final apiKeyText = _apiKeyController.text.trim();
+    final apiKeyText = _setupOAuthAfterSave
+        ? ''
+        : _apiKeyController.text.trim();
 
     // Blank/masked/unchanged values preserve the stored credential. Explicit
     // clearing lives in the confirmed detail action, not an empty draft field.

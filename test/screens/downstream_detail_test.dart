@@ -114,6 +114,54 @@ class _Connected extends connection.ConnectionNotifier {
 }
 
 void main() {
+  testWidgets(
+    'unsaved OAuth defers discovery without losing static key draft',
+    (tester) async {
+      await tester.pumpWidget(
+        const ProviderScope(child: MaterialApp(home: DownstreamFormScreen())),
+      );
+      final key = find.widgetWithText(TextFormField, 'API Key');
+      await tester.ensureVisible(key);
+      await tester.enterText(key, 'typed-static-key');
+      final setup = find.widgetWithText(
+        SwitchListTile,
+        'Set up OAuth after saving',
+      );
+      await tester.ensureVisible(setup);
+      await tester.tap(setup);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Models').first);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<OutlinedButton>(
+              find.widgetWithText(OutlinedButton, 'Fetch Models'),
+            )
+            .onPressed,
+        isNull,
+      );
+      await tester.tap(find.text('General').first);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(setup);
+      await tester.tap(setup);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextFormField>(key).controller!.text,
+        'typed-static-key',
+      );
+      await tester.tap(find.text('Models').first);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<OutlinedButton>(
+              find.widgetWithText(OutlinedButton, 'Fetch Models'),
+            )
+            .onPressed,
+        isNotNull,
+      );
+    },
+  );
+
   test(
     'example OAuth recipes use final wire values without example secrets',
     () {
