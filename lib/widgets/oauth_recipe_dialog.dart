@@ -5,6 +5,44 @@ import 'package:flutter/material.dart';
 import '../models/downstream.dart';
 import '../services/downstream_service.dart';
 
+// Auth blocks from Tresor v0.11.0 config.example.yaml. YAML space-delimited
+// scopes become wire arrays; scalar authorize parameters become strings.
+const oauthRecipePresets = <String, Map<String, dynamic>>{
+  'ChatGPT / Codex': {
+    'type': 'oauth',
+    'flow': 'device',
+    'device_auth_url':
+        'https://auth.openai.com/api/accounts/deviceauth/usercode',
+    'device_token_url': 'https://auth.openai.com/api/accounts/deviceauth/token',
+    'device_verify_url': 'https://auth.openai.com/codex/device',
+    'token_url': 'https://auth.openai.com/oauth/token',
+    'client_id': 'app_EMoamEEZ73f0CkXaXp7hrann',
+    'device_redirect_uri': 'https://auth.openai.com/deviceauth/callback',
+  },
+  'Grok': {
+    'type': 'oauth',
+    'flow': 'auth_code',
+    'discovery_url': 'https://auth.x.ai/.well-known/openid-configuration',
+    'client_id': 'b1a00492-073a-47ea-816f-4c329264a828',
+    'scopes': [
+      'openid',
+      'profile',
+      'email',
+      'offline_access',
+      'grok-cli:access',
+      'api:access',
+    ],
+  },
+  'Gemini': {
+    'type': 'oauth',
+    'flow': 'auth_code',
+    'authorization_url': 'https://accounts.google.com/o/oauth2/auth',
+    'token_url': 'https://oauth2.googleapis.com/token',
+    'scopes': ['https://www.googleapis.com/auth/generative-language'],
+    'extra_authorize_params': {'access_type': 'offline', 'prompt': 'true'},
+  },
+};
+
 /// Validates a complete draft before any credential replacement is sent.
 String? validateOAuthRecipe(Map<String, dynamic> recipe) {
   final flow = recipe['flow'];
@@ -112,6 +150,27 @@ class _RecipeDialogState extends State<_RecipeDialog> {
   String secretIntent = 'preserve';
   bool busy = false;
   String? error;
+  String? preset;
+
+  void applyPreset(String name) {
+    final draft = oauthRecipePresets[name]!;
+    setState(() {
+      preset = name;
+      flow = draft['flow'] as String;
+      for (final field in [...strings, ...integers, ...jsonFields]) {
+        final value = draft[field];
+        controllers[field]!.text = value == null
+            ? ''
+            : jsonFields.contains(field)
+            ? jsonEncode(value)
+            : value.toString();
+      }
+      // Never reuse a different provider's stored secret implicitly.
+      secret.clear();
+      secretIntent = name == 'Gemini' ? 'change' : 'clear';
+      error = null;
+    });
+  }
 
   @override
   void initState() {
@@ -182,6 +241,17 @@ class _RecipeDialogState extends State<_RecipeDialog> {
           json[field] = text;
         }
       }
+      if (preset == 'Gemini' &&
+          (controllers['client_id']!.text.trim().isEmpty ||
+              secretIntent == 'clear' ||
+              (secretIntent == 'change' &&
+                  (secret.text.trim().isEmpty || secret.text == '***')) ||
+              (secretIntent == 'preserve' &&
+                  widget.recipe.toJson()['client_secret'] is! String))) {
+        throw const FormatException(
+          'Gemini confidential clients require your client_id and client_secret. Use a stored secret only if it belongs to this client.',
+        );
+      }
       final validation = validateOAuthRecipe(json);
       if (validation != null) throw FormatException(validation);
       final intent = switch (secretIntent) {
@@ -213,6 +283,27 @@ class _RecipeDialogState extends State<_RecipeDialog> {
                 'Draft only. Save the complete recipe before login. Scopes use a JSON array; parameter/header maps use JSON objects. Unknown recipe fields are retained.',
               ),
               DropdownButtonFormField<String>(
+                initialValue: preset,
+                decoration: const InputDecoration(
+                  labelText: 'Apply editable recipe preset',
+                ),
+                items: [
+                  for (final name in oauthRecipePresets.keys)
+                    DropdownMenuItem(value: name, child: Text(name)),
+                ],
+                onChanged: busy ? null : (value) => applyPreset(value!),
+              ),
+              if (preset != null)
+                Text(switch (preset) {
+                  'ChatGPT / Codex' =>
+                    'Auth draft only. Also configure base URL https://chatgpt.com/backend-api/codex, format openai_responses and request path /responses in the provider editor.',
+                  'Grok' =>
+                    'Auth draft only. Provider base URL: https://cli-chat-proxy.grok.com/v1; format: openai.',
+                  _ =>
+                    'Auth draft only. Provider base URL: https://generativelanguage.googleapis.com; format: gemini. Supply your confidential client ID and secret. No example credentials are inserted.',
+                }),
+              DropdownButtonFormField<String>(
+                key: ValueKey('flow-$preset'),
                 initialValue: flow,
                 decoration: const InputDecoration(labelText: 'flow'),
                 items: const [
@@ -233,6 +324,7 @@ class _RecipeDialogState extends State<_RecipeDialog> {
                   decoration: InputDecoration(labelText: field),
                 ),
               DropdownButtonFormField<String>(
+                key: ValueKey('secret-$preset'),
                 initialValue: secretIntent,
                 decoration: const InputDecoration(
                   labelText: 'client_secret intent',

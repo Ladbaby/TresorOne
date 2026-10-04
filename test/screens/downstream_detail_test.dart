@@ -114,6 +114,73 @@ class _Connected extends connection.ConnectionNotifier {
 }
 
 void main() {
+  test(
+    'example OAuth recipes use final wire values without example secrets',
+    () {
+      for (final recipe in oauthRecipePresets.values) {
+        expect(validateOAuthRecipe(recipe), isNull);
+        expect(recipe.containsKey('client_secret'), isFalse);
+      }
+      expect(
+        oauthRecipePresets['ChatGPT / Codex']!['token_url'],
+        'https://auth.openai.com/oauth/token',
+      );
+      expect(oauthRecipePresets['Grok']!['scopes'], contains('offline_access'));
+      expect(oauthRecipePresets['Gemini']!['extra_authorize_params'], {
+        'access_type': 'offline',
+        'prompt': 'true',
+      });
+    },
+  );
+
+  testWidgets(
+    'presets stay draft-only and Gemini requires confidential credentials',
+    (tester) async {
+      var saves = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showOAuthRecipeDialog(
+                context: context,
+                recipe: DownstreamAuth.fromJson({
+                  'type': 'oauth',
+                  'flow': 'device',
+                }),
+                onSave: (_, _) async {
+                  saves++;
+                },
+              ),
+              child: const Text('Open recipe'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open recipe'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.widgetWithText(
+          DropdownButtonFormField<String>,
+          'Apply editable recipe preset',
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Gemini').last);
+      await tester.pumpAndSettle();
+      expect(saves, 0);
+      await tester.tap(find.text('Save recipe'));
+      await tester.pumpAndSettle();
+      expect(saves, 0);
+      expect(
+        find.textContaining(
+          'Recipe not saved: FormatException: Gemini confidential clients',
+        ),
+        findsOneWidget,
+      );
+      expect(find.widgetWithText(TextField, 'client_secret'), findsOneWidget);
+    },
+  );
+
   test('OAuth flow validation rejects unsafe or incomplete recipes', () {
     final device = <String, dynamic>{
       'flow': 'device',
