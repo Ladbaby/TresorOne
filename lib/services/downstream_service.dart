@@ -26,6 +26,11 @@ class DownstreamService {
   // This bounds client waiting only; HTTP cancellation is not yet supported.
   static const modelDiscoveryTimeout = Duration(seconds: 30);
 
+  // Login start may perform OIDC discovery or a device-authorization request.
+  // Bound waiting without changing CRUD/status defaults. As with discovery,
+  // timing out does not cancel daemon-side login; status/disconnect remain usable.
+  static const oauthStartTimeout = Duration(seconds: 30);
+
   final ApiClient _client;
 
   DownstreamService(this._client);
@@ -54,6 +59,7 @@ class DownstreamService {
   Future<DownstreamOAuth> startOAuth(String id) async {
     final response = await _client.post(
       '${Constants.apiDownstreams}/${Uri.encodeComponent(id)}/oauth/start',
+      timeout: oauthStartTimeout,
     );
     if (response.statusCode >= 200 && response.statusCode < 300) {
       return DownstreamOAuth.fromJson(

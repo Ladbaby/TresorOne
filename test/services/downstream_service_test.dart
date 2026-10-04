@@ -30,6 +30,56 @@ void main() {
     service = DownstreamService(apiClient);
   });
 
+  testWidgets('OAuth start has a bounded, request-local timeout', (
+    tester,
+  ) async {
+    apiClient.setTimeout(const Duration(seconds: 1));
+    final response = Completer<http.Response>();
+    when(
+      () => mockClient.post(
+        any(),
+        headers: any(named: 'headers'),
+        body: any(named: 'body'),
+      ),
+    ).thenAnswer((_) => response.future);
+    Object? failure;
+    var completed = false;
+    final login = service
+        .startOAuth('provider')
+        .then<void>(
+          (_) => completed = true,
+          onError: (Object error) {
+            failure = error;
+            completed = true;
+          },
+        );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 29));
+    expect(completed, isFalse);
+    await tester.pump(const Duration(seconds: 1));
+    expect(completed, isTrue);
+    expect(failure, isA<TimeoutException>());
+    await login;
+    response.complete(http.Response('{"status":"pending"}', 200));
+    await tester.pump();
+    expect(failure, isA<TimeoutException>());
+
+    final statusResponse = Completer<http.Response>();
+    when(
+      () => mockClient.get(any(), headers: any(named: 'headers')),
+    ).thenAnswer((_) => statusResponse.future);
+    Object? statusFailure;
+    final status = service
+        .oauthStatus('provider')
+        .then<void>((_) {}, onError: (Object error) => statusFailure = error);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(statusFailure, isA<TimeoutException>());
+    await status;
+    statusResponse.complete(http.Response('{"status":"pending"}', 200));
+    await tester.pump();
+  });
+
   test(
     'resource get update delete encode IDs without altering update fields',
     () async {
