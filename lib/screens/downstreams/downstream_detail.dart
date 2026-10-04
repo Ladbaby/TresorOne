@@ -9,6 +9,7 @@ import '../../models/downstream.dart';
 import '../../models/daemon_version.dart';
 import '../../providers/connection_provider.dart';
 import '../../providers/downstream_provider.dart';
+import '../../services/downstream_service.dart';
 import '../../utils/haptic_feedback.dart';
 import '../../widgets/api_format_icons.dart';
 import '../../widgets/confirm_dialog.dart';
@@ -315,33 +316,41 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
       })
         format: TextEditingController(text: ds.formatPaths[format] ?? ''),
     };
+    final formKey = GlobalKey<FormState>();
     final route = DialogRoute<Map<String, String>>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Request path overrides'),
         content: SizedBox(
           width: 440,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  'Use relative paths starting with /, not URLs or //host. '
-                  'An override replaces the request path, not the base URL. '
-                  'Leave blank to remove an override.',
-                ),
-                for (final entry in controllers.entries)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: TextField(
-                      controller: entry.value,
-                      decoration: InputDecoration(
-                        labelText: entry.key,
-                        hintText: '/responses',
+          child: Form(
+            key: formKey,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'Use relative paths starting with /, not URLs or //host. '
+                    'An override replaces the request path, not the base URL. '
+                    'Leave blank to remove an override.',
+                  ),
+                  for (final entry in controllers.entries)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: TextFormField(
+                        controller: entry.value,
+                        validator: (value) {
+                          final path = value?.trim() ?? '';
+                          return path.isEmpty ? null : validateFormatPath(path);
+                        },
+                        decoration: InputDecoration(
+                          labelText: entry.key,
+                          hintText: '/responses',
+                        ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -351,11 +360,14 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
             child: const Text('Cancel'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(context, {
-              for (final entry in controllers.entries)
-                if (entry.value.text.trim().isNotEmpty)
-                  entry.key: entry.value.text.trim(),
-            }),
+            onPressed: () {
+              if (!formKey.currentState!.validate()) return;
+              Navigator.pop(context, {
+                for (final entry in controllers.entries)
+                  if (entry.value.text.trim().isNotEmpty)
+                    entry.key: entry.value.text.trim(),
+              });
+            },
             child: const Text('Save paths'),
           ),
         ],

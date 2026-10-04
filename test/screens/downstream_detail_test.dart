@@ -109,6 +109,25 @@ void main() {
       await tester.tap(find.text('Edit request paths'));
       await tester.pumpAndSettle();
       expect(notifier.pathSaves, isEmpty);
+      for (final invalid in [
+        'https://evil.test/path',
+        '//evil.test/path',
+        'responses',
+        '/bad%escape',
+      ]) {
+        await tester.enterText(
+          find.widgetWithText(TextField, 'openai_responses'),
+          invalid,
+        );
+        await tester.tap(find.text('Save paths'));
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('Use a nonempty relative request path'),
+          findsOneWidget,
+        );
+        expect(find.text('Request path overrides'), findsOneWidget);
+        expect(notifier.pathSaves, isEmpty);
+      }
       await tester.enterText(
         find.widgetWithText(TextField, 'openai_responses'),
         '/responses',

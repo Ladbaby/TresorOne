@@ -5,6 +5,20 @@ import '../core/http_client.dart';
 import '../models/downstream.dart';
 import '../models/daemon_version.dart';
 
+/// Matches the daemon's relative-path rules. Empty values are invalid on the
+/// wire; editors may interpret blank fields as removing a map entry instead.
+String? validateFormatPath(String path) {
+  if (!path.startsWith('/') ||
+      path.startsWith('//') ||
+      RegExp(r'[\x00-\x1f\x7f]').hasMatch(path) ||
+      RegExp(r'%(?![0-9a-fA-F]{2})').hasMatch(path) ||
+      Uri.tryParse(path) == null ||
+      Uri.parse(path).isAbsolute) {
+    return 'Use a nonempty relative request path starting with /, not // or an absolute URL.';
+  }
+  return null;
+}
+
 /// CRUD operations for downstreams.
 class DownstreamService {
   // Allows the daemon's 15-second Codex manifest probe plus token resolution.
@@ -263,17 +277,9 @@ class DownstreamService {
   Future<Downstream> saveFormatPaths(String id, Map<String, String> paths) {
     for (final entry in paths.entries) {
       final path = entry.value;
-      if (!path.startsWith('/') ||
-          path.startsWith('//') ||
-          RegExp(r'[\x00-\x1f\x7f]').hasMatch(path) ||
-          RegExp(r'%(?![0-9a-fA-F]{2})').hasMatch(path) ||
-          Uri.tryParse(path) == null ||
-          Uri.parse(path).isAbsolute) {
-        throw ArgumentError.value(
-          path,
-          entry.key,
-          'Use a nonempty relative request path starting with /, not // or an absolute URL.',
-        );
+      final error = validateFormatPath(path);
+      if (error != null) {
+        throw ArgumentError.value(path, entry.key, error);
       }
     }
     return patchFields(id, {'format_paths': Map<String, String>.of(paths)});
