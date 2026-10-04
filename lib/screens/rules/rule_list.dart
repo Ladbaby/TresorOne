@@ -175,7 +175,9 @@ class _RulesBody extends ConsumerWidget {
     final idToName = downstreamsAsync.when(
       data: (ds) {
         final map = <String, String>{};
-        for (final d in ds) map[d.id] = d.name;
+        for (final d in ds) {
+          map[d.id] = '${d.name}${d.isEnabled ? '' : ' (disabled)'}';
+        }
         return map;
       },
       loading: () => <String, String>{},

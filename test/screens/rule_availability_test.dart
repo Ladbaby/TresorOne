@@ -8,6 +8,7 @@ import 'package:tresor_one/models/rule.dart';
 import 'package:tresor_one/providers/downstream_provider.dart';
 import 'package:tresor_one/providers/plugin_provider.dart';
 import 'package:tresor_one/providers/rule_provider.dart';
+import 'package:tresor_one/screens/rules/rule_list.dart';
 import 'package:tresor_one/screens/rules/rule_form.dart';
 
 class _Targets extends Downstreams {
@@ -28,11 +29,17 @@ class _Targets extends Downstreams {
 
 class _Plugins extends Plugins {
   @override
+  Future<void> refresh() async {}
+
+  @override
   AsyncValue<List<Plugin>> build() => const AsyncData([]);
 }
 
 class _SavedRules extends Rules {
   final writes = <Rule>[];
+
+  @override
+  Future<void> refresh() async {}
 
   @override
   AsyncValue<List<Rule>> build() => const AsyncData([]);
@@ -45,6 +52,54 @@ class _SavedRules extends Rules {
 }
 
 void main() {
+  for (final width in [500.0, 1000.0]) {
+    testWidgets('rule list marks disabled targets at width $width', (
+      tester,
+    ) async {
+      tester.view.physicalSize = Size(width, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final targets = _Targets();
+      final rules = _SavedRules();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            downstreamsProvider.overrideWith(() => targets),
+            pluginsProvider.overrideWith(_Plugins.new),
+            rulesProvider.overrideWith(() => rules),
+          ],
+          child: const MaterialApp(home: RuleListScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final rule = Rule(
+        id: 'rule',
+        name: 'Existing',
+        patternPath: '*',
+        matchDownstreams: const ['off'],
+        pipelineConfig: '[]',
+        isEnabled: true,
+        createdAt: DateTime(2026),
+      );
+      await rules.update(rule);
+      await tester.pumpAndSettle();
+      expect(find.text('Provider (disabled)'), findsOneWidget);
+      targets.replace([
+        Downstream(
+          id: 'off',
+          name: 'Provider',
+          baseUrl: 'https://test',
+          createdAt: DateTime(2026),
+        ),
+      ]);
+      await tester.pumpAndSettle();
+      expect(find.text('Provider (disabled)'), findsNothing);
+      expect(find.text('Provider'), findsOneWidget);
+      expect(rule.matchDownstreams, ['off']);
+    });
+  }
+
   testWidgets(
     'rule target drafts survive catalog loading and failure recovery',
     (tester) async {
