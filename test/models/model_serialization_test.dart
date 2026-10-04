@@ -113,6 +113,30 @@ void main() {
       expect({enabled, disabled}, hasLength(2));
       expect(disabled.copyWith(name: 'renamed').isEnabled, isFalse);
     });
+    test('legacy key decoding never masks malformed nested authentication', () {
+      for (final response in [
+        {'api_key': 'legacy'},
+        {'auth': null, 'api_key': 'legacy'},
+      ]) {
+        final ds = Downstream.fromJson(response);
+        expect(ds.apiKey, 'legacy');
+        expect(ds.auth, isNull);
+        expect(Downstream.fromJson(ds.toJson()).apiKey, 'legacy');
+      }
+      for (final malformed in [false, 'oauth', 1, <dynamic>[]]) {
+        expect(
+          () => Downstream.fromJson({'auth': malformed, 'api_key': 'stale'}),
+          throwsFormatException,
+        );
+      }
+      final nested = Downstream.fromJson({
+        'auth': <String, dynamic>{},
+        'api_key': 'stale',
+      });
+      expect(nested.apiKey, isNull);
+      expect(nested.toJson().containsKey('api_key'), isFalse);
+    });
+
     test('Downstream nested auth wins over legacy key and round trips', () {
       final d = Downstream.fromJson({
         'auth': {'type': 'api_key', 'api_key': '***'},

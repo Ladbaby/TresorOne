@@ -139,6 +139,12 @@ class Downstream {
         ? (DateTime.tryParse(createdAtRaw) ?? DateTime.now())
         : DateTime.now();
     final authRaw = json['auth'];
+    // Legacy responses may omit auth or report null. A present malformed
+    // nested object is a protocol error, not permission to trust a stale
+    // top-level key or guess the daemon's credential write contract.
+    if (authRaw != null && authRaw is! Map) {
+      throw const FormatException('Downstream auth must be an object or null.');
+    }
     final auth = authRaw is Map
         ? DownstreamAuth.fromJson(Map<String, dynamic>.from(authRaw))
         : null;
