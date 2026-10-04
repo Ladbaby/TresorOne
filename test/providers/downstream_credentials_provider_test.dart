@@ -70,6 +70,57 @@ class _IconIndex extends IconIndexInfo {
 }
 
 void main() {
+  test(
+    'OAuth disconnect reloads reverted auth and legacy actions fail closed',
+    () async {
+      final methods = <String>[];
+      final client = ApiClient(
+        baseUrl: 'http://daemon.test',
+        client: MockClient((r) async {
+          methods.add(r.method);
+          return r.method == 'DELETE'
+              ? http.Response('', 204)
+              : http.Response('[{"id":"ds","auth":{"type":"api_key"}}]', 200);
+        }),
+      );
+      addTearDown(client.dispose);
+      for (final version in ['v0.10.4', 'v0.11.0']) {
+        final container = ProviderContainer(
+          overrides: [
+            connection.connectionNotifierProvider.overrideWith(
+              () => _Connection(version),
+            ),
+            downstreamsProvider.overrideWith(_Downstreams.new),
+            apiClientProvider.overrideWithValue(client),
+          ],
+        );
+        try {
+          final notifier = container.read(downstreamsProvider.notifier);
+          if (version == 'v0.10.4') {
+            await expectLater(notifier.startOAuth('ds'), throwsStateError);
+            await expectLater(notifier.oauthStatus('ds'), throwsStateError);
+            await expectLater(notifier.disconnectOAuth('ds'), throwsStateError);
+            expect(methods, isEmpty);
+          } else {
+            await notifier.disconnectOAuth('ds');
+            expect(methods, ['DELETE', 'GET']);
+            expect(
+              container
+                  .read(downstreamsProvider)
+                  .requireValue
+                  .single
+                  .auth!
+                  .type,
+              'api_key',
+            );
+          }
+        } finally {
+          container.dispose();
+        }
+      }
+    },
+  );
+
   for (final switchSession in [false, true]) {
     test(
       'toggle confirms catalog before dependent refresh sessionChange=$switchSession',

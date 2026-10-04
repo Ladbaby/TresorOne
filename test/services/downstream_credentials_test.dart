@@ -10,6 +10,62 @@ import 'package:tresor_one/services/downstream_service.dart';
 
 void main() {
   test(
+    'OAuth routes use saved recipe and consume daemon status without tokens',
+    () async {
+      final requests = <http.Request>[];
+      final client = ApiClient(
+        baseUrl: 'http://daemon.test',
+        client: MockClient((r) async {
+          requests.add(r);
+          if (r.method == 'DELETE') return http.Response('', 204);
+          return http.Response(
+            jsonEncode({
+              'status': 'failed',
+              'connected': false,
+              'has_token': true,
+              'needs_login': true,
+              'expires_at': '2026-10-01T00:00:00Z',
+              'error': 'Reconnect required',
+              'provider': 'codex',
+              'flow': 'device',
+              'verification_url': 'https://verify.test',
+              'user_code': 'ABC',
+              'authorize_url': 'https://authorize.test',
+              'redirect_uri': 'http://localhost/callback',
+            }),
+            200,
+          );
+        }),
+      );
+      addTearDown(client.dispose);
+      final service = DownstreamService(client);
+      const id = 'provider /?#';
+      final start = await service.startOAuth(id);
+      expect(start.verificationUrl, 'https://verify.test');
+      expect(start.userCode, 'ABC');
+      expect(start.authorizeUrl, 'https://authorize.test');
+      expect(start.redirectUri, 'http://localhost/callback');
+      final status = await service.oauthStatus(id);
+      expect(status.status, 'failed');
+      expect(status.connected, isFalse);
+      expect(status.hasToken, isTrue);
+      expect(status.needsLogin, isTrue);
+      expect(status.error, 'Reconnect required');
+      expect(status.provider, 'codex');
+      expect(status.flow, 'device');
+      expect(status.expiresAt, '2026-10-01T00:00:00Z');
+      await service.disconnectOAuth(id);
+      expect(requests.map((r) => r.method), ['POST', 'GET', 'DELETE']);
+      expect(requests.map((r) => r.url.pathSegments), [
+        ['api', 'downstreams', id, 'oauth', 'start'],
+        ['api', 'downstreams', id, 'oauth-status'],
+        ['api', 'downstreams', id, 'oauth'],
+      ]);
+      expect(requests.first.body, isEmpty);
+    },
+  );
+
+  test(
     'creation rejects disabled intent; disable requires saved PUT',
     () async {
       final requests = <http.Request>[];

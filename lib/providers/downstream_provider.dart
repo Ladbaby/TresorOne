@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../models/downstream.dart';
+import '../models/downstream_oauth.dart';
 import '../models/daemon_version.dart';
 import '../services/downstream_service.dart';
 import 'connection_provider.dart';
@@ -31,6 +32,45 @@ class Downstreams extends _$Downstreams {
     Future.microtask(() => refresh().catchError((_) {}));
     return const AsyncValue.loading();
   }
+
+  Future<T> _oauthAction<T>(
+    Future<T> Function(DownstreamService service) action, {
+    bool reload = false,
+  }) async {
+    final connection = ref.read(connectionNotifierProvider);
+    if (!connection.isConnected ||
+        !connection.daemonVersion.supportsV011Features) {
+      throw StateError(
+        'Provider OAuth requires a connected stable v0.11.x daemon.',
+      );
+    }
+    final client = ref.read(apiClientProvider);
+    void checkSession() {
+      final current = ref.read(connectionNotifierProvider);
+      if (!current.isConnected ||
+          !identical(current.config, connection.config) ||
+          current.token != connection.token ||
+          !identical(ref.read(apiClientProvider), client)) {
+        throw StateError(
+          'Connection changed during provider OAuth; check the original daemon before retrying.',
+        );
+      }
+    }
+
+    final result = await action(DownstreamService(client));
+    checkSession();
+    if (reload) await _refresh(validateSession: checkSession);
+    return result;
+  }
+
+  Future<DownstreamOAuth> startOAuth(String id) =>
+      _oauthAction((service) => service.startOAuth(id));
+
+  Future<DownstreamOAuth> oauthStatus(String id) =>
+      _oauthAction((service) => service.oauthStatus(id));
+
+  Future<void> disconnectOAuth(String id) =>
+      _oauthAction((service) => service.disconnectOAuth(id), reload: true);
 
   Future<void> refresh() => _refresh();
 

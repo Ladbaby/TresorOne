@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../core/constants.dart';
 import '../core/http_client.dart';
 import '../models/downstream.dart';
+import '../models/downstream_oauth.dart';
 import '../models/daemon_version.dart';
 
 /// Matches the daemon's relative-path rules. Empty values are invalid on the
@@ -47,6 +48,41 @@ class DownstreamService {
         'Daemon credential API is unknown. Verify the daemon version before changing its API key.',
       ),
     };
+  }
+
+  /// Starts daemon-managed login using the saved recipe, with no request body.
+  Future<DownstreamOAuth> startOAuth(String id) async {
+    final response = await _client.post(
+      '${Constants.apiDownstreams}/${Uri.encodeComponent(id)}/oauth/start',
+    );
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return DownstreamOAuth.fromJson(
+        jsonDecode(response.body) as Map<String, dynamic>,
+      );
+    }
+    throw ApiClient.parseError(response, prefix: 'Provider OAuth');
+  }
+
+  Future<DownstreamOAuth> oauthStatus(String id) async {
+    final response = await _client.get(
+      '${Constants.apiDownstreams}/${Uri.encodeComponent(id)}/oauth-status',
+    );
+    if (response.statusCode == 200) {
+      return DownstreamOAuth.fromJson(
+        jsonDecode(response.body) as Map<String, dynamic>,
+      );
+    }
+    throw ApiClient.parseError(response, prefix: 'Provider OAuth');
+  }
+
+  /// Disconnect also cancels pending login and reverts auth to API-key mode.
+  Future<void> disconnectOAuth(String id) async {
+    final response = await _client.delete(
+      '${Constants.apiDownstreams}/${Uri.encodeComponent(id)}/oauth',
+    );
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw ApiClient.parseError(response, prefix: 'Provider OAuth');
+    }
   }
 
   Future<List<Downstream>> list() async {
