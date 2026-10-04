@@ -121,6 +121,12 @@ class _OAuthStatusState extends ConsumerState<DownstreamOAuthStatus> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        const Text(
+          'Provider OAuth is separate from your Tresor admin session. '
+          'Provider login or refresh errors do not mean the admin session expired. '
+          'Tresor owns token storage, refresh, PKCE/state and callback handling; '
+          'this app does not save provider access or refresh tokens.',
+        ),
         if (_status != null) Text('Provider OAuth status: ${_status!.status}'),
         if (_status?.needsLogin == true)
           const Text('Provider login required')

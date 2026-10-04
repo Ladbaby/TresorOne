@@ -30,6 +30,64 @@ void main() {
     service = DownstreamService(apiClient);
   });
 
+  test(
+    'provider OAuth failures stay separate from admin authentication',
+    () async {
+      var adminFailures = 0;
+      apiClient.setToken('admin-session');
+      apiClient.onAuthError = () async {
+        adminFailures++;
+      };
+      when(
+        () => mockClient.get(any(), headers: any(named: 'headers')),
+      ).thenAnswer(
+        (_) async => http.Response(
+          jsonEncode({
+            'status': 'failed',
+            'has_token': true,
+            'needs_login': true,
+            'error': 'upstream returned 401',
+            'access_token': 'must-not-be-exposed',
+            'refresh_token': 'must-not-be-exposed',
+          }),
+          200,
+        ),
+      );
+      final status = await service.oauthStatus('provider');
+      expect(status.status, 'failed');
+      expect(status.hasToken, isTrue);
+      expect(adminFailures, 0);
+      expect(apiClient.token, 'admin-session');
+      for (final code in [400, 502, 503]) {
+        when(
+          () => mockClient.post(
+            any(),
+            headers: any(named: 'headers'),
+            body: any(named: 'body'),
+          ),
+        ).thenAnswer(
+          (_) async => http.Response('{"error":"provider login failed"}', code),
+        );
+        await expectLater(
+          service.startOAuth('provider'),
+          throwsA(
+            predicate(
+              (error) => error.toString().contains('Provider OAuth error'),
+            ),
+          ),
+        );
+        expect(adminFailures, 0);
+        expect(apiClient.token, 'admin-session');
+      }
+      // An actual daemon HTTP 401 must still trigger the admin-session handler.
+      when(
+        () => mockClient.get(any(), headers: any(named: 'headers')),
+      ).thenAnswer((_) async => http.Response('{"error":"unauthorized"}', 401));
+      await expectLater(service.oauthStatus('provider'), throwsException);
+      expect(adminFailures, 1);
+    },
+  );
+
   test('OAuth recipe replacement has explicit secret intent', () async {
     when(
       () => mockClient.get(any(), headers: any(named: 'headers')),
