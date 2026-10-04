@@ -18,6 +18,7 @@ import '../../widgets/downstream_oauth_status.dart';
 import '../../widgets/fetch_models_dialog.dart';
 import '../../widgets/help_icon.dart';
 import '../../widgets/model_icon.dart';
+import '../../widgets/oauth_recipe_dialog.dart';
 
 /// Right pane of the master-detail Downstreams screen (and the only
 /// screen on phone widths when a provider is selected). Every field is
@@ -284,6 +285,16 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
             ),
             const SizedBox(height: 8),
             const Text('OAuth authentication configured'),
+            TextButton(
+              onPressed: () => showOAuthRecipeDialog(
+                context: context,
+                recipe: ds.auth!,
+                onSave: (recipe, secret) => ref
+                    .read(downstreamsProvider.notifier)
+                    .saveOAuthRecipe(ds.id, recipe, clientSecret: secret),
+              ),
+              child: const Text('Edit OAuth recipe'),
+            ),
             DownstreamOAuthStatus(
               key: ValueKey('${ds.id}:$_discoveryGeneration'),
               downstreamId: ds.id,

@@ -1,0 +1,215 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+
+import '../models/downstream.dart';
+import '../services/downstream_service.dart';
+
+/// Complete daemon wire recipe, edited locally until an explicit save.
+Future<void> showOAuthRecipeDialog({
+  required BuildContext context,
+  required DownstreamAuth recipe,
+  required Future<void> Function(DownstreamAuth, SecretIntent) onSave,
+}) async {
+  await showDialog<void>(
+    context: context,
+    builder: (_) => _RecipeDialog(recipe: recipe, onSave: onSave),
+  );
+}
+
+class _RecipeDialog extends StatefulWidget {
+  final DownstreamAuth recipe;
+  final Future<void> Function(DownstreamAuth, SecretIntent) onSave;
+  const _RecipeDialog({required this.recipe, required this.onSave});
+  @override
+  State<_RecipeDialog> createState() => _RecipeDialogState();
+}
+
+class _RecipeDialogState extends State<_RecipeDialog> {
+  static const strings = [
+    'authorization_url',
+    'token_url',
+    'discovery_url',
+    'redirect_path',
+    'device_auth_url',
+    'device_token_url',
+    'device_verify_url',
+    'device_redirect_uri',
+    'client_id',
+  ];
+  static const integers = ['redirect_port', 'refresh_skew_secs'];
+  static const jsonFields = [
+    'scopes',
+    'extra_authorize_params',
+    'extra_headers',
+  ];
+  final controllers = <String, TextEditingController>{};
+  final secret = TextEditingController();
+  String flow = 'auth_code';
+  String secretIntent = 'preserve';
+  bool busy = false;
+  String? error;
+
+  @override
+  void initState() {
+    super.initState();
+    final json = widget.recipe.toJson();
+    flow = json['flow'] == 'device' ? 'device' : 'auth_code';
+    for (final field in [...strings, ...integers, ...jsonFields]) {
+      final value = json[field];
+      controllers[field] = TextEditingController(
+        text: value == null
+            ? ''
+            : jsonFields.contains(field)
+            ? jsonEncode(value)
+            : value.toString(),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final controller in controllers.values) {
+      controller.dispose();
+    }
+    secret.dispose();
+    super.dispose();
+  }
+
+  Future<void> save() async {
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final json = widget.recipe.toJson()
+        ..['type'] = 'oauth'
+        ..['flow'] = flow;
+      // Masks are never draft edits. The service merges explicit secret intent.
+      json.remove('client_secret');
+      for (final field in [...strings, ...integers, ...jsonFields]) {
+        final text = controllers[field]!.text.trim();
+        if (text.isEmpty) {
+          json.remove(field);
+          continue;
+        }
+        if (integers.contains(field)) {
+          final number = int.tryParse(text);
+          if (number == null || number < 0)
+            throw FormatException('$field must be a nonnegative integer');
+          json[field] = number;
+        } else if (jsonFields.contains(field)) {
+          final value = jsonDecode(text);
+          if (field == 'scopes') {
+            if (value is! List || value.any((item) => item is! String)) {
+              throw const FormatException(
+                'scopes must be a JSON array of strings',
+              );
+            }
+          } else if (value is! Map<String, dynamic> ||
+              value.values.any((item) => item is! String)) {
+            throw FormatException(
+              '$field must be a JSON object of string values',
+            );
+          }
+          json[field] = value;
+        } else {
+          json[field] = text;
+        }
+      }
+      final intent = switch (secretIntent) {
+        'change' => SecretIntent.change(secret.text),
+        'clear' => const SecretIntent.clear(),
+        _ => const SecretIntent.preserve(),
+      };
+      await widget.onSave(DownstreamAuth.fromJson(json), intent);
+      if (mounted) Navigator.pop(context);
+    } catch (failure) {
+      if (mounted) setState(() => error = 'Recipe not saved: $failure');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !busy,
+    child: AlertDialog(
+      title: const Text('Edit OAuth recipe'),
+      content: SizedBox(
+        width: 520,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Draft only. Save the complete recipe before login. Scopes use a JSON array; parameter/header maps use JSON objects. Unknown recipe fields are retained.',
+              ),
+              DropdownButtonFormField<String>(
+                initialValue: flow,
+                decoration: const InputDecoration(labelText: 'flow'),
+                items: const [
+                  DropdownMenuItem(
+                    value: 'auth_code',
+                    child: Text('auth_code'),
+                  ),
+                  DropdownMenuItem(value: 'device', child: Text('device')),
+                ],
+                onChanged: busy
+                    ? null
+                    : (value) => setState(() => flow = value!),
+              ),
+              for (final field in [...strings, ...integers, ...jsonFields])
+                TextField(
+                  controller: controllers[field],
+                  enabled: !busy,
+                  decoration: InputDecoration(labelText: field),
+                ),
+              DropdownButtonFormField<String>(
+                initialValue: secretIntent,
+                decoration: const InputDecoration(
+                  labelText: 'client_secret intent',
+                ),
+                items: const [
+                  DropdownMenuItem(
+                    value: 'preserve',
+                    child: Text('Preserve stored secret'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'change',
+                    child: Text('Change secret'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'clear',
+                    child: Text('Clear / public client'),
+                  ),
+                ],
+                onChanged: busy
+                    ? null
+                    : (value) => setState(() => secretIntent = value!),
+              ),
+              if (secretIntent == 'change')
+                TextField(
+                  controller: secret,
+                  obscureText: true,
+                  enabled: !busy,
+                  decoration: const InputDecoration(labelText: 'client_secret'),
+                ),
+              if (error != null) Text(error!),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: busy ? null : () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: busy ? null : save,
+          child: Text(busy ? 'Saving…' : 'Save recipe'),
+        ),
+      ],
+    ),
+  );
+}

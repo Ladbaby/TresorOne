@@ -324,6 +324,7 @@ class DownstreamService {
     DownstreamAuth recipe, {
     required SecretIntent clientSecret,
     required DownstreamAuthContract contract,
+    void Function()? validateSession,
   }) async {
     if (contract != DownstreamAuthContract.nestedAuth || !recipe.isOAuth) {
       throw ArgumentError('OAuth recipes require nested OAuth authentication.');
@@ -352,6 +353,7 @@ class DownstreamService {
       case ClearSecret():
         auth['client_secret'] = '';
     }
+    validateSession?.call();
     return patchFields(id, {'auth': auth});
   }
 

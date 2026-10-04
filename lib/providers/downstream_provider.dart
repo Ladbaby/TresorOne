@@ -69,6 +69,34 @@ class Downstreams extends _$Downstreams {
   Future<DownstreamOAuth> oauthStatus(String id) =>
       _oauthAction((service) => service.oauthStatus(id));
 
+  /// Save a complete OAuth draft; secret intent is separate from read-back masks.
+  Future<void> saveOAuthRecipe(
+    String id,
+    DownstreamAuth recipe, {
+    required SecretIntent clientSecret,
+  }) {
+    final original = ref.read(connectionNotifierProvider);
+    return _oauthAction(
+      (service) => service.saveOAuthRecipe(
+        id,
+        recipe,
+        clientSecret: clientSecret,
+        contract: DownstreamAuthContract.nestedAuth,
+        validateSession: () {
+          final current = ref.read(connectionNotifierProvider);
+          if (!current.isConnected ||
+              !identical(current.config, original.config) ||
+              current.token != original.token) {
+            throw StateError(
+              'Connection changed; OAuth recipe save cancelled.',
+            );
+          }
+        },
+      ),
+      reload: true,
+    );
+  }
+
   Future<void> disconnectOAuth(String id) =>
       _oauthAction((service) => service.disconnectOAuth(id), reload: true);
 
