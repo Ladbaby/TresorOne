@@ -8,9 +8,71 @@ import 'package:http/testing.dart';
 import 'package:tresor_one/core/http_client.dart';
 import 'package:tresor_one/providers/api_client_provider.dart';
 import 'package:tresor_one/providers/config_provider.dart';
+import 'package:tresor_one/models/daemon_version.dart';
+import 'package:tresor_one/models/connection_config.dart';
+import 'package:tresor_one/providers/connection_provider.dart' as connection;
 import 'package:tresor_one/services/config_service.dart';
 
+class _Connection extends connection.ConnectionNotifier {
+  final String? version;
+  _Connection(this.version);
+  @override
+  connection.ConnectionState build() => connection.ConnectionState(
+    config: const ConnectionConfig(host: 'localhost', port: 9000),
+    isConnected: true,
+    daemonVersion: DaemonVersion(version: version),
+  );
+}
+
 void main() {
+  test(
+    'listening address writes require verified version; core settings remain writable',
+    () async {
+      for (final version in [null, 'v0.10.4', 'v0.11.0-rc.1', 'v0.11.0']) {
+        final bodies = <Map<String, dynamic>>[];
+        final client = ApiClient(
+          baseUrl: 'http://localhost:9000',
+          client: MockClient((r) async {
+            bodies.add(jsonDecode(r.body) as Map<String, dynamic>);
+            return http.Response('{"proxy_mode":"auto"}', 200);
+          }),
+        );
+        final container = ProviderContainer(
+          overrides: [
+            apiClientProvider.overrideWithValue(client),
+            connection.connectionNotifierProvider.overrideWith(
+              () => _Connection(version),
+            ),
+          ],
+        );
+        try {
+          final notifier = container.read(
+            runtimeConfigNotifierProvider.notifier,
+          );
+          if (version == 'v0.11.0') {
+            await notifier.patch(
+              RuntimeConfigPatch(bindAddr: '127.0.0.1:9001'),
+            );
+            expect(bodies.single, {'bind_addr': '127.0.0.1:9001'});
+          } else {
+            expect(
+              () => notifier.patch(
+                RuntimeConfigPatch(bindAddr: '127.0.0.1:9001'),
+              ),
+              throwsStateError,
+            );
+            expect(bodies, isEmpty);
+          }
+          await notifier.patch(RuntimeConfigPatch(capturePayloads: true));
+          expect(bodies.last, {'capture_payloads': true});
+        } finally {
+          container.dispose();
+          client.dispose();
+        }
+      }
+    },
+  );
+
   test(
     'connection switch cancels queued writes and discards old response',
     () async {

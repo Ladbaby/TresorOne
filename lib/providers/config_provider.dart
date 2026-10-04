@@ -39,9 +39,22 @@ class RuntimeConfigNotifier extends _$RuntimeConfigNotifier {
 
   /// Keeps the last confirmed config on errors; callers display the failure.
   Future<void> patch(RuntimeConfigPatch patch) {
+    void validateCapability() {
+      final connection = ref.read(connectionNotifierProvider);
+      if (patch.bindAddr != null &&
+          (!connection.isConnected ||
+              !connection.daemonVersion.supportsV011Features)) {
+        throw StateError(
+          'Listening address changes require a connected stable v0.11.x daemon.',
+        );
+      }
+    }
+
+    validateCapability();
     final client = ref.read(apiClientProvider);
     final baseUrl = client.baseUrl;
     return _enqueue(() async {
+      validateCapability();
       if (!identical(client, ref.read(apiClientProvider)) ||
           client.baseUrl != baseUrl) {
         throw StateError('Connection changed before setting could be saved');
