@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -7,6 +9,127 @@ import 'package:tresor_one/core/http_client.dart';
 import 'package:tresor_one/services/config_service.dart';
 
 void main() {
+  test(
+    'real daemon config empty values and wrong types',
+    () async {
+      final binary = Platform.environment['TRESOR_TEST_BINARY']!;
+      final directory = await Directory.systemTemp.createTemp(
+        'config-contract-',
+      );
+      Process? process;
+      final transport = http.Client();
+      try {
+        final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+        final port = socket.port;
+        await socket.close();
+        final address = '127.0.0.1:$port';
+        // Authenticate every request with an unpredictable test-only password:
+        // a port race must never let this test mutate an unrelated listener.
+        final password = List.generate(
+          32,
+          (_) => Random.secure().nextInt(256),
+        ).map((value) => value.toRadixString(16).padLeft(2, '0')).join();
+        final headers = {
+          'Authorization': 'Bearer $password',
+          'Content-Type': 'application/json',
+        };
+        final config = File('${directory.path}/config.yaml');
+        await config.writeAsString(
+          'bind_addr: $address\nproxy_mode: none\nadmin_password: $password\n'
+          'log_level: warn\ndefault_tab: aliases\n'
+          'db_path: ${jsonEncode('${directory.path}/test.db')}\n',
+        );
+        process = await Process.start(binary, [
+          'run',
+          '--config',
+          config.path,
+        ], workingDirectory: directory.path);
+        final output = <String>[];
+        process.stdout.transform(utf8.decoder).listen(output.add);
+        process.stderr.transform(utf8.decoder).listen(output.add);
+        final uri = Uri.parse('http://$address/api/config');
+        final deadline = DateTime.now().add(const Duration(seconds: 15));
+        while (true) {
+          try {
+            final response = await transport
+                .get(uri)
+                .timeout(const Duration(seconds: 1));
+            if (response.statusCode == 401) {
+              final authenticated = await transport
+                  .get(uri, headers: headers)
+                  .timeout(const Duration(seconds: 1));
+              if (authenticated.statusCode == 200) break;
+            }
+          } catch (_) {}
+          if (DateTime.now().isAfter(deadline)) {
+            fail('Daemon startup failed: $output');
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+        final service = ConfigService(
+          ApiClient(
+            client: transport,
+            baseUrl: 'http://$address',
+            token: password,
+          ),
+        );
+        final baseline = await service.get();
+        expect(baseline.defaultTab, 'aliases');
+        final result = await service.patch(
+          RuntimeConfigPatch(
+            defaultTab: '',
+            proxyMode: '',
+            logLevel: '',
+            bindAddr: '',
+          ),
+        );
+        // Go omitempty omits the reset tab; the client decodes absence as null.
+        expect(result.defaultTab, isNull);
+        expect(result.proxyMode, baseline.proxyMode);
+        expect(result.logLevel, baseline.logLevel);
+        expect(result.bindAddr, baseline.bindAddr);
+        for (final field in [
+          'default_tab',
+          'proxy_mode',
+          'log_level',
+          'bind_addr',
+        ]) {
+          final response = await transport.put(
+            uri,
+            headers: headers,
+            body: jsonEncode({field: 42}),
+          );
+          expect(response.statusCode, 400, reason: field);
+          expect(
+            jsonDecode(response.body)['error'],
+            contains('$field must be a string'),
+          );
+        }
+        final confirmed = await service.get();
+        expect(confirmed.defaultTab, isNull);
+        expect(confirmed.proxyMode, baseline.proxyMode);
+        expect(confirmed.logLevel, baseline.logLevel);
+        expect(confirmed.bindAddr, baseline.bindAddr);
+      } finally {
+        transport.close();
+        if (process != null) {
+          process.kill();
+          await process.exitCode.timeout(
+            const Duration(seconds: 3),
+            onTimeout: () {
+              process!.kill(ProcessSignal.sigkill);
+              return -1;
+            },
+          );
+        }
+        await directory.delete(recursive: true);
+      }
+    },
+    skip: Platform.environment['TRESOR_TEST_BINARY'] == null
+        ? 'Set TRESOR_TEST_BINARY to run isolated real-daemon contract checks.'
+        : false,
+  );
+
   test(
     'proxy key patch snapshots its draft and exposes immutable keys',
     () async {

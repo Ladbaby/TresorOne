@@ -41,10 +41,17 @@ String? validateBindAddress(String value) {
 /// A field-scoped write. Null omits a field; false, empty key lists and empty
 /// passwords/default tabs are explicit values. GET-only flags cannot be sent.
 class RuntimeConfigPatch {
+  /// Empty means unchanged on the daemon, not reset to a default listener.
   final String? bindAddr;
+
+  /// Empty means unchanged; use an explicit supported mode to change it.
   final String? proxyMode;
   final List<String>? proxyApiKeys;
+
+  /// Empty means unchanged, not reset to the daemon's default log level.
   final String? logLevel;
+
+  /// Unlike proxyMode/logLevel/bindAddr, empty resets the daemon's default tab.
   final String? defaultTab;
   final String? adminPassword;
   final bool? capturePayloads;
