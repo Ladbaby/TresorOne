@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tresor_one/widgets/downstream_oauth_status.dart';
 import 'package:tresor_one/models/downstream.dart';
 import 'package:tresor_one/models/downstream_oauth.dart';
 import 'package:tresor_one/models/daemon_version.dart';
@@ -41,6 +42,16 @@ class _Downstreams extends Downstreams {
     statusCalls++;
     if (failStatus) throw TimeoutException('status unavailable');
     return DownstreamOAuth.fromJson(statusJson);
+  }
+
+  @override
+  Future<DownstreamOAuth> startOAuth(String id) async {
+    statusJson = {'status': 'pending'};
+    return DownstreamOAuth.fromJson({
+      'status': 'pending',
+      'verification_url': 'https://provider.test/device',
+      'user_code': 'TEST-CODE',
+    });
   }
 
   @override
@@ -102,6 +113,62 @@ class _Connected extends connection.ConnectionNotifier {
 }
 
 void main() {
+  testWidgets(
+    'device login shows code and stops polling on completion and disposal',
+    (tester) async {
+      final ds = Downstream(
+        id: 'oauth',
+        name: 'Provider',
+        baseUrl: 'https://test',
+        auth: DownstreamAuth.fromJson({'type': 'oauth'}),
+        createdAt: DateTime(2026),
+      );
+      final notifier = _Downstreams(ds);
+      final launchedUrls = <Uri>[];
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            oauthBrowserLauncherProvider.overrideWithValue((uri) async {
+              launchedUrls.add(uri);
+              return true;
+            }),
+            downstreamsProvider.overrideWith(() => notifier),
+            connection.connectionNotifierProvider.overrideWith(
+              () => _Connected(),
+            ),
+          ],
+          child: const MaterialApp(
+            home: Scaffold(body: DownstreamDetail(downstreamId: 'oauth')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Login with provider'));
+      await tester.tap(find.text('Login with provider'));
+      await tester.pumpAndSettle();
+      expect(find.text('Device code: TEST-CODE'), findsOneWidget);
+      expect(find.text('Copy device code'), findsOneWidget);
+      expect(find.text('https://provider.test/device'), findsOneWidget);
+      final before = notifier.statusCalls;
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(notifier.statusCalls, before + 1);
+      notifier.statusJson = {'status': 'connected', 'has_token': true};
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      final completed = notifier.statusCalls;
+      await tester.pump(const Duration(seconds: 6));
+      expect(notifier.statusCalls, completed);
+      expect(find.text('Device code: TEST-CODE'), findsNothing);
+      await tester.tap(find.text('Login with provider'));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+      final disposed = notifier.statusCalls;
+      await tester.pump(const Duration(seconds: 6));
+      expect(notifier.statusCalls, disposed);
+    },
+  );
+
   testWidgets(
     'OAuth reconnect follows server state, not expiry or status timeout',
     (tester) async {
@@ -248,9 +315,14 @@ void main() {
         createdAt: DateTime(2026),
       );
       final notifier = _Downstreams(ds);
+      final launchedUrls = <Uri>[];
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            oauthBrowserLauncherProvider.overrideWithValue((uri) async {
+              launchedUrls.add(uri);
+              return true;
+            }),
             downstreamsProvider.overrideWith(() => notifier),
             connection.connectionNotifierProvider.overrideWith(
               () => _Connected(),

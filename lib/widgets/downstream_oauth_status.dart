@@ -1,10 +1,20 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/downstream_oauth.dart';
 import '../providers/connection_provider.dart';
 import '../providers/downstream_provider.dart';
 import 'confirm_dialog.dart';
+
+final oauthBrowserLauncherProvider = Provider<Future<bool> Function(Uri)>((
+  ref,
+) {
+  return (uri) => launchUrl(uri, mode: LaunchMode.externalApplication);
+});
 
 /// Loads persisted daemon credential metadata, never provider tokens.
 class DownstreamOAuthStatus extends ConsumerStatefulWidget {
@@ -20,6 +30,70 @@ class _OAuthStatusState extends ConsumerState<DownstreamOAuthStatus> {
   String? _error;
   bool _busy = false;
   int _generation = 0;
+  Timer? _pollTimer;
+  bool _loginPending = false;
+  DownstreamOAuth? _login;
+
+  void _stopPolling() {
+    _pollTimer?.cancel();
+    _pollTimer = null;
+    _loginPending = false;
+  }
+
+  @override
+  void dispose() {
+    _stopPolling();
+    super.dispose();
+  }
+
+  void _schedulePoll() {
+    _pollTimer?.cancel();
+    if (mounted && _loginPending) {
+      _pollTimer = Timer(const Duration(seconds: 2), _load);
+    }
+  }
+
+  Future<void> _startLogin() async {
+    if (_busy) return;
+    final generation = ++_generation;
+    _stopPolling();
+    setState(() {
+      _busy = true;
+      _error = null;
+      _login = null;
+    });
+    try {
+      final login = await ref
+          .read(downstreamsProvider.notifier)
+          .startOAuth(widget.downstreamId);
+      if (!mounted || generation != _generation) return;
+      setState(() => _login = login);
+      _loginPending = login.status == 'pending';
+      final url = login.authorizeUrl ?? login.verificationUrl;
+      final uri = url == null ? null : Uri.tryParse(url);
+      if (uri == null ||
+          !['http', 'https'].contains(uri.scheme) ||
+          uri.host.isEmpty) {
+        throw StateError('Daemon returned no valid browser login URL.');
+      }
+      final launched = await ref.read(oauthBrowserLauncherProvider)(uri);
+      if (!mounted || generation != _generation) return;
+      if (!launched) {
+        throw StateError(
+          'Could not open the system browser. Use the displayed login URL.',
+        );
+      }
+    } catch (error) {
+      if (mounted && generation == _generation) {
+        setState(() => _error = 'Provider login: $error');
+      }
+    } finally {
+      if (mounted && generation == _generation) {
+        setState(() => _busy = false);
+        _schedulePoll();
+      }
+    }
+  }
 
   @override
   void initState() {
@@ -32,6 +106,8 @@ class _OAuthStatusState extends ConsumerState<DownstreamOAuthStatus> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.downstreamId != widget.downstreamId) {
       _generation++;
+      _stopPolling();
+      _login = null;
       _status = null;
       _error = null;
       _busy = false;
@@ -40,7 +116,8 @@ class _OAuthStatusState extends ConsumerState<DownstreamOAuthStatus> {
   }
 
   Future<void> _load() async {
-    if (!mounted) return;
+    if (!mounted || _busy) return;
+    _pollTimer?.cancel();
     final generation = ++_generation;
     setState(() {
       _busy = true;
@@ -52,6 +129,10 @@ class _OAuthStatusState extends ConsumerState<DownstreamOAuthStatus> {
           .oauthStatus(widget.downstreamId);
       if (mounted && generation == _generation) {
         setState(() => _status = status);
+        if (status.status != 'pending') {
+          _stopPolling();
+          setState(() => _login = null);
+        }
       }
     } catch (error) {
       if (mounted && generation == _generation) {
@@ -60,6 +141,7 @@ class _OAuthStatusState extends ConsumerState<DownstreamOAuthStatus> {
     } finally {
       if (mounted && generation == _generation) {
         setState(() => _busy = false);
+        _schedulePoll();
       }
     }
   }
@@ -75,6 +157,7 @@ class _OAuthStatusState extends ConsumerState<DownstreamOAuthStatus> {
       confirmText: 'Disconnect',
     );
     if (!confirmed || !mounted || generation != _generation) return;
+    _stopPolling();
     setState(() => _busy = true);
     try {
       await ref.read(downstreamsProvider.notifier).disconnectOAuth(id);
@@ -104,6 +187,8 @@ class _OAuthStatusState extends ConsumerState<DownstreamOAuthStatus> {
               previous.token != next.token)) {
         setState(() {
           _generation++;
+          _stopPolling();
+          _login = null;
           _status = null;
           _error = null;
           _busy = false;
@@ -142,15 +227,29 @@ class _OAuthStatusState extends ConsumerState<DownstreamOAuthStatus> {
           ),
         if (_status?.error?.isNotEmpty == true) Text(_status!.error!),
         if (_error != null) Text(_error!),
+        if (_login?.userCode != null) ...[
+          SelectableText('Device code: ${_login!.userCode}'),
+          TextButton(
+            onPressed: () =>
+                Clipboard.setData(ClipboardData(text: _login!.userCode!)),
+            child: const Text('Copy device code'),
+          ),
+        ],
+        if ((_login?.authorizeUrl ?? _login?.verificationUrl) != null)
+          SelectableText(_login!.authorizeUrl ?? _login!.verificationUrl!),
         if (_busy) const LinearProgressIndicator(),
         Wrap(
           spacing: 8,
           children: [
             TextButton(
+              onPressed: _busy || _loginPending ? null : _startLogin,
+              child: const Text('Login with provider'),
+            ),
+            TextButton(
               onPressed: _busy ? null : _load,
               child: const Text('Refresh OAuth status'),
             ),
-            if (_status?.hasToken == true)
+            if (_status?.hasToken == true || _loginPending)
               TextButton(
                 onPressed: _busy ? null : _disconnect,
                 child: const Text('Disconnect OAuth'),
