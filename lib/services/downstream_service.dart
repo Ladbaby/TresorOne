@@ -29,6 +29,26 @@ class DownstreamService {
 
   DownstreamService(this._client);
 
+  /// One wire contract for intentional static-key writes in every CRUD path.
+  /// Raw unsaved model discovery deliberately does not use this serializer.
+  static Map<String, dynamic> _apiKeyFields(
+    String key,
+    DownstreamAuthContract contract,
+  ) {
+    if (key == Constants.maskedApiKey) {
+      throw ArgumentError('A masked API key cannot be saved as a new secret.');
+    }
+    return switch (contract) {
+      DownstreamAuthContract.legacyApiKey => {'api_key': key},
+      DownstreamAuthContract.nestedAuth => {
+        'auth': DownstreamAuth.apiKey(key).toJson(),
+      },
+      DownstreamAuthContract.unknown => throw StateError(
+        'Daemon credential API is unknown. Verify the daemon version before changing its API key.',
+      ),
+    };
+  }
+
   Future<List<Downstream>> list() async {
     final response = await _client.get(Constants.apiDownstreams);
     if (response.statusCode == 200) {
@@ -75,18 +95,15 @@ class DownstreamService {
           'Daemon credential API is unknown; creation with credentials is unavailable.',
         );
       }
-      if (key == Constants.maskedApiKey) {
-        throw ArgumentError('A masked API key cannot create a new credential.');
-      }
-      if (contract == DownstreamAuthContract.legacyApiKey) {
-        if (auth != null && auth.type != 'api_key') {
+      if (auth == null || auth.type == 'api_key') {
+        credentials.addAll(_apiKeyFields(key ?? '', contract));
+      } else {
+        if (contract != DownstreamAuthContract.nestedAuth) {
           throw StateError(
             'This daemon does not support nested OAuth authentication.',
           );
         }
-        credentials['api_key'] = key ?? '';
-      } else {
-        credentials['auth'] = (auth ?? DownstreamAuth.apiKey(key!)).toJson();
+        credentials['auth'] = auth.toJson();
       }
     }
     // Don't include `created_at`: the server assigns it server-side, and
@@ -128,23 +145,9 @@ class DownstreamService {
     if (baseline != null && baseline.id != downstream.id) {
       throw ArgumentError('Editor baseline must identify the same downstream.');
     }
-    final key = apiKeyChange;
-    final credentials = <String, dynamic>{};
-    if (key == Constants.maskedApiKey) {
-      throw ArgumentError('A masked API key cannot be saved as a new secret.');
-    }
-    if (key != null) {
-      switch (contract) {
-        case DownstreamAuthContract.legacyApiKey:
-          credentials['api_key'] = key;
-        case DownstreamAuthContract.nestedAuth:
-          credentials['auth'] = DownstreamAuth.apiKey(key).toJson();
-        case DownstreamAuthContract.unknown:
-          throw StateError(
-            'Daemon credential API is unknown; key changes are unavailable.',
-          );
-      }
-    }
+    final credentials = apiKeyChange == null
+        ? <String, dynamic>{}
+        : _apiKeyFields(apiKeyChange, contract);
     final body = <String, dynamic>{
       'name': downstream.name,
       'base_url': downstream.baseUrl,
@@ -235,24 +238,7 @@ class DownstreamService {
     String id,
     String key, {
     required DownstreamAuthContract contract,
-  }) {
-    if (key == Constants.maskedApiKey) {
-      throw ArgumentError('A masked API key cannot be saved as a new secret.');
-    }
-    final Map<String, dynamic> patch;
-    switch (contract) {
-      case DownstreamAuthContract.legacyApiKey:
-        patch = {'api_key': key};
-      case DownstreamAuthContract.nestedAuth:
-        patch = {'auth': DownstreamAuth.apiKey(key).toJson()};
-      case DownstreamAuthContract.unknown:
-        throw StateError(
-          'Daemon credential API is unknown. Verify the daemon '
-          'version before changing its API key.',
-        );
-    }
-    return patchFields(id, patch);
-  }
+  }) => patchFields(id, _apiKeyFields(key, contract));
 
   /// Patch an arbitrary subset of fields on a saved downstream. The
   /// Tresor backend supports `*string` / `*[]string` pointer fields on

@@ -245,6 +245,36 @@ void main() {
     });
   }
 
+  test(
+    'nested static auth creation uses only intentional API-key fields',
+    () async {
+      final client = ApiClient(
+        client: MockClient((request) async {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          expect(body['auth'], {'type': 'api_key', 'api_key': 'typed-key'});
+          expect(body.containsKey('api_key'), isFalse);
+          return http.Response('{"id":"ds"}', 201);
+        }),
+        baseUrl: 'http://daemon.test',
+      );
+      addTearDown(client.dispose);
+      await DownstreamService(client).create(
+        Downstream(
+          id: 'ds',
+          name: 'Provider',
+          baseUrl: 'https://test',
+          auth: DownstreamAuth.fromJson({
+            'type': 'api_key',
+            'api_key': 'typed-key',
+            'client_secret': 'irrelevant',
+          }),
+          createdAt: DateTime(2026),
+        ),
+        contract: DownstreamAuthContract.nestedAuth,
+      );
+    },
+  );
+
   test('creation rejects masked keys and legacy OAuth without HTTP', () async {
     final client = ApiClient(
       client: MockClient((_) async => fail('No request allowed')),
