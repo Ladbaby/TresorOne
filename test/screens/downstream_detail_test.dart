@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tresor_one/models/downstream.dart';
+import 'package:tresor_one/models/downstream_oauth.dart';
 import 'package:tresor_one/models/daemon_version.dart';
 import 'package:tresor_one/models/connection_config.dart';
 import 'package:tresor_one/providers/connection_provider.dart' as connection;
@@ -26,6 +27,25 @@ class _Downstreams extends Downstreams {
   final discoveryGatesById = <String, Completer<List<String>>>{};
 
   final pathSaves = <Map<String, String>>[];
+  int statusCalls = 0;
+  int disconnectCalls = 0;
+  @override
+  Future<DownstreamOAuth> oauthStatus(String id) async {
+    statusCalls++;
+    return DownstreamOAuth.fromJson({
+      'status': 'failed',
+      'has_token': true,
+      'needs_login': true,
+      'error': 'Provider denied refresh',
+    });
+  }
+
+  @override
+  Future<void> disconnectOAuth(String id) async {
+    disconnectCalls++;
+    state = AsyncData([downstream.copyWith(auth: DownstreamAuth.apiKey(''))]);
+  }
+
   @override
   Future<void> saveFormatPaths(String id, Map<String, String> paths) async {
     pathSaves.add(Map.of(paths));
@@ -79,6 +99,45 @@ class _Connected extends connection.ConnectionNotifier {
 }
 
 void main() {
+  testWidgets('persisted failed OAuth token remains disconnectable', (
+    tester,
+  ) async {
+    final ds = Downstream(
+      id: 'oauth',
+      name: 'Provider',
+      baseUrl: 'https://test',
+      auth: DownstreamAuth.fromJson({'type': 'oauth'}),
+      createdAt: DateTime(2026),
+    );
+    final notifier = _Downstreams(ds);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          downstreamsProvider.overrideWith(() => notifier),
+          connection.connectionNotifierProvider.overrideWith(
+            () => _Connected(),
+          ),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(body: DownstreamDetail(downstreamId: 'oauth')),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(notifier.statusCalls, 1);
+    expect(find.text('Provider OAuth status: failed'), findsOneWidget);
+    expect(find.text('Provider login required'), findsOneWidget);
+    await tester.ensureVisible(find.text('Disconnect OAuth'));
+    await tester.tap(find.text('Disconnect OAuth'));
+    await tester.pumpAndSettle();
+    expect(notifier.disconnectCalls, 0);
+    await tester.tap(find.text('Disconnect'));
+    await tester.pumpAndSettle();
+    expect(notifier.disconnectCalls, 1);
+    expect(find.text('OAuth authentication configured'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('OAuth detail explains daemon-side callback topology', (
     tester,
   ) async {

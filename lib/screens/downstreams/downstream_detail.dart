@@ -14,6 +14,7 @@ import '../../utils/haptic_feedback.dart';
 import '../../widgets/api_format_icons.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/error_snackbar.dart';
+import '../../widgets/downstream_oauth_status.dart';
 import '../../widgets/fetch_models_dialog.dart';
 import '../../widgets/help_icon.dart';
 import '../../widgets/model_icon.dart';
@@ -283,6 +284,10 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
             ),
             const SizedBox(height: 8),
             const Text('OAuth authentication configured'),
+            DownstreamOAuthStatus(
+              key: ValueKey('${ds.id}:$_discoveryGeneration'),
+              downstreamId: ds.id,
+            ),
             const SizedBox(height: 8),
             const Text(
               'Browser login returns to the Tresor daemon, not this app. '
