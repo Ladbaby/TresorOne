@@ -28,6 +28,12 @@ void main() {
         createdAt: DateTime(2026),
       );
       await service.update(ds, contract: contract);
+      // Unmasked legacy and nested read-back secrets are not edit intent.
+      await service.update(ds.copyWith(apiKey: 'existing'), contract: contract);
+      await service.update(
+        ds.copyWith(auth: DownstreamAuth.apiKey('existing')),
+        contract: contract,
+      );
       await service.update(ds.copyWith(apiKey: '***'), contract: contract);
       await service.update(
         ds.copyWith(
@@ -43,13 +49,18 @@ void main() {
         expect(body.containsKey('auth'), isFalse);
         expect(body.containsKey('api_key'), isFalse);
       }
+      await expectLater(
+        service.update(ds, apiKeyChange: '***', contract: contract),
+        throwsArgumentError,
+      );
       final future = service.update(
-        ds.copyWith(apiKey: 'new'),
+        ds.copyWith(apiKey: 'old'),
+        apiKeyChange: 'new',
         contract: contract,
       );
       if (contract == DownstreamAuthContract.unknown) {
         await expectLater(future, throwsStateError);
-        expect(bodies.length, 3);
+        expect(bodies.length, 5);
       } else {
         await future;
         expect(bodies.last, {

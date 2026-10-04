@@ -632,7 +632,9 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
       if (isNew) {
         await ref.read(downstreamsProvider.notifier).create(downstream);
       } else {
-        await ref.read(downstreamsProvider.notifier).update(downstream);
+        await ref
+            .read(downstreamsProvider.notifier)
+            .update(downstream, apiKeyChange: apiKey);
       }
 
       if (mounted) {

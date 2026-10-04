@@ -85,7 +85,7 @@ class Downstreams extends _$Downstreams {
     }
   }
 
-  Future<void> update(Downstream downstream) async {
+  Future<void> update(Downstream downstream, {String? apiKeyChange}) async {
     final client = ref.read(apiClientProvider);
     final service = DownstreamService(client);
 
@@ -94,6 +94,7 @@ class Downstreams extends _$Downstreams {
       if (!connection.isConnected) throw StateError('No daemon connected.');
       await service.update(
         downstream,
+        apiKeyChange: apiKeyChange,
         contract: connection.daemonVersion.downstreamAuthContract,
       );
       final current = ref.read(connectionNotifierProvider);

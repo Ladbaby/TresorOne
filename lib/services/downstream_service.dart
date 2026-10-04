@@ -91,16 +91,20 @@ class DownstreamService {
     throw ApiClient.parseError(response, prefix: 'Downstream');
   }
 
-  /// Full resource update, preserving credentials unless a new static key was
-  /// intentionally supplied. OAuth recipe editing uses a separate explicit
-  /// auth replacement operation; never echo a read-back recipe here.
+  /// Full resource update. Model credentials are never read-back write intent.
+  /// Omit [apiKeyChange] to preserve the entire stored auth object (including
+  /// unknown OAuth fields); an explicit empty string clears the static key.
   Future<Downstream> update(
     Downstream downstream, {
+    String? apiKeyChange,
     DownstreamAuthContract contract = DownstreamAuthContract.unknown,
   }) async {
-    final key = downstream.apiKey;
+    final key = apiKeyChange;
     final credentials = <String, dynamic>{};
-    if (key != null && key != Constants.maskedApiKey) {
+    if (key == Constants.maskedApiKey) {
+      throw ArgumentError('A masked API key cannot be saved as a new secret.');
+    }
+    if (key != null) {
       switch (contract) {
         case DownstreamAuthContract.legacyApiKey:
           credentials['api_key'] = key;
