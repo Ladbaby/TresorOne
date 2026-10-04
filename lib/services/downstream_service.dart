@@ -20,6 +20,28 @@ String? validateFormatPath(String path) {
   return null;
 }
 
+/// Explicit secret write intent. A mask is read-back state, never a new value.
+sealed class SecretIntent {
+  const SecretIntent();
+
+  const factory SecretIntent.preserve() = PreserveSecret;
+  const factory SecretIntent.change(String value) = ChangeSecret;
+  const factory SecretIntent.clear() = ClearSecret;
+}
+
+class PreserveSecret extends SecretIntent {
+  const PreserveSecret();
+}
+
+class ChangeSecret extends SecretIntent {
+  final String value;
+  const ChangeSecret(this.value);
+}
+
+class ClearSecret extends SecretIntent {
+  const ClearSecret();
+}
+
 /// CRUD operations for downstreams.
 class DownstreamService {
   // Allows the daemon's 15-second Codex manifest probe plus token resolution.
@@ -281,6 +303,57 @@ class DownstreamService {
     String key, {
     required DownstreamAuthContract contract,
   }) => patchFields(id, _apiKeyFields(key, contract));
+
+  /// Preserve sends no credential write; change/clear are explicit replacements.
+  Future<Downstream> saveApiKeyIntent(
+    String id,
+    SecretIntent intent, {
+    required DownstreamAuthContract contract,
+  }) => switch (intent) {
+    PreserveSecret() => get(id),
+    ChangeSecret(:final value) => saveApiKey(id, value, contract: contract),
+    ClearSecret() => saveApiKey(id, '', contract: contract),
+  };
+
+  /// Replace a complete OAuth draft without accidentally dropping its secret.
+  /// The draft's secret is not write intent: preserve uses fresh server state
+  /// (including its mask, which PUT preserves), change rejects masks, and clear
+  /// sends an explicit empty value. Unknown draft recipe fields survive.
+  Future<Downstream> saveOAuthRecipe(
+    String id,
+    DownstreamAuth recipe, {
+    required SecretIntent clientSecret,
+    required DownstreamAuthContract contract,
+  }) async {
+    if (contract != DownstreamAuthContract.nestedAuth || !recipe.isOAuth) {
+      throw ArgumentError('OAuth recipes require nested OAuth authentication.');
+    }
+    final auth = recipe.toJson()..remove('client_secret');
+    switch (clientSecret) {
+      case PreserveSecret():
+        final current = await get(id);
+        final stored = current.auth?.toJson();
+        if (current.auth?.isOAuth != true ||
+            stored == null ||
+            stored['client_secret'] is! String) {
+          throw StateError(
+            'No OAuth client secret is available to preserve. Explicitly '
+            'choose change or clear (for a public client).',
+          );
+        }
+        auth['client_secret'] = stored['client_secret'];
+      case ChangeSecret(:final value):
+        if (value.isEmpty || value == Constants.maskedApiKey) {
+          throw ArgumentError(
+            'Use clear for an empty secret; masks are not new secrets.',
+          );
+        }
+        auth['client_secret'] = value;
+      case ClearSecret():
+        auth['client_secret'] = '';
+    }
+    return patchFields(id, {'auth': auth});
+  }
 
   /// Patch an arbitrary subset of fields on a saved downstream. The
   /// Tresor backend supports `*string` / `*[]string` pointer fields on

@@ -30,6 +30,106 @@ void main() {
     service = DownstreamService(apiClient);
   });
 
+  test('OAuth recipe replacement has explicit secret intent', () async {
+    when(
+      () => mockClient.get(any(), headers: any(named: 'headers')),
+    ).thenAnswer(
+      (_) async =>
+          http.Response('{"auth":{"type":"oauth","client_secret":"***"}}', 200),
+    );
+    when(
+      () => mockClient.put(
+        any(),
+        headers: any(named: 'headers'),
+        body: any(named: 'body'),
+      ),
+    ).thenAnswer((_) async => http.Response('{}', 200));
+    final recipe = DownstreamAuth.fromJson({
+      'type': 'oauth',
+      'flow': 'device',
+      'client_secret': 'stale',
+      'future_field': {'value': 1},
+    });
+    for (final intent in [
+      const SecretIntent.preserve(),
+      const SecretIntent.change('new-secret'),
+      const SecretIntent.clear(),
+    ]) {
+      await service.saveOAuthRecipe(
+        'provider',
+        recipe,
+        clientSecret: intent,
+        contract: DownstreamAuthContract.nestedAuth,
+      );
+    }
+    final writes = verify(
+      () => mockClient.put(
+        any(),
+        headers: any(named: 'headers'),
+        body: captureAny(named: 'body'),
+      ),
+    ).captured;
+    expect(writes.map((body) => jsonDecode(body as String)), [
+      for (final secret in ['***', 'new-secret', ''])
+        {
+          'auth': {
+            'type': 'oauth',
+            'flow': 'device',
+            'future_field': {'value': 1},
+            'client_secret': secret,
+          },
+        },
+    ]);
+    verify(
+      () => mockClient.get(any(), headers: any(named: 'headers')),
+    ).called(1);
+    for (final secret in ['***', '']) {
+      await expectLater(
+        service.saveOAuthRecipe(
+          'provider',
+          recipe,
+          clientSecret: SecretIntent.change(secret),
+          contract: DownstreamAuthContract.nestedAuth,
+        ),
+        throwsArgumentError,
+      );
+    }
+    verifyNoMoreInteractions(mockClient);
+  });
+
+  test(
+    'preserve rejects unavailable OAuth secrets without replacing auth',
+    () async {
+      for (final auth in [
+        {'type': 'api_key'},
+        {'type': 'oauth'},
+        {'type': 'oauth', 'client_secret': null},
+      ]) {
+        when(
+          () => mockClient.get(any(), headers: any(named: 'headers')),
+        ).thenAnswer(
+          (_) async => http.Response(jsonEncode({'auth': auth}), 200),
+        );
+        await expectLater(
+          service.saveOAuthRecipe(
+            'provider',
+            DownstreamAuth.fromJson({'type': 'oauth'}),
+            clientSecret: const SecretIntent.preserve(),
+            contract: DownstreamAuthContract.nestedAuth,
+          ),
+          throwsStateError,
+        );
+      }
+      verifyNever(
+        () => mockClient.put(
+          any(),
+          headers: any(named: 'headers'),
+          body: any(named: 'body'),
+        ),
+      );
+    },
+  );
+
   testWidgets('OAuth start has a bounded, request-local timeout', (
     tester,
   ) async {

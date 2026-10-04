@@ -333,9 +333,9 @@ class Downstreams extends _$Downstreams {
     final connection = ref.read(connectionNotifierProvider);
     if (!connection.isConnected) throw StateError('No daemon connected.');
     final client = ref.read(apiClientProvider);
-    await DownstreamService(client).saveApiKey(
+    await DownstreamService(client).saveApiKeyIntent(
       id,
-      key,
+      key.isEmpty ? const SecretIntent.clear() : SecretIntent.change(key),
       contract: connection.daemonVersion.downstreamAuthContract,
     );
     final current = ref.read(connectionNotifierProvider);
