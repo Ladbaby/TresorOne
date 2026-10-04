@@ -102,11 +102,7 @@ class AboutScreen extends ConsumerWidget {
                           theme,
                         ),
                         const SizedBox(height: 8),
-                        Text(
-                          connection.daemonVersion.supportsV011Features
-                              ? 'Stable v0.11 compatibility inferred from version; individual capabilities are not verified.'
-                              : 'Optional feature compatibility is unverified for this daemon.',
-                        ),
+                        Text(connection.daemonVersion.compatibilityDescription),
                       ],
                     ],
                   ),

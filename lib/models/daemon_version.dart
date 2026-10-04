@@ -32,6 +32,21 @@ class DaemonVersion {
     return DownstreamAuthContract.unknown;
   }
 
+  /// User-facing policy matches the same conservative classifier as writes.
+  /// A version family is compatibility evidence, not endpoint verification.
+  String get compatibilityDescription => switch (downstreamAuthContract) {
+    DownstreamAuthContract.legacyApiKey =>
+      'Legacy compatibility: stable v0.10.4–v0.10.x uses the API-key contract. '
+          'OAuth, provider availability and request-path controls require stable v0.11.x.',
+    DownstreamAuthContract.nestedAuth =>
+      'Stable v0.11.x compatibility inferred from version; individual capabilities are not verified.',
+    DownstreamAuthContract.unknown =>
+      'Unverified compatibility: supported credential contracts are stable v0.10.4–v0.10.x '
+          'and stable v0.11.x. RC/dev, other versions and missing version endpoints remain unknown. '
+          'Basic management remains available; credential changes and version-specific controls '
+          'are disabled rather than guessing the wire schema.',
+  };
+
   bool get supportsV011Features =>
       downstreamAuthContract == DownstreamAuthContract.nestedAuth;
 }

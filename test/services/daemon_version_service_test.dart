@@ -9,6 +9,10 @@ void main() {
   test('stable audited families select only one credential contract', () {
     for (final version in ['0.10.4', 'v0.10.4', 'v0.10.5']) {
       expect(
+        DaemonVersion(version: version).compatibilityDescription,
+        contains('Legacy compatibility'),
+      );
+      expect(
         DaemonVersion(version: version).downstreamAuthContract,
         DownstreamAuthContract.legacyApiKey,
       );
@@ -17,6 +21,10 @@ void main() {
       final info = DaemonVersion(version: version);
       expect(info.downstreamAuthContract, DownstreamAuthContract.nestedAuth);
       expect(info.supportsV011Features, isTrue);
+      expect(
+        info.compatibilityDescription,
+        contains('Stable v0.11.x compatibility'),
+      );
     }
   });
 
@@ -43,6 +51,14 @@ void main() {
         reason: '$version',
       );
       expect(info.supportsV011Features, isFalse);
+      expect(
+        info.compatibilityDescription,
+        contains('Unverified compatibility'),
+      );
+      expect(
+        info.compatibilityDescription,
+        contains('Basic management remains available'),
+      );
     }
   });
 
