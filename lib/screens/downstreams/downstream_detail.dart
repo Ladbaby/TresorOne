@@ -274,26 +274,118 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
           _buildHostField(ds),
           const SizedBox(height: 20),
           _buildFormatUrlsSection(theme, ds),
-          if (ds.formatPaths.isNotEmpty) ...[
-            const SizedBox(height: 20),
-            const _SectionLabel(
-              label: 'PER-FORMAT REQUEST PATHS',
-              tooltip:
-                  'Overrides replace the client request path, not the provider base URL. These saved values are read-only here.',
+          const SizedBox(height: 20),
+          const _SectionLabel(
+            label: 'PER-FORMAT REQUEST PATHS',
+            tooltip:
+                'Overrides replace the client request path, not the provider base URL. Empty fields remove overrides.',
+          ),
+          const SizedBox(height: 8),
+          for (final entry in ds.formatPaths.entries)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: SelectableText('${entry.key}: ${entry.value}'),
             ),
-            const SizedBox(height: 8),
-            for (final entry in ds.formatPaths.entries)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: SelectableText('${entry.key}: ${entry.value}'),
-              ),
-          ],
+          OutlinedButton.icon(
+            icon: const Icon(Icons.edit_outlined),
+            label: const Text('Edit request paths'),
+            onPressed:
+                ref.watch(connectionNotifierProvider).isConnected &&
+                    ref
+                        .watch(connectionNotifierProvider)
+                        .daemonVersion
+                        .supportsV011Features
+                ? () => _editRequestPaths(ds)
+                : null,
+          ),
           const SizedBox(height: 20),
           _buildModelsSection(theme, ds),
           const SizedBox(height: 32),
         ],
       ),
     );
+  }
+
+  Future<void> _editRequestPaths(Downstream ds) async {
+    final session = ref.read(connectionNotifierProvider);
+    final controllers = {
+      for (final format in {
+        ...apiFormatOptions.map((format) => format.id),
+        ...ds.formatPaths.keys,
+      })
+        format: TextEditingController(text: ds.formatPaths[format] ?? ''),
+    };
+    final route = DialogRoute<Map<String, String>>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Request path overrides'),
+        content: SizedBox(
+          width: 440,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Use relative paths starting with /, not URLs or //host. '
+                  'An override replaces the request path, not the base URL. '
+                  'Leave blank to remove an override.',
+                ),
+                for (final entry in controllers.entries)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: TextField(
+                      controller: entry.value,
+                      decoration: InputDecoration(
+                        labelText: entry.key,
+                        hintText: '/responses',
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, {
+              for (final entry in controllers.entries)
+                if (entry.value.text.trim().isNotEmpty)
+                  entry.key: entry.value.text.trim(),
+            }),
+            child: const Text('Save paths'),
+          ),
+        ],
+      ),
+    );
+    final draft = await Navigator.of(context).push(route);
+    route.completed.then((_) {
+      for (final controller in controllers.values) {
+        controller.dispose();
+      }
+    });
+    if (draft == null || !mounted) return;
+    final currentSession = ref.read(connectionNotifierProvider);
+    if (widget.downstreamId != ds.id ||
+        !currentSession.isConnected ||
+        !identical(session.config, currentSession.config) ||
+        session.token != currentSession.token) {
+      return;
+    }
+    try {
+      await ref
+          .read(downstreamsProvider.notifier)
+          .saveFormatPaths(ds.id, draft);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(ErrorSnackbar(message: 'Path save failed: $e'));
+      }
+    }
   }
 
   Future<void> _toggleEnabled(Downstream ds, bool enabled) async {

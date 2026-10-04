@@ -25,6 +25,12 @@ class _Downstreams extends Downstreams {
   final discoveryCalls = <String>[];
   final discoveryGatesById = <String, Completer<List<String>>>{};
 
+  final pathSaves = <Map<String, String>>[];
+  @override
+  Future<void> saveFormatPaths(String id, Map<String, String> paths) async {
+    pathSaves.add(Map.of(paths));
+  }
+
   @override
   Future<List<String>> fetchModels(String id) {
     discoveryCalls.add(id);
@@ -73,6 +79,55 @@ class _Connected extends connection.ConnectionNotifier {
 }
 
 void main() {
+  testWidgets(
+    'request path editor saves intentionally and preserves unknown keys',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1000, 1400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final ds = Downstream(
+        id: 'ds',
+        name: 'Provider',
+        baseUrl: 'https://test',
+        formatPaths: {'future': '/custom'},
+        createdAt: DateTime(2026),
+      );
+      final notifier = _Downstreams(ds);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            downstreamsProvider.overrideWith(() => notifier),
+            connection.connectionNotifierProvider.overrideWith(
+              () => _Connected(),
+            ),
+          ],
+          child: const MaterialApp(
+            home: Scaffold(body: DownstreamDetail(downstreamId: 'ds')),
+          ),
+        ),
+      );
+      await tester.ensureVisible(find.text('Edit request paths'));
+      await tester.tap(find.text('Edit request paths'));
+      await tester.pumpAndSettle();
+      expect(notifier.pathSaves, isEmpty);
+      await tester.enterText(
+        find.widgetWithText(TextField, 'openai_responses'),
+        '/responses',
+      );
+      await tester.tap(find.text('Save paths'));
+      await tester.pumpAndSettle();
+      expect(notifier.pathSaves, [
+        {'future': '/custom', 'openai_responses': '/responses'},
+      ]);
+      await tester.tap(find.text('Edit request paths'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'future'), '');
+      await tester.tap(find.text('Save paths'));
+      await tester.pumpAndSettle();
+      expect(notifier.pathSaves.last, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets(
     'saved OAuth form fetches without a static key and surfaces login errors',
     (tester) async {
@@ -643,9 +698,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     const help =
-        'Overrides replace the client request path, not the provider base URL. These saved values are read-only here.';
-    expect(find.text('PER-FORMAT REQUEST PATHS'), findsNothing);
-    expect(find.byTooltip(help), findsNothing);
+        'Overrides replace the client request path, not the provider base URL. Empty fields remove overrides.';
+    expect(find.text('PER-FORMAT REQUEST PATHS'), findsOneWidget);
+    expect(find.byTooltip(help), findsOneWidget);
     notifier.replaceForTest(
       downstream.copyWith(formatPaths: {'future': '/custom'}),
     );
@@ -655,9 +710,9 @@ void main() {
     expect(find.byTooltip(help), findsOneWidget);
     notifier.replaceForTest(downstream.copyWith(formatPaths: {}));
     await tester.pumpAndSettle();
-    expect(find.text('PER-FORMAT REQUEST PATHS'), findsNothing);
+    expect(find.text('PER-FORMAT REQUEST PATHS'), findsOneWidget);
     expect(find.text('future: /custom'), findsNothing);
-    expect(find.byTooltip(help), findsNothing);
+    expect(find.byTooltip(help), findsOneWidget);
     expect(notifier.saves, isEmpty);
     expect(notifier.toggleCalls, 0);
     expect(tester.takeException(), isNull);
@@ -695,7 +750,7 @@ void main() {
     expect(find.text('future: /custom'), findsOneWidget);
     expect(
       find.byTooltip(
-        'Overrides replace the client request path, not the provider base URL. These saved values are read-only here.',
+        'Overrides replace the client request path, not the provider base URL. Empty fields remove overrides.',
       ),
       findsOneWidget,
     );
