@@ -371,15 +371,29 @@ class ConnectionNotifier extends _$ConnectionNotifier {
           await prefs.remove(_tokenKey);
         }
       } else {
-        // Verification failed — reset to default disconnected state.
-        // We always clear the persisted connection_config + auth_token
-        // since the in-memory state is now default-disconnected, but the
-        // secure-storage password is only deleted on an explicit 401.
+        // A transient startup failure must retain the remote retry target:
+        // tray activation calls tryReconnect even on the connect screen.
+        // A rejected/missing credential is not an automatic retry target.
+        final canRetry =
+            verifyResult is ConnectionVerifyUnreachable &&
+            password != null &&
+            password.isNotEmpty;
         state = ConnectionState.disconnected(
-          config: const ConnectionConfig(host: '127.0.0.1', port: 11510),
+          config: canRetry
+              ? config
+              : const ConnectionConfig(host: '127.0.0.1', port: 11510),
           isResuming: false,
         );
-        await prefs.remove(_configKey);
+        if (canRetry) {
+          _updateApiClientBaseUrl(config.baseUrl);
+          try {
+            ref.read(apiClientProvider).setToken(null);
+          } catch (_) {
+            // ApiClient may be unavailable in isolated provider tests.
+          }
+        } else {
+          await prefs.remove(_configKey);
+        }
         await prefs.remove(_tokenKey);
         if (config.endpoint != null &&
             verifyResult is ConnectionVerifyAuthRejected) {
@@ -698,7 +712,7 @@ class ConnectionNotifier extends _$ConnectionNotifier {
   /// the connection using stored credentials without leaving the dashboard.
   /// Returns true if reconnection succeeded.
   Future<bool> tryReconnect() async {
-    if (state.isReconnecting) return false;
+    if (state.isReconnecting || state.isResuming) return false;
     state = state.copyWith(isReconnecting: true);
     try {
       return await _tryReLogin();

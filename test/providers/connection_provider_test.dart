@@ -140,10 +140,13 @@ void main() {
       expect(state.isConnected, isFalse);
       // The stale token should be cleaned up
       expect(state.token, isNull);
-      // Config is reset to default after verification failure
+      // Retain the remote target for tray-triggered retries after an outage.
       expect(state.config.host, '127.0.0.1');
       expect(state.config.port, 11510);
-      expect(state.config.endpoint, isNull);
+      expect(state.config.endpoint, config.endpoint);
+      expect(state.config.adminPassword, 'test-pass');
+      expect(prefs.getString('connection_config'), isNotNull);
+      expect(prefs.getString('auth_token'), isNull);
     });
 
     test('loadPersisted with local mode skips verification', () async {
@@ -190,16 +193,13 @@ void main() {
 
         final state = container.read(connectionNotifierProvider);
 
-        // Should be disconnected because:
-        // 1. No persisted token
-        // 2. Login attempt fails (no daemon running)
-        // 3. Verification fails
-        // 4. Config is reset to default to avoid re-attempting dead connection
+        // Failed verification leaves a disconnected, retryable remote.
         expect(state.isConnected, isFalse);
         expect(state.token, isNull);
-        // Config is reset to default after verification failure
+        expect(state.isResuming, isFalse);
         expect(state.config.host, '127.0.0.1');
-        expect(state.config.endpoint, isNull);
+        expect(state.config.endpoint, config.endpoint);
+        expect(state.config.adminPassword, 'test-pass');
       },
     );
   });
