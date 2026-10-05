@@ -557,6 +557,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: TextFormField(
                       key: ValueKey('path-${ds.id}-$format'),
@@ -1216,6 +1217,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
               overflow: TextOverflow.ellipsis,
             ),
           ),
+          const SizedBox(width: 8),
           Expanded(
             child: TextFormField(
               controller: controller,
