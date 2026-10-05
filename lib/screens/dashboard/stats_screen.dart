@@ -269,12 +269,26 @@ class _RangeFilterBarState extends State<_RangeFilterBar> {
           ChoiceChip(
             label: Text(label),
             selected: widget.activeRange == value,
+            selectedColor: context.accent,
+            checkmarkColor: theme.colorScheme.onPrimary,
+            labelStyle: TextStyle(
+              color: widget.activeRange == value
+                  ? theme.colorScheme.onPrimary
+                  : theme.colorScheme.onSurface,
+            ),
             onSelected: (_) => widget.onPreset(value),
           ),
         // Custom range controls
         ChoiceChip(
           label: const Text('Custom'),
           selected: widget.activeRange == 'custom',
+          selectedColor: context.accent,
+          checkmarkColor: theme.colorScheme.onPrimary,
+          labelStyle: TextStyle(
+            color: widget.activeRange == 'custom'
+                ? theme.colorScheme.onPrimary
+                : theme.colorScheme.onSurface,
+          ),
           onSelected: (selected) {
             if (selected) widget.onApplyCustom();
           },
@@ -288,7 +302,11 @@ class _RangeFilterBarState extends State<_RangeFilterBar> {
           label: _fmtDate(widget.customTo),
           onTap: () => _pickDate(false),
         ),
-        FilledButton.tonal(
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: context.accent,
+            foregroundColor: theme.colorScheme.onPrimary,
+          ),
           onPressed: widget.onApplyCustom,
           child: const Text('Apply'),
         ),
