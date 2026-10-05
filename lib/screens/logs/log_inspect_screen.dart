@@ -1144,7 +1144,7 @@ class _UsageFooter extends StatelessWidget {
       (usage.cacheReadInputTokens, 'cached'),
     ];
     final numberStyle = theme.textTheme.bodyMedium?.copyWith(
-      fontSize: 16,
+      fontSize: 14,
       fontWeight: FontWeight.w700,
       color: theme.colorScheme.onSurface,
     );
