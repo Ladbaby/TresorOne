@@ -20,7 +20,6 @@ import '../../widgets/downstream_oauth_status.dart';
 import '../../widgets/fetch_models_dialog.dart';
 import '../../widgets/help_icon.dart';
 import '../../widgets/model_icon.dart';
-import '../../widgets/oauth_recipe_dialog.dart';
 import '../../widgets/oauth_recipe_editor.dart';
 
 /// Right pane of the master-detail Downstreams screen (and the only
@@ -58,6 +57,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
   // Manual add-model row is hidden by default to keep the section
   // compact; users tap "Add Model" to reveal it. Mirrors the upstream
   // Tresor web UI where the input row collapses until requested.
+  DownstreamAuth? _oauthDraft;
   bool _showAddModelRow = false;
 
   /// Per-format URL override controllers, keyed by API format id
@@ -86,6 +86,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
   void didUpdateWidget(covariant DownstreamDetail oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.downstreamId != widget.downstreamId) {
+      _oauthDraft = null;
       _advancedOpen = false;
       for (final timer in _pathTimers.values) {
         timer.cancel();
@@ -197,18 +198,16 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     }
 
     if (mode == 'oauth') {
-      await showOAuthRecipeDialog(
-        context: context,
-        recipe: ds.auth?.isOAuth == true
-            ? ds.auth!
-            : DownstreamAuth.fromJson({'type': 'oauth', 'flow': 'auth_code'}),
-        onSave: (recipe, secret) async {
-          checkDraft();
-          await ref
-              .read(downstreamsProvider.notifier)
-              .saveOAuthRecipe(id, recipe, clientSecret: secret);
-        },
-      );
+      if (ds.auth?.isOAuth != true) {
+        setState(
+          () => _oauthDraft = DownstreamAuth.fromJson({
+            'type': 'oauth',
+            'flow': 'auth_code',
+          }),
+        );
+      }
+    } else if (_oauthDraft != null && ds.auth?.isOAuth != true) {
+      setState(() => _oauthDraft = null);
     } else if (ds.auth?.isOAuth == true) {
       var draftKey = '';
       try {
@@ -269,6 +268,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
               !identical(previous.config, next.config) ||
               previous.token != next.token)) {
         setState(() {
+          _oauthDraft = null;
           _discoveryGeneration++;
           _isFetchingModels = false;
         });
@@ -316,6 +316,8 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
 
   Widget _buildContent(ThemeData theme, Downstream ds) {
     final authSession = ref.watch(connectionNotifierProvider);
+    final oauthRecipe =
+        _oauthDraft ?? (ds.auth?.isOAuth == true ? ds.auth : null);
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -393,7 +395,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                 ButtonSegment(value: 'api_key', label: Text('API key')),
                 ButtonSegment(value: 'oauth', label: Text('OAuth')),
               ],
-              selected: {ds.auth?.isOAuth == true ? 'oauth' : 'api_key'},
+              selected: {oauthRecipe != null ? 'oauth' : 'api_key'},
               onSelectionChanged:
                   ref.watch(connectionNotifierProvider).isConnected &&
                       ref
@@ -405,10 +407,10 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
             ),
           ),
           const SizedBox(height: 16),
-          if (ds.auth?.isOAuth == true) ...[
+          if (oauthRecipe != null) ...[
             OAuthRecipeEditor(
               key: ValueKey('oauth-recipe-${ds.id}:$_discoveryGeneration'),
-              recipe: ds.auth!,
+              recipe: oauthRecipe,
               enabled:
                   authSession.isConnected &&
                   authSession.daemonVersion.supportsV011Features,
@@ -426,13 +428,15 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                 await ref
                     .read(downstreamsProvider.notifier)
                     .saveOAuthRecipe(ds.id, recipe, clientSecret: secret);
+                if (mounted) setState(() => _oauthDraft = null);
               },
             ),
             const SizedBox(height: 12),
-            DownstreamOAuthStatus(
-              key: ValueKey('${ds.id}:$_discoveryGeneration'),
-              downstreamId: ds.id,
-            ),
+            if (ds.auth?.isOAuth == true)
+              DownstreamOAuthStatus(
+                key: ValueKey('${ds.id}:$_discoveryGeneration'),
+                downstreamId: ds.id,
+              ),
           ] else ...[
             const _SectionLabel(
               label: 'API KEY',
@@ -1323,10 +1327,8 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               'MODELS (${models.length})',
@@ -1342,60 +1344,82 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                   'Model IDs client apps can access through this provider. '
                   'Click "Add Model" or "Fetch Models", or × on a chip to remove it.',
             ),
-            OutlinedButton.icon(
-              icon: _isFetchingModels
-                  ? const SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.cloud_download_outlined, size: 14),
-              label: Text(
-                _isFetchingModels ? 'Fetching…' : 'Fetch Models',
-                style: const TextStyle(fontSize: 12),
+            Expanded(
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  OutlinedButton.icon(
+                    icon: _isFetchingModels
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.cloud_download_outlined, size: 14),
+                    label: Text(
+                      _isFetchingModels ? 'Fetching…' : 'Fetch Models',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: context.accent,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 3,
+                      ),
+                      side: BorderSide(
+                        color: context.accent.withValues(alpha: 0.5),
+                      ),
+                      minimumSize: const Size(0, 32),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      visualDensity: VisualDensity.standard,
+                      tapTargetSize: MaterialTapTargetSize.padded,
+                    ),
+                    onPressed:
+                        _isFetchingModels ||
+                            !ref.watch(connectionNotifierProvider).isConnected
+                        ? null
+                        : () => _fetchModels(ds),
+                  ),
+                  OutlinedButton.icon(
+                    icon: Icon(
+                      _showAddModelRow ? Icons.close : Icons.add,
+                      size: 14,
+                    ),
+                    label: Text(
+                      _showAddModelRow ? 'Cancel' : 'Add Model',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: context.accent,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 3,
+                      ),
+                      side: BorderSide(
+                        color: context.accent.withValues(alpha: 0.5),
+                      ),
+                      minimumSize: const Size(0, 32),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      visualDensity: VisualDensity.standard,
+                      tapTargetSize: MaterialTapTargetSize.padded,
+                    ),
+                    onPressed: () {
+                      setState(() {
+                        _showAddModelRow = !_showAddModelRow;
+                        if (!_showAddModelRow) {
+                          _addModelController.clear();
+                        }
+                      });
+                    },
+                  ),
+                ],
               ),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: context.accent,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 3,
-                ),
-                side: BorderSide(color: context.accent.withValues(alpha: 0.5)),
-                minimumSize: const Size(0, 32),
-                visualDensity: VisualDensity.standard,
-                tapTargetSize: MaterialTapTargetSize.padded,
-              ),
-              onPressed:
-                  _isFetchingModels ||
-                      !ref.watch(connectionNotifierProvider).isConnected
-                  ? null
-                  : () => _fetchModels(ds),
-            ),
-            OutlinedButton.icon(
-              icon: Icon(_showAddModelRow ? Icons.close : Icons.add, size: 14),
-              label: Text(
-                _showAddModelRow ? 'Cancel' : 'Add Model',
-                style: const TextStyle(fontSize: 12),
-              ),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: context.accent,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 3,
-                ),
-                side: BorderSide(color: context.accent.withValues(alpha: 0.5)),
-                minimumSize: const Size(0, 32),
-                visualDensity: VisualDensity.standard,
-                tapTargetSize: MaterialTapTargetSize.padded,
-              ),
-              onPressed: () {
-                setState(() {
-                  _showAddModelRow = !_showAddModelRow;
-                  if (!_showAddModelRow) {
-                    _addModelController.clear();
-                  }
-                });
-              },
             ),
           ],
         ),

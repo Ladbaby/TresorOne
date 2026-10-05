@@ -117,6 +117,47 @@ class _Connected extends connection.ConnectionNotifier {
 }
 
 void main() {
+  testWidgets('API key switches directly to inline OAuth without popup', (
+    tester,
+  ) async {
+    final ds = Downstream(
+      id: 'ds',
+      name: 'Provider',
+      baseUrl: 'https://provider.test',
+      auth: DownstreamAuth.apiKey('saved-key'),
+      createdAt: DateTime(2026),
+    );
+    final notifier = _Downstreams(ds);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          downstreamsProvider.overrideWith(() => notifier),
+          connection.connectionNotifierProvider.overrideWith(_Connected.new),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(body: DownstreamDetail(downstreamId: 'ds')),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OAuth'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Flow'), findsOneWidget);
+    expect(find.text('Additional OAuth settings'), findsNothing);
+    expect(
+      tester
+          .widget<SegmentedButton<String>>(find.byType(SegmentedButton<String>))
+          .selected,
+      {'oauth'},
+    );
+    await tester.ensureVisible(find.text('API key'));
+    await tester.tap(find.text('API key'));
+    await tester.pumpAndSettle();
+    expect(find.text('Flow'), findsNothing);
+    expect(notifier.downstream.auth!.apiKey, 'saved-key');
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('inline OAuth saves validated scopes and header rows on blur', (
     tester,
   ) async {
@@ -437,14 +478,6 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Provider login required'), findsNothing);
-      expect(
-        find.byWidgetPredicate(
-          (w) =>
-              w is Tooltip &&
-              w.message?.contains('Tresor refreshes retained tokens') == true,
-        ),
-        findsOneWidget,
-      );
       notifier.failStatus = true;
       await tester.ensureVisible(find.byTooltip('Refresh OAuth status'));
       await tester.tap(find.byTooltip('Refresh OAuth status'));
@@ -509,7 +542,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('OAuth detail explains daemon-side callback topology', (
+  testWidgets('OAuth detail shows inline fields without additional settings', (
     tester,
   ) async {
     final ds = Downstream(
@@ -532,22 +565,8 @@ void main() {
         ),
       ),
     );
-    final guidance = tester
-        .widget<Tooltip>(
-          find.byWidgetPredicate(
-            (w) =>
-                w is Tooltip &&
-                w.message?.startsWith('Browser login returns') == true,
-          ),
-        )
-        .message;
-    expect(guidance, contains('http://<bind_addr>/api/oauth/callback'));
-    expect(guidance, contains('redirect_port and redirect_path'));
-    expect(guidance, contains('browser’s machine, not the remote server'));
-    expect(guidance, contains('0.0.0.0 or ::'));
-    expect(guidance, contains('Prefer device flow'));
-    expect(guidance, contains('URLs are not rewritten'));
-    expect(guidance, contains('native app callback listener cannot fix'));
+    expect(find.text('Additional OAuth settings'), findsNothing);
+    expect(find.text('Flow'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -1518,7 +1537,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.text('Authentication'), findsOneWidget);
+    expect(find.text('AUTHENTICATION'), findsOneWidget);
     expect(find.byType(SegmentedButton<String>), findsOneWidget);
     expect(
       tester.getCenter(find.byType(Switch)).dx,

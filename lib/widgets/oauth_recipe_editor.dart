@@ -342,6 +342,10 @@ class _EditorState extends State<OAuthRecipeEditor> {
         'Flow',
         DropdownButtonFormField<String>(
           initialValue: flow,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            fontSize: 13,
+            fontWeight: FontWeight.w400,
+          ),
           isExpanded: true,
           decoration: decoration(context),
           items: const [
@@ -416,21 +420,6 @@ class _EditorState extends State<OAuthRecipeEditor> {
       if (flow == 'auth_code')
         mapBlock('extra_authorize_params', 'Extra Authorize Params'),
       mapBlock('extra_headers', 'Extra Headers'),
-      ExpansionTile(
-        title: const Text(
-          'Additional OAuth settings',
-          style: TextStyle(fontSize: 13),
-        ),
-        tilePadding: EdgeInsets.zero,
-        children: [
-          for (final name in [
-            'redirect_port',
-            'redirect_path',
-            'refresh_skew_secs',
-          ])
-            row(labels[name]!, input(name)),
-        ],
-      ),
       if (busy) const LinearProgressIndicator(),
       if (error != null)
         Text(
