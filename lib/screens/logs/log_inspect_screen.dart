@@ -1138,18 +1138,32 @@ class _UsageFooter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final parts = <String>[];
-    parts.add('${usage.inputTokens ?? 'N/A'} in');
-    parts.add('${usage.outputTokens ?? 'N/A'} out');
-    parts.add('${usage.cacheReadInputTokens ?? 'N/A'} cached');
+    final counts = [
+      (usage.inputTokens, 'in'),
+      (usage.outputTokens, 'out'),
+      (usage.cacheReadInputTokens, 'cached'),
+    ];
+    final numberStyle = theme.textTheme.bodyMedium?.copyWith(
+      fontSize: 16,
+      fontWeight: FontWeight.w700,
+      color: theme.colorScheme.onSurface,
+    );
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(4),
       ),
-      child: Text(
-        parts.join(' · '),
+      child: Text.rich(
+        TextSpan(
+          children: [
+            for (var i = 0; i < counts.length; i++) ...[
+              if (i > 0) const TextSpan(text: ' · '),
+              TextSpan(text: '${counts[i].$1 ?? 'N/A'}', style: numberStyle),
+              TextSpan(text: ' ${counts[i].$2}'),
+            ],
+          ],
+        ),
         style: theme.textTheme.bodySmall?.copyWith(
           fontFamily: 'monospace',
           color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
@@ -1256,8 +1270,10 @@ class _BodySection extends StatelessWidget {
     final contentType = body.contentType ?? '';
     final text = body.body ?? '';
     final isJson = contentType.toLowerCase().contains('application/json');
-    final isSse = contentType.toLowerCase().contains('text/event-stream');
-    final pretty = isJson ? _prettyPrintJson(text) ?? text : text;
+    final isSse =
+        contentType.toLowerCase().contains('text/event-stream') ||
+        looksLikeSse(text);
+    final pretty = isJson && !isSse ? _prettyPrintJson(text) ?? text : text;
 
     return Card(
       child: Padding(

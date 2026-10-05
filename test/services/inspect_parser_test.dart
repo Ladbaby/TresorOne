@@ -6,6 +6,44 @@ import 'package:tresor_one/models/usage_stats.dart';
 import 'package:tresor_one/services/inspect_parser.dart';
 
 void main() {
+  test('Responses wire framing overrides non-streaming headers', () {
+    String frame(String type, Map<String, dynamic> fields) =>
+        'event: $type\ndata: ${jsonEncode({'type': type, ...fields})}\n\n';
+    final tool = {
+      'type': 'function_call',
+      'id': 'fc_1',
+      'call_id': 'call_1',
+      'name': 'lookup',
+      'arguments': '{"query":"test"}',
+    };
+    final raw =
+        frame('response.created', {
+          'response': {
+            'object': 'response',
+            'status': 'in_progress',
+            'output': [],
+          },
+        }) +
+        frame('response.output_item.done', {'output_index': 0, 'item': tool}) +
+        frame('response.completed', {
+          'response': {
+            'object': 'response',
+            'status': 'completed',
+            'output': [],
+          },
+        });
+    final view = buildParsedView(
+      rawBody: raw,
+      path: '/v1/responses',
+      kind: 'response',
+      isStreaming: false,
+    );
+    expect(view.complete, isTrue);
+    expect(view.format, 'responses');
+    expect(view.messages, isNotEmpty);
+    expect(view.messages!.first.content, isNotEmpty);
+    expect(looksLikeSse('{"text":"data: not framing"}'), isFalse);
+  });
   group('SSE completion', () {
     String frame(Map<String, dynamic> data, [String? event]) =>
         '${event == null ? '' : 'event: $event\n'}data: ${jsonEncode(data)}\n\n';

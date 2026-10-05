@@ -1506,6 +1506,18 @@ extension on ParsedUsage {
 /// hint "unknown format" rather than "JSON parse error". For streaming
 /// bodies, the first non-empty data line is enough to identify the
 /// four supported protocols.
+/// Detect SSE framing without scanning enormous payload lines or relying on
+/// upstream Content-Type. Only leading protocol fields count, not strings
+/// embedded inside a JSON body.
+bool looksLikeSse(String raw) {
+  final prefix = raw.substring(0, raw.length.clamp(0, 1024)).trimLeft();
+  return prefix.startsWith('event:') ||
+      prefix.startsWith('data:') ||
+      prefix.startsWith(':') ||
+      prefix.startsWith('id:') ||
+      prefix.startsWith('retry:');
+}
+
 String? previewFormat(String rawBody, String? path, bool isStreaming) {
   String preview = rawBody;
   if (isStreaming) {
@@ -1562,9 +1574,12 @@ ParsedView buildParsedView({
   required String kind, // 'request' | 'response'
   required bool isStreaming,
 }) {
-  final preview = previewFormat(rawBody, path, isStreaming);
+  // Some upstreams retain application/json on streamed Responses captures.
+  // Wire framing is authoritative; do not mistake an SSE body for JSON.
+  final streaming = isStreaming || looksLikeSse(rawBody);
+  final preview = previewFormat(rawBody, path, streaming);
 
-  if (isStreaming && kind == 'response') {
+  if (streaming && kind == 'response') {
     // An SSE stream's event names are authoritative. Its first payload is
     // often only a metadata frame (for example Anthropic's `message_start`),
     // which lacks the normal response-shape fields that [previewFormat]
