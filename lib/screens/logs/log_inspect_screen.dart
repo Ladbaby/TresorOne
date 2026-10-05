@@ -256,7 +256,7 @@ class _ParsedTabState extends State<_ParsedTab> {
   }
 }
 
-class _ParsedSection extends StatelessWidget {
+class _ParsedSection extends StatefulWidget {
   final String title;
   final LogInspectBody body;
   final String path;
@@ -270,6 +270,29 @@ class _ParsedSection extends StatelessWidget {
     required this.kind,
     required this.markdown,
   });
+
+  @override
+  State<_ParsedSection> createState() => _ParsedSectionState();
+}
+
+class _ParsedSectionState extends State<_ParsedSection> {
+  ParsedView? _view;
+  String get title => widget.title;
+  LogInspectBody get body => widget.body;
+  String get path => widget.path;
+  String get kind => widget.kind;
+  bool get markdown => widget.markdown;
+
+  @override
+  void didUpdateWidget(covariant _ParsedSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.body.body != body.body ||
+        oldWidget.body.contentType != body.contentType ||
+        oldWidget.path != path ||
+        oldWidget.kind != kind) {
+      _view = null;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -317,7 +340,7 @@ class _ParsedSection extends StatelessWidget {
       final isStreaming = (body.contentType ?? '').toLowerCase().contains(
         'text/event-stream',
       );
-      final view = buildParsedView(
+      final view = _view ??= buildParsedView(
         rawBody: body.body!,
         path: path,
         kind: kind,
@@ -639,11 +662,81 @@ class _TextBlockView extends StatelessWidget {
     if (markdown) {
       return InspectMarkdown(data: text);
     }
+    if (text.length > 24000) {
+      return _PagedInspectText(
+        text: text,
+        style: theme.textTheme.bodyMedium?.copyWith(
+          fontFamily: fontFamily ?? 'monospace',
+        ),
+      );
+    }
     return SelectableText(
       text,
       style: theme.textTheme.bodyMedium?.copyWith(
         fontFamily: fontFamily ?? 'monospace',
       ),
+    );
+  }
+}
+
+class _PagedInspectText extends StatefulWidget {
+  final String text;
+  final TextStyle? style;
+  const _PagedInspectText({required this.text, this.style});
+  @override
+  State<_PagedInspectText> createState() => _PagedInspectTextState();
+}
+
+class _PagedInspectTextState extends State<_PagedInspectText> {
+  int page = 0;
+  static const size = 12000;
+  @override
+  void didUpdateWidget(covariant _PagedInspectText oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.text != widget.text) page = 0;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final count = (widget.text.length / size).ceil();
+    final start = page * size;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          children: [
+            IconButton(
+              tooltip: 'Previous text page',
+              onPressed: page == 0 ? null : () => setState(() => page--),
+              icon: const Icon(Icons.chevron_left),
+            ),
+            Text('Page ${page + 1} of $count'),
+            IconButton(
+              tooltip: 'Next text page',
+              onPressed: page + 1 >= count
+                  ? null
+                  : () => setState(() => page++),
+              icon: const Icon(Icons.chevron_right),
+            ),
+            TextButton.icon(
+              onPressed: () =>
+                  Clipboard.setData(ClipboardData(text: widget.text)),
+              icon: const Icon(Icons.copy, size: 16),
+              label: const Text('Copy full text'),
+            ),
+          ],
+        ),
+        SelectableText(
+          widget.text.substring(
+            start,
+            (start + size).clamp(0, widget.text.length),
+          ),
+          key: ValueKey(page),
+          style: widget.style,
+        ),
+      ],
     );
   }
 }
@@ -1249,14 +1342,23 @@ class _BodySection extends StatelessWidget {
                   borderRadius: BorderRadius.circular(6),
                   border: Border.all(color: theme.colorScheme.outlineVariant),
                 ),
-                child: SelectableText(
-                  pretty,
-                  style: TextStyle(
-                    fontFamily: isSse ? 'monospace' : null,
-                    fontSize: 12,
-                    height: 1.4,
-                  ),
-                ),
+                child: pretty.length > 24000
+                    ? _PagedInspectText(
+                        text: pretty,
+                        style: TextStyle(
+                          fontFamily: isSse ? 'monospace' : null,
+                          fontSize: 12,
+                          height: 1.4,
+                        ),
+                      )
+                    : SelectableText(
+                        pretty,
+                        style: TextStyle(
+                          fontFamily: isSse ? 'monospace' : null,
+                          fontSize: 12,
+                          height: 1.4,
+                        ),
+                      ),
               ),
           ],
         ),

@@ -195,8 +195,9 @@ String? detectFormat(String? path, Map<String, dynamic>? body) {
 
   if (body != null) {
     if (body['messages'] is List) return 'chat_completions';
-    if (body['system'] is String && body['messages'] is List)
+    if (body['system'] is String && body['messages'] is List) {
       return 'anthropic';
+    }
     if (body['contents'] is List) return 'gemini';
     if (body['input'] is List) return 'responses';
     if (body['choices'] is List) return 'chat_completions';
@@ -913,15 +914,19 @@ class SseReassembler {
   /// frames are buffered until a blank line is seen.
   void feed(String chunk) {
     _buf += chunk;
-    var nl = _buf.indexOf('\n');
+    var start = 0;
+    var nl = _buf.indexOf('\n', start);
     while (nl != -1) {
-      final line = _buf.substring(0, nl);
-      _buf = _buf.substring(nl + 1);
+      final line = _buf.substring(start, nl);
       _feedLine(
         line.endsWith('\r') ? line.substring(0, line.length - 1) : line,
       );
-      nl = _buf.indexOf('\n');
+      start = nl + 1;
+      nl = _buf.indexOf('\n', start);
     }
+    // Retain only the unfinished line once, not the entire remaining payload
+    // after every line (quadratic copying for large captured SSE responses).
+    if (start > 0) _buf = _buf.substring(start);
   }
 
   void _feedLine(String line) {
@@ -957,7 +962,11 @@ class SseReassembler {
     } catch (_) {
       data = raw;
     }
-    final eventType = _currentEvent ?? 'message';
+    final eventType =
+        _currentEvent ??
+        (data is Map && data['type'] is String
+            ? data['type'] as String
+            : 'message');
     if (data is Map) _accumulate(eventType, _asStringMap(data));
     _currentEvent = null;
     _currentData.clear();

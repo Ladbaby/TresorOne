@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:markdown/markdown.dart' as md;
 
@@ -7,13 +8,95 @@ import 'package:markdown/markdown.dart' as md;
 /// It preserves ordinary source line breaks while retaining GFM table parsing,
 /// and gives tables, code blocks, quotes, and headings the same compact,
 /// bordered treatment as the Tresor web inspector.
-class InspectMarkdown extends StatelessWidget {
+class InspectMarkdown extends StatefulWidget {
   final String data;
 
   const InspectMarkdown({super.key, required this.data});
 
   @override
+  State<InspectMarkdown> createState() => _InspectMarkdownState();
+}
+
+class _InspectMarkdownState extends State<InspectMarkdown> {
+  static const _paginateAt = 24000;
+  static const _pageTarget = 12000;
+  late List<_MarkdownPage> _pages;
+  int _pageIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _partition();
+  }
+
+  @override
+  void didUpdateWidget(covariant InspectMarkdown oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.data != widget.data) {
+      _partition();
+      _pageIndex = 0;
+    }
+  }
+
+  void _partition() {
+    _pages = widget.data.length <= _paginateAt
+        ? [_MarkdownPage(widget.data)]
+        : _partitionMarkdown(widget.data);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final data = _pages[_pageIndex].text;
+    final markdown = _pages[_pageIndex].fallback
+        ? SelectableText(data, key: const ValueKey('inspect-markdown-fallback'))
+        : _buildMarkdown(context, data);
+    if (_pages.length == 1) return markdown;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          children: [
+            IconButton(
+              key: const ValueKey('inspect-markdown-previous'),
+              tooltip: 'Previous page',
+              onPressed: _pageIndex == 0
+                  ? null
+                  : () => setState(() => _pageIndex--),
+              icon: const Icon(Icons.chevron_left),
+            ),
+            Text(
+              'Page ${_pageIndex + 1} of ${_pages.length}',
+              key: const ValueKey('inspect-markdown-page-indicator'),
+            ),
+            IconButton(
+              key: const ValueKey('inspect-markdown-next'),
+              tooltip: 'Next page',
+              onPressed: _pageIndex + 1 == _pages.length
+                  ? null
+                  : () => setState(() => _pageIndex++),
+              icon: const Icon(Icons.chevron_right),
+            ),
+            TextButton.icon(
+              key: const ValueKey('inspect-markdown-copy-all'),
+              onPressed: () =>
+                  Clipboard.setData(ClipboardData(text: widget.data)),
+              icon: const Icon(Icons.copy),
+              label: const Text('Copy complete source'),
+            ),
+          ],
+        ),
+        if (_pages[_pageIndex].fallback)
+          const Text(
+            'This unusually large Markdown block is shown as selectable plain text on bounded pages.',
+          ),
+        markdown,
+      ],
+    );
+  }
+
+  Widget _buildMarkdown(BuildContext context, String data) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final body = theme.textTheme.bodyMedium!;
@@ -188,7 +271,63 @@ class _InspectCodeBlockBuilder extends MarkdownElementBuilder {
   }
 }
 
-/// Parses inline backticks into a distinct tag so styling them does not affect
+class _MarkdownPage {
+  final String text;
+  final bool fallback;
+  const _MarkdownPage(this.text, {this.fallback = false});
+}
+
+List<_MarkdownPage> _partitionMarkdown(String source) {
+  const target = _InspectMarkdownState._pageTarget;
+  final pages = <_MarkdownPage>[];
+  var start = 0;
+  var fence = '';
+  final markerPattern = RegExp(r'^ {0,3}(`{3,}|~{3,})');
+  void emit(int end) {
+    final text = source.substring(start, end);
+    if (text.length <= target * 2) {
+      pages.add(_MarkdownPage(text));
+    } else {
+      // A single enormous paragraph/table/fence cannot safely be rendered
+      // as Markdown fragments. Keep its exact source, in order, on bounded
+      // plain-text pages instead.
+      for (var offset = 0; offset < text.length; offset += target) {
+        pages.add(
+          _MarkdownPage(
+            text.substring(offset, (offset + target).clamp(0, text.length)),
+            fallback: true,
+          ),
+        );
+      }
+    }
+    start = end;
+  }
+
+  var offset = 0;
+  while (offset < source.length) {
+    final newline = source.indexOf('\n', offset);
+    final end = newline < 0 ? source.length : newline + 1;
+    final line = source.substring(offset, end);
+    final match = markerPattern.firstMatch(line);
+    if (match != null) {
+      final marker = match.group(1)!;
+      if (fence.isEmpty) {
+        fence = marker;
+      } else if (marker[0] == fence[0] &&
+          marker.length >= fence.length &&
+          line.substring(match.end).trim().isEmpty) {
+        fence = '';
+      }
+    }
+    if (fence.isEmpty && line.trim().isEmpty && end - start >= target) {
+      emit(end);
+    }
+    offset = end;
+  }
+  if (start < source.length) emit(source.length);
+  return pages;
+}
+
 /// the `code` nested inside a fenced `pre` block.
 class _InspectInlineCodeSyntax extends md.InlineSyntax {
   _InspectInlineCodeSyntax() : super(_pattern);

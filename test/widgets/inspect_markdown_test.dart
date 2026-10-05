@@ -11,6 +11,51 @@ void main() {
     );
   }
 
+  testWidgets('paginates long markdown and bounds rendered page text', (
+    tester,
+  ) async {
+    final source = List.generate(
+      8,
+      (i) => 'Paragraph $i ${'x' * 4000}\n\n',
+    ).join();
+    await tester.pumpWidget(buildSubject(source));
+
+    expect(
+      find.byKey(const ValueKey('inspect-markdown-page-indicator')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('inspect-markdown-copy-all')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Paragraph 0'), findsOneWidget);
+    expect(find.textContaining('Paragraph 7'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('inspect-markdown-next')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Paragraph 0'), findsNothing);
+    expect(find.textContaining('Paragraph 7'), findsNothing);
+    expect(find.text('Page 2 of 3'), findsOneWidget);
+
+    await tester.pumpWidget(buildSubject('small'));
+    expect(
+      find.byKey(const ValueKey('inspect-markdown-page-indicator')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('keeps a fenced block together across page boundaries', (
+    tester,
+  ) async {
+    final source =
+        '${'paragraph\n\n' * 4000}```text\ncode\n```\n\n${'tail\n\n' * 1000}';
+    await tester.pumpWidget(buildSubject(source));
+    expect(
+      find.byKey(const ValueKey('inspect-markdown-page-indicator')),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('renders GitHub-Flavored Markdown tables as a Table widget', (
     tester,
   ) async {

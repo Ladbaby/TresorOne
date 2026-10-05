@@ -196,8 +196,17 @@ class _LogViewerState extends ConsumerState<LogViewer> {
           child: ListView.builder(
             controller: _scrollController,
             itemCount: filteredEntries.length,
-            itemBuilder: (context, i) =>
-                LogEntryCard(entry: filteredEntries[i]),
+            findChildIndexCallback: (key) {
+              if (key is! ObjectKey) return null;
+              final index = filteredEntries.indexWhere(
+                (entry) => identical(entry, key.value),
+              );
+              return index < 0 ? null : index;
+            },
+            itemBuilder: (context, i) => LogEntryCard(
+              key: ObjectKey(filteredEntries[i]),
+              entry: filteredEntries[i],
+            ),
           ),
         ),
       ],

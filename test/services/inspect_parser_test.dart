@@ -16,6 +16,54 @@ void main() {
       isStreaming: true,
     );
 
+    test('Codex data-only Responses frames use payload type', () {
+      final raw =
+          frame({
+            'type': 'response.created',
+            'response': {'id': 'codex', 'output': []},
+          }) +
+          frame({
+            'type': 'response.output_item.added',
+            'output_index': 0,
+            'item': {'type': 'message', 'role': 'assistant', 'content': []},
+          }) +
+          frame({
+            'type': 'response.output_text.delta',
+            'output_index': 0,
+            'content_index': 0,
+            'delta': 'Codex answer',
+          }) +
+          frame({
+            'type': 'response.completed',
+            'response': {
+              'id': 'codex',
+              'output': [
+                {
+                  'type': 'message',
+                  'role': 'assistant',
+                  'content': [
+                    {'type': 'output_text', 'text': 'Codex answer'},
+                  ],
+                },
+              ],
+            },
+          });
+      final view = parse(raw, '/v1/responses');
+      expect(view.complete, isTrue);
+      expect(
+        (view.messages!.single.content as List)
+            .whereType<TextBlock>()
+            .single
+            .text,
+        'Codex answer',
+      );
+      final split = SseReassembler();
+      for (var i = 0; i < raw.length; i += 7) {
+        split.feed(raw.substring(i, (i + 7).clamp(0, raw.length)));
+      }
+      expect(split.complete, isTrue);
+    });
+
     test('Chat readable partial and finish_reason still require DONE', () {
       final raw = frame({
         'choices': [
