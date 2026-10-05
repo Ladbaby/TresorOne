@@ -360,7 +360,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
           _buildFormatChips(ds),
           const SizedBox(height: 20),
           const _SectionLabel(
-            label: 'Authentication',
+            label: 'AUTHENTICATION',
             tooltip:
                 'Whether the provider is authenticated using API key or OAuth. e.g., Deepseek is API key, while ChatGPT subscription is OAuth. ',
           ),
