@@ -54,10 +54,24 @@ class Stats extends _$Stats {
 
     final service = StatsService(ref.read(apiClientProvider));
     try {
+      // Rolling windows use the daemon's custom dates while retaining their
+      // own UI selection and recalculating on each refresh (including midnight).
+      DateTime? queryFrom = customFrom;
+      DateTime? queryTo = customTo;
+      final rollingDays = switch (range) {
+        'last_30_days' => 30,
+        'last_365_days' => 365,
+        _ => null,
+      };
+      if (rollingDays != null) {
+        final now = DateTime.now().toUtc();
+        queryTo = DateTime.utc(now.year, now.month, now.day);
+        queryFrom = queryTo.subtract(Duration(days: rollingDays - 1));
+      }
       final stats = await service.fetch(
-        range: range,
-        from: customFrom,
-        to: customTo,
+        range: rollingDays == null ? range : 'custom',
+        from: queryFrom,
+        to: queryTo,
       );
       state = AsyncValue.data(stats);
     } catch (e, st) {

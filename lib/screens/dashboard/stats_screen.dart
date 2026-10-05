@@ -12,6 +12,7 @@ import '../../providers/window_visible_provider.dart';
 import '../../utils/number_format.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/model_icon.dart';
+import '../../widgets/token_usage_chart.dart';
 
 /// Whether the Dashboard destination is currently selected.
 ///
@@ -36,6 +37,8 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
   /// Custom-range picker state (only used when the "custom" chip is active).
   late DateTime _customFrom;
   late DateTime _customTo;
+  String? _rangeDraft;
+  bool _heatmap = false;
 
   /// Periodically reloads the active stats range so the Dashboard stays current.
   Timer? _autoRefreshTimer;
@@ -107,11 +110,15 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _RangeFilterBar(
-            activeRange: ref.read(statsProvider.notifier).range,
+            activeRange: _rangeDraft ?? ref.read(statsProvider.notifier).range,
             customFrom: _customFrom,
             customTo: _customTo,
-            onPreset: (preset) =>
-                ref.read(statsProvider.notifier).refresh(preset: preset),
+            onPreset: (preset) {
+              setState(() => _rangeDraft = preset);
+              if (preset != 'custom') {
+                ref.read(statsProvider.notifier).refresh(preset: preset);
+              }
+            },
             onCustomChanged: (from, to) {
               setState(() {
                 _customFrom = from;
@@ -125,12 +132,54 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
           const SizedBox(height: 16),
           _SummaryCards(stats: stats),
           const SizedBox(height: 24),
-          Text(
-            'Token Usage Over Time',
-            style: Theme.of(context).textTheme.titleMedium,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Token Usage',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              SegmentedButton<bool>(
+                showSelectedIcon: false,
+                style: ButtonStyle(
+                  visualDensity: VisualDensity.compact,
+                  backgroundColor: WidgetStateProperty.resolveWith(
+                    (states) => states.contains(WidgetState.selected)
+                        ? context.accent
+                        : null,
+                  ),
+                  foregroundColor: WidgetStateProperty.resolveWith(
+                    (states) => states.contains(WidgetState.selected)
+                        ? Theme.of(context).colorScheme.onPrimary
+                        : null,
+                  ),
+                ),
+                segments: const [
+                  ButtonSegment(
+                    value: false,
+                    icon: Icon(Icons.bar_chart),
+                    tooltip: 'Bar chart',
+                  ),
+                  ButtonSegment(
+                    value: true,
+                    icon: Icon(Icons.grid_on),
+                    tooltip: 'Heatmap',
+                  ),
+                ],
+                selected: {_heatmap},
+                onSelectionChanged: (values) =>
+                    setState(() => _heatmap = values.first),
+              ),
+            ],
           ),
           const SizedBox(height: 12),
-          _OverTimeChart(series: stats.series, bucketSize: stats.bucketSize),
+          TokenUsageChart(
+            series: stats.series,
+            bucketSize: stats.bucketSize,
+            range: stats.range,
+            heatmap: _heatmap,
+          ),
           const SizedBox(height: 24),
           Text(
             'Top Models by Tokens / Cache Hit Rate',
@@ -232,15 +281,11 @@ class _RangeFilterBar extends StatefulWidget {
 
 class _RangeFilterBarState extends State<_RangeFilterBar> {
   static const _presets = <(String, String)>[
-    ('last_7_days', 'Last 7 Days'),
-    ('last_14_days', 'Last 14 Days'),
-    ('last_4_weeks', 'Last 4 Weeks'),
-    ('this_month', 'This Month'),
-    ('last_month', 'Last Month'),
-    ('this_year', 'This Year'),
+    ('last_7_days', '7D'),
     ('today', 'Today'),
-    ('yesterday', 'Yesterday'),
-    ('last_year', 'Last Year'),
+    ('last_30_days', '30D'),
+    ('last_365_days', '1Y'),
+    ('custom', 'Custom'),
   ];
 
   Future<void> _pickDate(bool isFrom) async {
@@ -260,56 +305,59 @@ class _RangeFilterBarState extends State<_RangeFilterBar> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final (value, label) in _presets)
-          ChoiceChip(
-            label: Text(label),
-            selected: widget.activeRange == value,
-            selectedColor: context.accent,
-            checkmarkColor: theme.colorScheme.onPrimary,
-            labelStyle: TextStyle(
-              color: widget.activeRange == value
-                  ? theme.colorScheme.onPrimary
-                  : theme.colorScheme.onSurface,
-            ),
-            onSelected: (_) => widget.onPreset(value),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final (value, label) in _presets)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(label),
+                    selected: widget.activeRange == value,
+                    selectedColor: context.accent,
+                    checkmarkColor: theme.colorScheme.onPrimary,
+                    labelStyle: TextStyle(
+                      color: widget.activeRange == value
+                          ? theme.colorScheme.onPrimary
+                          : theme.colorScheme.onSurface,
+                    ),
+                    onSelected: (_) => widget.onPreset(value),
+                  ),
+                ),
+            ],
           ),
-        // Custom range controls
-        ChoiceChip(
-          label: const Text('Custom'),
-          selected: widget.activeRange == 'custom',
-          selectedColor: context.accent,
-          checkmarkColor: theme.colorScheme.onPrimary,
-          labelStyle: TextStyle(
-            color: widget.activeRange == 'custom'
-                ? theme.colorScheme.onPrimary
-                : theme.colorScheme.onSurface,
+        ),
+        if (widget.activeRange == 'custom') ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              _DateButton(
+                label: _fmtDate(widget.customFrom),
+                onTap: () => _pickDate(true),
+              ),
+              Text('—', style: theme.textTheme.bodyMedium),
+              _DateButton(
+                label: _fmtDate(widget.customTo),
+                onTap: () => _pickDate(false),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: context.accent,
+                  foregroundColor: theme.colorScheme.onPrimary,
+                ),
+                onPressed: widget.onApplyCustom,
+                child: const Text('Apply'),
+              ),
+            ],
           ),
-          onSelected: (selected) {
-            if (selected) widget.onApplyCustom();
-          },
-        ),
-        _DateButton(
-          label: _fmtDate(widget.customFrom),
-          onTap: () => _pickDate(true),
-        ),
-        Text('—', style: theme.textTheme.bodyMedium),
-        _DateButton(
-          label: _fmtDate(widget.customTo),
-          onTap: () => _pickDate(false),
-        ),
-        FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: context.accent,
-            foregroundColor: theme.colorScheme.onPrimary,
-          ),
-          onPressed: widget.onApplyCustom,
-          child: const Text('Apply'),
-        ),
+        ],
       ],
     );
   }
@@ -582,112 +630,6 @@ class _StatCard extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ],
-        ],
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Over-time bar chart
-// ---------------------------------------------------------------------------
-
-class _OverTimeChart extends StatelessWidget {
-  final List<TimeSeriesPoint> series;
-  final String? bucketSize;
-
-  const _OverTimeChart({required this.series, required this.bucketSize});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    if (series.isEmpty) {
-      return Container(
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surfaceContainerHighest.withValues(
-            alpha: 0.1,
-          ),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: const Center(child: Text('No usage data in this range.')),
-      );
-    }
-
-    final maxTokens = series.fold<double>(
-      0,
-      (m, p) => p.totalTokens.toDouble() > m ? p.totalTokens.toDouble() : m,
-    );
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final point in series)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 5),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 64,
-                    child: Text(
-                      formatBucketLabel(point.bucket, bucketSize),
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.onSurface.withValues(
-                          alpha: 0.6,
-                        ),
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: Container(
-                        height: 16,
-                        color: theme.colorScheme.onSurface.withValues(
-                          alpha: 0.06,
-                        ),
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: FractionallySizedBox(
-                            widthFactor: maxTokens == 0
-                                ? 0
-                                : point.totalTokens / maxTokens,
-                            child: Container(
-                              height: 16,
-                              alignment: Alignment.centerLeft,
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: [
-                                    context.accent.withValues(alpha: 0.7),
-                                    context.accent,
-                                  ],
-                                ),
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  SizedBox(
-                    width: 64,
-                    child: Text(
-                      formatCompactTokenCount(point.totalTokens),
-                      style: theme.textTheme.labelSmall,
-                      textAlign: TextAlign.right,
-                    ),
-                  ),
-                ],
-              ),
-            ),
         ],
       ),
     );
