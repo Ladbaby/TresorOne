@@ -182,6 +182,10 @@ class _EditorState extends State<OAuthRecipeEditor> {
       InputDecoration(
         isDense: true,
         hintText: hint,
+        hintStyle: TextStyle(
+          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.4),
+          fontFamily: 'Consolas',
+        ),
         filled: true,
         fillColor: Theme.of(
           context,
@@ -239,7 +243,9 @@ class _EditorState extends State<OAuthRecipeEditor> {
       obscureText: password,
       onChanged: (_) => changed(),
       onSubmitted: (_) => save(),
-      style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+      style: Theme.of(
+        context,
+      ).textTheme.bodyMedium?.copyWith(fontFamily: 'Consolas'),
       decoration: decoration(
         context,
         hint: name == 'scopes' ? 'space-separated, optional' : null,
@@ -298,6 +304,9 @@ class _EditorState extends State<OAuthRecipeEditor> {
                     enabled: widget.enabled && !busy,
                     onChanged: (_) => changed(),
                     onSubmitted: (_) => save(),
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodyMedium?.copyWith(fontFamily: 'Consolas'),
                     decoration: decoration(context, hint: 'Name'),
                   ),
                 ),
@@ -313,6 +322,9 @@ class _EditorState extends State<OAuthRecipeEditor> {
                     enabled: widget.enabled && !busy,
                     onChanged: (_) => changed(),
                     onSubmitted: (_) => save(),
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodyMedium?.copyWith(fontFamily: 'Consolas'),
                     decoration: decoration(context, hint: 'Value'),
                   ),
                 ),

@@ -1328,7 +1328,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Text(
               'MODELS (${models.length})',
