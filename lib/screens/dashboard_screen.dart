@@ -626,6 +626,7 @@ class _DashboardTabletLayoutState
           ConnectionIndicator(
             host: connection.config.baseUrl,
             isConnected: connection.isConnected,
+            onTap: () => _showRemoteConnectDialog(context, ref),
           ),
           const SizedBox(width: 16),
         ],
@@ -704,6 +705,7 @@ class _DashboardMobileLayoutState
           ConnectionIndicator(
             host: connection.config.baseUrl,
             isConnected: connection.isConnected,
+            onTap: () => _showRemoteConnectDialog(context, ref),
           ),
           const SizedBox(width: 8),
           _buildMobileModeToggle(context, ref, connection, localMode),

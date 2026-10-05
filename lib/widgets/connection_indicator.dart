@@ -6,16 +6,18 @@ import '../core/theme.dart';
 class ConnectionIndicator extends StatelessWidget {
   final String? host;
   final bool isConnected;
+  final VoidCallback? onTap;
 
   const ConnectionIndicator({
     super.key,
     required this.host,
     required this.isConnected,
+    this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    final indicator = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
@@ -38,6 +40,21 @@ class ConnectionIndicator extends StatelessWidget {
           ),
         ),
       ],
+    );
+    if (onTap == null) return indicator;
+    return Tooltip(
+      message: 'Connect to Remote',
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: indicator,
+          ),
+        ),
+      ),
     );
   }
 }
