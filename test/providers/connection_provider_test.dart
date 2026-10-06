@@ -2,7 +2,11 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tresor_one/core/http_client.dart';
+import 'package:tresor_one/providers/api_client_provider.dart';
 import 'package:tresor_one/providers/connection_provider.dart';
 import 'package:tresor_one/models/connection_config.dart';
 
@@ -147,6 +151,58 @@ void main() {
       expect(state.config.adminPassword, 'test-pass');
       expect(prefs.getString('connection_config'), isNotNull);
       expect(prefs.getString('auth_token'), isNull);
+    });
+
+    test('offline startup target reconnects when transport recovers', () async {
+      final config = ConnectionConfig.remote(
+        endpoint: 'http://127.0.0.1:11510',
+        adminPassword: 'saved-password',
+      );
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('connection_config', jsonEncode(config.toJson()));
+      var reachable = false;
+      var logins = 0;
+      final client = ApiClient(
+        baseUrl: 'http://wrong-endpoint.test',
+        client: MockClient((request) async {
+          if (request.url.path == '/api/auth/login') {
+            logins++;
+            expect(request.url.toString(), '${config.baseUrl}/api/auth/login');
+            expect(jsonDecode(request.body), {'password': 'saved-password'});
+            if (!reachable) throw Exception('Network offline');
+            return http.Response('{"ok":true}', 200);
+          }
+          return http.Response('{}', 200);
+        }),
+      );
+      final retryContainer = ProviderContainer(
+        overrides: [apiClientProvider.overrideWithValue(client)],
+      );
+      addTearDown(() {
+        retryContainer.read(connectionNotifierProvider.notifier).dispose();
+        retryContainer.dispose();
+        client.dispose();
+      });
+      final notifier = retryContainer.read(connectionNotifierProvider.notifier);
+      await notifier.loadPersisted();
+      expect(
+        retryContainer.read(connectionNotifierProvider).isConnected,
+        isFalse,
+      );
+      expect(await notifier.tryReconnect(), isFalse);
+      expect(
+        retryContainer.read(connectionNotifierProvider).isReconnecting,
+        isFalse,
+      );
+      expect(prefs.getString('connection_config'), isNotNull);
+      reachable = true;
+      expect(await notifier.tryReconnect(), isTrue);
+      expect(logins, 2);
+      final recovered = retryContainer.read(connectionNotifierProvider);
+      expect(recovered.isConnected, isTrue);
+      expect(recovered.config.endpoint, config.endpoint);
+      expect(recovered.token, 'saved-password');
+      expect(recovered.isReconnecting, isFalse);
     });
 
     test('loadPersisted with local mode skips verification', () async {

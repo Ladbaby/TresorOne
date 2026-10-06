@@ -4,7 +4,9 @@ import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tray_manager/tray_manager.dart';
 import 'package:tresor_one/app.dart';
 import 'package:tresor_one/main.dart';
 import 'package:tresor_one/models/connection_config.dart';
@@ -12,6 +14,8 @@ import 'package:tresor_one/providers/connection_provider.dart';
 import 'package:tresor_one/providers/local_mode_provider.dart';
 import 'package:tresor_one/providers/silent_launch_provider.dart';
 import 'package:tresor_one/providers/tray_ready_provider.dart';
+import 'package:tresor_one/screens/connect_screen.dart';
+import 'package:tresor_one/widgets/system_tray_widget.dart';
 
 /// Records every method call dispatched to the `window_manager`
 /// platform channel so tests can assert on the order of operations.
@@ -122,6 +126,35 @@ class _StartOutcomeNotifier extends _StubLocalModeNotifier {
   }
 }
 
+class _RecoverableRemoteNotifier extends ConnectionNotifier {
+  int attempts = 0;
+  final response = Completer<bool>();
+
+  @override
+  ConnectionState build() => ConnectionState.disconnected(
+    config: ConnectionConfig.remote(
+      endpoint: 'https://daemon.test',
+      adminPassword: 'saved-password',
+    ),
+  );
+
+  void setResuming(bool value) => state = state.copyWith(isResuming: value);
+
+  @override
+  Future<bool> tryReconnect() async {
+    if (state.isResuming || state.isReconnecting) return false;
+    attempts++;
+    state = state.copyWith(isReconnecting: true);
+    final succeeds = await response.future;
+    state = state.copyWith(
+      isConnected: succeeds,
+      isReconnecting: false,
+      token: succeeds ? 'saved-password' : null,
+    );
+    return succeeds;
+  }
+}
+
 void main() {
   // window_manager dispatches every method call over this channel.
   const channel = MethodChannel('window_manager');
@@ -130,6 +163,11 @@ void main() {
 
   setUp(() {
     spy = _WindowManagerSpy();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('tray_manager'),
+          (_) async => null,
+        );
 
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (MethodCall call) async {
@@ -157,7 +195,94 @@ void main() {
   tearDown(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(const MethodChannel('tray_manager'), null);
   });
+
+  for (final viaMenu in [false, true]) {
+    for (final duringResume in [false, true]) {
+      testWidgets(
+        'tray recovery without native events menu=$viaMenu resume=$duringResume',
+        (tester) async {
+          SharedPreferences.setMockInitialValues({'default_tab': 'Aliases'});
+          tester.view.physicalSize = const Size(1000, 1400);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          final notifier = _RecoverableRemoteNotifier();
+          final container = ProviderContainer(
+            overrides: [
+              connectionNotifierProvider.overrideWith(() => notifier),
+            ],
+          );
+          addTearDown(container.dispose);
+          final router = GoRouter(
+            initialLocation: '/connect',
+            routes: [
+              GoRoute(
+                path: '/connect',
+                builder: (_, _) => const ConnectScreen(),
+              ),
+              GoRoute(
+                path: '/aliases',
+                builder: (_, _) => const Scaffold(body: Text('Recovered')),
+              ),
+            ],
+          );
+          addTearDown(router.dispose);
+          await tester.pumpWidget(
+            UncontrolledProviderScope(
+              container: container,
+              child: SystemTrayWidget(
+                child: MaterialApp.router(routerConfig: router),
+              ),
+            ),
+          );
+          await tester.pump();
+          if (duringResume) {
+            notifier.setResuming(true);
+            await tester.pump();
+          }
+          // Directly invoke the tray callbacks. The mocked native show/focus
+          // calls deliberately emit no WindowListener events.
+          final listener =
+              tester.state(find.byType(SystemTrayWidget)) as TrayListener;
+          if (viaMenu) {
+            listener.onTrayMenuItemClick(MenuItem(label: 'Show TresorOne'));
+          } else {
+            listener.onTrayIconMouseDown();
+          }
+          await tester.pump();
+          expect(spy.calls, containsAll(['show', 'focus', 'setSkipTaskbar']));
+          if (duringResume) {
+            expect(notifier.attempts, 0);
+            notifier.setResuming(false);
+            await tester.pump();
+          }
+          expect(notifier.attempts, 1);
+          await tester.pump();
+          expect(find.text('Reconnecting…'), findsOneWidget);
+          expect(
+            tester
+                .widget<FilledButton>(
+                  find.widgetWithText(FilledButton, 'Start Local Mode'),
+                )
+                .onPressed,
+            isNull,
+          );
+          listener.onTrayIconMouseDown();
+          await tester.pump();
+          expect(notifier.attempts, 1);
+          notifier.response.complete(true);
+          await tester.pumpAndSettle();
+          expect(router.routeInformationProvider.value.uri.path, '/aliases');
+          expect(find.text('Recovered'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+          await tester.pumpWidget(const SizedBox());
+        },
+      );
+    }
+  }
 
   // Pump AppInitializer wrapped in a minimal Material host so the
   // addPostFrameCallback fires. The postFrameCallback then calls

@@ -364,7 +364,7 @@ class UnsupportedLocalModeControl extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-          'Local mode requires Windows, macOS or Linux. Use remote mode; Android releases target Termux, not native app execution.',
+          'Local mode is only supported on Windows, macOS or Linux.',
         ),
         const TextButton(onPressed: null, child: Text('Local')),
         TextButton(onPressed: onRemote, child: const Text('Remote')),

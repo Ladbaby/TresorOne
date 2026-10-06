@@ -1738,7 +1738,7 @@ class _TresorCoreControlState extends ConsumerState<TresorCoreControl> {
           _SectionHeader(label: 'Local Daemon', icon: Icons.developer_board),
           SizedBox(height: 12),
           Text(
-            'Local mode requires Windows, macOS or Linux. Use remote mode to manage a separately running Tresor daemon. Android releases target Termux, not native app execution.',
+            'Local mode is only supported on Windows, macOS or Linux.',
           ),
         ],
       );

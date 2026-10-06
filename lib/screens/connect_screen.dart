@@ -83,8 +83,24 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
     super.dispose();
   }
 
+  Future<void> _navigateAfterRecovery() async {
+    final path = await resolveDefaultTabPath();
+    if (!mounted || !ref.read(connectionNotifierProvider).isConnected) return;
+    // Manual connect/local-start flows handle their own navigation.
+    // Only leave this page if an automatic recovery completed here.
+    if (GoRouter.of(context).routeInformationProvider.value.uri.path ==
+        '/connect') {
+      context.go(path);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    ref.listen(connectionNotifierProvider, (previous, next) {
+      if (previous?.isConnected != true && next.isConnected && !_isLoading) {
+        _navigateAfterRecovery();
+      }
+    });
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -144,8 +160,10 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
                             final connState = ref.watch(
                               connectionNotifierProvider,
                             );
-                            if (!connState.isResuming)
+                            if (!connState.isResuming &&
+                                !connState.isReconnecting) {
                               return const SizedBox.shrink();
+                            }
 
                             return Padding(
                               padding: const EdgeInsets.only(bottom: 20),
@@ -164,7 +182,9 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
                                       ),
                                       const SizedBox(width: 12),
                                       Text(
-                                        'Resuming last connection…',
+                                        connState.isReconnecting
+                                            ? 'Reconnecting…'
+                                            : 'Resuming last connection…',
                                         style: Theme.of(context)
                                             .textTheme
                                             .bodyMedium
@@ -186,9 +206,12 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
                         // Mode selector and content (disabled during resume)
                         Consumer(
                           builder: (context, ref, _) {
-                            final isResuming = ref
-                                .watch(connectionNotifierProvider)
-                                .isResuming;
+                            final connState = ref.watch(
+                              connectionNotifierProvider,
+                            );
+                            final isResuming =
+                                connState.isResuming ||
+                                connState.isReconnecting;
                             return Column(
                               mainAxisSize: MainAxisSize.min,
                               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -225,14 +248,6 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
   Widget _buildModeSelector(ThemeData theme) {
     return Column(
       children: [
-        if (!_supportsLocalMode)
-          const Padding(
-            padding: EdgeInsets.only(bottom: 12),
-            child: Text(
-              'Local mode requires Windows, macOS or Linux. Use remote mode to connect to a separately running Tresor daemon. Android releases target Termux, not native app execution.',
-              textAlign: TextAlign.center,
-            ),
-          ),
         SegmentedButton<String>(
           style: ButtonStyle(
             backgroundColor: WidgetStateProperty.resolveWith((states) {
@@ -531,7 +546,9 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
                           (remote) => _KnownRemoteTile(
                             remote: remote,
                             theme: theme,
-                            isResuming: connState.isResuming,
+                            isResuming:
+                                connState.isResuming ||
+                                connState.isReconnecting,
                           ),
                         )
                         .toList(),

@@ -32,6 +32,7 @@ class SystemTrayWidget extends ConsumerStatefulWidget {
 class _SystemTrayWidgetState extends ConsumerState<SystemTrayWidget>
     with WindowListener, TrayListener, WidgetsBindingObserver {
   bool _trayReady = false;
+  bool _reconnectAfterResume = false;
   Timer? _exitSafetyTimer;
 
   @override
@@ -66,7 +67,16 @@ class _SystemTrayWidgetState extends ConsumerState<SystemTrayWidget>
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) {
+    ref.listen(connectionNotifierProvider, (previous, next) {
+      if (_reconnectAfterResume && !next.isResuming) {
+        _reconnectAfterResume = false;
+        // Defer provider writes until the startup state update has finished.
+        Future.microtask(_maybeAutoReconnect);
+      }
+    });
+    return widget.child;
+  }
 
   // ── Tray initialization ──────────────────────────────────────────
 
@@ -175,8 +185,14 @@ class _SystemTrayWidgetState extends ConsumerState<SystemTrayWidget>
     if (!mounted) return;
     final conn = ref.read(connectionNotifierProvider);
     if (conn.isConnected || conn.isReconnecting) return;
+    if (conn.isResuming) {
+      // A tray activation during startup verification must not be lost.
+      _reconnectAfterResume = true;
+      return;
+    }
+    if (conn.config.adminPassword?.isNotEmpty != true) return;
     // Fire-and-forget — the notifier's own flag prevents re-entry.
-    ref.read(connectionNotifierProvider.notifier).tryReconnect();
+    unawaited(ref.read(connectionNotifierProvider.notifier).tryReconnect());
   }
 
   // ── TrayListener ─────────────────────────────────────────────────
@@ -196,6 +212,9 @@ class _SystemTrayWidgetState extends ConsumerState<SystemTrayWidget>
       await ref
           .read(windowStateControllerProvider)
           .applyWindowState(hide: false);
+      // Showing a hidden Windows window need not emit a restore/focus event.
+      // Recovery is part of the explicit tray action, not a native side effect.
+      _maybeAutoReconnect();
     } catch (e, st) {
       debugPrint('[SystemTray] restore from tray failed: $e\n$st');
     }
