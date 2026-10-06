@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../providers/config_provider.dart';
+import '../../providers/local_mode_provider.dart';
 import '../../widgets/more_section.dart';
 import '../../widgets/settings_entry.dart';
 import 'settings_pages.dart';
@@ -112,15 +113,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         onTap: () => context.push<SettingsSubPage>('/settings/application'),
       ),
     );
-    items.add(const Divider(height: 1));
-    items.add(
-      SettingsEntry(
-        title: 'Tresor Core',
-        subtitle: 'Install, update, and manage the local daemon',
-        icon: Icons.developer_board,
-        onTap: () => context.push<SettingsSubPage>('/settings/tresor-core'),
-      ),
-    );
+    if (ref.watch(localModeSupportedProvider)) {
+      items.add(const Divider(height: 1));
+      items.add(
+        SettingsEntry(
+          title: 'Tresor Core',
+          subtitle: 'Install, update, and manage the local daemon',
+          icon: Icons.developer_board,
+          onTap: () => context.push<SettingsSubPage>('/settings/tresor-core'),
+        ),
+      );
+    }
 
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),

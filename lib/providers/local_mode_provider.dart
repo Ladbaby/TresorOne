@@ -1,4 +1,5 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'dart:io';
+
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:http/http.dart' as http;
 
@@ -6,6 +7,11 @@ import '../services/local_mode_service.dart';
 import 'connection_provider.dart';
 
 part 'local_mode_provider.g.dart';
+
+/// Native daemon execution is desktop-only, regardless of viewport size.
+final localModeSupportedProvider = Provider<bool>(
+  (ref) => Platform.isWindows || Platform.isMacOS || Platform.isLinux,
+);
 
 /// State of the local daemon.
 class LocalModeState {

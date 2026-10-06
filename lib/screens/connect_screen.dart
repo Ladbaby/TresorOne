@@ -50,7 +50,8 @@ class ConnectScreen extends ConsumerStatefulWidget {
 }
 
 class ConnectScreenState extends ConsumerState<ConnectScreen> {
-  bool get _supportsLocalMode => widget.localModeSupported ?? _isDesktopOS;
+  bool get _supportsLocalMode =>
+      widget.localModeSupported ?? ref.read(localModeSupportedProvider);
 
   // Mode selector: 'default' (local) or 'advanced' (remote)
   String _selectedMode = 'default';
@@ -216,8 +217,10 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
                               mainAxisSize: MainAxisSize.min,
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                _buildModeSelector(Theme.of(context)),
-                                const SizedBox(height: 24),
+                                if (_supportsLocalMode) ...[
+                                  _buildModeSelector(Theme.of(context)),
+                                  const SizedBox(height: 24),
+                                ],
                                 if (_selectedMode == 'default')
                                   _buildDefaultMode(
                                     Theme.of(context),

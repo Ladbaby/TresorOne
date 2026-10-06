@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -249,8 +247,10 @@ Widget _buildSidebar(
                 }).toList(),
               ),
             ),
-            const Divider(height: 1),
-            _buildModeToggle(context, ref, connection, localMode),
+            if (ref.watch(localModeSupportedProvider)) ...[
+              const Divider(height: 1),
+              _buildModeToggle(context, ref, connection, localMode),
+            ],
           ],
         ),
       ),
@@ -265,11 +265,6 @@ Widget _buildModeToggle(
   ConnectionState connection,
   LocalModeState localMode,
 ) {
-  if (!(Platform.isWindows || Platform.isMacOS || Platform.isLinux)) {
-    return UnsupportedLocalModeControl(
-      onRemote: () => _switchToRemote(context, ref, connection),
-    );
-  }
   final theme = Theme.of(context);
   final isLocalMode = connection.config.isLocalMode;
 
@@ -346,28 +341,6 @@ Widget _buildModeToggle(
             ),
           ],
         ),
-      ],
-    ),
-  );
-}
-
-/// Dashboard mode controls for platforms without native daemon execution.
-class UnsupportedLocalModeControl extends StatelessWidget {
-  const UnsupportedLocalModeControl({super.key, required this.onRemote});
-
-  final VoidCallback onRemote;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.all(12),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Local mode is only supported on Windows, macOS or Linux.',
-        ),
-        const TextButton(onPressed: null, child: Text('Local')),
-        TextButton(onPressed: onRemote, child: const Text('Remote')),
       ],
     ),
   );
@@ -708,8 +681,10 @@ class _DashboardMobileLayoutState
             onTap: () => _showRemoteConnectDialog(context, ref),
           ),
           const SizedBox(width: 8),
-          _buildMobileModeToggle(context, ref, connection, localMode),
-          const SizedBox(width: 8),
+          if (ref.watch(localModeSupportedProvider)) ...[
+            _buildMobileModeToggle(context, ref, connection, localMode),
+            const SizedBox(width: 8),
+          ],
         ],
       ),
       body: Column(

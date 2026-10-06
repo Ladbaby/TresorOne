@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tresor_one/providers/local_mode_provider.dart';
+import 'package:tresor_one/screens/settings/settings_screen.dart';
 import 'package:tresor_one/models/connection_config.dart';
 import 'package:tresor_one/screens/dashboard_screen.dart';
 import 'package:tresor_one/providers/connection_provider.dart';
@@ -65,34 +69,88 @@ class _BannerProbe extends ConsumerWidget {
 }
 
 void main() {
-  testWidgets(
-    'unsupported dashboard mode control disables local and keeps remote action',
-    (tester) async {
-      var remoteCalls = 0;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: UnsupportedLocalModeControl(onRemote: () => remoteCalls++),
-          ),
-        ),
+  for (final supported in [false, true]) {
+    for (final width in [400.0, 700.0, 1000.0]) {
+      testWidgets(
+        'mode UI and Tresor Core capability=$supported width=$width',
+        (tester) async {
+          SharedPreferences.setMockInitialValues({});
+          tester.view.devicePixelRatio = 1;
+          tester.view.physicalSize = Size(width, 1200);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          addTearDown(tester.view.resetPhysicalSize);
+          final container = ProviderContainer(
+            overrides: [
+              localModeSupportedProvider.overrideWithValue(supported),
+              connectionNotifierProvider.overrideWith(
+                () => _TestConnectionNotifier(
+                  ConnectionState.connected(
+                    config: ConnectionConfig.remote(
+                      endpoint: 'https://daemon.test',
+                    ),
+                    token: 'test-password',
+                  ),
+                ),
+              ),
+            ],
+          );
+          addTearDown(container.dispose);
+          final router = GoRouter(
+            routes: [
+              StatefulShellRoute.indexedStack(
+                builder: (_, _, shell) =>
+                    DashboardScreen(navigationShell: shell),
+                branches: [
+                  StatefulShellBranch(
+                    routes: [
+                      GoRoute(
+                        path: '/',
+                        builder: (_, _) => const SettingsScreen(),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          );
+          addTearDown(router.dispose);
+          await tester.pumpWidget(
+            UncontrolledProviderScope(
+              container: container,
+              child: MaterialApp.router(routerConfig: router),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(
+            find.text('Tresor Core'),
+            supported ? findsOneWidget : findsNothing,
+          );
+          if (width < 600) {
+            expect(
+              find.byTooltip('Remote mode'),
+              supported ? findsOneWidget : findsNothing,
+            );
+          } else {
+            expect(
+              find.widgetWithText(TextButton, 'Local'),
+              supported ? findsOneWidget : findsNothing,
+            );
+            expect(
+              find.widgetWithText(TextButton, 'Remote'),
+              supported ? findsOneWidget : findsNothing,
+            );
+            expect(
+              find.text('Mode'),
+              supported ? findsOneWidget : findsNothing,
+            );
+          }
+          expect(find.text('Basic Configuration'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+          await tester.pumpWidget(const SizedBox());
+        },
       );
-      expect(
-        find.textContaining('Android releases target Termux'),
-        findsOneWidget,
-      );
-      expect(
-        tester
-            .widget<TextButton>(find.widgetWithText(TextButton, 'Local'))
-            .onPressed,
-        isNull,
-      );
-      await tester.tap(find.text('Local'));
-      expect(remoteCalls, 0);
-      await tester.tap(find.text('Remote'));
-      expect(remoteCalls, 1);
-      expect(tester.takeException(), isNull);
-    },
-  );
+    }
+  }
 
   group('Reconnect banner loading indicator', () {
     testWidgets('shows plain Reconnect button when not reconnecting', (
