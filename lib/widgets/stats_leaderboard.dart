@@ -8,11 +8,12 @@ import '../providers/window_visible_provider.dart';
 import '../utils/number_format.dart';
 import 'model_icon.dart';
 
-/// One row of a [TopModelsLeaderboard].
+/// One row of a [StatsLeaderboard].
 ///
-/// Deliberately decoupled from `ModelStatsRow` so the same leaderboard can back
-/// the provider or IP sections later without dragging their fields along.
-class TopModelRow {
+/// Deliberately decoupled from `ModelStatsRow` / `ProviderStatsRow` /
+/// `IpStatsRow` so one widget can back every Dashboard ranking section without
+/// dragging their differing fields along.
+class LeaderboardRow {
   final String name;
 
   /// Model / provider id used to resolve the leading [ModelIcon]. When null the
@@ -27,7 +28,7 @@ class TopModelRow {
   /// cache-relevant data. `null` renders an empty ring with an em dash.
   final double? cacheHitRate;
 
-  const TopModelRow({
+  const LeaderboardRow({
     required this.name,
     this.iconId,
     required this.inputTokens,
@@ -38,35 +39,45 @@ class TopModelRow {
   });
 }
 
-/// Leaderboard view of the Dashboard's "Top Models" section.
+/// Visual ranking view shared by the Dashboard's "Top Models", "Top Providers"
+/// and "Top IPs" sections.
 ///
-/// Each row is a rank + vendor icon + model name, with a thin distribution bar
-/// sitting directly underneath the name, then the total token count stacked
-/// above that model's share of [grandTotal], and finally a ring gauge for the
-/// cache-hit rate with its percentage printed inside the ring.
+/// Each row is a rank + icon + name, with a thin distribution bar sitting
+/// directly underneath the name, then the total token count stacked above that
+/// row's share of [grandTotal], and finally a ring gauge for the cache-hit rate
+/// with its percentage printed inside the ring.
 ///
-/// Bar lengths scale against the largest row (so the #1 model fills the track)
+/// Bar lengths scale against the largest row (so the #1 row fills the track)
 /// while the printed percentage is always the share of [grandTotal] — the bar
-/// stays readable when one model dominates, and the number stays honest.
-class TopModelsLeaderboard extends ConsumerWidget {
-  final List<TopModelRow> rows;
+/// stays readable when one row dominates, and the number stays honest.
+///
+/// [headerLabel] and [emptyMessage] are what let one widget serve all three
+/// sections. The leading icon column is dropped automatically when no row
+/// carries an [LeaderboardRow.iconId], which is how the IP ranking reclaims the
+/// width it would otherwise spend on an empty slot.
+class StatsLeaderboard extends ConsumerWidget {
+  final List<LeaderboardRow> rows;
 
-  /// Sum of tokens across every model, used as the distribution denominator.
+  /// Sum of tokens across every row, used as the distribution denominator.
   final int grandTotal;
+
+  /// Caption above the name column — "Model", "Provider", "IP".
+  final String headerLabel;
   final String emptyMessage;
 
   /// Rows shown before the "+N more" footer.
   final int maxRows;
 
-  /// Column captions above the first row. The header shares [ _Metrics] with
+  /// Column captions above the first row. The header shares [_Metrics] with
   /// the rows, so its columns land on the same x-offsets.
   final bool showHeader;
 
-  const TopModelsLeaderboard({
+  const StatsLeaderboard({
     super.key,
     required this.rows,
     required this.grandTotal,
-    this.emptyMessage = 'No model data in this range.',
+    this.headerLabel = 'Model',
+    this.emptyMessage = 'No data in this range.',
     this.maxRows = 10,
     this.showHeader = true,
   });
@@ -91,11 +102,12 @@ class TopModelsLeaderboard extends ConsumerWidget {
 
     final visible = rows.take(maxRows).toList(growable: false);
     final hidden = rows.length - visible.length;
-    // Largest-row scaling: the top model's bar fills the whole track.
+    // Largest-row scaling: the top row's bar fills the whole track.
     final maxTokens = visible.fold<int>(
       0,
       (value, row) => math.max(value, row.totalTokens),
     );
+    final hasIcon = visible.any((row) => row.iconId != null);
     // Animations are paused while the window is hidden/unfocused, matching the
     // convention the data providers already follow for background work.
     final animate = ref.read(windowActiveProvider);
@@ -108,7 +120,7 @@ class TopModelsLeaderboard extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (showHeader) ...[
-            const _LeaderboardHeader(),
+            _LeaderboardHeader(label: headerLabel, hasIcon: hasIcon),
             Divider(height: 1, color: hairline),
           ],
           for (var i = 0; i < visible.length; i++) ...[
@@ -119,6 +131,7 @@ class TopModelsLeaderboard extends ConsumerWidget {
               maxTokens: maxTokens,
               grandTotal: grandTotal,
               animate: animate,
+              hasIcon: hasIcon,
             ),
           ],
           if (hidden > 0)
@@ -170,6 +183,12 @@ class _Metrics {
   final double cacheWidth;
   final double ringSize;
 
+  /// Gap between the stats column and the cache column. The narrowest tier
+  /// shrinks it: the ring is only 26 px there, and at 1.4x text scale a full
+  /// 8 px gap is not enough to keep the ring clear of the percentage beneath
+  /// it — the two read as one blob.
+  final double ringGap;
+
   /// Header caption above the ring, or `null` when the column is only as wide
   /// as the ring itself.
   final String? cacheHeaderText;
@@ -178,6 +197,10 @@ class _Metrics {
   /// shortened "Total".
   final bool fullTotalHeader;
 
+  /// Whether a leading icon column exists at all. False for rankings that have
+  /// no icon to resolve (client IPs), where the slot would just be dead space.
+  final bool hasIcon;
+
   const _Metrics({
     required this.hPadding,
     required this.rankWidth,
@@ -185,6 +208,8 @@ class _Metrics {
     required this.statsWidth,
     required this.cacheWidth,
     required this.ringSize,
+    required this.hasIcon,
+    this.ringGap = 8,
     this.cacheHeaderText,
     this.fullTotalHeader = false,
   });
@@ -193,35 +218,39 @@ class _Metrics {
 
   double get iconSlotWidth => iconSize + 4;
 
-  /// Width reserved before the model name — the rank is dropped on the
-  /// narrowest tier, and its gap goes with it. [_RowScaffold] gives the leading
-  /// block exactly this width, so header and rows align by construction.
+  /// Width reserved before the name — the rank is dropped on the narrowest
+  /// tier, and the whole block goes when the section has no icons.
+  /// [_RowScaffold] gives the leading block exactly this width, so header and
+  /// rows align by construction.
   double get leadingWidth =>
-      (rankWidth > 0 ? rankWidth + 8 : 0) + iconSlotWidth + iconGap;
+      (rankWidth > 0 ? rankWidth + 8 : 0) +
+      (hasIcon ? iconSlotWidth + iconGap : 0);
 
-  static _Metrics forWidth(double width) {
+  static _Metrics forWidth(double width, bool hasIcon) {
     if (width < 300) {
-      return const _Metrics(
+      return _Metrics(
         hPadding: 12,
         rankWidth: 0,
         iconSize: 16,
         statsWidth: 48,
         cacheWidth: 26,
         ringSize: 26,
+        hasIcon: hasIcon,
       );
     }
     if (width < 420) {
-      return const _Metrics(
+      return _Metrics(
         hPadding: 14,
         rankWidth: 14,
         iconSize: 18,
         statsWidth: 58,
         cacheWidth: 30,
         ringSize: 30,
+        hasIcon: hasIcon,
       );
     }
     if (width < 560) {
-      return const _Metrics(
+      return _Metrics(
         hPadding: 16,
         rankWidth: 16,
         iconSize: 20,
@@ -229,9 +258,10 @@ class _Metrics {
         cacheWidth: 52,
         ringSize: 34,
         cacheHeaderText: 'Cache',
+        hasIcon: hasIcon,
       );
     }
-    return const _Metrics(
+    return _Metrics(
       hPadding: 16,
       rankWidth: 18,
       iconSize: 22,
@@ -240,6 +270,7 @@ class _Metrics {
       ringSize: 38,
       cacheHeaderText: 'Cache Hit',
       fullTotalHeader: true,
+      hasIcon: hasIcon,
     );
   }
 }
@@ -251,6 +282,10 @@ class _Metrics {
 /// [SizedBox] arithmetic that can drift out of sync.
 class _RowScaffold extends StatelessWidget {
   final double bottomPadding;
+
+  /// Whether the leading icon column is part of the layout. Passed through so
+  /// the header and every row resolve [_Metrics] from identical inputs.
+  final bool hasIcon;
 
   /// Rank + icon block, or `null` to leave the leading column blank (header).
   final Widget? Function(_Metrics metrics)? leading;
@@ -265,6 +300,7 @@ class _RowScaffold extends StatelessWidget {
 
   const _RowScaffold({
     this.bottomPadding = 10,
+    this.hasIcon = true,
     required this.leading,
     required this.middle,
     required this.trailing,
@@ -278,6 +314,7 @@ class _RowScaffold extends StatelessWidget {
       builder: (context, constraints) {
         final metrics = _Metrics.forWidth(
           constraints.maxWidth.isFinite ? constraints.maxWidth : 640.0,
+          hasIcon,
         );
         return Padding(
           padding: EdgeInsets.fromLTRB(
@@ -305,7 +342,10 @@ class _RowScaffold extends StatelessWidget {
 
 /// Header captions above the first row.
 class _LeaderboardHeader extends StatelessWidget {
-  const _LeaderboardHeader();
+  final String label;
+  final bool hasIcon;
+
+  const _LeaderboardHeader({required this.label, required this.hasIcon});
 
   @override
   Widget build(BuildContext context) {
@@ -317,8 +357,9 @@ class _LeaderboardHeader extends StatelessWidget {
     );
     return _RowScaffold(
       bottomPadding: 8,
+      hasIcon: hasIcon,
       leading: null,
-      middle: (_) => Text('Model', style: style, textAlign: TextAlign.left),
+      middle: (_) => Text(label, style: style, textAlign: TextAlign.left),
       trailing: (metrics) => [
         const SizedBox(width: 8),
         SizedBox(
@@ -354,10 +395,11 @@ class _LeaderboardHeader extends StatelessWidget {
 
 class _LeaderboardRow extends StatelessWidget {
   final int index;
-  final TopModelRow row;
+  final LeaderboardRow row;
   final int maxTokens;
   final int grandTotal;
   final bool animate;
+  final bool hasIcon;
 
   const _LeaderboardRow({
     required this.index,
@@ -365,6 +407,7 @@ class _LeaderboardRow extends StatelessWidget {
     required this.maxTokens,
     required this.grandTotal,
     required this.animate,
+    required this.hasIcon,
   });
 
   @override
@@ -392,6 +435,7 @@ class _LeaderboardRow extends StatelessWidget {
           '${row.requestCount} request${row.requestCount == 1 ? '' : 's'} · '
           'cache hit ${formatPercent(rate)}',
       child: _RowScaffold(
+        hasIcon: hasIcon,
         leading: (metrics) => _leading(theme, faint, metrics),
         middle: (_) => _middle(theme, accent, barFraction),
         trailing: (metrics) => [
@@ -436,12 +480,15 @@ class _LeaderboardRow extends StatelessWidget {
           ),
           const SizedBox(width: 8),
         ],
-        SizedBox(
-          width: metrics.iconSlotWidth,
-          child: row.iconId == null
-              ? null
-              : ModelIcon(modelId: row.iconId!, size: metrics.iconSize),
-        ),
+        // Only when the section has icons at all — otherwise this slot is dead
+        // width the name and bar could have used.
+        if (metrics.hasIcon)
+          SizedBox(
+            width: metrics.iconSlotWidth,
+            child: row.iconId == null
+                ? null
+                : ModelIcon(modelId: row.iconId!, size: metrics.iconSize),
+          ),
       ],
     );
   }

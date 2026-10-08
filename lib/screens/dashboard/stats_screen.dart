@@ -13,7 +13,7 @@ import '../../utils/number_format.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/model_icon.dart';
 import '../../widgets/token_usage_chart.dart';
-import '../../widgets/top_models_leaderboard.dart';
+import '../../widgets/stats_leaderboard.dart';
 
 /// Whether the Dashboard destination is currently selected.
 ///
@@ -43,8 +43,10 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
   bool _heatmap = false;
 
   /// `false` → leaderboard (icon / distribution bar / cache ring),
-  /// `true` → the full numeric table.
-  bool _topModelsAsTable = false;
+  /// `true` → the full numeric table. One flag per ranking section.
+  bool _modelsAsTable = false;
+  bool _providersAsTable = false;
+  bool _ipsAsTable = false;
 
   /// Periodically reloads the active stats range so the Dashboard stays current.
   Timer? _autoRefreshTimer;
@@ -172,116 +174,161 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
             heatmap: _heatmap,
           ),
           const SizedBox(height: 24),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Top Models',
-                  style: Theme.of(context).textTheme.titleMedium,
+          _RankingSection(
+            title: 'Top Models',
+            asTable: _modelsAsTable,
+            onToggle: (value) => setState(() => _modelsAsTable = value),
+            headerLabel: 'Model',
+            emptyMessage: 'No model data in this range.',
+            grandTotal: stats.grandTotalTokens,
+            rows: [
+              for (final m in stats.models)
+                LeaderboardRow(
+                  name: m.model,
+                  iconId: m.model,
+                  inputTokens: m.inputTokens,
+                  outputTokens: m.outputTokens,
+                  totalTokens: m.totalTokens,
+                  requestCount: m.requestCount,
+                  cacheHitRate: m.cacheHitRate,
                 ),
-              ),
-              _ViewToggle<bool>(
-                selected: _topModelsAsTable,
-                onSelected: (value) =>
-                    setState(() => _topModelsAsTable = value),
-                segments: const [
-                  ButtonSegment(
-                    value: false,
-                    icon: Icon(Icons.leaderboard),
-                    tooltip: 'Leaderboard',
-                  ),
-                  ButtonSegment(
-                    value: true,
-                    icon: Icon(Icons.table_chart),
-                    tooltip: 'Table',
-                  ),
-                ],
-              ),
             ],
           ),
-          const SizedBox(height: 12),
-          if (_topModelsAsTable)
-            _StatsTable(
-              rows: [
-                for (final m in stats.models)
-                  _StatsTableRowData(
-                    iconId: m.model,
-                    name: m.model,
-                    requests: m.requestCount,
-                    inputTokens: m.inputTokens,
-                    outputTokens: m.outputTokens,
-                    totalTokens: m.totalTokens,
-                    cacheHitRate: m.cacheHitRate,
-                  ),
-              ],
-              grandTotal: stats.grandTotalTokens,
-              emptyMessage: 'No model data in this range.',
-            )
-          else
-            TopModelsLeaderboard(
-              rows: [
-                for (final m in stats.models)
-                  TopModelRow(
-                    name: m.model,
-                    iconId: m.model,
-                    inputTokens: m.inputTokens,
-                    outputTokens: m.outputTokens,
-                    totalTokens: m.totalTokens,
-                    requestCount: m.requestCount,
-                    cacheHitRate: m.cacheHitRate,
-                  ),
-              ],
-              grandTotal: stats.grandTotalTokens,
-              emptyMessage: 'No model data in this range.',
-            ),
           const SizedBox(height: 24),
-          Text(
-            'Top Providers by Tokens',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 12),
-          _StatsTable(
+          _RankingSection(
+            title: 'Top Providers',
+            asTable: _providersAsTable,
+            onToggle: (value) => setState(() => _providersAsTable = value),
             headerLabel: 'Provider',
+            emptyMessage: 'No provider data in this range.',
+            grandTotal: stats.providers.fold(0, (s, p) => s + p.totalTokens),
             rows: [
               for (final p in stats.providers)
-                _StatsTableRowData(
-                  iconId: p.name,
+                LeaderboardRow(
                   name: p.name,
-                  requests: p.requestCount,
+                  iconId: p.name,
                   inputTokens: p.inputTokens,
                   outputTokens: p.outputTokens,
                   totalTokens: p.totalTokens,
+                  requestCount: p.requestCount,
                   cacheHitRate: p.cacheHitRate,
                 ),
             ],
-            grandTotal: stats.providers.fold(0, (s, p) => s + p.totalTokens),
-            emptyMessage: 'No provider data in this range.',
           ),
           const SizedBox(height: 24),
-          Text(
-            'Top IPs by Tokens',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 12),
-          _StatsTable(
+          _RankingSection(
+            title: 'Top IPs',
+            asTable: _ipsAsTable,
+            onToggle: (value) => setState(() => _ipsAsTable = value),
             headerLabel: 'IP',
+            emptyMessage: 'No IP data in this range.',
+            grandTotal: stats.ips.fold(0, (s, ip) => s + ip.totalTokens),
             rows: [
               for (final ip in stats.ips)
-                _StatsTableRowData(
-                  iconId: null,
+                LeaderboardRow(
                   name: ip.clientIp,
-                  requests: ip.requestCount,
                   inputTokens: ip.inputTokens,
                   outputTokens: ip.outputTokens,
                   totalTokens: ip.totalTokens,
+                  requestCount: ip.requestCount,
                   cacheHitRate: ip.cacheHitRate,
                 ),
             ],
-            grandTotal: stats.ips.fold(0, (s, ip) => s + ip.totalTokens),
-            emptyMessage: 'No IP data in this range.',
           ),
         ],
       ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Ranking section (leaderboard / table)
+// ---------------------------------------------------------------------------
+
+/// One "Top …" ranking section: a heading carrying a leaderboard/table toggle,
+/// followed by whichever view is selected.
+///
+/// Shared by models, providers and IPs so all three get the same control, the
+/// same [LeaderboardRow] data shape, and the same fallback table. The IP section
+/// passes rows with no `iconId`, which is what tells [StatsLeaderboard] to drop
+/// the icon column and give that width back to the name and bar.
+class _RankingSection extends StatelessWidget {
+  final String title;
+  final bool asTable;
+  final void Function(bool value) onToggle;
+  final List<LeaderboardRow> rows;
+  final int grandTotal;
+  final String headerLabel;
+  final String emptyMessage;
+
+  const _RankingSection({
+    required this.title,
+    required this.asTable,
+    required this.onToggle,
+    required this.rows,
+    required this.grandTotal,
+    required this.headerLabel,
+    required this.emptyMessage,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                title,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            _ViewToggle<bool>(
+              selected: asTable,
+              onSelected: onToggle,
+              segments: const [
+                ButtonSegment(
+                  value: false,
+                  icon: Icon(Icons.leaderboard),
+                  tooltip: 'Leaderboard',
+                ),
+                ButtonSegment(
+                  value: true,
+                  icon: Icon(Icons.table_chart),
+                  tooltip: 'Table',
+                ),
+              ],
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (asTable)
+          _StatsTable(
+            headerLabel: headerLabel,
+            rows: [
+              for (final r in rows)
+                _StatsTableRowData(
+                  iconId: r.iconId,
+                  name: r.name,
+                  requests: r.requestCount,
+                  inputTokens: r.inputTokens,
+                  outputTokens: r.outputTokens,
+                  totalTokens: r.totalTokens,
+                  cacheHitRate: r.cacheHitRate,
+                ),
+            ],
+            grandTotal: grandTotal,
+            emptyMessage: emptyMessage,
+          )
+        else
+          StatsLeaderboard(
+            rows: rows,
+            grandTotal: grandTotal,
+            headerLabel: headerLabel,
+            emptyMessage: emptyMessage,
+          ),
+      ],
     );
   }
 }

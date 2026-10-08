@@ -4,8 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tresor_one/models/usage_stats.dart';
 import 'package:tresor_one/providers/stats_provider.dart';
 import 'package:tresor_one/screens/dashboard/stats_screen.dart';
+import 'package:tresor_one/widgets/model_icon.dart';
+import 'package:tresor_one/widgets/stats_leaderboard.dart';
 import 'package:tresor_one/widgets/token_usage_chart.dart';
-import 'package:tresor_one/widgets/top_models_leaderboard.dart';
 
 const sample = UsageStats(
   capturePayloads: true,
@@ -27,6 +28,38 @@ const sample = UsageStats(
       inputTokens: 60000,
       outputTokens: 40000,
       requestCount: 30,
+    ),
+  ],
+  providers: [
+    ProviderStatsRow(
+      downstreamId: 'ds-1',
+      name: 'OpenAI Prod',
+      inputTokens: 800000,
+      outputTokens: 200000,
+      cacheReadTokens: 400000,
+      requestCount: 120,
+    ),
+    ProviderStatsRow(
+      downstreamId: 'ds-2',
+      name: 'Anthropic Backup',
+      inputTokens: 60000,
+      outputTokens: 40000,
+      requestCount: 30,
+    ),
+  ],
+  ips: [
+    IpStatsRow(
+      clientIp: '192.168.1.24',
+      inputTokens: 700000,
+      outputTokens: 100000,
+      cacheReadTokens: 200000,
+      requestCount: 400,
+    ),
+    IpStatsRow(
+      clientIp: '10.0.0.7',
+      inputTokens: 40000,
+      outputTokens: 10000,
+      requestCount: 12,
     ),
   ],
 );
@@ -159,66 +192,164 @@ void main() {
     },
   );
 
-  testWidgets(
-    '"Top Models" defaults to the leaderboard and switches to a table',
-    (tester) async {
-      tester.view.physicalSize = const Size(900, 1200);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [statsProvider.overrideWith(() => FakeStats())],
-          child: const MaterialApp(home: StatsScreen()),
-        ),
-      );
-      await tester.pump();
-
-      expect(find.text('Top Models'), findsOneWidget);
-      expect(find.text('Top Models by Tokens'), findsNothing);
-
-      // Leaderboard is the default: the cache ring caption is present, and no
-      // table owns a Distribution column (providers/IPs are empty here).
-      final leaderboard = find.byType(TopModelsLeaderboard);
-      expect(leaderboard, findsOneWidget);
-      expect(find.text('Cache Hit'), findsOneWidget);
-      expect(find.text('Distribution'), findsNothing);
-      // Scoped: the summary cards name the top model too.
-      expect(
-        find.descendant(of: leaderboard, matching: find.text('gpt-4o')),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: leaderboard, matching: find.text('1M')),
-        findsOneWidget,
-      );
-
-      final modelsToggle = find.descendant(
-        of: find.ancestor(
-          of: find.text('Top Models'),
-          matching: find.byType(Row),
-        ),
-        matching: find.byType(SegmentedButton<bool>),
-      );
-      expect(tester.widget<SegmentedButton<bool>>(modelsToggle).selected, {
-        false,
-      });
-
-      await tester.ensureVisible(modelsToggle);
-      await tester.tap(find.byIcon(Icons.table_chart));
-      await tester.pump();
-
-      expect(tester.widget<SegmentedButton<bool>>(modelsToggle).selected, {
-        true,
-      });
-      expect(find.byType(TopModelsLeaderboard), findsNothing);
-      expect(find.text('Distribution'), findsOneWidget);
-      // The table spells the column out in full instead of the ring caption.
-      expect(find.text('Cache Hit Rate'), findsWidgets);
-      // Providers and IPs keep their own tables throughout.
-      expect(find.text('Top Providers by Tokens'), findsOneWidget);
-      expect(find.text('Top IPs by Tokens'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    },
+  /// The leaderboard/table toggle that belongs to one section's heading row.
+  /// Four [SegmentedButton]s share the `bool` type (chart + three rankings), so
+  /// every assertion has to scope itself to the right heading.
+  Finder toggleFor(String title) => find.descendant(
+    of: find.ancestor(of: find.text(title), matching: find.byType(Row)),
+    matching: find.byType(SegmentedButton<bool>),
   );
+
+  testWidgets('every "Top …" section defaults to the leaderboard', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(900, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [statsProvider.overrideWith(() => FakeStats())],
+        child: const MaterialApp(home: StatsScreen()),
+      ),
+    );
+    await tester.pump();
+
+    // Renamed headings — the "by Tokens" suffix is gone from all three.
+    expect(find.text('Top Models'), findsOneWidget);
+    expect(find.text('Top Providers'), findsOneWidget);
+    expect(find.text('Top IPs'), findsOneWidget);
+    expect(find.text('Top Providers by Tokens'), findsNothing);
+    expect(find.text('Top IPs by Tokens'), findsNothing);
+
+    // All three render as leaderboards, so no table owns a Distribution column.
+    expect(find.byType(StatsLeaderboard), findsNWidgets(3));
+    expect(find.text('Distribution'), findsNothing);
+
+    for (final title in ['Top Models', 'Top Providers', 'Top IPs']) {
+      expect(
+        tester.widget<SegmentedButton<bool>>(toggleFor(title)).selected,
+        {false},
+        reason: '$title should start on the leaderboard',
+      );
+    }
+
+    // Each section's own caption above its name column.
+    final models = find.byType(StatsLeaderboard).at(0);
+    final providers = find.byType(StatsLeaderboard).at(1);
+    final ips = find.byType(StatsLeaderboard).at(2);
+    for (final (section, label) in [
+      (models, 'Model'),
+      (providers, 'Provider'),
+      (ips, 'IP'),
+    ]) {
+      expect(
+        find.descendant(of: section, matching: find.text(label)),
+        findsOneWidget,
+      );
+    }
+
+    // Scoped: the summary cards name the top model/provider/IP too.
+    expect(
+      find.descendant(of: models, matching: find.text('gpt-4o')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: providers, matching: find.text('OpenAI Prod')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: ips, matching: find.text('192.168.1.24')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('each ranking section switches to its own table independently', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(900, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [statsProvider.overrideWith(() => FakeStats())],
+        child: const MaterialApp(home: StatsScreen()),
+      ),
+    );
+    await tester.pump();
+
+    // Switch only "Top Models" to the table.
+    await tester.ensureVisible(toggleFor('Top Models'));
+    await tester.tap(
+      find.descendant(
+        of: toggleFor('Top Models'),
+        matching: find.byIcon(Icons.table_chart),
+      ),
+    );
+    await tester.pump();
+
+    expect(
+      tester.widget<SegmentedButton<bool>>(toggleFor('Top Models')).selected,
+      {true},
+    );
+    expect(find.byType(StatsLeaderboard), findsNWidgets(2));
+    // The models table spells the column out in full instead of using a ring.
+    expect(find.text('Cache Hit Rate'), findsOneWidget);
+    expect(find.text('Distribution'), findsOneWidget);
+    // Providers and IPs are untouched.
+    expect(
+      tester.widget<SegmentedButton<bool>>(toggleFor('Top Providers')).selected,
+      {false},
+    );
+    expect(
+      tester.widget<SegmentedButton<bool>>(toggleFor('Top IPs')).selected,
+      {false},
+    );
+
+    // Switch "Top IPs" too, and the two tables coexist.
+    await tester.ensureVisible(toggleFor('Top IPs'));
+    await tester.tap(
+      find.descendant(
+        of: toggleFor('Top IPs'),
+        matching: find.byIcon(Icons.table_chart),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byType(StatsLeaderboard), findsNWidgets(1));
+    expect(find.text('Distribution'), findsNWidgets(2));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the IP leaderboard drops its icon column', (tester) async {
+    tester.view.physicalSize = const Size(900, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [statsProvider.overrideWith(() => FakeStats())],
+        child: const MaterialApp(home: StatsScreen()),
+      ),
+    );
+    await tester.pump();
+
+    final ips = find.byType(StatsLeaderboard).at(2);
+    // Client IPs have no vendor icon to resolve, so the whole column goes.
+    expect(
+      find.descendant(of: ips, matching: find.byType(ModelIcon)),
+      findsNothing,
+    );
+    // Models and providers keep theirs.
+    expect(
+      find.descendant(
+        of: find.byType(StatsLeaderboard).at(0),
+        matching: find.byType(ModelIcon),
+      ),
+      findsNWidgets(2),
+    );
+    expect(tester.takeException(), isNull);
+  });
 }

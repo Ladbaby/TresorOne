@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tresor_one/widgets/top_models_leaderboard.dart';
+import 'package:tresor_one/widgets/model_icon.dart';
+import 'package:tresor_one/widgets/stats_leaderboard.dart';
 
 /// Rows used by most cases: a dominant model, a mid-tier model with a strong
 /// cache hit rate, and a model with no cache data at all.
 const rows = [
-  TopModelRow(
+  LeaderboardRow(
     name: 'gpt-4o',
     iconId: 'gpt-4o',
     inputTokens: 800000,
@@ -15,7 +16,7 @@ const rows = [
     requestCount: 120,
     cacheHitRate: 0.5,
   ),
-  TopModelRow(
+  LeaderboardRow(
     name: 'claude-sonnet-4',
     iconId: 'claude-sonnet-4',
     inputTokens: 60000,
@@ -24,7 +25,7 @@ const rows = [
     requestCount: 30,
     cacheHitRate: 0.72,
   ),
-  TopModelRow(
+  LeaderboardRow(
     name: 'mystery-model',
     iconId: 'mystery-model',
     inputTokens: 1000,
@@ -34,13 +35,34 @@ const rows = [
   ),
 ];
 
+/// Rows with no icons at all — what the "Top IPs" section feeds in.
+const ipRows = [
+  LeaderboardRow(
+    name: '192.168.1.24',
+    inputTokens: 700000,
+    outputTokens: 100000,
+    totalTokens: 800000,
+    requestCount: 400,
+    cacheHitRate: 0.25,
+  ),
+  LeaderboardRow(
+    name: '10.0.0.7',
+    inputTokens: 40000,
+    outputTokens: 10000,
+    totalTokens: 50000,
+    requestCount: 12,
+  ),
+];
+
 Future<void> pump(
   WidgetTester tester,
-  List<TopModelRow> data, {
+  List<LeaderboardRow> data, {
   int grandTotal = 1101000,
   double width = 900,
   int maxRows = 10,
   double textScale = 1,
+  String headerLabel = 'Model',
+  String emptyMessage = 'No model data in this range.',
 }) async {
   tester.view.physicalSize = Size(width, 900);
   tester.view.devicePixelRatio = 1;
@@ -53,10 +75,12 @@ Future<void> pump(
           data: MediaQueryData(textScaler: TextScaler.linear(textScale)),
           child: Scaffold(
             body: SingleChildScrollView(
-              child: TopModelsLeaderboard(
+              child: StatsLeaderboard(
                 rows: data,
                 grandTotal: grandTotal,
                 maxRows: maxRows,
+                headerLabel: headerLabel,
+                emptyMessage: emptyMessage,
               ),
             ),
           ),
@@ -118,7 +142,7 @@ void main() {
   testWidgets('caps at maxRows and reports the remainder', (tester) async {
     final many = [
       for (var i = 0; i < 14; i++)
-        TopModelRow(
+        LeaderboardRow(
           name: 'model-$i',
           inputTokens: 100 - i,
           outputTokens: 0,
@@ -141,7 +165,7 @@ void main() {
 
   testWidgets('all-zero totals render without layout errors', (tester) async {
     await pump(tester, const [
-      TopModelRow(
+      LeaderboardRow(
         name: 'idle-model',
         inputTokens: 0,
         outputTokens: 0,
@@ -201,7 +225,7 @@ void main() {
   testWidgets('the ring is the rightmost element of the row', (tester) async {
     await pump(tester, rows);
 
-    final card = tester.getRect(find.byType(TopModelsLeaderboard));
+    final card = tester.getRect(find.byType(StatsLeaderboard));
     // The ring prints its value in the middle of the ring, so the ring's outer
     // edge is half its size beyond that label. Widest tier: 38 px rings.
     final ringLabel = tester.getRect(find.text('50%'));
@@ -249,4 +273,79 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('the name column caption follows headerLabel', (tester) async {
+    await pump(tester, rows, headerLabel: 'Provider');
+    expect(find.text('Provider'), findsOneWidget);
+    expect(find.text('Model'), findsNothing);
+
+    await pump(
+      tester,
+      ipRows,
+      grandTotal: 850000,
+      headerLabel: 'IP',
+      emptyMessage: 'No IP data in this range.',
+    );
+    expect(find.text('IP'), findsOneWidget);
+    expect(find.text('192.168.1.24'), findsOneWidget);
+    expect(find.text('800K'), findsOneWidget);
+    expect(find.text('94.1%'), findsOneWidget);
+    expect(find.text('25%'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a section with no icons drops the icon column', (tester) async {
+    await pump(tester, ipRows, grandTotal: 850000, headerLabel: 'IP');
+
+    // Nothing to resolve, so no ModelIcon is built at all.
+    expect(find.byType(ModelIcon), findsNothing);
+
+    // The reclaimed width goes to the name/bar: the bar starts right after the
+    // rank column instead of leaving an empty icon slot behind it.
+    final card = tester.getRect(find.byType(StatsLeaderboard));
+    final bar = tester
+        .widgetList<FractionallySizedBox>(find.byType(FractionallySizedBox))
+        .first;
+    final barLeft = tester
+        .getRect(find.byType(FractionallySizedBox).first)
+        .left;
+
+    // Rank column only: 18 px rank + 8 gap, plus the row's 16 px padding.
+    expect(barLeft, closeTo(card.left + 16 + 18 + 8, 0.5));
+    expect(bar.widthFactor, 1.0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a section with icons keeps the icon column', (tester) async {
+    await pump(tester, rows);
+
+    expect(find.byType(ModelIcon), findsNWidgets(rows.length));
+
+    final card = tester.getRect(find.byType(StatsLeaderboard));
+    final barLeft = tester
+        .getRect(find.byType(FractionallySizedBox).first)
+        .left;
+
+    // Rank + gap + icon slot (22 + 4) + icon gap.
+    expect(barLeft, closeTo(card.left + 16 + 18 + 8 + 26 + 12, 0.5));
+  });
+
+  testWidgets(
+    'the icon-free layout stays overflow-free at the narrowest tier',
+    (tester) async {
+      await pump(
+        tester,
+        ipRows,
+        grandTotal: 850000,
+        headerLabel: 'IP',
+        width: 280,
+        textScale: 1.4,
+      );
+
+      expect(find.text('192.168.1.24'), findsOneWidget);
+      expect(find.text('800K'), findsOneWidget);
+      expect(find.text('25%'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
