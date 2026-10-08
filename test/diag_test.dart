@@ -14,8 +14,10 @@ void main() {
   test('diag pause then switch', () async {
     SharedPreferences.setMockInitialValues({});
     final mockClient = MockHttpClient();
-    final apiClient =
-        ApiClient(client: mockClient, baseUrl: 'http://127.0.0.1:11511');
+    final apiClient = ApiClient(
+      client: mockClient,
+      baseUrl: 'http://127.0.0.1:11511',
+    );
     final container = ProviderContainer(
       overrides: [apiClientProvider.overrideWithValue(apiClient)],
     );
@@ -31,7 +33,9 @@ void main() {
     );
 
     await notifier.pauseStream();
-    print('after pause: isStreaming=${container.read(logNotifierProvider).isStreaming}');
+    print(
+      'after pause: isStreaming=${container.read(logNotifierProvider).isStreaming}',
+    );
 
     await container
         .read(connectionNotifierProvider.notifier)
@@ -42,7 +46,9 @@ void main() {
         'pump $i: isStreaming=${container.read(logNotifierProvider).isStreaming}',
       );
     }
-    print('FINAL: isStreaming=${container.read(logNotifierProvider).isStreaming}');
+    print(
+      'FINAL: isStreaming=${container.read(logNotifierProvider).isStreaming}',
+    );
     container.dispose();
     SharedPreferences.resetStatic();
   });

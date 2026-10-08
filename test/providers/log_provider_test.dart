@@ -211,10 +211,9 @@ void main() {
       mockClient = MockHttpClient();
       // Stub get() to return an empty log list so getRecent() succeeds
       // and exercises the full _autoStart path.
-      when(() => mockClient.get(
-        any(),
-        headers: any(named: 'headers'),
-      )).thenAnswer((_) async => http.Response('[]', 200));
+      when(
+        () => mockClient.get(any(), headers: any(named: 'headers')),
+      ).thenAnswer((_) async => http.Response('[]', 200));
       final apiClient = ApiClient(
         client: mockClient,
         baseUrl: 'http://127.0.0.1:11511',

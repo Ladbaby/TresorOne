@@ -13,6 +13,7 @@ import '../../utils/number_format.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/model_icon.dart';
 import '../../widgets/token_usage_chart.dart';
+import '../../widgets/top_models_leaderboard.dart';
 
 /// Whether the Dashboard destination is currently selected.
 ///
@@ -24,8 +25,9 @@ final statsAutoRefreshEnabledProvider = StateProvider<bool>((ref) => true);
 /// `GET /api/stats` endpoint.
 ///
 /// Renders a time-range filter, summary cards (total tokens, cache hit rate,
-/// requests, top provider, top model), a "Token Usage Over Time" bar chart,
-/// and a "Top Models by Tokens / Cache Hit Rate" table.
+/// requests, top provider, top model), a "Token Usage" chart (bar or heatmap),
+/// a "Top Models" section (leaderboard or table), and table sections for
+/// providers and client IPs.
 class StatsScreen extends ConsumerStatefulWidget {
   const StatsScreen({super.key});
 
@@ -39,6 +41,10 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
   late DateTime _customTo;
   String? _rangeDraft;
   bool _heatmap = false;
+
+  /// `false` → leaderboard (icon / distribution bar / cache ring),
+  /// `true` → the full numeric table.
+  bool _topModelsAsTable = false;
 
   /// Periodically reloads the active stats range so the Dashboard stays current.
   Timer? _autoRefreshTimer;
@@ -140,21 +146,9 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
-              SegmentedButton<bool>(
-                showSelectedIcon: false,
-                style: ButtonStyle(
-                  visualDensity: VisualDensity.compact,
-                  backgroundColor: WidgetStateProperty.resolveWith(
-                    (states) => states.contains(WidgetState.selected)
-                        ? context.accent
-                        : null,
-                  ),
-                  foregroundColor: WidgetStateProperty.resolveWith(
-                    (states) => states.contains(WidgetState.selected)
-                        ? Theme.of(context).colorScheme.onPrimary
-                        : null,
-                  ),
-                ),
+              _ViewToggle<bool>(
+                selected: _heatmap,
+                onSelected: (value) => setState(() => _heatmap = value),
                 segments: const [
                   ButtonSegment(
                     value: false,
@@ -167,9 +161,6 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                     tooltip: 'Heatmap',
                   ),
                 ],
-                selected: {_heatmap},
-                onSelectionChanged: (values) =>
-                    setState(() => _heatmap = values.first),
               ),
             ],
           ),
@@ -181,27 +172,68 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
             heatmap: _heatmap,
           ),
           const SizedBox(height: 24),
-          Text(
-            'Top Models by Tokens / Cache Hit Rate',
-            style: Theme.of(context).textTheme.titleMedium,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Top Models',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              _ViewToggle<bool>(
+                selected: _topModelsAsTable,
+                onSelected: (value) =>
+                    setState(() => _topModelsAsTable = value),
+                segments: const [
+                  ButtonSegment(
+                    value: false,
+                    icon: Icon(Icons.leaderboard),
+                    tooltip: 'Leaderboard',
+                  ),
+                  ButtonSegment(
+                    value: true,
+                    icon: Icon(Icons.table_chart),
+                    tooltip: 'Table',
+                  ),
+                ],
+              ),
+            ],
           ),
           const SizedBox(height: 12),
-          _StatsTable(
-            rows: [
-              for (final m in stats.models)
-                _StatsTableRowData(
-                  iconId: m.model,
-                  name: m.model,
-                  requests: m.requestCount,
-                  inputTokens: m.inputTokens,
-                  outputTokens: m.outputTokens,
-                  totalTokens: m.totalTokens,
-                  cacheHitRate: m.cacheHitRate,
-                ),
-            ],
-            grandTotal: stats.grandTotalTokens,
-            emptyMessage: 'No model data in this range.',
-          ),
+          if (_topModelsAsTable)
+            _StatsTable(
+              rows: [
+                for (final m in stats.models)
+                  _StatsTableRowData(
+                    iconId: m.model,
+                    name: m.model,
+                    requests: m.requestCount,
+                    inputTokens: m.inputTokens,
+                    outputTokens: m.outputTokens,
+                    totalTokens: m.totalTokens,
+                    cacheHitRate: m.cacheHitRate,
+                  ),
+              ],
+              grandTotal: stats.grandTotalTokens,
+              emptyMessage: 'No model data in this range.',
+            )
+          else
+            TopModelsLeaderboard(
+              rows: [
+                for (final m in stats.models)
+                  TopModelRow(
+                    name: m.model,
+                    iconId: m.model,
+                    inputTokens: m.inputTokens,
+                    outputTokens: m.outputTokens,
+                    totalTokens: m.totalTokens,
+                    requestCount: m.requestCount,
+                    cacheHitRate: m.cacheHitRate,
+                  ),
+              ],
+              grandTotal: stats.grandTotalTokens,
+              emptyMessage: 'No model data in this range.',
+            ),
           const SizedBox(height: 24),
           Text(
             'Top Providers by Tokens',
@@ -250,6 +282,50 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Section view toggle
+// ---------------------------------------------------------------------------
+
+/// Icon-only [SegmentedButton] used by the Dashboard section headers to swap a
+/// section between two renderings (bar chart / heatmap, leaderboard / table).
+///
+/// Shared so both sections get the same compact, accent-tinted styling instead
+/// of duplicating the [ButtonStyle] block.
+class _ViewToggle<T> extends StatelessWidget {
+  final T selected;
+  final void Function(T value) onSelected;
+  final List<ButtonSegment<T>> segments;
+
+  const _ViewToggle({
+    required this.selected,
+    required this.onSelected,
+    required this.segments,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SegmentedButton<T>(
+      showSelectedIcon: false,
+      style: ButtonStyle(
+        visualDensity: VisualDensity.compact,
+        backgroundColor: WidgetStateProperty.resolveWith(
+          (states) =>
+              states.contains(WidgetState.selected) ? context.accent : null,
+        ),
+        foregroundColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? theme.colorScheme.onPrimary
+              : null,
+        ),
+      ),
+      segments: segments,
+      selected: {selected},
+      onSelectionChanged: (values) => onSelected(values.first),
     );
   }
 }

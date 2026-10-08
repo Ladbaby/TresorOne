@@ -1737,9 +1737,7 @@ class _TresorCoreControlState extends ConsumerState<TresorCoreControl> {
         children: [
           _SectionHeader(label: 'Local Daemon', icon: Icons.developer_board),
           SizedBox(height: 12),
-          Text(
-            'Local mode is only supported on Windows, macOS or Linux.',
-          ),
+          Text('Local mode is only supported on Windows, macOS or Linux.'),
         ],
       );
     }
