@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tresor_one/providers/silent_launch_provider.dart';
 import 'package:tresor_one/providers/tray_ready_provider.dart';
+import 'package:tresor_one/providers/window_visible_provider.dart';
 import 'package:tresor_one/screens/settings/settings_pages.dart';
 
 /// Records every method call dispatched to the `window_manager`
@@ -102,6 +103,7 @@ void main() {
             .applyWindowState(hide: true);
 
         expect(ok, isTrue);
+        expect(container.read(windowVisibleProvider), isFalse);
         expect(spy.calls, contains('hide'));
         expect(spy.calls, contains('setSkipTaskbar'));
 
@@ -149,11 +151,14 @@ void main() {
       );
       addTearDown(container.dispose);
 
+      container.read(windowVisibleProvider.notifier).state = false;
       final ok = await container
           .read(windowStateControllerProvider)
           .applyWindowState(hide: false);
 
       expect(ok, isTrue);
+      expect(container.read(windowVisibleProvider), isTrue);
+      expect(spy.calls, contains('restore'));
       expect(spy.calls, contains('show'));
       expect(spy.calls, contains('focus'));
       expect(spy.calls, contains('setSkipTaskbar'));
@@ -185,7 +190,29 @@ void main() {
           .read(windowStateControllerProvider)
           .applyWindowState(hide: true);
 
-      expect(ok, isTrue);
+      expect(ok, isFalse);
+      expect(container.read(windowVisibleProvider), isTrue);
+    });
+
+    test('failed show leaves hidden window invisible', () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            if (call.method == 'show') {
+              throw PlatformException(code: 'destroyed');
+            }
+            if (call.method == 'isMinimized') return false;
+            return null;
+          });
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      container.read(windowVisibleProvider.notifier).state = false;
+      expect(
+        await container
+            .read(windowStateControllerProvider)
+            .applyWindowState(hide: false),
+        isFalse,
+      );
+      expect(container.read(windowVisibleProvider), isFalse);
     });
   });
 

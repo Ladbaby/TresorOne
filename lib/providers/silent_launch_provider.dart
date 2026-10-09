@@ -100,25 +100,51 @@ class WindowStateController {
       if (!trayReady) {
         return false;
       }
-      await _safeCall(() => windowManager.hide(), 'windowManager.hide');
+      final hidden = await _safeCall(
+        () => windowManager.hide(),
+        'windowManager.hide',
+      );
       await _safeCall(
         () => windowManager.setSkipTaskbar(true),
         'windowManager.setSkipTaskbar(true)',
       );
-      ref.read(windowActiveProvider.notifier).state = false;
-      return true;
+      if (hidden) {
+        ref.read(windowVisibleProvider.notifier).state = false;
+        ref.read(windowActiveProvider.notifier).state = false;
+      }
+      return hidden;
     }
 
     // Showing is always safe — even if the tray isn't ready, the
     // window itself gives the user a UI surface.
-    await _safeCall(() => windowManager.show(), 'windowManager.show');
-    await _safeCall(() => windowManager.focus(), 'windowManager.focus');
+    final shown = await _safeCall(
+      () => windowManager.show(),
+      'windowManager.show',
+    );
+    var restored = true;
+    try {
+      if (await windowManager.isMinimized()) {
+        restored = await _safeCall(
+          () => windowManager.restore(),
+          'windowManager.restore',
+        );
+      }
+    } catch (_) {
+      restored = false;
+    }
+    final focused = await _safeCall(
+      () => windowManager.focus(),
+      'windowManager.focus',
+    );
     await _safeCall(
       () => windowManager.setSkipTaskbar(false),
       'windowManager.setSkipTaskbar(false)',
     );
-    ref.read(windowActiveProvider.notifier).state = true;
-    return true;
+    if (shown && restored) {
+      ref.read(windowVisibleProvider.notifier).state = true;
+      ref.read(windowActiveProvider.notifier).state = focused;
+    }
+    return shown && restored;
   }
 
   Future<bool> _waitForTray() async {
@@ -146,13 +172,15 @@ class WindowStateController {
     }
   }
 
-  Future<void> _safeCall(Future<void> Function() fn, String label) async {
+  Future<bool> _safeCall(Future<void> Function() fn, String label) async {
     try {
       await fn();
+      return true;
     } catch (e, st) {
       // Don't let a PlatformException from the native side crash the
       // isolate. Log so debug builds surface the underlying cause.
       debugPrint('[SilentLaunch] $label failed: $e\n$st');
+      return false;
     }
   }
 }

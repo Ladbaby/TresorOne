@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:window_manager/window_manager.dart';
+
+import '../providers/window_visible_provider.dart';
 
 /// Custom window title bar for frameless desktop windows.
 ///
@@ -18,20 +21,21 @@ import 'package:window_manager/window_manager.dart';
 /// Only renders meaningful UI on desktop (Windows, Linux, macOS). On
 /// mobile platforms (iOS, Android) the bar still occupies its height so
 /// callers can use it uniformly, but window-manager APIs are no-ops.
-class CustomWindowTitleBar extends StatefulWidget {
+class CustomWindowTitleBar extends ConsumerStatefulWidget {
   /// Height of the title bar. Defaults to the Windows-11 caption height.
   final double height;
 
   const CustomWindowTitleBar({super.key, this.height = kTitleBarHeight});
 
   @override
-  State<CustomWindowTitleBar> createState() => _CustomWindowTitleBarState();
+  ConsumerState<CustomWindowTitleBar> createState() =>
+      _CustomWindowTitleBarState();
 }
 
 /// Default height of the custom title bar (matches Windows 11 caption).
 const double kTitleBarHeight = 32;
 
-class _CustomWindowTitleBarState extends State<CustomWindowTitleBar>
+class _CustomWindowTitleBarState extends ConsumerState<CustomWindowTitleBar>
     with WindowListener {
   bool _isMaximized = false;
 
@@ -104,6 +108,10 @@ class _CustomWindowTitleBarState extends State<CustomWindowTitleBar>
     // already intercepted by setPreventClose(true) in main.dart.
     try {
       await windowManager.hide();
+      if (mounted) {
+        ref.read(windowVisibleProvider.notifier).state = false;
+        ref.read(windowActiveProvider.notifier).state = false;
+      }
     } catch (_) {
       // Best-effort — hide is supported on all desktop platforms.
     }

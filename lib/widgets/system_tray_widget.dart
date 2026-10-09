@@ -34,27 +34,23 @@ class _SystemTrayWidgetState extends ConsumerState<SystemTrayWidget>
   bool _trayReady = false;
   bool _reconnectAfterResume = false;
   Timer? _exitSafetyTimer;
+  int _visibilityRevision = 0;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // Explicit controller/title-bar writes also invalidate any in-flight
+    // native query, so an earlier snapshot cannot undo a hide/show action.
+    ref.listenManual<bool>(windowVisibleProvider, (_, _) {
+      _visibilityRevision++;
+    });
     windowManager.addListener(this);
     trayManager.addListener(this);
     _initTray();
     // One-time visibility sync: silent launch may hide the window before
     // first frame, so seed the provider with the real current state.
-    Future.microtask(() async {
-      try {
-        final visible = await windowManager.isVisible();
-        if (mounted) {
-          ref.read(windowActiveProvider.notifier).state = visible;
-        }
-      } catch (_) {
-        // Window not ready — leave the default (true); a later hide/show
-        // write from the tray or WindowStateController corrects it.
-      }
-    });
+    Future.microtask(_syncVisibility);
   }
 
   @override
@@ -120,12 +116,36 @@ class _SystemTrayWidgetState extends ConsumerState<SystemTrayWidget>
 
   // ── WindowListener ───────────────────────────────────────────────
 
+  void _setVisibility(bool visible) {
+    _visibilityRevision++;
+    if (mounted) ref.read(windowVisibleProvider.notifier).state = visible;
+  }
+
+  Future<void> _syncVisibility() async {
+    final revision = ++_visibilityRevision;
+    try {
+      final visible = await windowManager.isVisible();
+      final minimized = await windowManager.isMinimized();
+      if (mounted && revision == _visibilityRevision) {
+        ref.read(windowVisibleProvider.notifier).state = visible && !minimized;
+        if (!visible || minimized) {
+          ref.read(windowActiveProvider.notifier).state = false;
+        }
+      }
+    } catch (_) {
+      // Explicit hide/show and later lifecycle events will reconcile state.
+    }
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState lifecycleState) {
     final active = lifecycleState == AppLifecycleState.resumed;
     if (mounted) {
       ref.read(windowActiveProvider.notifier).state = active;
     }
+    // Desktop `inactive` includes a visible window losing focus. Query native
+    // visibility rather than pausing tab refresh just because of an alt-tab.
+    unawaited(_syncVisibility());
   }
 
   @override
@@ -134,6 +154,7 @@ class _SystemTrayWidgetState extends ConsumerState<SystemTrayWidget>
     try {
       await windowManager.hide();
       if (mounted) {
+        _setVisibility(false);
         ref.read(windowActiveProvider.notifier).state = false;
       }
     } catch (e) {
@@ -143,6 +164,7 @@ class _SystemTrayWidgetState extends ConsumerState<SystemTrayWidget>
 
   @override
   void onWindowFocus() {
+    unawaited(_syncVisibility());
     if (mounted) {
       ref.read(windowActiveProvider.notifier).state = true;
     }
@@ -156,6 +178,9 @@ class _SystemTrayWidgetState extends ConsumerState<SystemTrayWidget>
 
   @override
   void onWindowBlur() {
+    // Blur can follow a native hide; reconcile without assuming loss of focus
+    // means loss of visibility.
+    unawaited(_syncVisibility());
     if (mounted) {
       ref.read(windowActiveProvider.notifier).state = false;
     }
@@ -163,6 +188,7 @@ class _SystemTrayWidgetState extends ConsumerState<SystemTrayWidget>
 
   @override
   void onWindowMinimize() {
+    _setVisibility(false);
     // Window minimized to taskbar — treat it as inactive so background work
     // (SSE stream, health checks) pauses.
     if (mounted) {
@@ -172,6 +198,7 @@ class _SystemTrayWidgetState extends ConsumerState<SystemTrayWidget>
 
   @override
   void onWindowRestore() {
+    unawaited(_syncVisibility());
     // Restore does not imply focus; onWindowFocus marks the app active.
     _maybeAutoReconnect();
   }

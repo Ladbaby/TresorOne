@@ -1,25 +1,16 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/constants.dart';
 import '../../core/theme.dart';
 import '../../models/usage_stats.dart';
 import '../../providers/stats_provider.dart';
-import '../../providers/window_visible_provider.dart';
 import '../../utils/number_format.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/model_icon.dart';
 import '../../widgets/token_usage_chart.dart';
 import '../../widgets/stats_leaderboard.dart';
-
-/// Whether the Dashboard destination is currently selected.
-///
-/// Dashboard branches are kept alive in an indexed stack, so this prevents the
-/// retained StatsScreen from continuing its periodic refresh while offstage.
-final statsAutoRefreshEnabledProvider = StateProvider<bool>((ref) => true);
 
 /// Dashboard tab — aggregated token-usage statistics from the daemon's
 /// `GET /api/stats` endpoint.
@@ -48,9 +39,6 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
   bool _providersAsTable = false;
   bool _ipsAsTable = false;
 
-  /// Periodically reloads the active stats range so the Dashboard stays current.
-  Timer? _autoRefreshTimer;
-
   @override
   void initState() {
     super.initState();
@@ -61,27 +49,6 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
     Future.microtask(() {
       ref.read(statsProvider.notifier).refresh();
     });
-    _autoRefreshTimer = Timer.periodic(
-      Constants.statsAutoRefreshInterval,
-      (_) => _maybeAutoRefresh(),
-    );
-  }
-
-  /// Reloads the active stats range only while TresorOne and this dashboard
-  /// destination are active. The route branch stays mounted offstage, so both
-  /// gates are necessary to prevent needless timer-driven background work.
-  Future<void> _maybeAutoRefresh() async {
-    if (!ref.read(windowActiveProvider) ||
-        !ref.read(statsAutoRefreshEnabledProvider)) {
-      return;
-    }
-    ref.read(statsProvider.notifier).refresh();
-  }
-
-  @override
-  void dispose() {
-    _autoRefreshTimer?.cancel();
-    super.dispose();
   }
 
   @override

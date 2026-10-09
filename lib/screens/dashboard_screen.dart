@@ -1,14 +1,22 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/constants.dart';
 import '../core/theme.dart';
+import '../providers/alias_provider.dart';
+import '../providers/downstream_provider.dart';
+import '../providers/plugin_provider.dart';
+import '../providers/rule_provider.dart';
+import '../providers/stats_provider.dart';
+import '../providers/window_visible_provider.dart';
 import '../providers/connection_provider.dart';
 import '../providers/local_mode_provider.dart';
 import '../providers/log_provider.dart';
 import '../providers/remote_connection_history_provider.dart';
 import '../utils/haptic_feedback.dart';
-import 'dashboard/stats_screen.dart';
 import '../widgets/connection_indicator.dart';
 import '../widgets/custom_window_title_bar.dart';
 import '../widgets/known_remotes_header.dart';
@@ -58,24 +66,112 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (constraints.maxWidth > 800) {
-          return _DashboardDesktopLayout(
-            navigationShell: widget.navigationShell,
-          );
-        } else if (constraints.maxWidth >= 600) {
-          return _DashboardTabletLayout(
-            navigationShell: widget.navigationShell,
-          );
-        } else {
-          return _DashboardMobileLayout(
-            navigationShell: widget.navigationShell,
-          );
-        }
-      },
+    return DashboardAutoRefresh(
+      tab: widget.navigationShell == null
+          ? null
+          : DashboardTab.values[widget.navigationShell!.currentIndex],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth > 800) {
+            return _DashboardDesktopLayout(
+              navigationShell: widget.navigationShell,
+            );
+          } else if (constraints.maxWidth >= 600) {
+            return _DashboardTabletLayout(
+              navigationShell: widget.navigationShell,
+            );
+          } else {
+            return _DashboardMobileLayout(
+              navigationShell: widget.navigationShell,
+            );
+          }
+        },
+      ),
     );
   }
+}
+
+/// A single timer for the selected shell branch, independent of window focus.
+/// The wrapper preserves the navigation subtree across responsive rebuilds.
+class DashboardAutoRefresh extends ConsumerStatefulWidget {
+  final DashboardTab? tab;
+  final Widget child;
+
+  const DashboardAutoRefresh({
+    required this.tab,
+    required this.child,
+    super.key,
+  });
+
+  @override
+  ConsumerState<DashboardAutoRefresh> createState() =>
+      _DashboardAutoRefreshState();
+}
+
+class _DashboardAutoRefreshState extends ConsumerState<DashboardAutoRefresh>
+    with WidgetsBindingObserver {
+  Timer? _timer;
+  bool _refreshing = false;
+  bool _appVisible = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle != null) didChangeAppLifecycleState(lifecycle);
+    _timer = Timer.periodic(
+      Constants.statsAutoRefreshInterval,
+      (_) => unawaited(_refreshSelectedTab()),
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // `inactive` can mean a still-visible desktop window losing focus.
+    _appVisible =
+        state == AppLifecycleState.resumed ||
+        state == AppLifecycleState.inactive;
+  }
+
+  Future<void> _refreshSelectedTab() async {
+    if (_refreshing ||
+        !_appVisible ||
+        !ref.read(windowVisibleProvider) ||
+        !ref.read(connectionNotifierProvider).isConnected) {
+      return;
+    }
+    _refreshing = true;
+    try {
+      switch (widget.tab) {
+        case DashboardTab.dashboard:
+          await ref.read(statsProvider.notifier).refresh();
+        case DashboardTab.downstreams:
+          await ref.read(downstreamsProvider.notifier).refresh();
+        case DashboardTab.aliases:
+          await ref.read(aliasesProvider.notifier).refresh();
+        case DashboardTab.rules:
+          await Future.wait([
+            ref.read(rulesProvider.notifier).refresh(),
+            ref.read(pluginsProvider.notifier).refresh(),
+          ]);
+        default:
+          break;
+      }
+    } finally {
+      _refreshing = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// Lightweight reconnect banner.
@@ -158,17 +254,11 @@ void _selectDashboardBranch(
 ) {
   if (navigationShell == null) return;
   final logsIndex = DashboardTab.logs.index;
-  final dashboardIndex = DashboardTab.dashboard.index;
   final previousIndex = navigationShell.currentIndex;
   if (previousIndex == logsIndex && index != logsIndex) {
     ref.read(logStreamEnabledProvider.notifier).state = false;
   } else if (index == logsIndex) {
     ref.read(logStreamEnabledProvider.notifier).state = true;
-  }
-  if (previousIndex == dashboardIndex && index != dashboardIndex) {
-    ref.read(statsAutoRefreshEnabledProvider.notifier).state = false;
-  } else if (index == dashboardIndex) {
-    ref.read(statsAutoRefreshEnabledProvider.notifier).state = true;
   }
   navigationShell.goBranch(index);
 }

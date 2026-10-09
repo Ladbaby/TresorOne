@@ -11,6 +11,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// events. It defaults to `true` because the app launches in the foreground;
 /// non-desktop platforms update it through the Flutter lifecycle observer.
 ///
-/// Consumed by the dashboard, connection, and log providers to suspend work
-/// that is only useful while the user is actively viewing TresorOne.
+/// Consumed by connection/log providers and animations to suspend work
+/// that requires focus. Tab auto-refresh uses [windowVisibleProvider] instead.
 final windowActiveProvider = StateProvider<bool>((ref) => true);
+
+/// Whether the desktop window is shown and not minimized, regardless of focus.
+///
+/// Native lifecycle events and explicit tray/title-bar hide/show actions update
+/// this separately from [windowActiveProvider], so visible, unfocused tabs can
+/// keep their data current.
+final windowVisibleProvider = StateProvider<bool>((ref) => true);
