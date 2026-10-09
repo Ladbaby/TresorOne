@@ -8,6 +8,7 @@ import 'package:tresor_one/models/log_entry.dart';
 import 'package:tresor_one/providers/api_client_provider.dart';
 import 'package:tresor_one/providers/connection_provider.dart';
 import 'package:tresor_one/providers/log_provider.dart';
+import 'package:tresor_one/providers/window_visible_provider.dart';
 
 class MockHttpClient extends Mock implements http.Client {}
 
@@ -240,6 +241,67 @@ void main() {
         await Future<void>.delayed(Duration.zero);
       }
     }
+
+    test('visible Logs starts and stays live without window focus', () async {
+      container.read(windowActiveProvider.notifier).state = false;
+      await container
+          .read(connectionNotifierProvider.notifier)
+          .switchToLocal(port: 11511, adminPassword: 'pass');
+      container.read(logNotifierProvider);
+      await pump(5);
+      expect(container.read(logNotifierProvider).isStreaming, isTrue);
+      final notifier = container.read(logNotifierProvider.notifier);
+      final entry = LogEntry(
+        id: 1,
+        timestamp: DateTime(2026, 1, 1),
+        method: 'GET',
+        path: '/buffered',
+        model: 'test',
+        status: 200,
+        duration: 0,
+      );
+      notifier.state = notifier.state.copyWith(entries: [entry]);
+      clearInteractions(mockClient);
+      container.read(windowActiveProvider.notifier).state = true;
+      container.read(windowActiveProvider.notifier).state = false;
+      container.read(logNotifierProvider);
+      await pump(5);
+      expect(container.read(logNotifierProvider).isStreaming, isTrue);
+      expect(container.read(logNotifierProvider).entries, [entry]);
+      verifyNever(() => mockClient.get(any(), headers: any(named: 'headers')));
+
+      container.read(windowVisibleProvider.notifier).state = false;
+      container.read(logNotifierProvider);
+      await pump(5);
+      expect(container.read(logNotifierProvider).isStreaming, isFalse);
+      expect(container.read(logNotifierProvider).entries, [entry]);
+      container.read(windowVisibleProvider.notifier).state = true;
+      container.read(logNotifierProvider);
+      await pump(5);
+      expect(container.read(logNotifierProvider).isStreaming, isTrue);
+
+      container.read(logStreamEnabledProvider.notifier).state = false;
+      container.read(logNotifierProvider);
+      await pump(5);
+      expect(container.read(logNotifierProvider).isStreaming, isFalse);
+      container.read(logStreamEnabledProvider.notifier).state = true;
+      container.read(logNotifierProvider);
+      await pump(5);
+      expect(container.read(logNotifierProvider).isStreaming, isTrue);
+
+      await notifier.pauseStream();
+      container.read(windowVisibleProvider.notifier).state = false;
+      container.read(logNotifierProvider);
+      await pump(5);
+      container.read(windowVisibleProvider.notifier).state = true;
+      container.read(logNotifierProvider);
+      await pump(5);
+      expect(
+        container.read(logNotifierProvider).isStreaming,
+        isFalse,
+        reason: 'visibility changes must preserve manual pause',
+      );
+    });
 
     test(
       'switching from one connected endpoint to another wipes the buffer',

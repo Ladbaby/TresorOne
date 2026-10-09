@@ -72,23 +72,23 @@ class LogNotifier extends _$LogNotifier {
   // disconnect, so a reactive rebuild that lands on a disconnected/default
   // state never mis-fires.
   String? _streamBaseUrl;
-  bool _isWindowActive = true;
+  bool _isWindowVisible = true;
   bool _isStreamEnabled = true;
 
-  bool get _canStream => _isStreamEnabled && _isWindowActive;
+  bool get _canStream => _isStreamEnabled && _isWindowVisible;
 
   @override
   LogState build() {
     final connection = ref.watch(connectionNotifierProvider);
     final baseUrl = connection.config.baseUrl;
-    final active = ref.watch(windowActiveProvider);
+    final visible = ref.watch(windowVisibleProvider);
     final streamEnabled = ref.watch(logStreamEnabledProvider);
-    _isWindowActive = active;
+    _isWindowVisible = visible;
     _isStreamEnabled = streamEnabled;
 
-    // Stop the stream when the app is inactive or the retained Logs route is
-    // offstage. Its buffer remains available and the stream/backfill resumes
-    // only when the user returns to the Logs tab.
+    // Stop the stream when the window is hidden/minimized or the retained Logs
+    // route is offstage. Keep streaming when visible but unfocused.
+    // The buffer remains available for backfill when returning to Logs.
     ref.listen<bool>(logStreamEnabledProvider, (prev, streamEnabled) {
       if (!streamEnabled && _isStreaming) {
         _sseClient?.disconnect();
@@ -100,10 +100,10 @@ class LogNotifier extends _$LogNotifier {
       }
     });
 
-    // When the app is inactive, tear down a running SSE stream (keep its
-    // buffer). The auto-start guard below starts it only after reactivation.
-    ref.listen<bool>(windowActiveProvider, (prev, active) {
-      if (!active && _isStreaming) {
+    // Hidden/minimized windows tear down SSE but keep the buffer. Visibility
+    // resumes backfill/streaming without requiring window focus.
+    ref.listen<bool>(windowVisibleProvider, (prev, visible) {
+      if (!visible && _isStreaming) {
         _sseClient?.disconnect();
         _sseClient = null;
         _subscription?.cancel();
@@ -164,7 +164,7 @@ class LogNotifier extends _$LogNotifier {
     // changed but before the provider rebuilt". Reading ref inside build() and
     // passing the value along is safe.
     if (connection.isConnected &&
-        active &&
+        visible &&
         streamEnabled &&
         !_isStreaming &&
         !_userPaused) {
