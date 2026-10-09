@@ -20,7 +20,7 @@ import '../../widgets/section_header.dart';
 
 /// Display-only availability marker; rule payloads continue to use IDs.
 String ruleDownstreamLabel(Downstream downstream) =>
-    '${downstream.id}: ${downstream.name}${downstream.isEnabled ? '' : ' (disabled)'}';
+    '${downstream.name}${downstream.isEnabled ? '' : ' (disabled)'}';
 
 /// Phase 4 — Rule Create/Edit screen.
 ///
@@ -306,7 +306,7 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
               options: {...downstreamNames, ..._selectedDownstreams}.toList(),
               selected: _selectedDownstreams,
               labelBuilder: (id) =>
-                  _downstreamIdToName![id] ?? '$id (unavailable)',
+                  _downstreamIdToName![id] ?? 'Unavailable downstream',
               iconBuilder: (id) => ModelIcon(modelId: id, size: 18),
               onToggle: (id) {
                 setState(() {

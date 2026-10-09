@@ -10,6 +10,7 @@ import 'package:tresor_one/providers/plugin_provider.dart';
 import 'package:tresor_one/providers/rule_provider.dart';
 import 'package:tresor_one/screens/rules/rule_list.dart';
 import 'package:tresor_one/screens/rules/rule_form.dart';
+import 'package:tresor_one/widgets/model_icon.dart';
 
 class _Targets extends Downstreams {
   void replaceState(AsyncValue<List<Downstream>> next) => state = next;
@@ -153,11 +154,11 @@ void main() {
       ]);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('off-false')), findsOneWidget);
-      expect(find.text('off: Renamed (disabled)'), findsOneWidget);
+      expect(find.text('Renamed (disabled)'), findsOneWidget);
       final missing = find.byKey(const ValueKey('missing-true'));
       expect(missing, findsOneWidget);
       expect(tester.widget<FilterChip>(missing).selected, isTrue);
-      expect(find.text('missing (unavailable)'), findsOneWidget);
+      expect(find.text('Unavailable downstream'), findsOneWidget);
       expect(existing.matchDownstreams, ['off', 'missing']);
       expect(tester.takeException(), isNull);
     },
@@ -207,7 +208,7 @@ void main() {
         );
         router.push('/edit');
         await tester.pumpAndSettle();
-        expect(find.text('off: Provider (disabled)'), findsOneWidget);
+        expect(find.text('Provider (disabled)'), findsOneWidget);
         expect(find.byKey(const ValueKey('missing-true')), findsOneWidget);
 
         // Catalog changes cannot silently rewrite the rule's target IDs.
@@ -275,14 +276,14 @@ void main() {
       );
     }
 
-    expectSelected('off', 'off: Provider (disabled)');
-    expectSelected('missing', 'missing (unavailable)');
+    expectSelected('off', 'Provider (disabled)');
+    expectSelected('missing', 'Unavailable downstream');
 
     // A refreshed catalog must not prune selections from an existing rule.
     targets.replace([]);
     await tester.pumpAndSettle();
-    expectSelected('off', 'off (unavailable)');
-    expectSelected('missing', 'missing (unavailable)');
+    expectSelected('off', 'Unavailable downstream');
+    expectSelected('missing', 'Unavailable downstream');
 
     targets.replace([
       Downstream(
@@ -293,8 +294,8 @@ void main() {
       ),
     ]);
     await tester.pumpAndSettle();
-    expectSelected('off', 'off: Renamed provider');
-    expectSelected('missing', 'missing (unavailable)');
+    expectSelected('off', 'Renamed provider');
+    expectSelected('missing', 'Unavailable downstream');
 
     // Only an explicit user action removes an unavailable reference.
     final missing = find.byKey(const ValueKey('missing-true'));
@@ -302,8 +303,8 @@ void main() {
     await tester.tap(missing);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('missing-true')), findsNothing);
-    expect(find.text('missing (unavailable)'), findsNothing);
-    expectSelected('off', 'off: Renamed provider');
+    expect(find.text('Unavailable downstream'), findsNothing);
+    expectSelected('off', 'Renamed provider');
     expect(existing.matchDownstreams, ['off', 'missing']);
     expect(tester.takeException(), isNull);
   });
@@ -321,8 +322,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('off: Provider (disabled)'), findsWidgets);
+    expect(find.text('Provider (disabled)'), findsWidgets);
+    expect(find.text('off: Provider (disabled)'), findsNothing);
     final chip = find.byKey(const ValueKey('off-false'));
+    expect(tester.widget<FilterChip>(chip).avatar, isA<ModelIcon>());
     await tester.ensureVisible(chip);
     await tester.tap(chip);
     await tester.pumpAndSettle();
