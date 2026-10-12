@@ -46,18 +46,20 @@ class Rules extends _$Rules {
       await refresh();
     } catch (e, st) {
       state = AsyncValue.error(e, st);
+      rethrow;
     }
   }
 
-  Future<void> update(Rule rule) async {
+  Future<void> update(Rule rule, {bool includePipeline = true}) async {
     final client = ref.read(apiClientProvider);
     final service = RuleService(client);
 
     try {
-      await service.update(rule);
+      await service.update(rule, includePipeline: includePipeline);
       await refresh();
     } catch (e, st) {
       state = AsyncValue.error(e, st);
+      rethrow;
     }
   }
 

@@ -31,6 +31,11 @@ Rule _$RuleFromJson(Map<String, dynamic> json) => Rule(
           .toList() ??
       const [],
   pipelineConfig: json['pipeline_config'] as String,
+  ignoredPipelineSteps:
+      (json['ignored_pipeline_steps'] as List<dynamic>?)
+          ?.map((e) => (e as num).toInt())
+          .toList() ??
+      [],
   isEnabled: json['is_enabled'] as bool,
   createdAt: DateTime.parse(json['created_at'] as String),
 );

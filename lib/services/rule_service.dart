@@ -52,7 +52,7 @@ class RuleService {
     throw ApiClient.parseError(response, prefix: 'Rule');
   }
 
-  Future<Rule> update(Rule rule) async {
+  Future<Rule> update(Rule rule, {bool includePipeline = true}) async {
     final body = <String, dynamic>{
       'name': rule.name,
       'pattern_path': rule.patternPath,
@@ -60,7 +60,7 @@ class RuleService {
       'match_format': rule.matchFormat,
       'match_downstream_format': rule.matchDownstreamFormat,
       'match_downstreams': rule.matchDownstreams,
-      'pipeline_config': rule.pipelineConfig,
+      if (includePipeline) 'pipeline_config': rule.pipelineConfig,
       'is_enabled': rule.isEnabled,
     };
     final response = await _client.put(

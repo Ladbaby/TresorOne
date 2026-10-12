@@ -29,6 +29,7 @@ class _Targets extends Downstreams {
 }
 
 class _Plugins extends Plugins {
+  void replace(List<Plugin> plugins) => state = AsyncData(plugins);
   @override
   Future<void> refresh() async {}
 
@@ -38,6 +39,12 @@ class _Plugins extends Plugins {
 
 class _SavedRules extends Rules {
   final writes = <Rule>[];
+  final pipelineWrites = <bool>[];
+
+  @override
+  Future<void> create(Rule rule) async {
+    writes.add(rule);
+  }
 
   @override
   Future<void> refresh() async {}
@@ -46,13 +53,161 @@ class _SavedRules extends Rules {
   AsyncValue<List<Rule>> build() => const AsyncData([]);
 
   @override
-  Future<void> update(Rule rule) async {
+  Future<void> update(Rule rule, {bool includePipeline = true}) async {
     writes.add(rule);
+    pipelineWrites.add(includePipeline);
     state = AsyncData([rule]);
   }
 }
 
 void main() {
+  for (final width in [400.0, 1000.0]) {
+    for (final mode in ['missing', 'ignored', 'legacy', 'migrate', 'empty']) {
+      testWidgets('pipeline $mode at width $width', (tester) async {
+        tester.view.physicalSize = Size(width, 2400);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final plugins = _Plugins();
+        final rules = _SavedRules();
+        final existing = mode == 'empty'
+            ? null
+            : Rule(
+                id: 'r',
+                name: 'Existing',
+                patternPath: '*',
+                pipelineConfig: mode == 'ignored'
+                    ? '[{"plugin_id":"converter"},{"plugin_id":"package"}]'
+                    : mode == 'legacy' || mode == 'migrate'
+                    ? '[{"plugin_id":"package","config":{"key":1}}]'
+                    : '[{"plugin_id":"missing"}]',
+                ignoredPipelineSteps: mode == 'ignored' ? const [0] : const [],
+                isEnabled: true,
+                createdAt: DateTime(2026),
+              );
+        final router = GoRouter(
+          routes: [
+            GoRoute(
+              path: '/',
+              builder: (_, _) => const Scaffold(body: Text('Home')),
+              routes: [
+                GoRoute(
+                  path: 'edit',
+                  builder: (_, _) => RuleFormScreen(existing: existing),
+                ),
+              ],
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              downstreamsProvider.overrideWith(_Targets.new),
+              pluginsProvider.overrideWith(() => plugins),
+              rulesProvider.overrideWith(() => rules),
+            ],
+            child: MaterialApp.router(routerConfig: router),
+          ),
+        );
+        router.push('/edit');
+        await tester.pumpAndSettle();
+        if (mode != 'empty') {
+          plugins.replace(const [
+            Plugin(id: 'package', description: 'Package'),
+            Plugin(id: 'openai2anthropic', description: 'Native converter'),
+          ]);
+        }
+        await tester.pumpAndSettle();
+        if (mode == 'empty') {
+          expect(
+            tester
+                .widget<FilledButton>(
+                  find.widgetWithText(FilledButton, 'Add Step'),
+                )
+                .onPressed,
+            isNull,
+          );
+          await tester.enterText(
+            find.widgetWithText(TextFormField, 'Name'),
+            'New rule',
+          );
+        }
+        if (mode == 'missing') {
+          expect(find.text('missing (unavailable)'), findsOneWidget);
+          plugins.replace([]);
+          await tester.pumpAndSettle();
+          expect(find.text('missing (unavailable)'), findsOneWidget);
+        }
+        if (mode == 'migrate') {
+          await tester.ensureVisible(
+            find.widgetWithText(FilledButton, 'Add Step'),
+          );
+          await tester.tap(find.widgetWithText(FilledButton, 'Add Step'));
+          await tester.pumpAndSettle();
+          await tester.ensureVisible(find.text('Save'));
+          await tester.tap(find.text('Save'));
+          await tester.pumpAndSettle();
+          expect(rules.writes, isEmpty);
+          expect(
+            find.textContaining('Select an available plugin'),
+            findsOneWidget,
+          );
+          final dropdown = find.byType(DropdownButtonFormField<String>).last;
+          await tester.ensureVisible(dropdown);
+          await tester.tap(dropdown);
+          await tester.pumpAndSettle();
+          expect(find.text('openai2anthropic'), findsNothing);
+          await tester.tap(find.text('package').last);
+          await tester.pumpAndSettle();
+        }
+        if (mode == 'ignored') {
+          expect(find.textContaining('Saving removes them'), findsOneWidget);
+        }
+        await tester.ensureVisible(
+          find.text(mode == 'empty' ? 'Create' : 'Save'),
+        );
+        await tester.tap(find.text(mode == 'empty' ? 'Create' : 'Save'));
+        await tester.pumpAndSettle();
+        if (mode == 'migrate') {
+          expect(find.text('Replace legacy pipeline?'), findsOneWidget);
+          expect(rules.writes, isEmpty);
+          await tester.tap(
+            find.descendant(
+              of: find.byType(AlertDialog),
+              matching: find.text('Cancel'),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(rules.writes, isEmpty);
+          await tester.tap(find.text('Save'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Replace pipeline'));
+          await tester.pumpAndSettle();
+        }
+        expect(rules.writes, hasLength(1));
+        if (mode == 'migrate') {
+          expect(
+            rules.writes.single.pipelineConfig,
+            '[{"plugin_id":"package"},{"plugin_id":"package"}]',
+          );
+          expect(rules.pipelineWrites, [true]);
+        } else if (mode == 'ignored') {
+          expect(
+            rules.writes.single.pipelineConfig,
+            '[{"plugin_id":"package"}]',
+          );
+          expect(rules.pipelineWrites, [true]);
+        } else if (mode != 'empty') {
+          expect(rules.pipelineWrites, [false]);
+        } else {
+          expect(rules.writes.single.pipelineConfig, '[]');
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
   for (final width in [500.0, 1000.0]) {
     testWidgets('rule list marks disabled targets at width $width', (
       tester,

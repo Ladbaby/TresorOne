@@ -54,9 +54,7 @@ class _RuleListScreenState extends ConsumerState<RuleListScreen> {
             const HelpIcon(
               message:
                   'Optional pipelines that run on matching requests '
-                  '(e.g., inject headers, fix payloads). Tresor can '
-                  "auto-translate APIs, so normally you don't need to "
-                  'manually specify a pipeline for API translation.',
+                  '(e.g., break repeat, fix payloads). API format translation is automatic.',
             ),
           ],
         ),

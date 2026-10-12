@@ -24,6 +24,14 @@ class Rule {
   final List<String> matchDownstreams;
   @JsonKey(name: 'pipeline_config')
   final String pipelineConfig;
+
+  /// Response-only indexes of legacy converters ignored by the daemon.
+  @JsonKey(
+    name: 'ignored_pipeline_steps',
+    defaultValue: <int>[],
+    includeToJson: false,
+  )
+  final List<int> ignoredPipelineSteps;
   @JsonKey(name: 'is_enabled')
   final bool isEnabled;
   @JsonKey(name: 'created_at')
@@ -38,6 +46,7 @@ class Rule {
     this.matchDownstreamFormat = const [],
     this.matchDownstreams = const [],
     required this.pipelineConfig,
+    this.ignoredPipelineSteps = const [],
     required this.isEnabled,
     required this.createdAt,
   });
@@ -55,6 +64,7 @@ class Rule {
     List<String>? matchDownstreamFormat,
     List<String>? matchDownstreams,
     String? pipelineConfig,
+    List<int>? ignoredPipelineSteps,
     bool? isEnabled,
     DateTime? createdAt,
   }) {
@@ -68,6 +78,7 @@ class Rule {
           matchDownstreamFormat ?? this.matchDownstreamFormat,
       matchDownstreams: matchDownstreams ?? this.matchDownstreams,
       pipelineConfig: pipelineConfig ?? this.pipelineConfig,
+      ignoredPipelineSteps: ignoredPipelineSteps ?? this.ignoredPipelineSteps,
       isEnabled: isEnabled ?? this.isEnabled,
       createdAt: createdAt ?? this.createdAt,
     );
@@ -85,6 +96,7 @@ class Rule {
         listEquals(other.matchDownstreamFormat, matchDownstreamFormat) &&
         listEquals(other.matchDownstreams, matchDownstreams) &&
         other.pipelineConfig == pipelineConfig &&
+        listEquals(other.ignoredPipelineSteps, ignoredPipelineSteps) &&
         other.isEnabled == isEnabled &&
         other.createdAt == createdAt;
   }
@@ -99,6 +111,7 @@ class Rule {
     Object.hashAll(matchDownstreamFormat),
     Object.hashAll(matchDownstreams),
     pipelineConfig,
+    Object.hashAll(ignoredPipelineSteps),
     isEnabled,
     createdAt,
   );

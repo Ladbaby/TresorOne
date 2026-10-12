@@ -26,6 +26,53 @@ void main() {
     service = RuleService(apiClient);
   });
 
+  test('metadata update omits pipeline and response-only metadata', () async {
+    final rule = Rule(
+      id: 'r',
+      name: 'Rename',
+      patternPath: '*',
+      pipelineConfig: '[{"plugin_id":"missing","config":{"secret":1}}]',
+      ignoredPipelineSteps: const [0],
+      isEnabled: true,
+      createdAt: DateTime.utc(2026),
+    );
+    when(
+      () => mockClient.put(
+        any(),
+        headers: any(named: 'headers'),
+        body: any(named: 'body'),
+      ),
+    ).thenAnswer((invocation) async {
+      final body =
+          jsonDecode(invocation.namedArguments[#body] as String) as Map;
+      expect(body.containsKey('pipeline_config'), isFalse);
+      expect(body.containsKey('ignored_pipeline_steps'), isFalse);
+      return http.Response(jsonEncode(rule.toJson()), 200);
+    });
+    final result = await service.update(rule, includePipeline: false);
+    expect(result.pipelineConfig, rule.pipelineConfig);
+  });
+
+  test('ignored indexes default empty, copy and compare, never serialize', () {
+    final rule = Rule(
+      id: 'r',
+      name: 'Rule',
+      patternPath: '*',
+      pipelineConfig: '[]',
+      isEnabled: true,
+      createdAt: DateTime.utc(2026),
+    );
+    expect(Rule.fromJson(rule.toJson()).ignoredPipelineSteps, isEmpty);
+    final migrated = Rule.fromJson({
+      ...rule.toJson(),
+      'ignored_pipeline_steps': [0, 2],
+    });
+    expect(migrated.ignoredPipelineSteps, [0, 2]);
+    expect(migrated.copyWith(), migrated);
+    expect(migrated, isNot(rule));
+    expect(migrated.toJson().containsKey('ignored_pipeline_steps'), isFalse);
+  });
+
   group('RuleService.list', () {
     test('returns list of rules on 200', () async {
       when(

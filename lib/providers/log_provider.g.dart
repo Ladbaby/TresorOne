@@ -6,7 +6,7 @@ part of 'log_provider.dart';
 // RiverpodGenerator
 // **************************************************************************
 
-String _$logNotifierHash() => r'3aab5c578be82953362c930072d4a1af5dd5a3ce';
+String _$logNotifierHash() => r'6ff380d67c20ef8ed9c9d6a2f66205e16b968684';
 
 /// See also [LogNotifier].
 @ProviderFor(LogNotifier)

@@ -6,7 +6,7 @@ part of 'stats_provider.dart';
 // RiverpodGenerator
 // **************************************************************************
 
-String _$statsHash() => r'91dfe9d380e63eeb9106c32388a82915ab23b5f0';
+String _$statsHash() => r'be8e3046c23bab86168a4b9fb49debaa1cf4ec82';
 
 /// Aggregated token-usage statistics for the Dashboard tab.
 ///

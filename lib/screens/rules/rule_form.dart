@@ -22,11 +22,34 @@ import '../../widgets/section_header.dart';
 String ruleDownstreamLabel(Downstream downstream) =>
     '${downstream.name}${downstream.isEnabled ? '' : ' (disabled)'}';
 
+// Native conversion is handled by the daemon, not user pipeline steps.
+const _internalConverterIds = {
+  'openai2anthropic',
+  'anthropic2openai',
+  'responses2openai',
+  'responses2anthropic',
+  'openai2responses',
+  'anthropic2responses',
+  'openai2gemini',
+  'anthropic2gemini',
+  'gemini2openai',
+  'gemini2anthropic',
+  'gemini2responses',
+};
+const _removedNativeIds = {
+  'force_streaming',
+  'custom_header',
+  'break_repeat',
+  'fix_anthropic_images',
+  'fix_anthropic_system',
+  'fix_anthropic_usage',
+  'remove_thinking',
+};
+
 /// Phase 4 — Rule Create/Edit screen.
 ///
 /// Form for creating or editing a routing/transformation rule. Supports all
-/// rule fields including structured pipeline configuration with plugin
-/// selection and JSON config per step.
+/// rule fields including an ordered, ID-only plugin pipeline.
 class RuleFormScreen extends ConsumerStatefulWidget {
   /// The rule to edit, or null for a new rule.
   final Rule? existing;
@@ -71,6 +94,9 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
 
   /// Pipeline steps
   late final List<PipelineStep> _steps;
+  late final String _initialPipeline;
+  bool _legacyOptions = false;
+  bool _invalidPipeline = false;
 
   // API format options — display label paired with wire id (matches Downstream form)
   static const _formatOptions = <_FormatOption>[
@@ -91,13 +117,31 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
       _selectedFormats.addAll(r.matchFormat);
       _selectedDownstreamFormats.addAll(r.matchDownstreamFormat);
       _selectedDownstreams.addAll(r.matchDownstreams);
-      _steps = _parsePipelineConfig(
-        r.pipelineConfig,
-      ).map((s) => s.copy()).toList();
+      try {
+        final raw = jsonDecode(r.pipelineConfig) as List;
+        _legacyOptions = raw.any((entry) {
+          final map = entry as Map<String, dynamic>;
+          final config = map['config'];
+          return (config != null && !(config is Map && config.isEmpty)) ||
+              (map['failure_policy'] != null &&
+                  map['failure_policy'] != 'fail_closed');
+        });
+        _steps = [
+          for (final entry in raw.asMap().entries)
+            if (!r.ignoredPipelineSteps.contains(entry.key))
+              PipelineStep(
+                pluginId: (entry.value as Map)['plugin_id'] as String?,
+              ),
+        ];
+      } catch (_) {
+        _invalidPipeline = true;
+        _steps = [];
+      }
     } else {
       _pathController.text = '*';
-      _steps = [PipelineStep()];
+      _steps = [];
     }
+    _initialPipeline = _serializePipelineConfig(_steps);
   }
 
   @override
@@ -122,7 +166,9 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
           icon: Icons.error_outline,
         ),
         data: (data) {
-          final plugins = data['plugins'] as List<Plugin>;
+          final plugins = (data['plugins'] as List<Plugin>)
+              .where((p) => !_internalConverterIds.contains(p.id))
+              .toList();
           final downstreams = data['downstreams'] as List<Downstream>;
           final downstreamNames = downstreams.map((d) => d.id).toList();
           _downstreamIdToName = {
@@ -329,6 +375,21 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
                   'Ordered list of plugins that transform the '
                   'request/response. Order matters.',
             ),
+            const Text(
+              'Format conversion is automatic and internal-only on new daemons.',
+            ),
+            if (widget.existing?.ignoredPipelineSteps.isNotEmpty ?? false)
+              const Text(
+                'Legacy converter steps are excluded below. Saving removes them; other steps keep their order.',
+              ),
+            if (_legacyOptions)
+              const Text(
+                'Legacy configuration is preserved for metadata-only edits. Changing the pipeline requires confirmation to remove it.',
+              ),
+            if (_invalidPipeline)
+              const Text(
+                'Stored pipeline could not be read. Metadata-only edits preserve it; changing it requires confirmation to replace it.',
+              ),
             const SizedBox(height: 12),
             _PipelineConfigEditor(
               steps: _steps,
@@ -384,9 +445,52 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
 
-    setState(() => _isLoading = true);
-
     final pipelineConfig = _serializePipelineConfig(_steps);
+    final includePipeline =
+        widget.existing == null ||
+        pipelineConfig != _initialPipeline ||
+        widget.existing!.ignoredPipelineSteps.isNotEmpty;
+    if (includePipeline) {
+      final plugins = ref.read(pluginsProvider).value ?? <Plugin>[];
+      if (_steps.any(
+        (s) =>
+            s.pluginId == null ||
+            _internalConverterIds.contains(s.pluginId) ||
+            !plugins.any((p) => p.id == s.pluginId),
+      )) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Select an available plugin for every step, or remove unavailable steps before saving a changed pipeline.',
+            ),
+          ),
+        );
+        return;
+      }
+      if (_legacyOptions || _invalidPipeline) {
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Replace legacy pipeline?'),
+            content: const Text(
+              'Saving this pipeline removes legacy configuration and failure policies. Older daemons may still use them. Cancel to preserve the stored pipeline.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Replace pipeline'),
+              ),
+            ],
+          ),
+        );
+        if (confirmed != true || !mounted) return;
+      }
+    }
+    setState(() => _isLoading = true);
 
     final rule = Rule(
       id: widget.existing?.id ?? '',
@@ -396,7 +500,9 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
       matchFormat: List.unmodifiable(_selectedFormats),
       matchDownstreamFormat: List.unmodifiable(_selectedDownstreamFormats),
       matchDownstreams: List.unmodifiable(_selectedDownstreams),
-      pipelineConfig: pipelineConfig,
+      pipelineConfig: includePipeline
+          ? pipelineConfig
+          : widget.existing!.pipelineConfig,
       isEnabled: widget.existing?.isEnabled ?? true,
       createdAt: widget.existing?.createdAt ?? DateTime.now(),
     );
@@ -405,7 +511,9 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
       if (widget.existing == null) {
         await ref.read(rulesProvider.notifier).create(rule);
       } else {
-        await ref.read(rulesProvider.notifier).update(rule);
+        await ref
+            .read(rulesProvider.notifier)
+            .update(rule, includePipeline: includePipeline);
       }
 
       if (mounted) {
@@ -439,45 +547,13 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
 
 // --- Pipeline step model ---
 class PipelineStep {
-  String? pluginId;
-  String jsonConfig;
+  final String? pluginId;
 
-  PipelineStep({this.pluginId, this.jsonConfig = '{}'});
-
-  PipelineStep copy() =>
-      PipelineStep(pluginId: pluginId, jsonConfig: jsonConfig);
+  PipelineStep({this.pluginId});
 }
 
-List<PipelineStep> _parsePipelineConfig(String? config) {
-  if (config == null || config.trim().isEmpty) return [];
-  try {
-    final parsed = jsonDecode(config) as List;
-    return parsed.map((e) {
-      final map = e as Map<String, dynamic>;
-      return PipelineStep(
-        pluginId: map['plugin_id'] as String?,
-        jsonConfig: map['config'] != null ? jsonEncode(map['config']) : '{}',
-      );
-    }).toList();
-  } catch (e) {
-    debugPrint('Failed to parse pipeline config: $e');
-    return [];
-  }
-}
-
-String _serializePipelineConfig(List<PipelineStep> steps) {
-  if (steps.isEmpty) return '[]';
-  final list = steps.map((s) {
-    final stepMap = <String, dynamic>{'plugin_id': s.pluginId};
-    try {
-      stepMap['config'] = jsonDecode(s.jsonConfig);
-    } catch (_) {
-      stepMap['config'] = {};
-    }
-    return stepMap;
-  }).toList();
-  return jsonEncode(list);
-}
+String _serializePipelineConfig(List<PipelineStep> steps) =>
+    jsonEncode(steps.map((s) => {'plugin_id': s.pluginId}).toList());
 
 // --- Reusable widgets ---
 
@@ -709,32 +785,47 @@ class _PipelineConfigEditorState extends State<_PipelineConfigEditor> {
   @override
   Widget build(BuildContext context) {
     if (widget.steps.isEmpty) {
-      return Container(
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.2),
+      return Column(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: Theme.of(
+                  context,
+                ).colorScheme.outline.withValues(alpha: 0.2),
+              ),
+            ),
+            child: Column(
+              children: [
+                const Icon(
+                  Icons.production_quantity_limits,
+                  size: 48,
+                  color: Colors.grey,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'No pipeline steps configured',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyMedium?.copyWith(color: Colors.grey),
+                ),
+                const SizedBox(height: 12),
+              ],
+            ),
           ),
-        ),
-        child: Column(
-          children: [
-            const Icon(
-              Icons.production_quantity_limits,
-              size: 48,
-              color: Colors.grey,
+          if (widget.plugins.isEmpty)
+            const Text(
+              'No selectable plugins available. An empty pipeline is valid.',
             ),
-            const SizedBox(height: 8),
-            Text(
-              'No pipeline steps configured',
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(color: Colors.grey),
-            ),
-            const SizedBox(height: 12),
-          ],
-        ),
+          FilledButton.tonalIcon(
+            icon: const Icon(Icons.add_circle_outline),
+            label: const Text('Add Step'),
+            onPressed: widget.plugins.isEmpty ? null : widget.onAddStep,
+          ),
+        ],
       );
     }
 
@@ -749,7 +840,7 @@ class _PipelineConfigEditorState extends State<_PipelineConfigEditor> {
             index: index,
             step: step,
             plugins: widget.plugins,
-            canDelete: widget.steps.length > 1,
+            canDelete: true,
             onRemove: () => widget.onRemoveStep(index),
             onChanged: (updated) => widget.onStepChanged(index, updated),
           );
@@ -761,7 +852,7 @@ class _PipelineConfigEditorState extends State<_PipelineConfigEditor> {
         FilledButton.tonalIcon(
           icon: const Icon(Icons.add_circle_outline),
           label: const Text('Add Step'),
-          onPressed: widget.onAddStep,
+          onPressed: widget.plugins.isEmpty ? null : widget.onAddStep,
           style: FilledButton.styleFrom(
             backgroundColor: context.accent.withValues(alpha: 0.12),
             foregroundColor: context.accent,
@@ -818,13 +909,30 @@ class _PipelineStepCardState extends State<_PipelineStepCard> {
   }
 
   void _notifyChanged() {
-    widget.onChanged(
-      PipelineStep(pluginId: _pluginId, jsonConfig: widget.step.jsonConfig),
-    );
+    widget.onChanged(PipelineStep(pluginId: _pluginId));
   }
 
   @override
   Widget build(BuildContext context) {
+    final unavailable =
+        _pluginId != null && !widget.plugins.any((p) => p.id == _pluginId);
+    final items = <DropdownMenuItem<String>>[
+      if (unavailable)
+        DropdownMenuItem(
+          value: _pluginId,
+          enabled: false,
+          child: Text(
+            '$_pluginId (unavailable)',
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ...widget.plugins.map(
+        (p) => DropdownMenuItem(
+          value: p.id,
+          child: Text(p.id, overflow: TextOverflow.ellipsis),
+        ),
+      ),
+    ];
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(12),
@@ -886,29 +994,28 @@ class _PipelineStepCardState extends State<_PipelineStepCard> {
             hint: const Text('Select a plugin'),
             isDense: true,
             isExpanded: true,
-            items: widget.plugins.map((p) {
-              return DropdownMenuItem(
-                value: p.id,
-                child: Text(
-                  p.id,
-                  style: Theme.of(context).textTheme.bodyMedium,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              );
-            }).toList(),
-            onChanged: (v) {
-              setState(() => _pluginId = v);
-              _notifyChanged();
-            },
+            key: ValueKey('$_pluginId-$unavailable'),
+            items: items,
+            onChanged: widget.plugins.isEmpty
+                ? null
+                : (v) {
+                    setState(() => _pluginId = v);
+                    _notifyChanged();
+                  },
             decoration: const InputDecoration(
               prefixIcon: Icon(Icons.extension, size: 20),
               border: OutlineInputBorder(),
               isDense: true,
             ),
-            selectedItemBuilder: (context) => widget.plugins
-                .map((p) => Text(p.id, overflow: TextOverflow.ellipsis))
-                .toList(),
           ),
+          if (unavailable)
+            Text(
+              _internalConverterIds.contains(_pluginId)
+                  ? 'Internal converter: format conversion is automatic. Remove this step to change the pipeline.'
+                  : _removedNativeIds.contains(_pluginId)
+                  ? 'Removed native plugin. Its functionality requires an external package; no automatic replacement is available. Remove or replace this step.'
+                  : 'Plugin unavailable: it may be disabled, deleted, or incompatible. Remove this step or select a replacement; metadata-only edits preserve its ID.',
+            ),
         ],
       ),
     );
