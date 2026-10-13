@@ -528,6 +528,10 @@ void main() {
     expect(find.text('off: Provider (disabled)'), findsNothing);
     final chip = find.byKey(const ValueKey('off-false'));
     expect(tester.widget<FilterChip>(chip).avatar, isA<ModelIcon>());
+    expect(
+      (tester.widget<FilterChip>(chip).avatar! as ModelIcon).modelId,
+      'Provider',
+    );
     await tester.ensureVisible(chip);
     await tester.tap(chip);
     await tester.pumpAndSettle();

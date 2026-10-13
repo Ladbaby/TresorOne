@@ -163,6 +163,10 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
               .toList();
           final downstreams = data['downstreams'] as List<Downstream>;
           final downstreamNames = downstreams.map((d) => d.id).toList();
+          final downstreamIconNames = {
+            for (final downstream in downstreams)
+              downstream.id: downstream.name,
+          };
           _downstreamIdToName = {
             for (final d in downstreams) d.id: ruleDownstreamLabel(d),
           };
@@ -183,6 +187,7 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
             isNew,
             plugins,
             downstreamNames,
+            downstreamIconNames,
             knownModelIds,
           );
         },
@@ -196,6 +201,7 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
     bool isNew,
     List<Plugin> plugins,
     List<String> downstreamNames,
+    Map<String, String> downstreamIconNames,
     List<String> knownModelIds,
   ) {
     return Form(
@@ -340,7 +346,8 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
               selected: _selectedDownstreams,
               labelBuilder: (id) =>
                   _downstreamIdToName![id] ?? 'Unavailable downstream',
-              iconBuilder: (id) => ModelIcon(modelId: id, size: 18),
+              iconBuilder: (id) =>
+                  ModelIcon(modelId: downstreamIconNames[id] ?? id, size: 18),
               onToggle: (id) {
                 setState(() {
                   if (_selectedDownstreams.contains(id)) {
