@@ -29,14 +29,17 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       var active = false;
-      var deleted = false;
+      final deletedPackages = <String>{};
+      final deleteBodies = <Map<String, dynamic>>[];
       final writes = <String>[];
       final api = ApiClient(
         client: MockClient((request) async {
           if (request.method == 'POST') {
             writes.add(request.url.path);
             if (request.url.path.endsWith('/delete')) {
-              deleted = true;
+              final body = jsonDecode(request.body) as Map<String, dynamic>;
+              deleteBodies.add(body);
+              deletedPackages.add('${body['id']}@${body['version']}');
             } else if (request.url.path.endsWith('/enabled'))
               active = (jsonDecode(request.body) as Map)['enabled'] as bool;
             else
@@ -53,7 +56,7 @@ void main() {
           }
           return http.Response(
             jsonEncode([
-              if (!deleted)
+              if (!deletedPackages.contains('pkg@1'))
                 {
                   'id': 'pkg',
                   'version': '1',
@@ -62,15 +65,16 @@ void main() {
                   'compatible': true,
                   'executable': true,
                 },
-              {
-                'id': 'bad',
-                'version': '2',
-                'description': 'Cached',
-                'active': false,
-                'compatible': false,
-                'executable': false,
-                'diagnostic': 'API version incompatible',
-              },
+              if (!deletedPackages.contains('bad@2'))
+                {
+                  'id': 'bad',
+                  'version': '2',
+                  'description': 'Cached',
+                  'active': false,
+                  'compatible': false,
+                  'executable': false,
+                  'diagnostic': 'API version incompatible',
+                },
             ]),
             200,
           );
@@ -101,6 +105,17 @@ void main() {
         tester.widget<Switch>(switches.first).onChanged,
         isNull,
       ); // bad sorts first
+      expect(
+        tester
+            .widget<IconButton>(
+              find.ancestor(
+                of: find.byTooltip('Delete bad@2'),
+                matching: find.byType(IconButton),
+              ),
+            )
+            .onPressed,
+        isNotNull,
+      );
       await tester.tap(find.text('Install a plugin'));
       await tester.pumpAndSettle();
       expect(find.text('Bundle JSON'), findsNothing);
@@ -160,17 +175,38 @@ void main() {
       await tester.tap(find.text('Disable'));
       await tester.pumpAndSettle();
       expect(active, false);
+      await tester.ensureVisible(find.byTooltip('Delete bad@2'));
+      await tester.tap(find.byTooltip('Delete bad@2'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete bad@2?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(deleteBodies, isEmpty);
+      expect(find.byTooltip('Delete bad@2'), findsOneWidget);
+      await tester.tap(find.byTooltip('Delete bad@2'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      expect(deleteBodies, [
+        <String, dynamic>{'id': 'bad', 'version': '2'},
+      ]);
+      expect(find.byTooltip('Delete bad@2'), findsNothing);
       await tester.ensureVisible(find.byTooltip('Delete pkg@1'));
       await tester.tap(find.byTooltip('Delete pkg@1'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
-      expect(deleted, false);
+      expect(deleteBodies, [
+        <String, dynamic>{'id': 'bad', 'version': '2'},
+      ]);
       await tester.tap(find.byTooltip('Delete pkg@1'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Delete'));
       await tester.pumpAndSettle();
-      expect(deleted, true);
+      expect(deleteBodies, [
+        <String, dynamic>{'id': 'bad', 'version': '2'},
+        <String, dynamic>{'id': 'pkg', 'version': '1'},
+      ]);
       expect(find.text('pkg@1'), findsNothing);
       expect(tester.takeException(), isNull);
     });

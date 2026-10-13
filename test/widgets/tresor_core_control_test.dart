@@ -411,9 +411,8 @@ void main() {
       expect(created, 0);
       expect(tester.takeException(), isNull);
       expect(find.text('Local Daemon'), findsOneWidget);
-      expect(find.textContaining('Use remote mode'), findsOneWidget);
       expect(
-        find.textContaining('Android releases target Termux'),
+        find.text('Local mode is only supported on Windows, macOS or Linux.'),
         findsOneWidget,
       );
       expect(find.text('Install Tresor'), findsNothing);

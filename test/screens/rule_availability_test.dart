@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -77,11 +79,13 @@ void main() {
                 name: 'Existing',
                 patternPath: '*',
                 pipelineConfig: mode == 'ignored'
-                    ? '[{"plugin_id":"converter"},{"plugin_id":"package"}]'
+                    ? '[{"plugin_id":"converter"},{"plugin_id":"package"},{"plugin_id":"openai2anthropic"},{"plugin_id":"package"}]'
                     : mode == 'legacy' || mode == 'migrate'
                     ? '[{"plugin_id":"package","config":{"key":1}}]'
                     : '[{"plugin_id":"missing"}]',
-                ignoredPipelineSteps: mode == 'ignored' ? const [0] : const [],
+                ignoredPipelineSteps: mode == 'ignored'
+                    ? const [0, 2]
+                    : const [],
                 isEnabled: true,
                 createdAt: DateTime(2026),
               );
@@ -119,6 +123,27 @@ void main() {
           ]);
         }
         await tester.pumpAndSettle();
+        expect(find.text('Leave empty to match all downstreams'), findsNothing);
+        expect(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is Tooltip &&
+                widget.message ==
+                    'Limit this rule to specific providers. Leave empty to match any downstream.',
+          ),
+          findsOneWidget,
+        );
+        if (mode == 'ignored') {
+          // Catalog disappearance models disabling/deleting a selected package
+          // while the editor is open; IDs must remain until explicit action.
+          plugins.replace([]);
+          await tester.pumpAndSettle();
+          expect(find.text('package (unavailable)'), findsNWidgets(2));
+          plugins.replace(const [
+            Plugin(id: 'package', description: 'Package'),
+          ]);
+          await tester.pumpAndSettle();
+        }
         if (mode == 'empty') {
           expect(
             tester
@@ -164,6 +189,24 @@ void main() {
         if (mode == 'ignored') {
           expect(find.textContaining('Saving removes them'), findsOneWidget);
         }
+        if (mode == 'legacy') {
+          expect(
+            find.textContaining('preserved for metadata-only edits'),
+            findsOneWidget,
+          );
+          expect(find.text('Pipeline Configuration'), findsOneWidget);
+          final metadataSave = find.text('Save');
+          await tester.ensureVisible(metadataSave);
+          await tester.tap(metadataSave);
+          await tester.pumpAndSettle();
+          expect(rules.writes, hasLength(1));
+          expect(rules.pipelineWrites, [false]);
+          expect(rules.writes.single.pipelineConfig, existing!.pipelineConfig);
+          expect(find.text('Replace legacy pipeline?'), findsNothing);
+          // Metadata-only update is the complete legacy case.
+          expect(tester.takeException(), isNull);
+          return;
+        }
         await tester.ensureVisible(
           find.text(mode == 'empty' ? 'Create' : 'Save'),
         );
@@ -195,8 +238,12 @@ void main() {
         } else if (mode == 'ignored') {
           expect(
             rules.writes.single.pipelineConfig,
-            '[{"plugin_id":"package"}]',
+            '[{"plugin_id":"package"},{"plugin_id":"package"}]',
           );
+          expect(jsonDecode(rules.writes.single.pipelineConfig), [
+            {'plugin_id': 'package'},
+            {'plugin_id': 'package'},
+          ]);
           expect(rules.pipelineWrites, [true]);
         } else if (mode != 'empty') {
           expect(rules.pipelineWrites, [false]);

@@ -78,7 +78,7 @@ void main() {
             as BoxDecoration;
     final confirmedColor = decoration().color;
     expect((decoration().border! as Border).top.width, 1.5);
-    expect(find.text('Active target enabled'), findsOneWidget);
+    expect(find.text('Configured active • target unavailable'), findsNothing);
     await tester.tap(find.text('test-model'));
     await tester.pump();
     expect(aliases.activations, 0);
@@ -89,7 +89,6 @@ void main() {
     ]) {
       targets.replaceState(unavailable);
       await tester.pumpAndSettle();
-      expect(find.text('Configured active target unavailable'), findsOneWidget);
       expect(
         find.text('Configured active • target unavailable'),
         findsOneWidget,
@@ -106,7 +105,7 @@ void main() {
 
     targets.replaceState(AsyncData(targets.rows));
     await tester.pumpAndSettle();
-    expect(find.text('Active target enabled'), findsOneWidget);
+    expect(find.text('Configured active • target unavailable'), findsNothing);
     expect(find.text('Configured active • target unavailable'), findsNothing);
     expect((decoration().border! as Border).top.width, 1.5);
     expect(decoration().color, confirmedColor);
@@ -241,7 +240,7 @@ void main() {
 
   for (final active in [false, true]) {
     testWidgets(
-      'collapsed alias header reflects current target availability: $active',
+      'collapsed alias group preserves availability on expansion: $active',
       (tester) async {
         final targets = _Downstreams([
           Downstream(
@@ -278,22 +277,27 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(
-          find.text(
-            active ? 'Active target enabled' : 'No configured active option',
-          ),
-          findsOneWidget,
-        );
+        expect(find.text('input'), findsOneWidget);
         await tester.tap(find.text('input'));
         await tester.pumpAndSettle();
         expect(find.text('test-model'), findsNothing);
         targets.disableAll();
         await tester.pumpAndSettle();
+        // Availability is shown on expanded option cards, not duplicated
+        // in the intentionally compact group header.
+        expect(find.text('input'), findsOneWidget);
+        expect(
+          find.text('Configured active • target unavailable'),
+          findsNothing,
+        );
+        await tester.tap(find.text('input'));
+        await tester.pumpAndSettle();
+        expect(find.text('test-model'), findsOneWidget);
         expect(
           find.text(
             active
-                ? 'Configured active target unavailable'
-                : 'No configured active option',
+                ? 'Configured active • target unavailable'
+                : 'Target unavailable',
           ),
           findsOneWidget,
         );

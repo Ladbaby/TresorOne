@@ -261,8 +261,6 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
             // Pattern Models
             SectionHeader(
               title: 'Pattern Models',
-              subtitle:
-                  'Only apply when the request targets one of these models',
               tooltip:
                   'Limit this rule to specific models. Leave empty '
                   'to match any model.',
@@ -285,8 +283,7 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
 
             // --- Match Format ---
             SectionHeader(
-              title: 'Match Format',
-              subtitle: 'Match requests from these API formats',
+              title: 'Match Input Format',
               tooltip:
                   'Only apply when the incoming client request uses '
                   'this format. Leave empty to match any.',
@@ -310,7 +307,6 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
             // --- Match Downstream Format ---
             SectionHeader(
               title: 'Match Downstream Format',
-              subtitle: 'Route to downstreams with these API formats',
               tooltip:
                   'Only apply when the target downstream speaks this '
                   'format. Leave empty to match any.',
@@ -334,7 +330,6 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
             // --- Match Downstreams ---
             SectionHeader(
               title: 'Match Downstreams',
-              subtitle: 'Leave empty to match all downstreams',
               tooltip:
                   'Limit this rule to specific providers. Leave empty '
                   'to match any downstream.',
@@ -361,14 +356,9 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
             // --- Pipeline Configuration ---
             SectionHeader(
               title: 'Pipeline Configuration',
-              subtitle:
-                  'Define the processing pipeline. Each step uses a plugin.',
               tooltip:
                   'Ordered list of plugins that transform the '
                   'request/response. Order matters.',
-            ),
-            const Text(
-              'Format conversion is automatic and internal-only on new daemons.',
             ),
             if (widget.existing?.ignoredPipelineSteps.isNotEmpty ?? false)
               const Text(
