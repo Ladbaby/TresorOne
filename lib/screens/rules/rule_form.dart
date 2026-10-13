@@ -8,6 +8,7 @@ import '../../core/theme.dart';
 import '../../models/downstream.dart';
 import '../../models/plugin.dart';
 import '../../models/rule.dart';
+import '../../providers/alias_provider.dart';
 import '../../providers/downstream_provider.dart';
 import '../../providers/plugin_provider.dart';
 import '../../providers/plugin_package_provider.dart';
@@ -18,6 +19,11 @@ import '../../widgets/help_icon.dart';
 import '../../widgets/api_format_icons.dart';
 import '../../widgets/model_icon.dart';
 import '../../widgets/section_header.dart';
+
+int _comparePatternModels(String a, String b) {
+  final compared = a.toLowerCase().compareTo(b.toLowerCase());
+  return compared == 0 ? a.compareTo(b) : compared;
+}
 
 /// Display-only availability marker; rule payloads continue to use IDs.
 String ruleDownstreamLabel(Downstream downstream) =>
@@ -147,6 +153,8 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
   Widget build(BuildContext context) {
     final isNew = widget.existing == null;
     final formDataAsync = ref.watch(_ruleFormDataProvider);
+    // Suggestions are optional: alias loading/failure must not block editing.
+    final aliasGroups = ref.watch(aliasesProvider).asData?.value;
 
     return Scaffold(
       appBar: AppBar(title: Text(isNew ? 'New Rule' : 'Edit Rule')),
@@ -171,15 +179,17 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
             for (final d in downstreams) d.id: ruleDownstreamLabel(d),
           };
 
-          // Pool of known model IDs for the pattern-model multi-select.
-          // Union of every downstream's `outputModelIds`, sorted
-          // alphabetically and deduped. Empty list means the form
-          // shows the "no models registered" empty state — the user
-          // can still save the rule with an empty selection, which
-          // the server treats as "match any model".
+          // Mirror Tresor's rule suggestions, not its available-model endpoint:
+          // include disabled downstreams and inactive/regex alias inputs too.
           final knownModelIds = <String>{
             for (final d in downstreams) ...d.outputModelIds,
-          }.toList()..sort();
+            if (aliasGroups != null)
+              for (final group in aliasGroups) ...[
+                group.inputModelId,
+                if (group.options.any((option) => option.isRegex))
+                  ...group.announcedNames,
+              ],
+          }.where((id) => id.isNotEmpty).toList()..sort(_comparePatternModels);
 
           return _buildForm(
             context,
@@ -678,8 +688,8 @@ class _FormatChips extends StatelessWidget {
 ///
 /// Renders every option *plus* every selected model that isn't in
 /// [options]. The latter case covers an existing rule whose pattern
-/// models reference a model id that the current downstreams no longer
-/// advertise (e.g. a downstream was removed since the rule was saved).
+/// models reference a model id that downstreams or aliases no longer
+/// advertise (e.g. an alias was removed since the rule was saved).
 /// Without this, the pre-selected state would silently disappear in
 /// the edit view. Unselected "orphan" ids still render so the user
 /// can see and uncheck them.
@@ -702,11 +712,11 @@ class _PatternModelChips extends StatelessWidget {
     final all = <String>[
       ...options,
       ...selected.where((id) => !options.contains(id)),
-    ]..sort();
+    ]..sort(_comparePatternModels);
 
     if (all.isEmpty) {
       return Text(
-        'No models registered. Add a downstream with models first.',
+        'No known models available.',
         style: Theme.of(
           context,
         ).textTheme.bodySmall?.copyWith(color: Colors.grey),
