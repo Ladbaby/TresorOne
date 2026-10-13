@@ -17,10 +17,10 @@ class DaemonVersion {
         : null,
   );
 
-  /// Only the audited stable release families are eligible for writes.
-  /// RC/dev builds can predate the final schema even with a 0.11 label;
-  /// unknown/future families need explicit verification, not guesswork.
+  /// Audited stable families and explicitly audited prereleases are eligible.
+  /// Do not generalize a prerelease audit to other RC/dev or future versions.
   DownstreamAuthContract get downstreamAuthContract {
+    if (_isAuditedRc3) return DownstreamAuthContract.nestedAuth;
     final match = RegExp(
       r'^v?0\.(10|11)\.(0|[1-9][0-9]*)$',
     ).firstMatch(version ?? '');
@@ -32,20 +32,9 @@ class DaemonVersion {
     return DownstreamAuthContract.unknown;
   }
 
-  /// User-facing policy matches the same conservative classifier as writes.
-  /// A version family is compatibility evidence, not endpoint verification.
-  String get compatibilityDescription => switch (downstreamAuthContract) {
-    DownstreamAuthContract.legacyApiKey =>
-      'Legacy compatibility: stable v0.10.4–v0.10.x uses the API-key contract. '
-          'OAuth, provider availability and request-path controls require stable v0.11.x.',
-    DownstreamAuthContract.nestedAuth =>
-      'Stable v0.11.x compatibility inferred from version; individual capabilities are not verified.',
-    DownstreamAuthContract.unknown =>
-      'Unverified compatibility: supported credential contracts are stable v0.10.4–v0.10.x '
-          'and stable v0.11.x. RC/dev, other versions and missing version endpoints remain unknown. '
-          'Basic management remains available; credential changes and version-specific controls '
-          'are disabled rather than guessing the wire schema.',
-  };
+  // Audited tag: 70ed844c835fd4f83678784ed0bfedb7097e1d25.
+  bool get _isAuditedRc3 =>
+      version == 'v0.12.0-rc.3' || version == '0.12.0-rc.3';
 
   bool get supportsV011Features =>
       downstreamAuthContract == DownstreamAuthContract.nestedAuth;

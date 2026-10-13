@@ -74,10 +74,7 @@ void main() {
         ),
       );
       expect(find.text('Unknown / unavailable'), findsNWidgets(2));
-      expect(
-        find.text(const DaemonVersion().compatibilityDescription),
-        findsOneWidget,
-      );
+      expect(find.textContaining('compatibility'), findsNothing);
       expect(tester.takeException(), isNull);
     });
 

@@ -101,8 +101,6 @@ class AboutScreen extends ConsumerWidget {
                           _reportedValue(connection.daemonVersion.buildTime),
                           theme,
                         ),
-                        const SizedBox(height: 8),
-                        Text(connection.daemonVersion.compatibilityDescription),
                       ],
                     ],
                   ),

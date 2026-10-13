@@ -103,18 +103,16 @@ void main() {
       ); // bad sorts first
       await tester.tap(find.text('Install a plugin'));
       await tester.pumpAndSettle();
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Bundle JSON'),
-        '{"files":{"manifest.json":"{}"}}',
-      );
-      await tester.ensureVisible(find.text('Install pasted bundle'));
-      await tester.tap(find.text('Install pasted bundle'));
+      expect(find.text('Bundle JSON'), findsNothing);
+      expect(find.text('Install pasted bundle'), findsNothing);
+      await tester.ensureVisible(find.text('Choose file'));
+      await tester.tap(find.text('Choose file'));
       await tester.pumpAndSettle();
       expect(find.textContaining('immediately enables'), findsOneWidget);
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
       expect(writes, isEmpty);
-      await tester.tap(find.text('Install pasted bundle'));
+      await tester.tap(find.text('Choose file'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Install and enable'));
       await tester.pumpAndSettle();
@@ -128,17 +126,16 @@ void main() {
       await tester.ensureVisible(find.text('From URL'));
       await tester.tap(find.text('From URL'));
       await tester.pumpAndSettle();
-      await tester.enterText(
-        find.widgetWithText(TextField, 'HTTPS bundle URL'),
-        'http://invalid',
-      );
+      expect(find.byType(TextField), findsOneWidget);
+      expect(find.textContaining('Integrity and publisher'), findsNothing);
+      await tester.enterText(find.byType(TextField), 'http://invalid');
       await tester.ensureVisible(find.text('Install plugin'));
       await tester.tap(find.text('Install plugin'));
       await tester.pumpAndSettle();
       expect(writes.length, 2);
       expect(find.textContaining('valid HTTPS'), findsOneWidget);
       await tester.enterText(
-        find.widgetWithText(TextField, 'HTTPS bundle URL'),
+        find.byType(TextField),
         'https://example.com/bundle?secret=private',
       );
       await tester.tap(find.text('Install plugin'));
@@ -178,6 +175,28 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+  testWidgets('empty inventory is not a failed management request', (
+    tester,
+  ) async {
+    final api = ApiClient(
+      client: MockClient((_) async => http.Response('[]', 200)),
+      baseUrl: 'http://daemon',
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          connectionNotifierProvider.overrideWith(_Connection.new),
+          apiClientProvider.overrideWith((_) => api),
+        ],
+        child: const MaterialApp(home: Scaffold(body: PluginPackageSection())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('No plugin installed'), findsOneWidget);
+    expect(find.text('Retry loading plugins'), findsNothing);
+    expect(find.byType(DataTable), findsNothing);
+  });
+
   testWidgets(
     'management unavailable shows retry without installation controls',
     (tester) async {
@@ -197,7 +216,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Retry plugin management'), findsOneWidget);
+      expect(find.text('Retry loading plugins'), findsOneWidget);
       expect(find.text('Install a plugin'), findsNothing);
       expect(find.textContaining('unavailable'), findsOneWidget);
       expect(tester.takeException(), isNull);

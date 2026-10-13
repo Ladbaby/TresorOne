@@ -1333,7 +1333,13 @@ void main() {
     );
   }
 
-  for (final scenario in ['legacy', 'unknown', 'disconnected', 'reenable']) {
+  for (final scenario in [
+    'legacy',
+    'unknown',
+    'disconnected',
+    'reenable',
+    'rc3',
+  ]) {
     testWidgets('availability switch capability: $scenario', (tester) async {
       final notifier = _Downstreams(
         Downstream(
@@ -1354,6 +1360,8 @@ void main() {
                     ? 'v0.10.4'
                     : scenario == 'unknown'
                     ? null
+                    : scenario == 'rc3'
+                    ? 'v0.12.0-rc.3'
                     : 'v0.11.0',
                 scenario != 'disconnected',
               ),
@@ -1367,7 +1375,12 @@ void main() {
       await tester.pumpAndSettle();
       final tile = tester.widget<Switch>(find.byType(Switch));
       expect(tile.value, isFalse);
-      if (scenario == 'reenable') {
+      if (scenario == 'reenable' || scenario == 'rc3') {
+        final keyField = tester.widget<TextField>(
+          find.byWidgetPredicate((w) => w is TextField && w.obscureText),
+        );
+        expect(keyField.readOnly, isFalse);
+        expect(find.textContaining('Key editing unavailable'), findsNothing);
         expect(tile.onChanged, isNotNull);
         await tester.tap(find.byType(Switch));
         await tester.pumpAndSettle();

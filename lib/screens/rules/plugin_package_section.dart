@@ -57,11 +57,7 @@ class PluginPackageSection extends ConsumerStatefulWidget {
 }
 
 class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
-  final _bundle = TextEditingController();
   final _url = TextEditingController();
-  final _sha = TextEditingController();
-  final _signature = TextEditingController();
-  final _key = TextEditingController();
   String _source = 'file';
   String? _error;
   bool _pending = false;
@@ -70,13 +66,11 @@ class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
 
   @override
   void dispose() {
-    for (final controller in [_bundle, _url, _sha, _signature, _key]) {
-      controller.dispose();
-    }
+    _url.dispose();
     super.dispose();
   }
 
-  Future<void> _install({bool chooseFile = false}) async {
+  Future<void> _install() async {
     if (_pending) return;
     final generation = _generation;
     setState(() {
@@ -86,18 +80,11 @@ class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
     try {
       String? bundle;
       if (_source == 'file') {
-        bundle = chooseFile
-            ? await ref.read(pluginBundlePickerProvider)()
-            : _bundle.text;
+        bundle = await ref.read(pluginBundlePickerProvider)();
         if (bundle == null || !mounted || generation != _generation) return;
         PluginPackageService.validateBundle(bundle);
       } else {
-        PluginPackageService.validateRemote(
-          url: _url.text.trim(),
-          sha256: _sha.text.trim(),
-          signature: _signature.text.trim(),
-          publicKey: _key.text.trim(),
-        );
+        PluginPackageService.validateRemote(url: _url.text.trim());
       }
       if (!mounted || generation != _generation) return;
       final confirmed = await showConfirmDialog(
@@ -113,12 +100,7 @@ class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
       if (bundle != null) {
         await notifier.install(bundle);
       } else {
-        await notifier.installRemote(
-          url: _url.text.trim(),
-          sha256: _sha.text.trim(),
-          signature: _signature.text.trim(),
-          publicKey: _key.text.trim(),
-        );
+        await notifier.installRemote(url: _url.text.trim());
       }
     } on FormatException catch (error) {
       if (mounted && generation == _generation) {
@@ -167,9 +149,7 @@ class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
       next,
     ) {
       _generation++;
-      for (final controller in [_bundle, _url, _sha, _signature, _key]) {
-        controller.clear();
-      }
+      _url.clear();
       setState(() {
         _error = null;
         _pending = false;
@@ -221,68 +201,15 @@ class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
               const SizedBox(height: 12),
               if (_source == 'file') ...[
                 const Text(
-                  'Choose a JSON bundle produced by tresor plugin pack, or paste its JSON envelope. Maximum 8 MiB; not a ZIP or server directory.',
+                  'Choose a JSON bundle produced by tresor plugin pack. Maximum 8 MiB; not a ZIP or server directory.',
                 ),
                 OutlinedButton.icon(
-                  onPressed: blocked ? null : () => _install(chooseFile: true),
+                  onPressed: blocked ? null : _install,
                   icon: const Icon(Icons.folder_open),
                   label: const Text('Choose file'),
                 ),
-                TextField(
-                  controller: _bundle,
-                  enabled: !blocked,
-                  minLines: 3,
-                  maxLines: 6,
-                  decoration: const InputDecoration(
-                    labelText: 'Bundle JSON',
-                    hintText: '{"files": {...}}',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                FilledButton(
-                  onPressed: blocked ? null : () => _install(),
-                  child: const Text('Install pasted bundle'),
-                ),
               ] else ...[
-                TextField(
-                  controller: _url,
-                  enabled: !blocked,
-                  decoration: const InputDecoration(
-                    labelText: 'HTTPS bundle URL',
-                    hintText: 'https://…/plugin.bundle.json',
-                  ),
-                ),
-                ExpansionTile(
-                  title: const Text(
-                    'Integrity and publisher verification (optional)',
-                  ),
-                  children: [
-                    const Text(
-                      'SHA-256 is the daemon’s canonical source digest, not the downloaded JSON byte hash. Signature and public key must be supplied together. The daemon validates HTTPS redirects and verifies the bundle.',
-                    ),
-                    TextField(
-                      controller: _sha,
-                      enabled: !blocked,
-                      decoration: const InputDecoration(
-                        labelText: 'SHA-256 (lowercase hex)',
-                      ),
-                    ),
-                    TextField(
-                      controller: _signature,
-                      enabled: !blocked,
-                      decoration: const InputDecoration(
-                        labelText: 'Ed25519 signature (base64)',
-                      ),
-                    ),
-                    TextField(
-                      controller: _key,
-                      enabled: !blocked,
-                      decoration: const InputDecoration(
-                        labelText: 'Ed25519 public key (base64)',
-                      ),
-                    ),
-                  ],
-                ),
+                _urlField(blocked),
                 FilledButton(
                   onPressed: blocked ? null : () => _install(),
                   child: const Text('Install plugin'),
@@ -296,12 +223,10 @@ class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
             ],
           ),
           const SizedBox(height: 20),
-          if (state.packages.isEmpty)
+          if (!state.loading && state.packages.isEmpty)
             const Padding(
               padding: EdgeInsets.all(16),
-              child: Text(
-                'No plugins installed. Format conversion remains automatic.',
-              ),
+              child: Text('No plugin installed'),
             ),
           if (state.packages.isNotEmpty)
             LayoutBuilder(
@@ -387,13 +312,60 @@ class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
         ],
         if (state.busy) const LinearProgressIndicator(),
         if (state.message != null) Text(state.message!),
-        if (!state.loading && state.capability != PackageCapability.supported)
+        if (!state.loading &&
+            (state.capability == PackageCapability.error ||
+                state.capability == PackageCapability.unavailable))
           OutlinedButton(
             onPressed: blocked
                 ? null
                 : () => ref.read(pluginPackagesProvider.notifier).refresh(),
-            child: const Text('Retry plugin management'),
+            child: const Text('Retry loading plugins'),
           ),
+      ],
+    );
+  }
+
+  Widget _urlField(bool blocked) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('HTTPS bundle URL', style: theme.textTheme.labelMedium),
+        const SizedBox(height: 8),
+        Container(
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surfaceContainerHighest.withValues(
+              alpha: 0.4,
+            ),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: theme.colorScheme.outlineVariant),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: Row(
+            children: [
+              const Icon(Icons.link, size: 18),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  controller: _url,
+                  enabled: !blocked,
+                  keyboardType: TextInputType.url,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  decoration: const InputDecoration(
+                    border: InputBorder.none,
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(vertical: 12),
+                    hintText: 'https://example.com/plugin.bundle.json',
+                  ),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontFamily: 'Consolas',
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -426,7 +398,7 @@ class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
                     const SizedBox(width: 4),
                     Text(
                       'Install a plugin',
-                      style: theme.textTheme.labelMedium?.copyWith(
+                      style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w600,
                         letterSpacing: 0.8,
                         color: theme.colorScheme.onSurfaceVariant,
