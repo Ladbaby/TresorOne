@@ -10,6 +10,7 @@ import '../../models/log_inspect.dart';
 import '../../providers/api_client_provider.dart';
 import '../../services/inspect_parser.dart';
 import '../../services/log_service.dart';
+import '../../utils/decode_format.dart';
 import '../../widgets/custom_window_title_bar.dart';
 import '../../widgets/inspect_markdown.dart';
 
@@ -228,9 +229,11 @@ class _ParsedTabState extends State<_ParsedTab> {
                 onChanged: (v) => setState(() => _markdown = v),
               ),
               const SizedBox(width: 8),
-              Text(
-                'Render text blocks as Markdown',
-                style: Theme.of(context).textTheme.bodyMedium,
+              Expanded(
+                child: Text(
+                  'Render text blocks as Markdown',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
               ),
             ],
           ),
@@ -249,6 +252,7 @@ class _ParsedTabState extends State<_ParsedTab> {
             path: widget.data.path,
             kind: 'response',
             markdown: _markdown,
+            decodeTokensPerSecond: widget.data.decodeTokensPerSecond,
           ),
         ],
       ),
@@ -262,6 +266,7 @@ class _ParsedSection extends StatefulWidget {
   final String path;
   final String kind;
   final bool markdown;
+  final double? decodeTokensPerSecond;
 
   const _ParsedSection({
     required this.title,
@@ -269,6 +274,7 @@ class _ParsedSection extends StatefulWidget {
     required this.path,
     required this.kind,
     required this.markdown,
+    this.decodeTokensPerSecond,
   });
 
   @override
@@ -329,12 +335,29 @@ class _ParsedSectionState extends State<_ParsedSection> {
 
     Widget child;
     if ((body.body ?? '').isEmpty) {
-      child = Text(
-        '(no body captured)',
-        style: theme.textTheme.bodySmall?.copyWith(
-          fontStyle: FontStyle.italic,
-          color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-        ),
+      child = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '(no body captured)',
+            style: theme.textTheme.bodySmall?.copyWith(
+              fontStyle: FontStyle.italic,
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+            ),
+          ),
+          if (kind == 'response') ...[
+            const SizedBox(height: 8),
+            _UsageFooter(
+              usage: const ParsedUsage(
+                inputTokens: null,
+                outputTokens: null,
+                cacheReadInputTokens: null,
+              ),
+              showDecodeSpeed: true,
+              decodeTokensPerSecond: widget.decodeTokensPerSecond,
+            ),
+          ],
+        ],
       );
     } else {
       final isStreaming = (body.contentType ?? '').toLowerCase().contains(
@@ -350,6 +373,8 @@ class _ParsedSectionState extends State<_ParsedSection> {
         view: view,
         markdown: markdown,
         truncated: body.truncated ?? false,
+        showDecodeSpeed: kind == 'response',
+        decodeTokensPerSecond: widget.decodeTokensPerSecond,
       );
     }
 
@@ -372,11 +397,15 @@ class _ParsedViewRenderer extends StatelessWidget {
   final ParsedView view;
   final bool markdown;
   final bool truncated;
+  final bool showDecodeSpeed;
+  final double? decodeTokensPerSecond;
 
   const _ParsedViewRenderer({
     required this.view,
     required this.markdown,
     this.truncated = false,
+    this.showDecodeSpeed = false,
+    this.decodeTokensPerSecond,
   });
 
   @override
@@ -392,6 +421,19 @@ class _ParsedViewRenderer extends StatelessWidget {
       children.add(
         _fallback(context, 'Parser unavailable for this body. Showing raw.'),
       );
+      if (showDecodeSpeed) {
+        children.add(
+          _UsageFooter(
+            usage: const ParsedUsage(
+              inputTokens: null,
+              outputTokens: null,
+              cacheReadInputTokens: null,
+            ),
+            showDecodeSpeed: true,
+            decodeTokensPerSecond: decodeTokensPerSecond,
+          ),
+        );
+      }
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: children,
@@ -411,9 +453,21 @@ class _ParsedViewRenderer extends StatelessWidget {
       for (final m in view.messages!) {
         children.add(_renderMessage(context, m));
       }
-      if (view.usage != null) {
+      if (view.usage != null || showDecodeSpeed) {
         children.add(const SizedBox(height: 8));
-        children.add(_UsageFooter(usage: view.usage!));
+        children.add(
+          _UsageFooter(
+            usage:
+                view.usage ??
+                const ParsedUsage(
+                  inputTokens: null,
+                  outputTokens: null,
+                  cacheReadInputTokens: null,
+                ),
+            showDecodeSpeed: showDecodeSpeed,
+            decodeTokensPerSecond: decodeTokensPerSecond,
+          ),
+        );
       }
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -423,6 +477,21 @@ class _ParsedViewRenderer extends StatelessWidget {
     children.add(
       _fallback(context, 'No parsed content reconstructed. Showing raw.'),
     );
+    if (showDecodeSpeed) {
+      children.add(
+        _UsageFooter(
+          usage:
+              view.usage ??
+              const ParsedUsage(
+                inputTokens: null,
+                outputTokens: null,
+                cacheReadInputTokens: null,
+              ),
+          showDecodeSpeed: true,
+          decodeTokensPerSecond: decodeTokensPerSecond,
+        ),
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: children,
@@ -444,7 +513,11 @@ class _ParsedViewRenderer extends StatelessWidget {
           for (final m in messages) _renderMessage(context, m),
           if (usage != null) ...[
             const SizedBox(height: 8),
-            _UsageFooter(usage: usage),
+            _UsageFooter(
+              usage: usage,
+              showDecodeSpeed: showDecodeSpeed,
+              decodeTokensPerSecond: decodeTokensPerSecond,
+            ),
           ],
         ],
       ),
@@ -1133,7 +1206,13 @@ class _SystemReminderBlockViewState extends State<_SystemReminderBlockView> {
 
 class _UsageFooter extends StatelessWidget {
   final ParsedUsage usage;
-  const _UsageFooter({required this.usage});
+  final bool showDecodeSpeed;
+  final double? decodeTokensPerSecond;
+  const _UsageFooter({
+    required this.usage,
+    this.showDecodeSpeed = false,
+    this.decodeTokensPerSecond,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1161,6 +1240,16 @@ class _UsageFooter extends StatelessWidget {
               if (i > 0) const TextSpan(text: ' · '),
               TextSpan(text: '${counts[i].$1 ?? 'N/A'}', style: numberStyle),
               TextSpan(text: ' ${counts[i].$2}'),
+            ],
+            if (showDecodeSpeed) ...[
+              const TextSpan(text: ' · '),
+              TextSpan(
+                text: formatDecodeSpeed(
+                  decodeTokensPerSecond,
+                ).replaceFirst(' tok/s', ''),
+                style: numberStyle,
+              ),
+              const TextSpan(text: ' token/s decode'),
             ],
           ],
         ),

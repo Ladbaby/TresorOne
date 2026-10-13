@@ -56,6 +56,10 @@ StatsTotal _$StatsTotalFromJson(Map<String, dynamic> json) => StatsTotal(
   outputTokens: (json['output_tokens'] as num).toInt(),
   requests: (json['requests'] as num).toInt(),
   cacheHitRate: (json['cache_hit_rate'] as num?)?.toDouble(),
+  decodeTokens: (json['decode_tokens'] as num?)?.toInt(),
+  decodeDurationMs: (json['decode_duration_ms'] as num?)?.toDouble(),
+  decodeRequestCount: (json['decode_request_count'] as num?)?.toInt(),
+  decodeTokensPerSecond: (json['decode_tokens_per_second'] as num?)?.toDouble(),
 );
 
 Map<String, dynamic> _$StatsTotalToJson(StatsTotal instance) =>
@@ -64,20 +68,28 @@ Map<String, dynamic> _$StatsTotalToJson(StatsTotal instance) =>
       'output_tokens': instance.outputTokens,
       'requests': instance.requests,
       'cache_hit_rate': instance.cacheHitRate,
+      'decode_tokens': instance.decodeTokens,
+      'decode_duration_ms': instance.decodeDurationMs,
+      'decode_request_count': instance.decodeRequestCount,
+      'decode_tokens_per_second': instance.decodeTokensPerSecond,
     };
 
-ModelStatsRow _$ModelStatsRowFromJson(Map<String, dynamic> json) =>
-    ModelStatsRow(
-      downstreamId: json['downstream_id'] as String,
-      model: json['model'] as String,
-      inputTokens: (json['input_tokens'] as num).toInt(),
-      outputTokens: (json['output_tokens'] as num).toInt(),
-      cacheCreationTokens:
-          (json['cache_creation_tokens'] as num?)?.toInt() ?? 0,
-      cacheReadTokens: (json['cache_read_tokens'] as num?)?.toInt() ?? 0,
-      requestCount: (json['request_count'] as num?)?.toInt() ?? 0,
-      cacheHitCount: (json['cache_hit_count'] as num?)?.toInt() ?? 0,
-    );
+ModelStatsRow _$ModelStatsRowFromJson(
+  Map<String, dynamic> json,
+) => ModelStatsRow(
+  downstreamId: json['downstream_id'] as String,
+  model: json['model'] as String,
+  inputTokens: (json['input_tokens'] as num).toInt(),
+  outputTokens: (json['output_tokens'] as num).toInt(),
+  cacheCreationTokens: (json['cache_creation_tokens'] as num?)?.toInt() ?? 0,
+  cacheReadTokens: (json['cache_read_tokens'] as num?)?.toInt() ?? 0,
+  requestCount: (json['request_count'] as num?)?.toInt() ?? 0,
+  cacheHitCount: (json['cache_hit_count'] as num?)?.toInt() ?? 0,
+  decodeTokens: (json['decode_tokens'] as num?)?.toInt(),
+  decodeDurationMs: (json['decode_duration_ms'] as num?)?.toDouble(),
+  decodeRequestCount: (json['decode_request_count'] as num?)?.toInt(),
+  decodeTokensPerSecond: (json['decode_tokens_per_second'] as num?)?.toDouble(),
+);
 
 Map<String, dynamic> _$ModelStatsRowToJson(ModelStatsRow instance) =>
     <String, dynamic>{
@@ -89,20 +101,28 @@ Map<String, dynamic> _$ModelStatsRowToJson(ModelStatsRow instance) =>
       'cache_read_tokens': instance.cacheReadTokens,
       'request_count': instance.requestCount,
       'cache_hit_count': instance.cacheHitCount,
+      'decode_tokens': instance.decodeTokens,
+      'decode_duration_ms': instance.decodeDurationMs,
+      'decode_request_count': instance.decodeRequestCount,
+      'decode_tokens_per_second': instance.decodeTokensPerSecond,
     };
 
-ProviderStatsRow _$ProviderStatsRowFromJson(Map<String, dynamic> json) =>
-    ProviderStatsRow(
-      downstreamId: json['downstream_id'] as String,
-      name: json['name'] as String,
-      inputTokens: (json['input_tokens'] as num).toInt(),
-      outputTokens: (json['output_tokens'] as num).toInt(),
-      cacheCreationTokens:
-          (json['cache_creation_tokens'] as num?)?.toInt() ?? 0,
-      cacheReadTokens: (json['cache_read_tokens'] as num?)?.toInt() ?? 0,
-      requestCount: (json['request_count'] as num?)?.toInt() ?? 0,
-      cacheHitCount: (json['cache_hit_count'] as num?)?.toInt() ?? 0,
-    );
+ProviderStatsRow _$ProviderStatsRowFromJson(
+  Map<String, dynamic> json,
+) => ProviderStatsRow(
+  downstreamId: json['downstream_id'] as String,
+  name: json['name'] as String,
+  inputTokens: (json['input_tokens'] as num).toInt(),
+  outputTokens: (json['output_tokens'] as num).toInt(),
+  cacheCreationTokens: (json['cache_creation_tokens'] as num?)?.toInt() ?? 0,
+  cacheReadTokens: (json['cache_read_tokens'] as num?)?.toInt() ?? 0,
+  requestCount: (json['request_count'] as num?)?.toInt() ?? 0,
+  cacheHitCount: (json['cache_hit_count'] as num?)?.toInt() ?? 0,
+  decodeTokens: (json['decode_tokens'] as num?)?.toInt(),
+  decodeDurationMs: (json['decode_duration_ms'] as num?)?.toDouble(),
+  decodeRequestCount: (json['decode_request_count'] as num?)?.toInt(),
+  decodeTokensPerSecond: (json['decode_tokens_per_second'] as num?)?.toDouble(),
+);
 
 Map<String, dynamic> _$ProviderStatsRowToJson(ProviderStatsRow instance) =>
     <String, dynamic>{
@@ -114,6 +134,10 @@ Map<String, dynamic> _$ProviderStatsRowToJson(ProviderStatsRow instance) =>
       'cache_read_tokens': instance.cacheReadTokens,
       'request_count': instance.requestCount,
       'cache_hit_count': instance.cacheHitCount,
+      'decode_tokens': instance.decodeTokens,
+      'decode_duration_ms': instance.decodeDurationMs,
+      'decode_request_count': instance.decodeRequestCount,
+      'decode_tokens_per_second': instance.decodeTokensPerSecond,
     };
 
 IpStatsRow _$IpStatsRowFromJson(Map<String, dynamic> json) => IpStatsRow(
@@ -143,6 +167,11 @@ TimeSeriesPoint _$TimeSeriesPointFromJson(Map<String, dynamic> json) =>
       inputTokens: (json['input_tokens'] as num).toInt(),
       outputTokens: (json['output_tokens'] as num).toInt(),
       requestCount: (json['request_count'] as num?)?.toInt() ?? 0,
+      decodeTokens: (json['decode_tokens'] as num?)?.toInt(),
+      decodeDurationMs: (json['decode_duration_ms'] as num?)?.toDouble(),
+      decodeRequestCount: (json['decode_request_count'] as num?)?.toInt(),
+      decodeTokensPerSecond: (json['decode_tokens_per_second'] as num?)
+          ?.toDouble(),
     );
 
 Map<String, dynamic> _$TimeSeriesPointToJson(TimeSeriesPoint instance) =>
@@ -151,4 +180,8 @@ Map<String, dynamic> _$TimeSeriesPointToJson(TimeSeriesPoint instance) =>
       'input_tokens': instance.inputTokens,
       'output_tokens': instance.outputTokens,
       'request_count': instance.requestCount,
+      'decode_tokens': instance.decodeTokens,
+      'decode_duration_ms': instance.decodeDurationMs,
+      'decode_request_count': instance.decodeRequestCount,
+      'decode_tokens_per_second': instance.decodeTokensPerSecond,
     };

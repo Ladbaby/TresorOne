@@ -8,6 +8,8 @@ import '../providers/window_visible_provider.dart';
 import '../utils/number_format.dart';
 import 'model_icon.dart';
 
+enum LeaderboardSort { totalTokens, decodeSpeed }
+
 /// One row of a [StatsLeaderboard].
 ///
 /// Deliberately decoupled from `ModelStatsRow` / `ProviderStatsRow` /
@@ -27,6 +29,7 @@ class LeaderboardRow {
   /// Cache-hit fraction in [0.0, 1.0], or `null` when the row has no
   /// cache-relevant data. `null` renders an empty ring with an em dash.
   final double? cacheHitRate;
+  final double? decodeTokensPerSecond;
 
   const LeaderboardRow({
     required this.name,
@@ -36,6 +39,7 @@ class LeaderboardRow {
     required this.totalTokens,
     this.requestCount = 0,
     this.cacheHitRate,
+    this.decodeTokensPerSecond,
   });
 }
 
@@ -65,12 +69,9 @@ class StatsLeaderboard extends ConsumerWidget {
   final String headerLabel;
   final String emptyMessage;
 
-  /// Rows shown before the "+N more" footer.
   final int maxRows;
-
-  /// Column captions above the first row. The header shares [_Metrics] with
-  /// the rows, so its columns land on the same x-offsets.
   final bool showHeader;
+  final LeaderboardSort sort;
 
   const StatsLeaderboard({
     super.key,
@@ -80,6 +81,7 @@ class StatsLeaderboard extends ConsumerWidget {
     this.emptyMessage = 'No data in this range.',
     this.maxRows = 10,
     this.showHeader = true,
+    this.sort = LeaderboardSort.totalTokens,
   });
 
   static const _cardRadius = 12.0;
@@ -100,13 +102,28 @@ class StatsLeaderboard extends ConsumerWidget {
       );
     }
 
-    final visible = rows.take(maxRows).toList(growable: false);
+    final ranked = rows.toList();
+    if (sort == LeaderboardSort.decodeSpeed) {
+      ranked.sort((a, b) {
+        final ar = a.decodeTokensPerSecond;
+        final br = b.decodeTokensPerSecond;
+        final aValid = ar != null && ar.isFinite && ar >= 0;
+        final bValid = br != null && br.isFinite && br >= 0;
+        if (!aValid) return !bValid ? 0 : 1;
+        if (!bValid) return -1;
+        return br.compareTo(ar);
+      });
+    }
+    final visible = ranked.take(maxRows).toList(growable: false);
     final hidden = rows.length - visible.length;
-    // Largest-row scaling: the top row's bar fills the whole track.
-    final maxTokens = visible.fold<int>(
-      0,
-      (value, row) => math.max(value, row.totalTokens),
-    );
+    final maxValue = visible.fold<double>(0, (value, row) {
+      final candidate = sort == LeaderboardSort.decodeSpeed
+          ? row.decodeTokensPerSecond
+          : row.totalTokens.toDouble();
+      return candidate != null && candidate.isFinite
+          ? math.max(value, candidate)
+          : value;
+    });
     final hasIcon = visible.any((row) => row.iconId != null);
     // Animations are paused while the window is hidden/unfocused, matching the
     // convention the data providers already follow for background work.
@@ -120,7 +137,11 @@ class StatsLeaderboard extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (showHeader) ...[
-            _LeaderboardHeader(label: headerLabel, hasIcon: hasIcon),
+            _LeaderboardHeader(
+              label: headerLabel,
+              hasIcon: hasIcon,
+              sort: sort,
+            ),
             Divider(height: 1, color: hairline),
           ],
           for (var i = 0; i < visible.length; i++) ...[
@@ -128,10 +149,11 @@ class StatsLeaderboard extends ConsumerWidget {
             _LeaderboardRow(
               index: i,
               row: visible[i],
-              maxTokens: maxTokens,
+              maxTokens: maxValue,
               grandTotal: grandTotal,
               animate: animate,
               hasIcon: hasIcon,
+              sort: sort,
             ),
           ],
           if (hidden > 0)
@@ -187,7 +209,7 @@ class _Metrics {
   /// shrinks it: the ring is only 26 px there, and at 1.4x text scale a full
   /// 8 px gap is not enough to keep the ring clear of the percentage beneath
   /// it — the two read as one blob.
-  final double ringGap;
+  final double ringGap = 8;
 
   /// Header caption above the ring, or `null` when the column is only as wide
   /// as the ring itself.
@@ -209,7 +231,6 @@ class _Metrics {
     required this.cacheWidth,
     required this.ringSize,
     required this.hasIcon,
-    this.ringGap = 8,
     this.cacheHeaderText,
     this.fullTotalHeader = false,
   });
@@ -344,8 +365,13 @@ class _RowScaffold extends StatelessWidget {
 class _LeaderboardHeader extends StatelessWidget {
   final String label;
   final bool hasIcon;
+  final LeaderboardSort sort;
 
-  const _LeaderboardHeader({required this.label, required this.hasIcon});
+  const _LeaderboardHeader({
+    required this.label,
+    required this.hasIcon,
+    required this.sort,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -359,19 +385,19 @@ class _LeaderboardHeader extends StatelessWidget {
       bottomPadding: 8,
       hasIcon: hasIcon,
       leading: null,
-      middle: (_) => Text(label, style: style, textAlign: TextAlign.left),
+      middle: (_) => Text(label, style: style),
       trailing: (metrics) => [
         const SizedBox(width: 8),
         SizedBox(
           width: metrics.statsWidth,
           child: _headerCaption(
-            metrics.fullTotalHeader ? 'Total Tokens' : 'Total',
+            sort == LeaderboardSort.decodeSpeed
+                ? 'Decode Speed'
+                : (metrics.fullTotalHeader ? 'Total Tokens' : 'Total'),
             style,
           ),
         ),
         const SizedBox(width: 8),
-        // Same column the ring occupies, caption right-aligned so it sits
-        // directly above the ring.
         SizedBox(
           width: metrics.cacheWidth,
           child: metrics.cacheHeaderText == null
@@ -396,11 +422,11 @@ class _LeaderboardHeader extends StatelessWidget {
 class _LeaderboardRow extends StatelessWidget {
   final int index;
   final LeaderboardRow row;
-  final int maxTokens;
+  final double maxTokens;
   final int grandTotal;
   final bool animate;
   final bool hasIcon;
-
+  final LeaderboardSort sort;
   const _LeaderboardRow({
     required this.index,
     required this.row,
@@ -408,6 +434,7 @@ class _LeaderboardRow extends StatelessWidget {
     required this.grandTotal,
     required this.animate,
     required this.hasIcon,
+    required this.sort,
   });
 
   @override
@@ -418,11 +445,14 @@ class _LeaderboardRow extends StatelessWidget {
     final muted = theme.colorScheme.onSurface.withValues(alpha: 0.55);
     final faint = theme.colorScheme.onSurface.withValues(alpha: 0.38);
 
-    final distribution = grandTotal > 0
+    final distribution = sort == LeaderboardSort.totalTokens && grandTotal > 0
         ? (row.totalTokens / grandTotal).clamp(0.0, 1.0)
         : 0.0;
-    final barFraction = maxTokens > 0
-        ? (row.totalTokens / maxTokens).clamp(0.0, 1.0)
+    final value = sort == LeaderboardSort.decodeSpeed
+        ? row.decodeTokensPerSecond
+        : row.totalTokens.toDouble();
+    final barFraction = value != null && value.isFinite && maxTokens > 0
+        ? (value / maxTokens).clamp(0.0, 1.0)
         : 0.0;
     final rate = row.cacheHitRate?.clamp(0.0, 1.0);
 
@@ -442,7 +472,7 @@ class _LeaderboardRow extends StatelessWidget {
           const SizedBox(width: 8),
           SizedBox(
             width: metrics.statsWidth,
-            child: _totals(theme, distribution, muted),
+            child: _totals(theme, distribution, muted, sort),
           ),
           const SizedBox(width: 8),
           // Right-aligned inside its column so the ring stays flush with the
@@ -520,7 +550,27 @@ class _LeaderboardRow extends StatelessWidget {
 
   /// Total token count stacked directly above the distribution percentage.
   /// Both are right-aligned, so the total reads as sitting "over" the percent.
-  Widget _totals(ThemeData theme, double distribution, Color muted) {
+  Widget _totals(
+    ThemeData theme,
+    double distribution,
+    Color muted,
+    LeaderboardSort sort,
+  ) {
+    if (sort == LeaderboardSort.decodeSpeed) {
+      return Text(
+        row.decodeTokensPerSecond == null ||
+                !row.decodeTokensPerSecond!.isFinite ||
+                row.decodeTokensPerSecond! < 0
+            ? 'N/A'
+            : row.decodeTokensPerSecond!.toStringAsFixed(1),
+        textAlign: TextAlign.right,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: theme.textTheme.bodyMedium?.copyWith(
+          fontWeight: FontWeight.w700,
+        ),
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.end,
       mainAxisSize: MainAxisSize.min,

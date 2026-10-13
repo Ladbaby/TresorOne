@@ -66,12 +66,24 @@ class StatsTotal {
   final int requests;
   @JsonKey(name: 'cache_hit_rate')
   final double? cacheHitRate;
+  @JsonKey(name: 'decode_tokens')
+  final int? decodeTokens;
+  @JsonKey(name: 'decode_duration_ms')
+  final double? decodeDurationMs;
+  @JsonKey(name: 'decode_request_count')
+  final int? decodeRequestCount;
+  @JsonKey(name: 'decode_tokens_per_second')
+  final double? decodeTokensPerSecond;
 
   const StatsTotal({
     required this.inputTokens,
     required this.outputTokens,
     required this.requests,
     this.cacheHitRate,
+    this.decodeTokens,
+    this.decodeDurationMs,
+    this.decodeRequestCount,
+    this.decodeTokensPerSecond,
   });
 
   factory StatsTotal.fromJson(Map<String, dynamic> json) =>
@@ -101,6 +113,14 @@ class ModelStatsRow {
   final int requestCount;
   @JsonKey(name: 'cache_hit_count')
   final int cacheHitCount;
+  @JsonKey(name: 'decode_tokens')
+  final int? decodeTokens;
+  @JsonKey(name: 'decode_duration_ms')
+  final double? decodeDurationMs;
+  @JsonKey(name: 'decode_request_count')
+  final int? decodeRequestCount;
+  @JsonKey(name: 'decode_tokens_per_second')
+  final double? decodeTokensPerSecond;
 
   const ModelStatsRow({
     required this.downstreamId,
@@ -111,6 +131,10 @@ class ModelStatsRow {
     this.cacheReadTokens = 0,
     this.requestCount = 0,
     this.cacheHitCount = 0,
+    this.decodeTokens,
+    this.decodeDurationMs,
+    this.decodeRequestCount,
+    this.decodeTokensPerSecond,
   });
 
   factory ModelStatsRow.fromJson(Map<String, dynamic> json) =>
@@ -148,6 +172,14 @@ class ProviderStatsRow {
   final int requestCount;
   @JsonKey(name: 'cache_hit_count')
   final int cacheHitCount;
+  @JsonKey(name: 'decode_tokens')
+  final int? decodeTokens;
+  @JsonKey(name: 'decode_duration_ms')
+  final double? decodeDurationMs;
+  @JsonKey(name: 'decode_request_count')
+  final int? decodeRequestCount;
+  @JsonKey(name: 'decode_tokens_per_second')
+  final double? decodeTokensPerSecond;
 
   const ProviderStatsRow({
     required this.downstreamId,
@@ -158,6 +190,10 @@ class ProviderStatsRow {
     this.cacheReadTokens = 0,
     this.requestCount = 0,
     this.cacheHitCount = 0,
+    this.decodeTokens,
+    this.decodeDurationMs,
+    this.decodeRequestCount,
+    this.decodeTokensPerSecond,
   });
 
   factory ProviderStatsRow.fromJson(Map<String, dynamic> json) =>
@@ -232,12 +268,24 @@ class TimeSeriesPoint {
   final int outputTokens;
   @JsonKey(name: 'request_count')
   final int requestCount;
+  @JsonKey(name: 'decode_tokens')
+  final int? decodeTokens;
+  @JsonKey(name: 'decode_duration_ms')
+  final double? decodeDurationMs;
+  @JsonKey(name: 'decode_request_count')
+  final int? decodeRequestCount;
+  @JsonKey(name: 'decode_tokens_per_second')
+  final double? decodeTokensPerSecond;
 
   const TimeSeriesPoint({
     required this.bucket,
     required this.inputTokens,
     required this.outputTokens,
     this.requestCount = 0,
+    this.decodeTokens,
+    this.decodeDurationMs,
+    this.decodeRequestCount,
+    this.decodeTokensPerSecond,
   });
 
   factory TimeSeriesPoint.fromJson(Map<String, dynamic> json) =>

@@ -27,6 +27,10 @@ LogEntry _$LogEntryFromJson(Map<String, dynamic> json) => LogEntry(
   usage: json['usage'] == null
       ? null
       : UsageBlock.fromJson(json['usage'] as Map<String, dynamic>),
+  decodeTokens: (json['decode_tokens'] as num?)?.toInt(),
+  decodeDurationMs: (json['decode_duration_ms'] as num?)?.toDouble(),
+  decodeTokensPerSecond: (json['decode_tokens_per_second'] as num?)?.toDouble(),
+  decodeUnavailableReason: json['decode_unavailable_reason'] as String?,
 );
 
 Map<String, dynamic> _$LogEntryToJson(LogEntry instance) => <String, dynamic>{
@@ -46,4 +50,8 @@ Map<String, dynamic> _$LogEntryToJson(LogEntry instance) => <String, dynamic>{
   if (instance.level case final value?) 'level': value,
   if (instance.message case final value?) 'message': value,
   if (instance.usage?.toJson() case final value?) 'usage': value,
+  'decode_tokens': instance.decodeTokens,
+  'decode_duration_ms': instance.decodeDurationMs,
+  'decode_tokens_per_second': instance.decodeTokensPerSecond,
+  'decode_unavailable_reason': instance.decodeUnavailableReason,
 };

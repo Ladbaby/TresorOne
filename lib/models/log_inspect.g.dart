@@ -17,6 +17,10 @@ LogInspect _$LogInspectFromJson(Map<String, dynamic> json) => LogInspect(
   downstreamName: json['downstream_name'] as String?,
   clientIp: json['client_ip'] as String?,
   status: (json['status'] as num?)?.toInt(),
+  decodeTokens: (json['decode_tokens'] as num?)?.toInt(),
+  decodeDurationMs: (json['decode_duration_ms'] as num?)?.toDouble(),
+  decodeTokensPerSecond: (json['decode_tokens_per_second'] as num?)?.toDouble(),
+  decodeUnavailableReason: json['decode_unavailable_reason'] as String?,
   request: LogInspectBody.fromJson(json['request'] as Map<String, dynamic>),
   response: LogInspectBody.fromJson(json['response'] as Map<String, dynamic>),
 );
@@ -33,6 +37,10 @@ Map<String, dynamic> _$LogInspectToJson(LogInspect instance) =>
       'downstream_name': instance.downstreamName,
       'client_ip': instance.clientIp,
       'status': instance.status,
+      'decode_tokens': instance.decodeTokens,
+      'decode_duration_ms': instance.decodeDurationMs,
+      'decode_tokens_per_second': instance.decodeTokensPerSecond,
+      'decode_unavailable_reason': instance.decodeUnavailableReason,
       'request': instance.request,
       'response': instance.response,
     };

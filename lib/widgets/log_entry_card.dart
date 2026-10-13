@@ -9,10 +9,10 @@ import 'http_status_badge.dart';
 import 'log_level_badge.dart';
 import 'method_badge.dart';
 
-/// A single log entry rendered as a two-line free-form card, matching the
-/// layout of the Tresor web UI. Header: timestamp, level badge, method,
-/// path, status, duration. Body: input → resolved model, downstream,
-/// alias chip, error. Debug entries render the raw `message` field italic
+/// A single log entry rendered as a free-form card. Header: timestamp,
+/// level badge, method, path, status, duration. Body: input → resolved model,
+/// downstream, alias chip, and error.
+/// Debug entries render the raw `message` field italic
 /// with a `◆` prefix instead of the request-shaped body.
 class LogEntryCard extends ConsumerWidget {
   final LogEntry entry;
@@ -69,40 +69,76 @@ class LogEntryCard extends ConsumerWidget {
   Widget _buildHeader(BuildContext c, Color muted) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Text(
-            LogEntryFormat.time(entry.timestamp),
-            style: Theme.of(c).textTheme.bodySmall?.copyWith(
-              fontFamily: 'monospace',
-              color: muted,
-            ),
-          ),
-          const SizedBox(width: 8),
-          LogLevelBadge(level: entry.level ?? 'info'),
-          const SizedBox(width: 6),
-          MethodBadge(method: entry.method),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              entry.path,
-              style: Theme.of(c).textTheme.bodySmall,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          const SizedBox(width: 8),
-          HttpStatusBadge(status: entry.status),
-          const SizedBox(width: 8),
-          Text(
-            LogEntryFormat.duration(entry.duration),
-            style: Theme.of(c).textTheme.bodySmall?.copyWith(
-              fontFamily: 'monospace',
-              color: entry.duration > 1.0 ? Colors.orange : null,
-            ),
-          ),
-        ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth < 500) {
+            return Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  LogEntryFormat.time(entry.timestamp),
+                  style: Theme.of(c).textTheme.bodySmall?.copyWith(
+                    fontFamily: 'monospace',
+                    color: muted,
+                  ),
+                ),
+                LogLevelBadge(level: entry.level ?? 'info'),
+                MethodBadge(method: entry.method),
+                HttpStatusBadge(status: entry.status),
+                Text(
+                  LogEntryFormat.duration(entry.duration),
+                  style: Theme.of(c).textTheme.bodySmall,
+                ),
+                SizedBox(
+                  width: constraints.maxWidth,
+                  child: Text(
+                    entry.path,
+                    style: Theme.of(c).textTheme.bodySmall,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Text(
+                LogEntryFormat.time(entry.timestamp),
+                style: Theme.of(c).textTheme.bodySmall?.copyWith(
+                  fontFamily: 'monospace',
+                  color: muted,
+                ),
+              ),
+              const SizedBox(width: 8),
+              LogLevelBadge(level: entry.level ?? 'info'),
+              const SizedBox(width: 6),
+              MethodBadge(method: entry.method),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  entry.path,
+                  style: Theme.of(c).textTheme.bodySmall,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 8),
+              HttpStatusBadge(status: entry.status),
+              const SizedBox(width: 8),
+              Text(
+                LogEntryFormat.duration(entry.duration),
+                style: Theme.of(c).textTheme.bodySmall?.copyWith(
+                  fontFamily: 'monospace',
+                  color: entry.duration > 1.0 ? Colors.orange : null,
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

@@ -77,7 +77,111 @@ class FakeStats extends Stats {
   }
 }
 
+class DecodeStats extends FakeStats {
+  @override
+  AsyncValue<UsageStats> build() => const AsyncData(
+    UsageStats(
+      capturePayloads: false,
+      range: StatsRangeInfo(from: '2026-01-01', to: '2026-01-02'),
+      total: StatsTotal(inputTokens: 10, outputTokens: 20, requests: 2),
+      models: [
+        ModelStatsRow(
+          downstreamId: 'd',
+          model: 'measured',
+          inputTokens: 10,
+          outputTokens: 20,
+          decodeTokensPerSecond: 42.5,
+        ),
+        ModelStatsRow(
+          downstreamId: 'd',
+          model: 'unmeasured',
+          inputTokens: 100,
+          outputTokens: 100,
+        ),
+      ],
+      providers: [
+        ProviderStatsRow(
+          downstreamId: 'd',
+          name: 'Provider',
+          inputTokens: 10,
+          outputTokens: 20,
+          decodeTokensPerSecond: 42.5,
+        ),
+      ],
+      ips: [
+        IpStatsRow(clientIp: '127.0.0.1', inputTokens: 10, outputTokens: 20),
+      ],
+    ),
+  );
+  @override
+  Future<void> refresh({String? preset, DateTime? from, DateTime? to}) async {}
+}
+
 void main() {
+  for (final width in [400.0, 1000.0]) {
+    testWidgets(
+      'historical decode survives capture off in both modes at $width',
+      (tester) async {
+        tester.view.physicalSize = Size(width, 2400);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [statsProvider.overrideWith(DecodeStats.new)],
+            child: const MaterialApp(home: Scaffold(body: StatsScreen())),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('42.5'), findsNothing);
+        final ip = tester
+            .widgetList<StatsLeaderboard>(find.byType(StatsLeaderboard))
+            .singleWhere((widget) => widget.headerLabel == 'IP');
+        expect(ip.sort, LeaderboardSort.totalTokens);
+        expect(find.text('N/A'), findsWidgets);
+        await tester.ensureVisible(find.byTooltip('Sort').first);
+        await tester.tap(find.byTooltip('Sort').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Decode Speed').last);
+        await tester.pumpAndSettle();
+        final modelBoard = tester
+            .widgetList<StatsLeaderboard>(find.byType(StatsLeaderboard))
+            .singleWhere((widget) => widget.headerLabel == 'Model');
+        final providerBoard = tester
+            .widgetList<StatsLeaderboard>(find.byType(StatsLeaderboard))
+            .singleWhere((widget) => widget.headerLabel == 'Provider');
+        expect(modelBoard.sort, LeaderboardSort.decodeSpeed);
+        expect(providerBoard.sort, LeaderboardSort.totalTokens);
+        expect(find.text('42.5'), findsOneWidget);
+        final toggles = find.byTooltip('Table');
+        await tester.ensureVisible(toggles.at(0));
+        await tester.tap(toggles.at(0));
+        await tester.pumpAndSettle();
+        expect(
+          tester.getTopLeft(find.text('measured').last).dy,
+          lessThan(tester.getTopLeft(find.text('unmeasured').last).dy),
+        );
+        await tester.ensureVisible(find.byTooltip('Sort').first);
+        await tester.tap(find.byTooltip('Sort').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Total Tokens').last);
+        await tester.pumpAndSettle();
+        expect(
+          tester.getTopLeft(find.text('unmeasured').last).dy,
+          lessThan(tester.getTopLeft(find.text('measured').last).dy),
+        );
+        await tester.ensureVisible(find.byTooltip('Table').at(1));
+        await tester.tap(find.byTooltip('Table').at(1));
+        await tester.pumpAndSettle();
+        expect(find.text('Total Tokens'), findsWidgets);
+        expect(find.text('Decode Speed'), findsNWidgets(2));
+        expect(find.text('42.5'), findsNWidgets(2));
+        expect(find.textContaining('tok/s'), findsNothing);
+        expect(find.textContaining('Enable payload capture'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
   testWidgets('heatmap sums hourly buckets and includes the final UTC day', (
     tester,
   ) async {
@@ -323,8 +427,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the IP leaderboard drops its icon column', (tester) async {
-    tester.view.physicalSize = const Size(900, 1600);
+  testWidgets('IP leaderboard drops its icon column', (tester) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);

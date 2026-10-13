@@ -20,6 +20,14 @@ class LogInspect {
   @JsonKey(name: 'client_ip')
   final String? clientIp;
   final int? status;
+  @JsonKey(name: 'decode_tokens')
+  final int? decodeTokens;
+  @JsonKey(name: 'decode_duration_ms')
+  final double? decodeDurationMs;
+  @JsonKey(name: 'decode_tokens_per_second')
+  final double? decodeTokensPerSecond;
+  @JsonKey(name: 'decode_unavailable_reason')
+  final String? decodeUnavailableReason;
   final LogInspectBody request;
   final LogInspectBody response;
 
@@ -34,6 +42,10 @@ class LogInspect {
     this.downstreamName,
     this.clientIp,
     this.status,
+    this.decodeTokens,
+    this.decodeDurationMs,
+    this.decodeTokensPerSecond,
+    this.decodeUnavailableReason,
     required this.request,
     required this.response,
   });

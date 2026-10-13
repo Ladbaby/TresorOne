@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -382,6 +381,349 @@ icon_cache_dir: ${jsonEncode('${temp.path}/icon-cache')}
         ? 'Set TRESOR_TEST_BINARY to a compatible final package-lifecycle daemon binary.'
         : false,
     timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
+    'real daemon streaming decode metrics persist and honor capture settings',
+    () async {
+      final executable = binary;
+      if (executable == null) return;
+      final temp = await Directory.systemTemp.createTemp('tresor-decode-');
+      final upstream = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final reservation = await ServerSocket.bind(
+        InternetAddress.loopbackIPv4,
+        0,
+      );
+      final port = reservation.port;
+      await reservation.close();
+      final password = List.generate(
+        32,
+        (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0'),
+      ).join();
+      final client = http.Client();
+      final base = 'http://127.0.0.1:$port';
+      final headers = {
+        'Authorization': 'Bearer $password',
+        'Content-Type': 'application/json',
+      };
+      Process? daemon;
+      final output = StringBuffer();
+
+      Future<http.Response> request(
+        String method,
+        String path, [
+        Object? body,
+      ]) {
+        final uri = Uri.parse('$base$path');
+        return switch (method) {
+          'GET' => client.get(uri, headers: headers),
+          'PUT' => client.put(uri, headers: headers, body: jsonEncode(body)),
+          'POST' => client.post(uri, headers: headers, body: jsonEncode(body)),
+          _ => throw ArgumentError.value(method, 'method'),
+        };
+      }
+
+      Future<Map<String, dynamic>> stats() async =>
+          jsonDecode((await request('GET', '/api/stats?range=today')).body)
+              as Map<String, dynamic>;
+
+      Future<void> stop() async {
+        final running = daemon;
+        daemon = null;
+        if (running == null) return;
+        if (Platform.isWindows) {
+          final result = await Process.run('powershell.exe', [
+            '-NoProfile',
+            '-Command',
+            'Stop-Process -Id ${running.pid} -Force -ErrorAction Stop',
+          ]);
+          expect(
+            result.exitCode,
+            0,
+            reason: '${result.stdout} ${result.stderr}',
+          );
+        } else {
+          running.kill(ProcessSignal.sigkill);
+        }
+        await running.exitCode.timeout(const Duration(seconds: 30));
+      }
+
+      try {
+        upstream.listen((incoming) async {
+          await utf8.decoder.bind(incoming).join();
+          final response = incoming.response;
+          response.statusCode = HttpStatus.ok;
+          response.headers.set(
+            HttpHeaders.contentTypeHeader,
+            'text/event-stream',
+          );
+          response.headers.set(HttpHeaders.cacheControlHeader, 'no-cache');
+          // The format sniffer may consume an initial role-only event. Give
+          // decode observation distinct content events with real wire spacing.
+          response.write(
+            'data: ${jsonEncode({
+              'id': 'stream-test',
+              'object': 'chat.completion.chunk',
+              'model': 'test-model',
+              'choices': [
+                {
+                  'index': 0,
+                  'delta': {'role': 'assistant'},
+                  'finish_reason': null,
+                },
+              ],
+            })}\n\n',
+          );
+          await response.flush();
+          for (final piece in ['first', 'second', 'third', 'fourth']) {
+            await Future<void>.delayed(const Duration(milliseconds: 400));
+            response.write(
+              'data: ${jsonEncode({
+                'id': 'stream-test',
+                'object': 'chat.completion.chunk',
+                'model': 'test-model',
+                'choices': [
+                  {
+                    'index': 0,
+                    'delta': {'content': piece},
+                    'finish_reason': null,
+                  },
+                ],
+              })}\n\n',
+            );
+            await response.flush();
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 200));
+          response.write(
+            'data: ${jsonEncode({
+              'id': 'stream-test',
+              'object': 'chat.completion.chunk',
+              'model': 'test-model',
+              'choices': [
+                {'index': 0, 'delta': {}, 'finish_reason': 'stop'},
+              ],
+            })}\n\n',
+          );
+          response.write(
+            'data: ${jsonEncode({
+              'id': 'stream-test',
+              'object': 'chat.completion.chunk',
+              'model': 'test-model',
+              'choices': [],
+              'usage': {'prompt_tokens': 3, 'completion_tokens': 12, 'total_tokens': 15},
+            })}\n\n',
+          );
+          response.write('data: [DONE]\n\n');
+          await response.close();
+        });
+        await File('${temp.path}/config.yaml').writeAsString('''
+      bind_addr: 127.0.0.1:$port
+      admin_password: "$password"
+      db_path: ${jsonEncode('${temp.path}/isolated.db')}
+      plugin_cache_dir: ${jsonEncode('${temp.path}/plugins')}
+      icon_cache_dir: ${jsonEncode('${temp.path}/icons')}
+      capture_payloads: true
+      downstreams:
+        - id: upstream
+          name: Upstream
+          api_formats: [openai]
+          base_url: http://127.0.0.1:${upstream.port}/v1
+          auth: {type: api_key, api_key: test-only}
+          output_model_ids: [test-model]
+      ''');
+        daemon = await Process.start(executable, [
+          'run',
+          '--config',
+          '${temp.path}/config.yaml',
+        ], workingDirectory: temp.path);
+        daemon!.stdout.transform(utf8.decoder).listen(output.write);
+        daemon!.stderr.transform(utf8.decoder).listen(output.write);
+        var ready = false;
+        for (var attempt = 0; attempt < 100; attempt++) {
+          try {
+            final response = await request(
+              'GET',
+              '/api/downstreams',
+            ).timeout(const Duration(seconds: 1));
+            if (response.statusCode == HttpStatus.ok) {
+              ready = true;
+              break;
+            }
+          } on Exception {
+            // Wait for the isolated daemon listener.
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+        expect(ready, isTrue, reason: output.toString());
+
+        final completion = await client
+            .post(
+              Uri.parse('$base/v1/chat/completions'),
+              headers: headers,
+              body: jsonEncode({
+                'model': 'test-model',
+                'stream': true,
+                'stream_options': {'include_usage': true},
+                'messages': [
+                  {'role': 'user', 'content': 'decode check'},
+                ],
+              }),
+            )
+            .timeout(const Duration(seconds: 15));
+        expect(completion.statusCode, HttpStatus.ok, reason: completion.body);
+
+        final logsResponse = await request('GET', '/api/logs');
+        expect(
+          logsResponse.statusCode,
+          HttpStatus.ok,
+          reason: logsResponse.body,
+        );
+        final logs = jsonDecode(logsResponse.body) as List<dynamic>;
+        expect(logs, isNotEmpty);
+        final log = Map<String, dynamic>.from(logs.first as Map);
+        final decodeTokens = log['decode_tokens'] as num?;
+        final decodeDuration = log['decode_duration_ms'] as num?;
+        final decodeRate = log['decode_tokens_per_second'] as num?;
+        expect(decodeTokens, 12, reason: log.toString());
+        expect(decodeDuration, isNotNull);
+        expect(decodeDuration!.toDouble(), greaterThan(0));
+        expect(decodeRate, isNotNull);
+        expect(decodeRate!.toDouble(), greaterThan(0));
+        expect(log['decode_unavailable_reason'], anyOf(isNull, ''));
+        final id = log['id'];
+        final inspectResponse = await request('GET', '/api/logs/$id/inspect');
+        expect(
+          inspectResponse.statusCode,
+          HttpStatus.ok,
+          reason: inspectResponse.body,
+        );
+        final inspect =
+            jsonDecode(inspectResponse.body) as Map<String, dynamic>;
+        expect(inspect['decode_tokens'], 12);
+        expect(inspect['decode_duration_ms'], decodeDuration);
+        expect(inspect['decode_tokens_per_second'], decodeRate);
+
+        Map<String, dynamic> persistedStats = {};
+        for (var attempt = 0; attempt < 50; attempt++) {
+          persistedStats = await stats();
+          final total = Map<String, dynamic>.from(
+            persistedStats['total'] as Map,
+          );
+          if ((total['decode_request_count'] as num? ?? 0) > 0) break;
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+        final totalStats = Map<String, dynamic>.from(
+          persistedStats['total'] as Map,
+        );
+        expect(totalStats['decode_tokens'], 12);
+        expect(totalStats['decode_request_count'], 1);
+        expect(totalStats['decode_duration_ms'], greaterThan(0));
+        expect(
+          totalStats['decode_tokens_per_second'],
+          closeTo(decodeRate.toDouble(), 0.01),
+        );
+        final modelStats = (persistedStats['models'] as List).cast<Map>();
+        final model = Map<String, dynamic>.from(modelStats.single);
+        expect(model['model'], 'test-model');
+        expect(model['decode_tokens'], 12);
+        expect(model['decode_request_count'], 1);
+        final providerStats = (persistedStats['providers'] as List).cast<Map>();
+        final provider = Map<String, dynamic>.from(providerStats.single);
+        expect(provider['downstream_id'], 'upstream');
+        expect(provider['decode_tokens'], 12);
+        expect(provider['decode_request_count'], 1);
+        final series = (persistedStats['series'] as List).cast<Map>();
+        expect(series, isNotEmpty);
+        expect(
+          series.fold<num>(
+            0,
+            (sum, point) => sum + ((point['decode_tokens'] as num?) ?? 0),
+          ),
+          12,
+        );
+        expect(
+          series.fold<num>(
+            0,
+            (sum, point) => sum + ((point['decode_duration_ms'] as num?) ?? 0),
+          ),
+          greaterThan(0),
+        );
+        final ips = (persistedStats['ips'] as List).cast<Map>();
+        expect(ips, isNotEmpty);
+        for (final ip in ips) {
+          expect(ip.containsKey('decode_tokens'), isFalse);
+          expect(ip.containsKey('decode_duration_ms'), isFalse);
+          expect(ip.containsKey('decode_tokens_per_second'), isFalse);
+        }
+
+        final configResponse = await request('GET', '/api/config');
+        expect(
+          configResponse.statusCode,
+          HttpStatus.ok,
+          reason: configResponse.body,
+        );
+        final config = Map<String, dynamic>.from(
+          jsonDecode(configResponse.body) as Map,
+        );
+        config['capture_payloads'] = false;
+        final putResponse = await request('PUT', '/api/config', config);
+        expect(
+          putResponse.statusCode,
+          anyOf(HttpStatus.ok, HttpStatus.noContent),
+          reason: putResponse.body,
+        );
+        final disabledCompletion = await client
+            .post(
+              Uri.parse('$base/v1/chat/completions'),
+              headers: headers,
+              body: jsonEncode({
+                'model': 'test-model',
+                'stream': true,
+                'stream_options': {'include_usage': true},
+                'messages': [
+                  {'role': 'user', 'content': 'capture disabled check'},
+                ],
+              }),
+            )
+            .timeout(const Duration(seconds: 15));
+        expect(
+          disabledCompletion.statusCode,
+          HttpStatus.ok,
+          reason: disabledCompletion.body,
+        );
+        var disabledLog = <String, dynamic>{};
+        for (var attempt = 0; attempt < 50; attempt++) {
+          final latestLogs =
+              jsonDecode((await request('GET', '/api/logs')).body)
+                  as List<dynamic>;
+          if (latestLogs.length >= 2) {
+            disabledLog = Map<String, dynamic>.from(latestLogs.first as Map);
+            break;
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+        expect(disabledLog['decode_unavailable_reason'], 'capture_disabled');
+        final afterDisabled = await stats();
+        final historicalTotal = Map<String, dynamic>.from(
+          afterDisabled['total'] as Map,
+        );
+        expect(historicalTotal['decode_tokens'], 12);
+        expect(historicalTotal['decode_request_count'], 1);
+        expect(
+          historicalTotal['decode_tokens_per_second'],
+          closeTo(decodeRate.toDouble(), 0.01),
+        );
+      } finally {
+        await stop();
+        client.close();
+        await upstream.close(force: true);
+        // Preserve isolated temp files for failure diagnosis; never touch user state.
+      }
+    },
+    skip: binary == null
+        ? 'Set TRESOR_TEST_BINARY to a compatible daemon binary.'
+        : false,
+    timeout: const Timeout(Duration(minutes: 2)),
   );
 
   test(

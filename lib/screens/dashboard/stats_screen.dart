@@ -38,6 +38,8 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
   bool _modelsAsTable = false;
   bool _providersAsTable = false;
   bool _ipsAsTable = false;
+  LeaderboardSort _modelsSort = LeaderboardSort.totalTokens;
+  LeaderboardSort _providersSort = LeaderboardSort.totalTokens;
 
   @override
   void initState() {
@@ -145,6 +147,8 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
             title: 'Top Models',
             asTable: _modelsAsTable,
             onToggle: (value) => setState(() => _modelsAsTable = value),
+            sort: _modelsSort,
+            onSortChanged: (value) => setState(() => _modelsSort = value),
             headerLabel: 'Model',
             emptyMessage: 'No model data in this range.',
             grandTotal: stats.grandTotalTokens,
@@ -158,6 +162,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                   totalTokens: m.totalTokens,
                   requestCount: m.requestCount,
                   cacheHitRate: m.cacheHitRate,
+                  decodeTokensPerSecond: m.decodeTokensPerSecond,
                 ),
             ],
           ),
@@ -166,6 +171,8 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
             title: 'Top Providers',
             asTable: _providersAsTable,
             onToggle: (value) => setState(() => _providersAsTable = value),
+            sort: _providersSort,
+            onSortChanged: (value) => setState(() => _providersSort = value),
             headerLabel: 'Provider',
             emptyMessage: 'No provider data in this range.',
             grandTotal: stats.providers.fold(0, (s, p) => s + p.totalTokens),
@@ -179,6 +186,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                   totalTokens: p.totalTokens,
                   requestCount: p.requestCount,
                   cacheHitRate: p.cacheHitRate,
+                  decodeTokensPerSecond: p.decodeTokensPerSecond,
                 ),
             ],
           ),
@@ -223,6 +231,8 @@ class _RankingSection extends StatelessWidget {
   final String title;
   final bool asTable;
   final void Function(bool value) onToggle;
+  final LeaderboardSort sort;
+  final void Function(LeaderboardSort value)? onSortChanged;
   final List<LeaderboardRow> rows;
   final int grandTotal;
   final String headerLabel;
@@ -232,6 +242,8 @@ class _RankingSection extends StatelessWidget {
     required this.title,
     required this.asTable,
     required this.onToggle,
+    this.sort = LeaderboardSort.totalTokens,
+    this.onSortChanged,
     required this.rows,
     required this.grandTotal,
     required this.headerLabel,
@@ -240,6 +252,21 @@ class _RankingSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final sortedRows = rows.toList();
+    if (headerLabel != 'IP') {
+      sortedRows.sort((a, b) {
+        if (sort == LeaderboardSort.totalTokens) {
+          return b.totalTokens.compareTo(a.totalTokens);
+        }
+        final ar = a.decodeTokensPerSecond;
+        final br = b.decodeTokensPerSecond;
+        final aValid = ar != null && ar.isFinite && ar >= 0;
+        final bValid = br != null && br.isFinite && br >= 0;
+        if (!aValid) return !bValid ? 0 : 1;
+        if (!bValid) return -1;
+        return br.compareTo(ar);
+      });
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -251,6 +278,49 @@ class _RankingSection extends StatelessWidget {
                 style: Theme.of(context).textTheme.titleMedium,
               ),
             ),
+            if (headerLabel != 'IP') ...[
+              PopupMenuButton<LeaderboardSort>(
+                tooltip: 'Sort',
+                initialValue: sort,
+                onSelected: onSortChanged,
+                itemBuilder: (context) => const [
+                  PopupMenuItem(
+                    value: LeaderboardSort.totalTokens,
+                    child: Row(
+                      children: [
+                        Icon(Icons.token_outlined, size: 20),
+                        SizedBox(width: 12),
+                        Text('Total Tokens'),
+                      ],
+                    ),
+                  ),
+                  PopupMenuItem(
+                    value: LeaderboardSort.decodeSpeed,
+                    child: Row(
+                      children: [
+                        Icon(Icons.speed, size: 20),
+                        SizedBox(width: 12),
+                        Text('Decode Speed'),
+                      ],
+                    ),
+                  ),
+                ],
+                child: IgnorePointer(
+                  child: OutlinedButton.icon(
+                    onPressed: () {},
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Theme.of(context).colorScheme.onSurface,
+                      side: BorderSide(
+                        color: Theme.of(context).colorScheme.outline,
+                      ),
+                    ),
+                    icon: const Icon(Icons.sort, size: 18),
+                    label: const Text('Sort'),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+            ],
             _ViewToggle<bool>(
               selected: asTable,
               onSelected: onToggle,
@@ -274,7 +344,7 @@ class _RankingSection extends StatelessWidget {
           _StatsTable(
             headerLabel: headerLabel,
             rows: [
-              for (final r in rows)
+              for (final r in sortedRows)
                 _StatsTableRowData(
                   iconId: r.iconId,
                   name: r.name,
@@ -283,6 +353,7 @@ class _RankingSection extends StatelessWidget {
                   outputTokens: r.outputTokens,
                   totalTokens: r.totalTokens,
                   cacheHitRate: r.cacheHitRate,
+                  decodeTokensPerSecond: r.decodeTokensPerSecond,
                 ),
             ],
             grandTotal: grandTotal,
@@ -290,10 +361,11 @@ class _RankingSection extends StatelessWidget {
           )
         else
           StatsLeaderboard(
-            rows: rows,
+            rows: sortedRows,
             grandTotal: grandTotal,
             headerLabel: headerLabel,
             emptyMessage: emptyMessage,
+            sort: sort,
           ),
       ],
     );
@@ -740,6 +812,7 @@ class _StatsTableRowData {
   final int outputTokens;
   final int totalTokens;
   final double? cacheHitRate;
+  final double? decodeTokensPerSecond;
 
   const _StatsTableRowData({
     this.iconId,
@@ -749,6 +822,7 @@ class _StatsTableRowData {
     required this.outputTokens,
     required this.totalTokens,
     this.cacheHitRate,
+    this.decodeTokensPerSecond,
   });
 }
 
@@ -807,11 +881,13 @@ class _StatsTable extends StatelessWidget {
                     isHeader: true,
                     cells: [
                       _Cell(headerLabel, align: TextAlign.left),
-                      _Cell('Requests', align: TextAlign.right),
+                      _Cell('Total Tokens', align: TextAlign.right),
                       _Cell('Input Tokens', align: TextAlign.right),
                       _Cell('Output Tokens', align: TextAlign.right),
-                      _Cell('Total Tokens', align: TextAlign.right),
+                      if (headerLabel != 'IP')
+                        _Cell('Decode Speed', align: TextAlign.right),
                       _Cell('Cache Hit Rate', align: TextAlign.right),
+                      _Cell('Requests', align: TextAlign.right),
                       _Cell('Distribution', align: TextAlign.right),
                     ],
                   ),
@@ -838,7 +914,7 @@ class _StatsTable extends StatelessWidget {
                           ),
                         ),
                         _Cell(
-                          formatCompactTokenCount(r.requests),
+                          formatCompactTokenCount(r.totalTokens),
                           align: TextAlign.right,
                         ),
                         _Cell(
@@ -849,12 +925,21 @@ class _StatsTable extends StatelessWidget {
                           formatCompactTokenCount(r.outputTokens),
                           align: TextAlign.right,
                         ),
+                        if (headerLabel != 'IP')
+                          _Cell(
+                            r.decodeTokensPerSecond == null ||
+                                    !r.decodeTokensPerSecond!.isFinite ||
+                                    r.decodeTokensPerSecond! < 0
+                                ? 'N/A'
+                                : r.decodeTokensPerSecond!.toStringAsFixed(1),
+                            align: TextAlign.right,
+                          ),
                         _Cell(
-                          formatCompactTokenCount(r.totalTokens),
+                          formatPercent(r.cacheHitRate),
                           align: TextAlign.right,
                         ),
                         _Cell(
-                          formatPercent(r.cacheHitRate),
+                          formatCompactTokenCount(r.requests),
                           align: TextAlign.right,
                         ),
                         _Cell(

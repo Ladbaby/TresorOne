@@ -38,6 +38,14 @@ class LogEntry {
   final String? message;
   @JsonKey(name: 'usage', includeIfNull: false)
   final UsageBlock? usage;
+  @JsonKey(name: 'decode_tokens')
+  final int? decodeTokens;
+  @JsonKey(name: 'decode_duration_ms')
+  final double? decodeDurationMs;
+  @JsonKey(name: 'decode_tokens_per_second')
+  final double? decodeTokensPerSecond;
+  @JsonKey(name: 'decode_unavailable_reason')
+  final String? decodeUnavailableReason;
 
   const LogEntry({
     required this.id,
@@ -56,6 +64,10 @@ class LogEntry {
     this.level,
     this.message,
     this.usage,
+    this.decodeTokens,
+    this.decodeDurationMs,
+    this.decodeTokensPerSecond,
+    this.decodeUnavailableReason,
   });
 
   factory LogEntry.fromJson(Map<String, dynamic> json) =>
