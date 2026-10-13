@@ -194,16 +194,20 @@ class ApiClient {
   Future<http.Response> post(
     String path, {
     Map<String, dynamic>? body,
+    String? rawJsonBody,
     Map<String, String>? queryParameters,
     Duration? timeout,
   }) async {
+    if (body != null && rawJsonBody != null) {
+      throw ArgumentError('body and rawJsonBody are mutually exclusive');
+    }
     final uri = _uri(path, queryParameters: queryParameters);
     final headers = await _headers(uri);
     return _execute(
       () => _client.post(
         uri,
         headers: headers,
-        body: body != null ? jsonEncode(body) : null,
+        body: rawJsonBody ?? (body != null ? jsonEncode(body) : null),
       ),
       uri,
       allowRetry: true,

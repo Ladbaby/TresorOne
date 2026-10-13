@@ -7,6 +7,8 @@ import '../../models/plugin.dart';
 import '../../models/rule.dart';
 import '../../providers/downstream_provider.dart';
 import '../../providers/plugin_provider.dart';
+import '../../providers/plugin_package_provider.dart';
+import 'plugin_package_section.dart';
 import '../../providers/rule_provider.dart';
 import '../../utils/haptic_feedback.dart';
 import '../../widgets/confirm_dialog.dart';
@@ -44,6 +46,7 @@ class _RuleListScreenState extends ConsumerState<RuleListScreen> {
     final theme = Theme.of(context);
     final rulesAsync = ref.watch(rulesProvider);
     final pluginsAsync = ref.watch(pluginsProvider);
+    final packages = ref.watch(pluginPackagesProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -65,6 +68,7 @@ class _RuleListScreenState extends ConsumerState<RuleListScreen> {
             onPressed: () {
               ref.read(rulesProvider.notifier).refresh();
               ref.read(pluginsProvider.notifier).refresh();
+              ref.read(pluginPackagesProvider.notifier).refresh();
             },
           ),
         ],
@@ -106,44 +110,48 @@ class _RuleListScreenState extends ConsumerState<RuleListScreen> {
             const Divider(),
             const SizedBox(height: 16),
 
-            // Plugins section
-            _SectionHeaderRow(
-              icon: Icons.extension_outlined,
-              title: 'Available Plugins',
-              subtitle: 'Middleware plugins registered by the server',
-            ),
-            const SizedBox(height: 12),
-            pluginsAsync.when(
-              loading: () => const Padding(
-                padding: EdgeInsets.symmetric(vertical: 16),
-                child: Center(child: CircularProgressIndicator()),
+            // Older daemons keep their original selectable catalog.
+            if (packages.capability != PackageCapability.unsupported)
+              const PluginPackageSection(),
+            if (packages.capability == PackageCapability.unsupported) ...[
+              _SectionHeaderRow(
+                icon: Icons.extension_outlined,
+                title: 'Available Plugins',
+                subtitle: 'Middleware plugins registered by the server',
               ),
-              error: (e, st) => EmptyState(
-                title: 'Error loading plugins',
-                message: '$e',
-                icon: Icons.error_outline,
-              ),
-              data: (plugins) {
-                if (plugins.isEmpty) {
-                  return const EmptyState(
-                    title: 'No plugins available',
-                    message:
-                        'No plugins are currently installed or registered.',
-                    icon: Icons.extension_outlined,
+              const SizedBox(height: 12),
+              pluginsAsync.when(
+                loading: () => const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 16),
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+                error: (e, st) => EmptyState(
+                  title: 'Error loading plugins',
+                  message: '$e',
+                  icon: Icons.error_outline,
+                ),
+                data: (plugins) {
+                  if (plugins.isEmpty) {
+                    return const EmptyState(
+                      title: 'No plugins available',
+                      message:
+                          'No plugins are currently installed or registered.',
+                      icon: Icons.extension_outlined,
+                    );
+                  }
+                  return Column(
+                    children: plugins
+                        .map(
+                          (p) => Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: _PluginCard(plugin: p),
+                          ),
+                        )
+                        .toList(),
                   );
-                }
-                return Column(
-                  children: plugins
-                      .map(
-                        (p) => Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: _PluginCard(plugin: p),
-                        ),
-                      )
-                      .toList(),
-                );
-              },
-            ),
+                },
+              ),
+            ],
           ],
         ),
       ),

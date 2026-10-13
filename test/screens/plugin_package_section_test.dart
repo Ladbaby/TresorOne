@@ -1,0 +1,206 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart' hide ConnectionState;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:tresor_one/core/http_client.dart';
+import 'package:tresor_one/models/connection_config.dart';
+import 'package:tresor_one/providers/api_client_provider.dart';
+import 'package:tresor_one/providers/connection_provider.dart';
+import 'package:tresor_one/screens/rules/plugin_package_section.dart';
+
+class _Connection extends ConnectionNotifier {
+  @override
+  ConnectionState build() => ConnectionState.connected(
+    config: const ConnectionConfig(host: 'daemon', port: 80),
+    token: 'test',
+  );
+}
+
+void main() {
+  for (final width in [400.0, 1000.0]) {
+    testWidgets('package source installation and lifecycle at $width', (
+      tester,
+    ) async {
+      tester.view.physicalSize = Size(width, 1800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      var active = false;
+      var deleted = false;
+      final writes = <String>[];
+      final api = ApiClient(
+        client: MockClient((request) async {
+          if (request.method == 'POST') {
+            writes.add(request.url.path);
+            if (request.url.path.endsWith('/delete')) {
+              deleted = true;
+            } else if (request.url.path.endsWith('/enabled'))
+              active = (jsonDecode(request.body) as Map)['enabled'] as bool;
+            else
+              active = true;
+            return http.Response(
+              request.url.path.contains('install')
+                  ? '{"id":"pkg","version":"1"}'
+                  : '{"ok":true}',
+              request.url.path.contains('install') ? 201 : 200,
+            );
+          }
+          if (request.url.path == '/api/plugins') {
+            return http.Response('[]', 200);
+          }
+          return http.Response(
+            jsonEncode([
+              if (!deleted)
+                {
+                  'id': 'pkg',
+                  'version': '1',
+                  'description': 'Package',
+                  'active': active,
+                  'compatible': true,
+                  'executable': true,
+                },
+              {
+                'id': 'bad',
+                'version': '2',
+                'description': 'Cached',
+                'active': false,
+                'compatible': false,
+                'executable': false,
+                'diagnostic': 'API version incompatible',
+              },
+            ]),
+            200,
+          );
+        }),
+        baseUrl: 'http://daemon',
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            connectionNotifierProvider.overrideWith(_Connection.new),
+            apiClientProvider.overrideWith((_) => api),
+            pluginBundlePickerProvider.overrideWith(
+              (_) =>
+                  () async => '{"files":{"manifest.json":"{}"}}',
+            ),
+          ],
+          child: const MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(child: PluginPackageSection()),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('API version incompatible'), findsOneWidget);
+      final switches = find.byType(Switch);
+      expect(
+        tester.widget<Switch>(switches.first).onChanged,
+        isNull,
+      ); // bad sorts first
+      await tester.tap(find.text('Install a plugin'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Bundle JSON'),
+        '{"files":{"manifest.json":"{}"}}',
+      );
+      await tester.ensureVisible(find.text('Install pasted bundle'));
+      await tester.tap(find.text('Install pasted bundle'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('immediately enables'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(writes, isEmpty);
+      await tester.tap(find.text('Install pasted bundle'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Install and enable'));
+      await tester.pumpAndSettle();
+      expect(writes, ['/api/plugin-packages/install']);
+      await tester.ensureVisible(find.text('Choose file'));
+      await tester.tap(find.text('Choose file'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Install and enable'));
+      await tester.pumpAndSettle();
+      expect(writes.length, 2);
+      await tester.ensureVisible(find.text('From URL'));
+      await tester.tap(find.text('From URL'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'HTTPS bundle URL'),
+        'http://invalid',
+      );
+      await tester.ensureVisible(find.text('Install plugin'));
+      await tester.tap(find.text('Install plugin'));
+      await tester.pumpAndSettle();
+      expect(writes.length, 2);
+      expect(find.textContaining('valid HTTPS'), findsOneWidget);
+      await tester.enterText(
+        find.widgetWithText(TextField, 'HTTPS bundle URL'),
+        'https://example.com/bundle?secret=private',
+      );
+      await tester.tap(find.text('Install plugin'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Install and enable'));
+      await tester.pumpAndSettle();
+      expect(writes.last, '/api/plugin-packages/install-remote');
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is Text && (w.data?.contains('secret=private') ?? false),
+        ),
+        findsNothing,
+      );
+      final enabled = find.byType(Switch).last;
+      await tester.ensureVisible(enabled);
+      await tester.tap(enabled);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Rule references are not deleted'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Disable'));
+      await tester.pumpAndSettle();
+      expect(active, false);
+      await tester.ensureVisible(find.byTooltip('Delete pkg@1'));
+      await tester.tap(find.byTooltip('Delete pkg@1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(deleted, false);
+      await tester.tap(find.byTooltip('Delete pkg@1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      expect(deleted, true);
+      expect(find.text('pkg@1'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+  testWidgets(
+    'management unavailable shows retry without installation controls',
+    (tester) async {
+      final api = ApiClient(
+        client: MockClient((_) async => http.Response('{}', 503)),
+        baseUrl: 'http://daemon',
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            connectionNotifierProvider.overrideWith(_Connection.new),
+            apiClientProvider.overrideWith((_) => api),
+          ],
+          child: const MaterialApp(
+            home: Scaffold(body: PluginPackageSection()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Retry plugin management'), findsOneWidget);
+      expect(find.text('Install a plugin'), findsNothing);
+      expect(find.textContaining('unavailable'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+}

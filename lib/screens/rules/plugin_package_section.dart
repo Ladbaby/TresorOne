@@ -1,0 +1,506 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../models/plugin_package.dart';
+import '../../providers/connection_provider.dart';
+import '../../providers/plugin_package_provider.dart';
+import '../../providers/plugin_provider.dart';
+import '../../services/plugin_package_service.dart';
+import '../../widgets/confirm_dialog.dart';
+
+/// Injectable picker boundary; no filesystem path is sent to the daemon.
+final pluginBundlePickerProvider = Provider<Future<String?> Function()>(
+  (ref) => () async {
+    final file = await openFile(
+      acceptedTypeGroups: const [
+        XTypeGroup(
+          label: 'Plugin JSON bundle',
+          extensions: ['json'],
+          mimeTypes: ['application/json'],
+          uniformTypeIdentifiers: ['public.json'],
+        ),
+      ],
+    );
+    if (file == null) return null;
+    if (!file.name.toLowerCase().endsWith('.json')) {
+      throw const FormatException(
+        'Choose a .json bundle, not a ZIP or JavaScript file.',
+      );
+    }
+    const limit = 8 * 1024 * 1024;
+    final length = await file.length();
+    if (length == 0 || length > limit) {
+      throw const FormatException(
+        'Bundle must be nonempty and no larger than 8 MiB.',
+      );
+    }
+    final bytes = BytesBuilder(copy: false);
+    await for (final chunk in file.openRead()) {
+      if (bytes.length + chunk.length > limit) {
+        throw const FormatException('Bundle exceeds 8 MiB.');
+      }
+      bytes.add(chunk);
+    }
+    return utf8.decode(bytes.takeBytes());
+  },
+);
+
+class PluginPackageSection extends ConsumerStatefulWidget {
+  const PluginPackageSection({super.key});
+  @override
+  ConsumerState<PluginPackageSection> createState() =>
+      _PluginPackageSectionState();
+}
+
+class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
+  final _bundle = TextEditingController();
+  final _url = TextEditingController();
+  final _sha = TextEditingController();
+  final _signature = TextEditingController();
+  final _key = TextEditingController();
+  String _source = 'file';
+  String? _error;
+  bool _pending = false;
+  bool _expanded = false;
+  int _generation = 0;
+
+  @override
+  void dispose() {
+    for (final controller in [_bundle, _url, _sha, _signature, _key]) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _install({bool chooseFile = false}) async {
+    if (_pending) return;
+    final generation = _generation;
+    setState(() {
+      _pending = true;
+      _error = null;
+    });
+    try {
+      String? bundle;
+      if (_source == 'file') {
+        bundle = chooseFile
+            ? await ref.read(pluginBundlePickerProvider)()
+            : _bundle.text;
+        if (bundle == null || !mounted || generation != _generation) return;
+        PluginPackageService.validateBundle(bundle);
+      } else {
+        PluginPackageService.validateRemote(
+          url: _url.text.trim(),
+          sha256: _sha.text.trim(),
+          signature: _signature.text.trim(),
+          publicKey: _key.text.trim(),
+        );
+      }
+      if (!mounted || generation != _generation) return;
+      final confirmed = await showConfirmDialog(
+        context: context,
+        title: 'Install trusted plugin?',
+        message:
+            'Install code only from a source you trust. Installation immediately enables this version, including reinstalling an identical disabled version. Other versions of the same ID are disabled. A digest alone does not prove publisher trust.',
+        confirmText: 'Install and enable',
+        destructive: false,
+      );
+      if (!confirmed || !mounted || generation != _generation) return;
+      final notifier = ref.read(pluginPackagesProvider.notifier);
+      if (bundle != null) {
+        await notifier.install(bundle);
+      } else {
+        await notifier.installRemote(
+          url: _url.text.trim(),
+          sha256: _sha.text.trim(),
+          signature: _signature.text.trim(),
+          publicKey: _key.text.trim(),
+        );
+      }
+    } on FormatException catch (error) {
+      if (mounted && generation == _generation) {
+        setState(() => _error = error.message);
+      }
+    } catch (_) {
+      if (mounted && generation == _generation) {
+        setState(
+          () => _error =
+              'Could not read or install the bundle. Check input and refresh package state before retrying.',
+        );
+      }
+    } finally {
+      if (mounted && generation == _generation) {
+        setState(() => _pending = false);
+      }
+    }
+  }
+
+  Future<void> _change(PluginPackage package, {bool? enabled}) async {
+    final generation = _generation;
+    final deleting = enabled == null;
+    if (deleting || enabled == false) {
+      final confirmed = await showConfirmDialog(
+        context: context,
+        title:
+            '${deleting ? 'Delete' : 'Disable'} ${package.id}@${package.version}?',
+        message:
+            'Rule references are not deleted. Pipelines using this plugin may fail on future requests. In-flight requests keep their pinned package snapshot.',
+        confirmText: deleting ? 'Delete' : 'Disable',
+      );
+      if (!confirmed || !mounted || generation != _generation) return;
+    }
+    final notifier = ref.read(pluginPackagesProvider.notifier);
+    if (deleting) {
+      await notifier.delete(package);
+    } else {
+      await notifier.setEnabled(package, enabled);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(connectionNotifierProvider.select(pluginConnectionIdentity), (
+      old,
+      next,
+    ) {
+      _generation++;
+      for (final controller in [_bundle, _url, _sha, _signature, _key]) {
+        controller.clear();
+      }
+      setState(() {
+        _error = null;
+        _pending = false;
+        _expanded = false;
+      });
+    });
+    final state = ref.watch(pluginPackagesProvider);
+    final blocked = state.busy || _pending || state.loading;
+    if (state.capability == PackageCapability.unsupported) {
+      return const SizedBox.shrink();
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Plugins', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 6),
+        Text(
+          'Install only from sources you trust.',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 16),
+        if (state.loading) const LinearProgressIndicator(),
+        if (state.capability == PackageCapability.supported) ...[
+          _installerCard(
+            children: [
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(
+                    value: 'file',
+                    label: Text('From file'),
+                    icon: Icon(Icons.upload_file),
+                  ),
+                  ButtonSegment(
+                    value: 'url',
+                    label: Text('From URL'),
+                    icon: Icon(Icons.link),
+                  ),
+                ],
+                selected: {_source},
+                onSelectionChanged: blocked
+                    ? null
+                    : (value) => setState(() {
+                        _source = value.single;
+                        _error = null;
+                      }),
+              ),
+              const SizedBox(height: 12),
+              if (_source == 'file') ...[
+                const Text(
+                  'Choose a JSON bundle produced by tresor plugin pack, or paste its JSON envelope. Maximum 8 MiB; not a ZIP or server directory.',
+                ),
+                OutlinedButton.icon(
+                  onPressed: blocked ? null : () => _install(chooseFile: true),
+                  icon: const Icon(Icons.folder_open),
+                  label: const Text('Choose file'),
+                ),
+                TextField(
+                  controller: _bundle,
+                  enabled: !blocked,
+                  minLines: 3,
+                  maxLines: 6,
+                  decoration: const InputDecoration(
+                    labelText: 'Bundle JSON',
+                    hintText: '{"files": {...}}',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                FilledButton(
+                  onPressed: blocked ? null : () => _install(),
+                  child: const Text('Install pasted bundle'),
+                ),
+              ] else ...[
+                TextField(
+                  controller: _url,
+                  enabled: !blocked,
+                  decoration: const InputDecoration(
+                    labelText: 'HTTPS bundle URL',
+                    hintText: 'https://…/plugin.bundle.json',
+                  ),
+                ),
+                ExpansionTile(
+                  title: const Text(
+                    'Integrity and publisher verification (optional)',
+                  ),
+                  children: [
+                    const Text(
+                      'SHA-256 is the daemon’s canonical source digest, not the downloaded JSON byte hash. Signature and public key must be supplied together. The daemon validates HTTPS redirects and verifies the bundle.',
+                    ),
+                    TextField(
+                      controller: _sha,
+                      enabled: !blocked,
+                      decoration: const InputDecoration(
+                        labelText: 'SHA-256 (lowercase hex)',
+                      ),
+                    ),
+                    TextField(
+                      controller: _signature,
+                      enabled: !blocked,
+                      decoration: const InputDecoration(
+                        labelText: 'Ed25519 signature (base64)',
+                      ),
+                    ),
+                    TextField(
+                      controller: _key,
+                      enabled: !blocked,
+                      decoration: const InputDecoration(
+                        labelText: 'Ed25519 public key (base64)',
+                      ),
+                    ),
+                  ],
+                ),
+                FilledButton(
+                  onPressed: blocked ? null : () => _install(),
+                  child: const Text('Install plugin'),
+                ),
+              ],
+              if (_error != null)
+                Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          if (state.packages.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text(
+                'No plugins installed. Format conversion remains automatic.',
+              ),
+            ),
+          if (state.packages.isNotEmpty)
+            LayoutBuilder(
+              builder: (context, constraints) {
+                if (constraints.maxWidth < 720) {
+                  return Column(
+                    children: state.packages
+                        .map(
+                          (p) => Card(
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Text(
+                                    '${p.id}@${p.version}',
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.titleMedium,
+                                  ),
+                                  _description(p),
+                                  Row(
+                                    children: [
+                                      const Text('Enabled'),
+                                      _toggle(p, blocked),
+                                      const Spacer(),
+                                      _delete(p, blocked),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        )
+                        .toList(),
+                  );
+                }
+                return DataTable(
+                  headingRowColor: WidgetStatePropertyAll(
+                    Theme.of(context).colorScheme.surfaceContainerHighest,
+                  ),
+                  headingRowHeight: 48,
+                  columnSpacing: 16,
+                  columns: const [
+                    DataColumn(label: Text('Plugin')),
+                    DataColumn(label: Text('Description')),
+                    DataColumn(label: Text('Enabled')),
+                    DataColumn(label: Text('Actions')),
+                  ],
+                  rows: state.packages
+                      .map(
+                        (p) => DataRow(
+                          cells: [
+                            DataCell(
+                              SizedBox(
+                                width: constraints.maxWidth * .22,
+                                child: Text(
+                                  '${p.id}@${p.version}',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.bodyMedium
+                                      ?.copyWith(fontWeight: FontWeight.w500),
+                                ),
+                              ),
+                            ),
+                            DataCell(
+                              SizedBox(
+                                width: constraints.maxWidth * .35,
+                                child: _description(p),
+                              ),
+                            ),
+                            DataCell(_toggle(p, blocked)),
+                            DataCell(_delete(p, blocked)),
+                          ],
+                        ),
+                      )
+                      .toList(),
+                  dataRowMinHeight: 64,
+                  dataRowMaxHeight: 80,
+                );
+              },
+            ),
+        ],
+        if (state.busy) const LinearProgressIndicator(),
+        if (state.message != null) Text(state.message!),
+        if (!state.loading && state.capability != PackageCapability.supported)
+          OutlinedButton(
+            onPressed: blocked
+                ? null
+                : () => ref.read(pluginPackagesProvider.notifier).refresh(),
+            child: const Text('Retry plugin management'),
+          ),
+      ],
+    );
+  }
+
+  Widget _installerCard({required List<Widget> children}) {
+    final theme = Theme.of(context);
+    return Container(
+      decoration: BoxDecoration(
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            expanded: _expanded,
+            child: InkWell(
+              onTap: () => setState(() => _expanded = !_expanded),
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  children: [
+                    Icon(
+                      _expanded ? Icons.arrow_drop_down : Icons.arrow_right,
+                      size: 18,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      'Install a plugin',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 0.8,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (_expanded) ...[
+            Divider(height: 1, color: theme.colorScheme.outlineVariant),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 760),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final child in children)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child:
+                              child is ButtonStyleButton ||
+                                  child is SegmentedButton<String>
+                              ? Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: child,
+                                )
+                              : child,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _description(PluginPackage p) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        p.description.isEmpty ? 'No description' : p.description,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
+      if (!p.compatible || !p.executable)
+        Text(
+          p.diagnostic ?? 'Unavailable: this cached version cannot execute.',
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+    ],
+  );
+  Widget _toggle(PluginPackage p, bool blocked) => Semantics(
+    label: 'Enable ${p.id}@${p.version}',
+    child: Switch(
+      value: p.active,
+      onChanged: blocked || (!p.active && (!p.compatible || !p.executable))
+          ? null
+          : (value) => _change(p, enabled: value),
+    ),
+  );
+  Widget _delete(PluginPackage p, bool blocked) => IconButton(
+    tooltip: 'Delete ${p.id}@${p.version}',
+    onPressed: blocked ? null : () => _change(p),
+    color: Theme.of(context).colorScheme.error,
+    icon: const Icon(Icons.delete_outline),
+  );
+}

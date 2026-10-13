@@ -11,6 +11,11 @@ class Constants {
   static const String apiAliases = '/api/aliases';
   static const String apiRules = '/api/rules';
   static const String apiPlugins = '/api/plugins';
+  static const String apiPluginPackages = '/api/plugin-packages';
+  static const String apiPluginPackageInstall = '/api/plugin-packages/install';
+  static const String apiPluginPackageRemote =
+      '/api/plugin-packages/install-remote';
+  static const String apiPluginPackageEnabled = '/api/plugin-packages/enabled';
   static const String apiConfig = '/api/config';
   static const String apiLogLevel = '/api/log_level';
   static const String apiLogs = '/api/logs';

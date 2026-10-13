@@ -10,6 +10,7 @@ import '../../models/plugin.dart';
 import '../../models/rule.dart';
 import '../../providers/downstream_provider.dart';
 import '../../providers/plugin_provider.dart';
+import '../../providers/plugin_package_provider.dart';
 import '../../providers/rule_provider.dart';
 import '../../utils/haptic_feedback.dart';
 import '../../widgets/empty_state.dart';
@@ -35,15 +36,6 @@ const _internalConverterIds = {
   'gemini2openai',
   'gemini2anthropic',
   'gemini2responses',
-};
-const _removedNativeIds = {
-  'force_streaming',
-  'custom_header',
-  'break_repeat',
-  'fix_anthropic_images',
-  'fix_anthropic_system',
-  'fix_anthropic_usage',
-  'remove_thinking',
 };
 
 /// Phase 4 — Rule Create/Edit screen.
@@ -864,7 +856,7 @@ class _PipelineConfigEditorState extends State<_PipelineConfigEditor> {
 }
 
 /// A single pipeline step card.
-class _PipelineStepCard extends StatefulWidget {
+class _PipelineStepCard extends ConsumerStatefulWidget {
   final int index;
   final PipelineStep step;
   final List<Plugin> plugins;
@@ -883,10 +875,10 @@ class _PipelineStepCard extends StatefulWidget {
   });
 
   @override
-  State<_PipelineStepCard> createState() => _PipelineStepCardState();
+  ConsumerState<_PipelineStepCard> createState() => _PipelineStepCardState();
 }
 
-class _PipelineStepCardState extends State<_PipelineStepCard> {
+class _PipelineStepCardState extends ConsumerState<_PipelineStepCard> {
   late String? _pluginId;
 
   @override
@@ -906,6 +898,24 @@ class _PipelineStepCardState extends State<_PipelineStepCard> {
   @override
   void dispose() {
     super.dispose();
+  }
+
+  String _availabilityMessage() {
+    final inventory = ref.watch(pluginPackagesProvider);
+    final versions = inventory.packages
+        .where((p) => p.id == _pluginId)
+        .toList();
+    const action =
+        ' Remove or replace this step; metadata-only edits preserve its ID.';
+    if (inventory.capability == PackageCapability.supported &&
+        versions.isNotEmpty) {
+      final active = versions.where((p) => p.active).toList();
+      if (active.isEmpty) return 'Installed package is disabled.$action';
+      final package = active.first;
+      if (!package.compatible || !package.executable)
+        return '${package.diagnostic ?? 'Enabled package is incompatible or cannot execute.'}$action';
+    }
+    return 'Plugin unavailable: it may be disabled, deleted, or incompatible.$action';
   }
 
   void _notifyChanged() {
@@ -1012,9 +1022,7 @@ class _PipelineStepCardState extends State<_PipelineStepCard> {
             Text(
               _internalConverterIds.contains(_pluginId)
                   ? 'Internal converter: format conversion is automatic. Remove this step to change the pipeline.'
-                  : _removedNativeIds.contains(_pluginId)
-                  ? 'Removed native plugin. Its functionality requires an external package; no automatic replacement is available. Remove or replace this step.'
-                  : 'Plugin unavailable: it may be disabled, deleted, or incompatible. Remove this step or select a replacement; metadata-only edits preserve its ID.',
+                  : _availabilityMessage(),
             ),
         ],
       ),

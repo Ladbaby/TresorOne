@@ -181,6 +181,210 @@ downstreams:
   );
 
   test(
+    'real daemon package lifecycle persists deterministic API V2 packages',
+    () async {
+      final temp = await Directory.systemTemp.createTemp('tresor-packages-');
+      final reservation = await ServerSocket.bind(
+        InternetAddress.loopbackIPv4,
+        0,
+      );
+      final port = reservation.port;
+      await reservation.close();
+      final password = List.generate(
+        32,
+        (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0'),
+      ).join();
+      final client = http.Client();
+      Process? daemon;
+      final output = StringBuffer();
+      final base = 'http://127.0.0.1:$port';
+      final headers = {
+        'Authorization': 'Bearer $password',
+        'Content-Type': 'application/json',
+      };
+
+      Future<void> stop() async {
+        final running = daemon;
+        daemon = null;
+        if (running == null) return;
+        if (Platform.isWindows) {
+          final result = await Process.run('powershell.exe', [
+            '-NoProfile',
+            '-Command',
+            'Stop-Process -Id ${running.pid} -Force -ErrorAction Stop',
+          ]);
+          expect(
+            result.exitCode,
+            0,
+            reason: '${result.stdout} ${result.stderr}',
+          );
+        } else {
+          running.kill(ProcessSignal.sigkill);
+        }
+        await running.exitCode.timeout(const Duration(seconds: 30));
+      }
+
+      Future<void> start() async {
+        daemon = await Process.start(binary!, [
+          'run',
+          '--config',
+          '${temp.path}/config.yaml',
+        ], workingDirectory: temp.path);
+        daemon!.stdout.transform(utf8.decoder).listen(output.write);
+        daemon!.stderr.transform(utf8.decoder).listen(output.write);
+        var ready = false;
+        for (var attempt = 0; attempt < 100; attempt++) {
+          try {
+            final unauth = await client
+                .get(Uri.parse('$base/api/health'))
+                .timeout(const Duration(seconds: 1));
+            final auth = await client
+                .get(Uri.parse('$base/api/plugin-packages'), headers: headers)
+                .timeout(const Duration(seconds: 1));
+            if (unauth.statusCode == 200 && auth.statusCode == 200) {
+              ready = true;
+              break;
+            }
+          } on Exception {
+            // Wait for the daemon listener.
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+        expect(ready, isTrue, reason: output.toString());
+      }
+
+      Future<http.Response> request(
+        String method,
+        String path, [
+        Object? body,
+      ]) {
+        final uri = Uri.parse('$base$path');
+        return switch (method) {
+          'GET' => client.get(uri, headers: headers),
+          'POST' => client.post(uri, headers: headers, body: jsonEncode(body)),
+          _ => throw ArgumentError.value(method, 'method'),
+        };
+      }
+
+      Map<String, dynamic> packageFiles(String version) => {
+        'manifest.json': jsonEncode({
+          'id': 'test/lifecycle',
+          'version': version,
+          'description': 'deterministic package lifecycle test',
+          'api_version': 2,
+          'entry': 'plugin.js',
+          'requires': <String>[],
+          'permissions': <String>[],
+          'config_schema': {
+            'type': 'object',
+            'properties': <String, dynamic>{},
+          },
+        }),
+        'plugin.js': 'module.exports = { request() {} };',
+      };
+
+      List<dynamic> inventory(http.Response response) =>
+          jsonDecode(response.body) as List<dynamic>;
+
+      try {
+        await File('${temp.path}/config.yaml').writeAsString('''
+bind_addr: 127.0.0.1:$port
+admin_password: "$password"
+db_path: ${jsonEncode('${temp.path}/isolated.db')}
+plugin_cache_dir: ${jsonEncode('${temp.path}/plugin-cache')}
+icon_cache_dir: ${jsonEncode('${temp.path}/icon-cache')}
+''');
+        await start();
+        final first = await request('POST', '/api/plugin-packages/install', {
+          'files': packageFiles('1.0.0'),
+        });
+        expect(first.statusCode, 201, reason: first.body);
+        expect(jsonDecode(first.body)['version'], '1.0.0');
+        var packages = inventory(await request('GET', '/api/plugin-packages'));
+        expect(packages, hasLength(1));
+        expect(packages.single['active'], isTrue);
+        expect(packages.single['compatible'], isTrue);
+        expect(packages.single['executable'], isTrue);
+        expect(packages.single['id'], 'test/lifecycle');
+        expect(
+          (jsonDecode((await request('GET', '/api/plugins')).body) as List),
+          isNotEmpty,
+        );
+
+        final second = await request('POST', '/api/plugin-packages/install', {
+          'files': packageFiles('2.0.0'),
+        });
+        expect(second.statusCode, 201, reason: second.body);
+        packages = inventory(await request('GET', '/api/plugin-packages'));
+        expect(packages, hasLength(2));
+        expect(packages.where((p) => p['active'] == true), hasLength(1));
+        expect(
+          packages.singleWhere((p) => p['version'] == '2.0.0')['active'],
+          true,
+        );
+
+        Future<void> setEnabled(String version, bool enabled) async {
+          final response = await request(
+            'POST',
+            '/api/plugin-packages/enabled',
+            {'id': 'test/lifecycle', 'version': version, 'enabled': enabled},
+          );
+          expect(response.statusCode, 200, reason: response.body);
+        }
+
+        await setEnabled('2.0.0', false);
+        packages = inventory(await request('GET', '/api/plugin-packages'));
+        expect(
+          packages.singleWhere((p) => p['version'] == '2.0.0')['active'],
+          false,
+        );
+        await setEnabled('2.0.0', true);
+        packages = inventory(await request('GET', '/api/plugin-packages'));
+        expect(
+          packages.singleWhere((p) => p['version'] == '2.0.0')['active'],
+          true,
+        );
+
+        await stop();
+        await start();
+        packages = inventory(await request('GET', '/api/plugin-packages'));
+        expect(
+          packages.map((p) => p['version']),
+          containsAll(['1.0.0', '2.0.0']),
+        );
+        expect(
+          packages.singleWhere((p) => p['version'] == '2.0.0')['active'],
+          true,
+        );
+
+        for (final version in ['1.0.0', '2.0.0']) {
+          final deleted = await request('POST', '/api/plugin-packages/delete', {
+            'id': 'test/lifecycle',
+            'version': version,
+          });
+          expect(deleted.statusCode, 200, reason: deleted.body);
+        }
+        expect(
+          inventory(await request('GET', '/api/plugin-packages')),
+          isEmpty,
+        );
+        expect(
+          jsonDecode((await request('GET', '/api/plugins')).body),
+          isEmpty,
+        );
+      } finally {
+        await stop();
+        client.close();
+        // Keep the isolated fixture on disk for failure diagnosis; never touch user state.
+      }
+    },
+    skip: binary == null
+        ? 'Set TRESOR_TEST_BINARY to a compatible final package-lifecycle daemon binary.'
+        : false,
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
     'real daemon routing precedence survives reorder and disabled targets',
     () async {
       final temp = await Directory.systemTemp.createTemp('tresor-routing-');
