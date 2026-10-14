@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme.dart';
+import '../../models/alias.dart';
 import '../../models/downstream.dart';
 import '../../models/plugin.dart';
 import '../../models/rule.dart';
@@ -170,7 +171,18 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
               .where((p) => !_internalConverterIds.contains(p.id))
               .toList();
           final downstreams = data['downstreams'] as List<Downstream>;
-          final downstreamNames = downstreams.map((d) => d.id).toList();
+          final enabledIds = {
+            for (final d in downstreams)
+              if (d.isEnabled) d.id,
+          };
+          final disabledIds = {
+            for (final d in downstreams)
+              if (!d.isEnabled) d.id,
+          };
+          final downstreamNames = {
+            ...enabledIds,
+            ..._selectedDownstreams.where((id) => !disabledIds.contains(id)),
+          }.toList();
           final downstreamIconNames = {
             for (final downstream in downstreams)
               downstream.id: downstream.name,
@@ -179,17 +191,34 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
             for (final d in downstreams) d.id: ruleDownstreamLabel(d),
           };
 
-          // Mirror Tresor's rule suggestions, not its available-model endpoint:
-          // include disabled downstreams and inactive/regex alias inputs too.
-          final knownModelIds = <String>{
-            for (final d in downstreams) ...d.outputModelIds,
-            if (aliasGroups != null)
-              for (final group in aliasGroups) ...[
-                group.inputModelId,
-                if (group.options.any((option) => option.isRegex))
-                  ...group.announcedNames,
-              ],
-          }.where((id) => id.isNotEmpty).toList()..sort(_comparePatternModels);
+          // Mirror Tresor's rule suggestions: a model remains available if
+          // any enabled provider (or active alias target) advertises it.
+          final availableModels = <String>{};
+          final disabledModels = <String>{};
+          for (final downstream in downstreams) {
+            (downstream.isEnabled ? availableModels : disabledModels).addAll(
+              downstream.outputModelIds,
+            );
+          }
+          for (final group in aliasGroups ?? <AliasGroup>[]) {
+            final active = group.options
+                .where(
+                  (option) => option.id == group.activeId || option.isActive,
+                )
+                .firstOrNull;
+            final target =
+                active != null && enabledIds.contains(active.downstreamId)
+                ? availableModels
+                : disabledModels;
+            target.add(group.inputModelId);
+            if (group.options.any((option) => option.isRegex)) {
+              target.addAll(group.announcedNames);
+            }
+          }
+          final hiddenModels = disabledModels.difference(availableModels);
+          final knownModelIds =
+              availableModels.where((id) => id.isNotEmpty).toList()
+                ..sort(_comparePatternModels);
 
           return _buildForm(
             context,
@@ -199,6 +228,7 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
             downstreamNames,
             downstreamIconNames,
             knownModelIds,
+            hiddenModels,
           );
         },
       ),
@@ -213,6 +243,7 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
     List<String> downstreamNames,
     Map<String, String> downstreamIconNames,
     List<String> knownModelIds,
+    Set<String> hiddenModels,
   ) {
     return Form(
       key: formKey,
@@ -284,7 +315,9 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
             const SizedBox(height: 8),
             _PatternModelChips(
               options: knownModelIds,
-              selected: _selectedPatternModels,
+              selected: _selectedPatternModels
+                  .where((id) => !hiddenModels.contains(id))
+                  .toSet(),
               onToggle: (option) {
                 setState(() {
                   if (_selectedPatternModels.contains(option)) {
@@ -352,7 +385,7 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
             ),
             const SizedBox(height: 8),
             _MultiSelectChips(
-              options: {...downstreamNames, ..._selectedDownstreams}.toList(),
+              options: downstreamNames,
               selected: _selectedDownstreams,
               labelBuilder: (id) =>
                   _downstreamIdToName![id] ?? 'Unavailable downstream',

@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:tresor_one/models/alias.dart';
 import 'package:tresor_one/models/downstream.dart';
 import 'package:tresor_one/models/plugin.dart';
 import 'package:tresor_one/models/rule.dart';
+import 'package:tresor_one/providers/alias_provider.dart';
 import 'package:tresor_one/providers/downstream_provider.dart';
 import 'package:tresor_one/providers/plugin_provider.dart';
 import 'package:tresor_one/providers/rule_provider.dart';
@@ -60,6 +62,30 @@ class _SavedRules extends Rules {
     pipelineWrites.add(includePipeline);
     state = AsyncData([rule]);
   }
+}
+
+class _AliasSuggestions extends Aliases {
+  @override
+  AsyncValue<List<AliasGroup>> build() => AsyncData([
+    for (final entry in ['on', 'off', 'missing', 'inactive'])
+      AliasGroup(
+        inputModelId: 'alias-$entry',
+        activeId: entry == 'on' ? 'option-on' : null,
+        announcedNames: ['announced-$entry'],
+        options: [
+          Alias(
+            id: 'option-$entry',
+            inputModelId: 'alias-$entry',
+            downstreamId: entry,
+            outputModelId: 'model',
+            isActive: entry == 'off' || entry == 'missing',
+            isRegex: true,
+            groupOrder: 0,
+            createdAt: DateTime(2026),
+          ),
+        ],
+      ),
+  ]);
 }
 
 void main() {
@@ -326,11 +352,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final off = find.byKey(const ValueKey('off-true'));
-      await tester.ensureVisible(off);
-      await tester.tap(off);
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('off-false')), findsOneWidget);
+      expect(find.byKey(const ValueKey('off-true')), findsNothing);
 
       targets.replaceState(const AsyncLoading());
       // Do not settle while the indeterminate progress indicator is visible.
@@ -355,8 +377,8 @@ void main() {
         ),
       ]);
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('off-false')), findsOneWidget);
-      expect(find.text('Renamed (disabled)'), findsOneWidget);
+      expect(find.byKey(const ValueKey('off-true')), findsNothing);
+      expect(find.text('Renamed (disabled)'), findsNothing);
       final missing = find.byKey(const ValueKey('missing-true'));
       expect(missing, findsOneWidget);
       expect(tester.widget<FilterChip>(missing).selected, isTrue);
@@ -410,7 +432,7 @@ void main() {
         );
         router.push('/edit');
         await tester.pumpAndSettle();
-        expect(find.text('Provider (disabled)'), findsOneWidget);
+        expect(find.text('Provider (disabled)'), findsNothing);
         expect(find.byKey(const ValueKey('missing-true')), findsOneWidget);
 
         // Catalog changes cannot silently rewrite the rule's target IDs.
@@ -478,7 +500,7 @@ void main() {
       );
     }
 
-    expectSelected('off', 'Provider (disabled)');
+    expect(find.byKey(const ValueKey('off-true')), findsNothing);
     expectSelected('missing', 'Unavailable downstream');
 
     // A refreshed catalog must not prune selections from an existing rule.
@@ -511,34 +533,128 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('rule editor retains disabled providers in labeled options', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          downstreamsProvider.overrideWith(_Targets.new),
-          pluginsProvider.overrideWith(_Plugins.new),
+  for (final editing in [false, true]) {
+    testWidgets('rule ${editing ? 'edit' : 'add'} hides disabled choices', (
+      tester,
+    ) async {
+      final targets = _Targets();
+      final rules = _SavedRules();
+      const storedModels = [
+        'disabled-only',
+        'shared',
+        'alias-off',
+        'announced-off',
+        'alias-missing',
+        'alias-inactive',
+        'custom-model',
+      ];
+      final existing = editing
+          ? Rule(
+              id: 'rule',
+              name: 'Existing rule',
+              patternPath: '*',
+              patternModels: storedModels,
+              matchDownstreams: const ['off'],
+              pipelineConfig: '[]',
+              isEnabled: true,
+              createdAt: DateTime(2026),
+            )
+          : null;
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, _) => const Scaffold(body: Text('Home')),
+            routes: [
+              GoRoute(
+                path: 'edit',
+                builder: (_, _) => RuleFormScreen(existing: existing),
+              ),
+            ],
+          ),
         ],
-        child: const MaterialApp(home: RuleFormScreen()),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Provider (disabled)'), findsWidgets);
-    expect(find.text('off: Provider (disabled)'), findsNothing);
-    final chip = find.byKey(const ValueKey('off-false'));
-    expect(tester.widget<FilterChip>(chip).avatar, isA<ModelIcon>());
-    expect(
-      (tester.widget<FilterChip>(chip).avatar! as ModelIcon).modelId,
-      'Provider',
-    );
-    await tester.ensureVisible(chip);
-    await tester.tap(chip);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('off-true')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('off-true')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('off-false')), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            downstreamsProvider.overrideWith(() => targets),
+            aliasesProvider.overrideWith(_AliasSuggestions.new),
+            pluginsProvider.overrideWith(_Plugins.new),
+            rulesProvider.overrideWith(() => rules),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      router.push('/edit');
+      await tester.pumpAndSettle();
+      targets.replace([
+        Downstream(
+          id: 'off',
+          name: 'Disabled provider',
+          baseUrl: 'https://test',
+          isEnabled: false,
+          outputModelIds: const ['disabled-only', 'shared'],
+          createdAt: DateTime(2026),
+        ),
+        Downstream(
+          id: 'on',
+          name: 'Enabled provider',
+          baseUrl: 'https://test',
+          outputModelIds: const ['enabled-only', 'shared'],
+          createdAt: DateTime(2026),
+        ),
+      ]);
+      await tester.pumpAndSettle();
+      expect(find.text('Disabled provider (disabled)'), findsNothing);
+      expect(find.byKey(ValueKey('off-$editing')), findsNothing);
+      for (final id in [
+        'disabled-only',
+        'alias-off',
+        'announced-off',
+        'alias-missing',
+        'announced-missing',
+        'alias-inactive',
+        'announced-inactive',
+      ]) {
+        expect(find.text(id), findsNothing);
+      }
+      for (final id in ['enabled-only', 'shared', 'alias-on', 'announced-on']) {
+        expect(find.text(id), findsOneWidget);
+      }
+      expect(
+        find.text('custom-model'),
+        editing ? findsOneWidget : findsNothing,
+      );
+      final chip = find.byKey(const ValueKey('on-false'));
+      expect(tester.widget<FilterChip>(chip).avatar, isA<ModelIcon>());
+      await tester.ensureVisible(chip);
+      await tester.tap(chip);
+      await tester.pumpAndSettle();
+      if (!editing) {
+        await tester.ensureVisible(find.widgetWithText(TextFormField, 'Name'));
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Name'),
+          'New rule',
+        );
+        final model = find.byKey(const ValueKey('pattern-shared-false'));
+        await tester.ensureVisible(model);
+        await tester.tap(model);
+        await tester.pumpAndSettle();
+      }
+      await tester.ensureVisible(find.text(editing ? 'Save' : 'Create'));
+      await tester.tap(find.text(editing ? 'Save' : 'Create'));
+      await tester.pumpAndSettle();
+      expect(rules.writes, hasLength(1));
+      expect(
+        rules.writes.single.matchDownstreams,
+        editing ? ['off', 'on'] : ['on'],
+      );
+      expect(
+        rules.writes.single.patternModels,
+        editing ? storedModels : ['shared'],
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
 }
