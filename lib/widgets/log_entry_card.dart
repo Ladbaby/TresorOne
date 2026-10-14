@@ -72,33 +72,44 @@ class LogEntryCard extends ConsumerWidget {
       child: LayoutBuilder(
         builder: (context, constraints) {
           if (constraints.maxWidth < 500) {
-            return Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  LogEntryFormat.time(entry.timestamp),
-                  style: Theme.of(c).textTheme.bodySmall?.copyWith(
-                    fontFamily: 'monospace',
-                    color: muted,
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            LogEntryFormat.time(entry.timestamp),
+                            style: Theme.of(c).textTheme.bodySmall?.copyWith(
+                              fontFamily: 'monospace',
+                              color: muted,
+                            ),
+                          ),
+                          LogLevelBadge(level: entry.level ?? 'info'),
+                          MethodBadge(method: entry.method),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    HttpStatusBadge(status: entry.status),
+                    const SizedBox(width: 8),
+                    Text(
+                      LogEntryFormat.duration(entry.duration),
+                      style: Theme.of(c).textTheme.bodySmall,
+                    ),
+                  ],
                 ),
-                LogLevelBadge(level: entry.level ?? 'info'),
-                MethodBadge(method: entry.method),
-                HttpStatusBadge(status: entry.status),
+                const SizedBox(height: 4),
                 Text(
-                  LogEntryFormat.duration(entry.duration),
+                  entry.path,
                   style: Theme.of(c).textTheme.bodySmall,
-                ),
-                SizedBox(
-                  width: constraints.maxWidth,
-                  child: Text(
-                    entry.path,
-                    style: Theme.of(c).textTheme.bodySmall,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             );
@@ -174,13 +185,11 @@ class LogEntryCard extends ConsumerWidget {
     final chips = _bodyChips(c, theme, ref);
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-      child: Row(
-        children: [
-          for (var i = 0; i < chips.length; i++) ...[
-            if (i > 0) const SizedBox(width: 6),
-            Flexible(child: chips[i]),
-          ],
-        ],
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: chips,
       ),
     );
   }

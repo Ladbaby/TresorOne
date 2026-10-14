@@ -5,7 +5,9 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/theme.dart';
 import '../../models/plugin_package.dart';
+import '../../widgets/status_badge.dart';
 import '../../providers/connection_provider.dart';
 import '../../providers/plugin_package_provider.dart';
 import '../../providers/plugin_provider.dart';
@@ -234,23 +236,64 @@ class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
                         .map(
                           (p) => Card(
                             child: Padding(
-                              padding: const EdgeInsets.all(12),
+                              padding: const EdgeInsets.all(16),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  Text(
-                                    '${p.id}@${p.version}',
-                                    style: Theme.of(
-                                      context,
-                                    ).textTheme.titleMedium,
-                                  ),
-                                  _description(p),
                                   Row(
                                     children: [
-                                      const Text('Enabled'),
+                                      Expanded(
+                                        child: Text(
+                                          '${p.id}@${p.version}',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .titleMedium
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                        ),
+                                      ),
                                       _toggle(p, blocked),
-                                      const Spacer(),
-                                      _delete(p, blocked),
+                                      const SizedBox(width: 8),
+                                      StatusBadge(enabled: p.active),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 8),
+                                  _description(p),
+                                  const SizedBox(height: 8),
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.end,
+                                    children: [
+                                      Tooltip(
+                                        message: 'Delete ${p.id}@${p.version}',
+                                        child: TextButton.icon(
+                                          onPressed: blocked
+                                              ? null
+                                              : () => _change(p),
+                                          icon: const Icon(
+                                            Icons.delete_outlined,
+                                            size: 18,
+                                          ),
+                                          label: Text(
+                                            'Delete',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall
+                                                ?.copyWith(
+                                                  color: blocked
+                                                      ? null
+                                                      : Theme.of(
+                                                          context,
+                                                        ).colorScheme.error,
+                                                ),
+                                          ),
+                                          style: TextButton.styleFrom(
+                                            foregroundColor: Theme.of(
+                                              context,
+                                            ).colorScheme.error,
+                                          ),
+                                        ),
+                                      ),
                                     ],
                                   ),
                                 ],
@@ -461,6 +504,20 @@ class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
     label: 'Enable ${p.id}@${p.version}',
     child: Switch(
       value: p.active,
+      thumbColor: WidgetStateProperty.resolveWith((states) {
+        if (!states.contains(WidgetState.disabled) &&
+            states.contains(WidgetState.selected)) {
+          return context.accent;
+        }
+        return null;
+      }),
+      trackColor: WidgetStateProperty.resolveWith((states) {
+        if (!states.contains(WidgetState.disabled) &&
+            states.contains(WidgetState.selected)) {
+          return context.accent.withValues(alpha: 0.5);
+        }
+        return null;
+      }),
       onChanged: blocked || (!p.active && (!p.compatible || !p.executable))
           ? null
           : (value) => _change(p, enabled: value),

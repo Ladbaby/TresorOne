@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart' hide ConnectionState;
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -784,22 +785,34 @@ class _DashboardMobileLayoutState
             Expanded(child: widget.navigationShell!),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: currentIndex,
-        onDestinationSelected: _onTabChanged,
-        indicatorColor: context.accent.withValues(alpha: 0.15),
-        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        destinations: _mobilePrimaryTabs.map((tab) {
-          return NavigationDestination(
-            icon: Icon(
-              tab.icon,
-              color: _mobilePrimaryTabs.indexOf(tab) == currentIndex
-                  ? context.accent
-                  : null,
-            ),
-            label: tab.label,
-          );
-        }).toList(),
+      bottomNavigationBar: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle(
+          systemNavigationBarColor: Colors.transparent,
+          systemNavigationBarDividerColor: Colors.transparent,
+          systemNavigationBarContrastEnforced: false,
+          systemNavigationBarIconBrightness: theme.brightness == Brightness.dark
+              ? Brightness.light
+              : Brightness.dark,
+        ),
+        // NavigationBar paints its bottom safe-area inset as well, so the
+        // transparent Android gesture area shares exactly the same surface.
+        child: NavigationBar(
+          selectedIndex: currentIndex,
+          onDestinationSelected: _onTabChanged,
+          indicatorColor: context.accent.withValues(alpha: 0.15),
+          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+          destinations: _mobilePrimaryTabs.map((tab) {
+            return NavigationDestination(
+              icon: Icon(
+                tab.icon,
+                color: _mobilePrimaryTabs.indexOf(tab) == currentIndex
+                    ? context.accent
+                    : null,
+              ),
+              label: tab.label,
+            );
+          }).toList(),
+        ),
       ),
     );
   }

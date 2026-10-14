@@ -105,15 +105,16 @@ void main() {
         tester.widget<Switch>(switches.first).onChanged,
         isNull,
       ); // bad sorts first
+      final deleteButton = width < 720
+          ? find.widgetWithText(TextButton, 'Delete').first
+          : find.ancestor(
+              of: find.byTooltip('Delete bad@2'),
+              matching: find.byType(IconButton),
+            );
       expect(
-        tester
-            .widget<IconButton>(
-              find.ancestor(
-                of: find.byTooltip('Delete bad@2'),
-                matching: find.byType(IconButton),
-              ),
-            )
-            .onPressed,
+        width < 720
+            ? tester.widget<TextButton>(deleteButton).onPressed
+            : tester.widget<IconButton>(deleteButton).onPressed,
         isNotNull,
       );
       await tester.tap(find.text('Install a plugin'));
@@ -185,7 +186,7 @@ void main() {
       expect(find.byTooltip('Delete bad@2'), findsOneWidget);
       await tester.tap(find.byTooltip('Delete bad@2'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Delete'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
       await tester.pumpAndSettle();
       expect(deleteBodies, [
         <String, dynamic>{'id': 'bad', 'version': '2'},
@@ -201,7 +202,7 @@ void main() {
       ]);
       await tester.tap(find.byTooltip('Delete pkg@1'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Delete'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
       await tester.pumpAndSettle();
       expect(deleteBodies, [
         <String, dynamic>{'id': 'bad', 'version': '2'},

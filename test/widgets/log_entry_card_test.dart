@@ -86,6 +86,39 @@ void main() {
       expect(find.text('default'), findsOneWidget);
     });
 
+    testWidgets(
+      'mobile metadata wraps between fields instead of splitting them',
+      (tester) async {
+        await tester.pumpWidget(
+          _host(
+            SizedBox(
+              width: 320,
+              child: LogEntryCard(
+                entry: _entry(
+                  resolvedModel: 'main-model:instruct',
+                  downstreamName: 'zeta',
+                  aliasGroup: 'claude-haiku-wsl',
+                ),
+              ),
+            ),
+          ),
+        );
+        for (final label in [
+          'claude-opus',
+          'main-model:instruct',
+          'zeta',
+          'claude-haiku-wsl',
+        ]) {
+          expect(tester.getSize(find.text(label)).height, lessThan(25));
+        }
+        expect(
+          tester.getTopLeft(find.text('claude-haiku-wsl')).dy,
+          greaterThan(tester.getTopLeft(find.text('claude-opus')).dy),
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
     testWidgets('error entry surfaces ERR: ... in the body', (tester) async {
       await tester.pumpWidget(
         _host(
