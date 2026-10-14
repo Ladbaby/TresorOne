@@ -5,7 +5,21 @@ import 'package:tresor_one/models/connection_config.dart';
 import 'package:tresor_one/models/daemon_version.dart';
 import 'package:tresor_one/models/runtime_config.dart';
 import 'package:tresor_one/providers/connection_provider.dart' as connection;
+import 'package:tresor_one/providers/config_provider.dart';
+import 'package:tresor_one/services/config_service.dart';
 import 'package:tresor_one/screens/settings/settings_pages.dart';
+
+class RecordingConfig extends RuntimeConfigNotifier {
+  final List<RuntimeConfigPatch> writes = [];
+  @override
+  AsyncValue<RuntimeConfig> build() => const AsyncValue.data(
+    RuntimeConfig(proxyMode: 'auto', bindAddr: '127.0.0.1:9000'),
+  );
+  @override
+  Future<void> patch(RuntimeConfigPatch patch) async {
+    writes.add(patch);
+  }
+}
 
 class TestConnection extends connection.ConnectionNotifier {
   final bool local;
@@ -21,6 +35,49 @@ class TestConnection extends connection.ConnectionNotifier {
 }
 
 void main() {
+  testWidgets('listener saves on completion without an apply button', (
+    tester,
+  ) async {
+    final config = RecordingConfig();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          connection.connectionNotifierProvider.overrideWith(
+            () => TestConnection(false),
+          ),
+          runtimeConfigNotifierProvider.overrideWith(() => config),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(
+            body: BindAddressControl(
+              config: RuntimeConfig(
+                proxyMode: 'auto',
+                bindAddr: '127.0.0.1:9000',
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Apply listening address'), findsNothing);
+    final field = find.byType(TextField);
+    expect(
+      tester.widget<TextField>(field).decoration!.border,
+      InputBorder.none,
+    );
+    await tester.enterText(field, '[::1]:9001');
+    expect(config.writes, isEmpty);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(config.writes, hasLength(1));
+    expect(config.writes.single.bindAddr, '[::1]:9001');
+    await tester.enterText(field, 'invalid');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(config.writes, hasLength(1));
+    expect(tester.widget<TextField>(field).decoration!.errorText, isNotNull);
+  });
+
   testWidgets('connected listener editing does not require version metadata', (
     tester,
   ) async {
@@ -90,10 +147,7 @@ void main() {
         tester.widget<TextField>(find.byType(TextField)).controller!.text,
         '[::1]:9001',
       );
-      expect(
-        find.textContaining('effective only after daemon restart'),
-        findsOneWidget,
-      );
+      expect(find.text('Apply listening address'), findsNothing);
     },
   );
 

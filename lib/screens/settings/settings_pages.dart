@@ -283,7 +283,14 @@ class _BindAddressControlState extends ConsumerState<BindAddressControl> {
   }
 
   Future<void> _save() async {
+    if (_saving) return;
+    final connection = ref.read(connectionNotifierProvider);
+    if (!connection.isConnected ||
+        connection.config.isLocalMode ||
+        widget.config.bindAddr == null)
+      return;
     final value = _controller.text.trim();
+    if (value == widget.config.bindAddr) return;
     final error = validateBindAddress(value);
     if (error != null) {
       setState(() => _error = error);
@@ -329,39 +336,55 @@ class _BindAddressControlState extends ConsumerState<BindAddressControl> {
         'This daemon does not report a configured listening address. Editing is unavailable.',
       );
     }
+    final theme = Theme.of(context);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Current connection: ${connection.config.baseUrl}'),
-        Text(
-          'Configured listener: ${widget.config.bindAddr} (may be pending restart)',
-        ),
+        Text('Bind address', style: theme.textTheme.labelMedium),
         const SizedBox(height: 8),
-        TextField(
-          controller: _controller,
-          enabled: !_saving && connection.isConnected,
-          decoration: InputDecoration(
-            labelText: 'Daemon listening address',
-            hintText: '127.0.0.1:11510 or [::1]:11510',
-            errorText: _error,
+        Container(
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surfaceContainerHighest.withValues(
+              alpha: 0.4,
+            ),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: theme.colorScheme.outlineVariant),
           ),
-        ),
-        const SizedBox(height: 8),
-        const Text(
-          'Saved immediately; effective only after daemon restart. '
-          'Restart the remote daemon yourself, then reconnect using its reachable host and port. '
-          'This does not change the current connection URL. '
-          'Wildcard listeners (0.0.0.0, [::], or an empty host) are not client destinations.',
-        ),
-        const SizedBox(height: 8),
-        const Text(
-          'Security: public binding can expose the gateway. Configure admin and proxy authentication '
-          'before allowing untrusted clients; without either, management and proxy traffic may be unauthenticated.',
-        ),
-        const SizedBox(height: 8),
-        FilledButton(
-          onPressed: _saving || !connection.isConnected ? null : _save,
-          child: Text(_saving ? 'Saving…' : 'Apply listening address'),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: Row(
+            children: [
+              const Icon(Icons.link, size: 18),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  controller: _controller,
+                  enabled: !_saving,
+                  keyboardType: TextInputType.url,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  decoration: InputDecoration(
+                    border: InputBorder.none,
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                    hintText: '127.0.0.1:11510 or [::1]:11510',
+                    errorText: _error,
+                  ),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontFamily: 'Consolas',
+                  ),
+                  onSubmitted: (_) => _save(),
+                  onEditingComplete: () {
+                    _save();
+                    FocusScope.of(context).unfocus();
+                  },
+                  onTapOutside: (_) {
+                    _save();
+                    FocusScope.of(context).unfocus();
+                  },
+                ),
+              ),
+            ],
+          ),
         ),
       ],
     );
@@ -1518,6 +1541,8 @@ class BasicConfigurationPage extends SettingsSubPage {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        const _SectionHeader(label: 'Server', icon: Icons.dns_outlined),
+        const SizedBox(height: 8),
         BindAddressControl(
           key: ValueKey(ref.watch(connectionNotifierProvider).config.baseUrl),
           config: configAsync.value ?? const RuntimeConfig(proxyMode: 'auto'),
