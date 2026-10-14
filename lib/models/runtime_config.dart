@@ -7,8 +7,7 @@ part 'runtime_config.g.dart';
 /// RuntimeConfig (PUT /api/config).
 @JsonSerializable()
 class RuntimeConfig {
-  /// Omission in older daemon responses means unsupported/unknown.
-  /// There is no API operation to clear the configured listener with null.
+  /// Configured listener, when reported. Null is not a request to clear it.
   @JsonKey(name: 'bind_addr')
   final String? bindAddr;
   @JsonKey(name: 'proxy_mode')

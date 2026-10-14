@@ -4,7 +4,6 @@ import '../core/constants.dart';
 import '../core/http_client.dart';
 import '../models/downstream.dart';
 import '../models/downstream_oauth.dart';
-import '../models/daemon_version.dart';
 
 /// Matches the daemon's relative-path rules. Empty values are invalid on the
 /// wire; editors may interpret blank fields as removing a map entry instead.
@@ -59,22 +58,11 @@ class DownstreamService {
 
   /// One wire contract for intentional static-key writes in every CRUD path.
   /// Raw unsaved model discovery deliberately does not use this serializer.
-  static Map<String, dynamic> _apiKeyFields(
-    String key,
-    DownstreamAuthContract contract,
-  ) {
+  static Map<String, dynamic> _apiKeyFields(String key) {
     if (key == Constants.maskedApiKey) {
       throw ArgumentError('A masked API key cannot be saved as a new secret.');
     }
-    return switch (contract) {
-      DownstreamAuthContract.legacyApiKey => {'api_key': key},
-      DownstreamAuthContract.nestedAuth => {
-        'auth': DownstreamAuth.apiKey(key).toJson(),
-      },
-      DownstreamAuthContract.unknown => throw StateError(
-        'Daemon credential API is unknown. Verify the daemon version before changing its API key.',
-      ),
-    };
+    return {'auth': DownstreamAuth.apiKey(key).toJson()};
   }
 
   /// Starts daemon-managed login using the saved recipe, with no request body.
@@ -140,10 +128,7 @@ class DownstreamService {
 
   /// Creation uses the daemon's enabled default. Disable only after creation
   /// with [setEnabled]; POST ignores disabled intent in the audited daemon.
-  Future<Downstream> create(
-    Downstream downstream, {
-    DownstreamAuthContract contract = DownstreamAuthContract.unknown,
-  }) async {
+  Future<Downstream> create(Downstream downstream) async {
     if (!downstream.isEnabled) {
       throw ArgumentError(
         'Downstreams are created enabled. Create first, then disable the '
@@ -154,19 +139,9 @@ class DownstreamService {
     final auth = downstream.auth;
     final key = downstream.apiKey;
     if (auth != null || key != null) {
-      if (contract == DownstreamAuthContract.unknown) {
-        throw StateError(
-          'Daemon credential API is unknown; creation with credentials is unavailable.',
-        );
-      }
       if (auth == null || auth.type == 'api_key') {
-        credentials.addAll(_apiKeyFields(key ?? '', contract));
+        credentials.addAll(_apiKeyFields(key ?? ''));
       } else {
-        if (contract != DownstreamAuthContract.nestedAuth) {
-          throw StateError(
-            'This daemon does not support nested OAuth authentication.',
-          );
-        }
         credentials['auth'] = auth.toJson();
       }
     }
@@ -204,14 +179,13 @@ class DownstreamService {
     String? apiKeyChange,
     Downstream? baseline,
     void Function()? validateSession,
-    DownstreamAuthContract contract = DownstreamAuthContract.unknown,
   }) async {
     if (baseline != null && baseline.id != downstream.id) {
       throw ArgumentError('Editor baseline must identify the same downstream.');
     }
     final credentials = apiKeyChange == null
         ? <String, dynamic>{}
-        : _apiKeyFields(apiKeyChange, contract);
+        : _apiKeyFields(apiKeyChange);
     final body = <String, dynamic>{
       'name': downstream.name,
       'base_url': downstream.baseUrl,
@@ -297,23 +271,17 @@ class DownstreamService {
 
   /// Intentional API-key replacement only. An empty key explicitly clears it;
   /// masks are not new credentials. Omission/preservation uses unrelated patches
-  /// instead. Never guess a schema when capability detection is unavailable.
-  Future<Downstream> saveApiKey(
-    String id,
-    String key, {
-    required DownstreamAuthContract contract,
-  }) => patchFields(id, _apiKeyFields(key, contract));
+  /// instead.
+  Future<Downstream> saveApiKey(String id, String key) =>
+      patchFields(id, _apiKeyFields(key));
 
   /// Preserve sends no credential write; change/clear are explicit replacements.
-  Future<Downstream> saveApiKeyIntent(
-    String id,
-    SecretIntent intent, {
-    required DownstreamAuthContract contract,
-  }) => switch (intent) {
-    PreserveSecret() => get(id),
-    ChangeSecret(:final value) => saveApiKey(id, value, contract: contract),
-    ClearSecret() => saveApiKey(id, '', contract: contract),
-  };
+  Future<Downstream> saveApiKeyIntent(String id, SecretIntent intent) =>
+      switch (intent) {
+        PreserveSecret() => get(id),
+        ChangeSecret(:final value) => saveApiKey(id, value),
+        ClearSecret() => saveApiKey(id, ''),
+      };
 
   /// Replace a complete OAuth draft without accidentally dropping its secret.
   /// The draft's secret is not write intent: preserve uses fresh server state
@@ -323,10 +291,9 @@ class DownstreamService {
     String id,
     DownstreamAuth recipe, {
     required SecretIntent clientSecret,
-    required DownstreamAuthContract contract,
     void Function()? validateSession,
   }) async {
-    if (contract != DownstreamAuthContract.nestedAuth || !recipe.isOAuth) {
+    if (!recipe.isOAuth) {
       throw ArgumentError('OAuth recipes require nested OAuth authentication.');
     }
     final auth = recipe.toJson()..remove('client_secret');
@@ -414,7 +381,7 @@ class DownstreamService {
     );
     if (response.statusCode == 200) {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
-      // Nested auth takes precedence over legacy fields, including for OAuth.
+      // Only static nested auth has an API key to reveal.
       final key = Downstream.fromJson(json).apiKey;
       if (key is String && key.isNotEmpty && key != Constants.maskedApiKey) {
         return key;

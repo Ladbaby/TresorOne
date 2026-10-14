@@ -218,7 +218,7 @@ void main() {
         if (mode == 'legacy') {
           expect(
             find.textContaining('preserved for metadata-only edits'),
-            findsOneWidget,
+            findsNothing,
           );
           expect(find.text('Pipeline Configuration'), findsOneWidget);
           final metadataSave = find.text('Save');
@@ -238,22 +238,7 @@ void main() {
         );
         await tester.tap(find.text(mode == 'empty' ? 'Create' : 'Save'));
         await tester.pumpAndSettle();
-        if (mode == 'migrate') {
-          expect(find.text('Replace legacy pipeline?'), findsOneWidget);
-          expect(rules.writes, isEmpty);
-          await tester.tap(
-            find.descendant(
-              of: find.byType(AlertDialog),
-              matching: find.text('Cancel'),
-            ),
-          );
-          await tester.pumpAndSettle();
-          expect(rules.writes, isEmpty);
-          await tester.tap(find.text('Save'));
-          await tester.pumpAndSettle();
-          await tester.tap(find.text('Replace pipeline'));
-          await tester.pumpAndSettle();
-        }
+        expect(find.text('Replace legacy pipeline?'), findsNothing);
         expect(rules.writes, hasLength(1));
         if (mode == 'migrate') {
           expect(

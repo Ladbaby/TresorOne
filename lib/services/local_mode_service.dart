@@ -93,7 +93,7 @@ class LocalModeService {
       throw ArgumentError.value(
         version,
         'version',
-        'Use a release tag such as v0.11.0 or v0.11.0-rc.3.',
+        'Use a release tag such as v0.12.0 or v0.12.0-rc.3.',
       );
     }
     if (_isStarting || isRunning) {
@@ -448,8 +448,8 @@ class LocalModeService {
     }
   }
 
-  /// Minimal startup schema shared by v0.10.4 and v0.11.0. Let the installed
-  /// daemon supply defaults; never seed example providers or OAuth recipes.
+  /// Minimal startup schema. Let the daemon supply defaults; never seed
+  /// example providers or OAuth recipes.
   static String initialConfig({
     required int port,
     required String adminPassword,

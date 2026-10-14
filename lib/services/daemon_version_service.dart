@@ -4,7 +4,7 @@ import '../core/constants.dart';
 import '../core/http_client.dart';
 import '../models/daemon_version.dart';
 
-/// Best-effort optional capability probe; failure must not break core login.
+/// Best-effort informational metadata; failure must not break core login.
 class DaemonVersionService {
   final ApiClient _client;
 
@@ -18,8 +18,8 @@ class DaemonVersionService {
       if (json is! Map<String, dynamic>) return const DaemonVersion();
       return DaemonVersion.fromJson(json);
     } catch (_) {
-      // Missing endpoints, malformed responses and network errors all leave
-      // capabilities unknown. Never fall back to a guessed credential schema.
+      // Missing endpoints, malformed responses and network errors only leave
+      // display metadata unavailable.
       return const DaemonVersion();
     }
   }

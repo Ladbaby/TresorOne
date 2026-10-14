@@ -4,7 +4,6 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../models/downstream.dart';
 import '../models/downstream_oauth.dart';
-import '../models/daemon_version.dart';
 import '../services/downstream_service.dart';
 import 'connection_provider.dart';
 import 'alias_provider.dart';
@@ -38,11 +37,8 @@ class Downstreams extends _$Downstreams {
     bool reload = false,
   }) async {
     final connection = ref.read(connectionNotifierProvider);
-    if (!connection.isConnected ||
-        !connection.daemonVersion.supportsV011Features) {
-      throw StateError(
-        'Provider OAuth requires a connected stable v0.11.x daemon.',
-      );
+    if (!connection.isConnected) {
+      throw StateError('Connect to a daemon before managing provider OAuth.');
     }
     final client = ref.read(apiClientProvider);
     void checkSession() {
@@ -81,7 +77,6 @@ class Downstreams extends _$Downstreams {
         id,
         recipe,
         clientSecret: clientSecret,
-        contract: DownstreamAuthContract.nestedAuth,
         validateSession: () {
           final current = ref.read(connectionNotifierProvider);
           if (!current.isConnected ||
@@ -134,10 +129,7 @@ class Downstreams extends _$Downstreams {
     try {
       final connection = ref.read(connectionNotifierProvider);
       if (!connection.isConnected) throw StateError('No daemon connected.');
-      await service.create(
-        downstream,
-        contract: connection.daemonVersion.downstreamAuthContract,
-      );
+      await service.create(downstream);
       final current = ref.read(connectionNotifierProvider);
       if (!current.isConnected ||
           !identical(current.config, connection.config) ||
@@ -180,7 +172,6 @@ class Downstreams extends _$Downstreams {
         apiKeyChange: apiKeyChange,
         baseline: baseline,
         validateSession: checkSession,
-        contract: connection.daemonVersion.downstreamAuthContract,
       );
       checkSession();
       _kickIconRefresh();
@@ -300,14 +291,10 @@ class Downstreams extends _$Downstreams {
     }
   }
 
-  /// Toggle availability only on a confirmed v0.11 daemon.
+  /// Toggle provider availability.
   Future<void> setEnabled(String id, bool enabled) async {
     final connection = ref.read(connectionNotifierProvider);
     if (!connection.isConnected) throw StateError('No daemon connected.');
-    if (connection.daemonVersion.downstreamAuthContract !=
-        DownstreamAuthContract.nestedAuth) {
-      throw StateError('Daemon provider toggle capability is unavailable.');
-    }
     await DownstreamService(
       ref.read(apiClientProvider),
     ).setEnabled(id, enabled);
@@ -334,14 +321,10 @@ class Downstreams extends _$Downstreams {
     checkSession();
   }
 
-  /// Explicit path replacement, gated to the supported stable v0.11 family.
+  /// Replace request paths for selected API formats.
   Future<void> saveFormatPaths(String id, Map<String, String> paths) async {
     final connection = ref.read(connectionNotifierProvider);
     if (!connection.isConnected) throw StateError('No daemon connected.');
-    if (connection.daemonVersion.downstreamAuthContract !=
-        DownstreamAuthContract.nestedAuth) {
-      throw StateError('Daemon request path capability is unavailable.');
-    }
     await DownstreamService(
       ref.read(apiClientProvider),
     ).saveFormatPaths(id, paths);
@@ -356,7 +339,7 @@ class Downstreams extends _$Downstreams {
     await refresh();
   }
 
-  /// Intentional credential replacement, using only detected daemon capability.
+  /// Intentional credential replacement using nested authentication.
   Future<void> saveApiKey(String id, String key) async {
     final connection = ref.read(connectionNotifierProvider);
     if (!connection.isConnected) throw StateError('No daemon connected.');
@@ -364,7 +347,6 @@ class Downstreams extends _$Downstreams {
     await DownstreamService(client).saveApiKeyIntent(
       id,
       key.isEmpty ? const SecretIntent.clear() : SecretIntent.change(key),
-      contract: connection.daemonVersion.downstreamAuthContract,
     );
     final current = ref.read(connectionNotifierProvider);
     if (!current.isConnected ||

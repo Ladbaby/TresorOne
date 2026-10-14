@@ -36,7 +36,7 @@ class AliasFormScreen extends ConsumerStatefulWidget {
 
 class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
   static const _inputModelHelp =
-      'Model name requested by client apps. In Tresor v0.11.0, resolution '
+      'Model name requested by client apps. Resolution '
       'checks an active non-regex exact alias first, then a directly registered '
       'downstream model, then a regex alias or its announced name. A broad '
       'catch-all regex does not override an exact downstream model, even when '

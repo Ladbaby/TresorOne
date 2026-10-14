@@ -217,7 +217,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       final help = find.byWidgetPredicate(
-        (widget) => widget is Tooltip && widget.message!.contains('v0.11.0'),
+        (widget) =>
+            widget is Tooltip && widget.message!.contains('Resolution '),
       );
       expect(help, findsOneWidget);
       final message = tester.widget<Tooltip>(help).message!;

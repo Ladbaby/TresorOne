@@ -119,9 +119,9 @@ void main() {
         {'auth': null, 'api_key': 'legacy'},
       ]) {
         final ds = Downstream.fromJson(response);
-        expect(ds.apiKey, 'legacy');
+        expect(ds.apiKey, isNull);
         expect(ds.auth, isNull);
-        expect(Downstream.fromJson(ds.toJson()).apiKey, 'legacy');
+        expect(Downstream.fromJson(ds.toJson()).apiKey, isNull);
       }
       for (final malformed in [false, 'oauth', 1, <dynamic>[]]) {
         expect(

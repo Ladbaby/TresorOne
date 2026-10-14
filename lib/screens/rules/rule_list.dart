@@ -3,11 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme.dart';
-import '../../models/plugin.dart';
 import '../../models/rule.dart';
 import '../../providers/downstream_provider.dart';
-import '../../providers/plugin_provider.dart';
 import '../../providers/plugin_package_provider.dart';
+import '../../providers/plugin_provider.dart';
 import 'plugin_package_section.dart';
 import '../../providers/rule_provider.dart';
 import '../../utils/haptic_feedback.dart';
@@ -45,8 +44,6 @@ class _RuleListScreenState extends ConsumerState<RuleListScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final rulesAsync = ref.watch(rulesProvider);
-    final pluginsAsync = ref.watch(pluginsProvider);
-    final packages = ref.watch(pluginPackagesProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -110,48 +107,7 @@ class _RuleListScreenState extends ConsumerState<RuleListScreen> {
             const Divider(),
             const SizedBox(height: 16),
 
-            // Older daemons keep their original selectable catalog.
-            if (packages.capability != PackageCapability.unsupported)
-              const PluginPackageSection(),
-            if (packages.capability == PackageCapability.unsupported) ...[
-              _SectionHeaderRow(
-                icon: Icons.extension_outlined,
-                title: 'Available Plugins',
-                subtitle: 'Middleware plugins registered by the server',
-              ),
-              const SizedBox(height: 12),
-              pluginsAsync.when(
-                loading: () => const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 16),
-                  child: Center(child: CircularProgressIndicator()),
-                ),
-                error: (e, st) => EmptyState(
-                  title: 'Error loading plugins',
-                  message: '$e',
-                  icon: Icons.error_outline,
-                ),
-                data: (plugins) {
-                  if (plugins.isEmpty) {
-                    return const EmptyState(
-                      title: 'No plugins available',
-                      message:
-                          'No plugins are currently installed or registered.',
-                      icon: Icons.extension_outlined,
-                    );
-                  }
-                  return Column(
-                    children: plugins
-                        .map(
-                          (p) => Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: _PluginCard(plugin: p),
-                          ),
-                        )
-                        .toList(),
-                  );
-                },
-              ),
-            ],
+            const PluginPackageSection(),
           ],
         ),
       ),
@@ -638,118 +594,6 @@ class _InlineToggle extends ConsumerWidget {
         }
         return null;
       }),
-    );
-  }
-}
-
-/// Section header with icon + title + subtitle.
-class _SectionHeaderRow extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-
-  const _SectionHeaderRow({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      children: [
-        Icon(icon, color: context.accent, size: 20),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: context.accent,
-                ),
-              ),
-              Text(
-                subtitle,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// Read-only card describing a single plugin.
-class _PluginCard extends StatelessWidget {
-  final Plugin plugin;
-
-  const _PluginCard({required this.plugin});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Card(
-      elevation: 1,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: context.accent.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Icon(Icons.extension, color: context.accent, size: 20),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    plugin.id,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: theme.colorScheme.onSurface,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            if (plugin.description.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Icon(
-                    Icons.description_outlined,
-                    size: 16,
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
-                  ),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Text(
-                      plugin.description,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurface.withValues(
-                          alpha: 0.7,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ],
-        ),
-      ),
     );
   }
 }

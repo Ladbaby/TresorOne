@@ -71,7 +71,7 @@ class _IconIndex extends IconIndexInfo {
 
 void main() {
   test(
-    'OAuth disconnect reloads reverted auth and legacy actions fail closed',
+    'OAuth disconnect reloads reverted auth across daemon versions',
     () async {
       final methods = <String>[];
       final client = ApiClient(
@@ -84,7 +84,13 @@ void main() {
         }),
       );
       addTearDown(client.dispose);
-      for (final version in ['v0.10.4', 'v0.11.0']) {
+      for (final version in [
+        'v0.10.4',
+        'v0.11.0',
+        'v0.12.0',
+        'v99.0.0',
+        null,
+      ]) {
         final container = ProviderContainer(
           overrides: [
             connection.connectionNotifierProvider.overrideWith(
@@ -95,25 +101,14 @@ void main() {
           ],
         );
         try {
+          methods.clear();
           final notifier = container.read(downstreamsProvider.notifier);
-          if (version == 'v0.10.4') {
-            await expectLater(notifier.startOAuth('ds'), throwsStateError);
-            await expectLater(notifier.oauthStatus('ds'), throwsStateError);
-            await expectLater(notifier.disconnectOAuth('ds'), throwsStateError);
-            expect(methods, isEmpty);
-          } else {
-            await notifier.disconnectOAuth('ds');
-            expect(methods, ['DELETE', 'GET']);
-            expect(
-              container
-                  .read(downstreamsProvider)
-                  .requireValue
-                  .single
-                  .auth!
-                  .type,
-              'api_key',
-            );
-          }
+          await notifier.disconnectOAuth('ds');
+          expect(methods, ['DELETE', 'GET']);
+          expect(
+            container.read(downstreamsProvider).requireValue.single.auth!.type,
+            'api_key',
+          );
         } finally {
           container.dispose();
         }
@@ -1199,20 +1194,14 @@ void main() {
     });
   }
 
-  for (final scenario in [
-    'success',
-    'legacy',
-    'unknown',
-    'session change',
-    'server error',
-  ]) {
-    test('path provider save: $scenario', () async {
+  for (final version in ['v0.12.0', 'v99.0.0', null, 'v0.11.0']) {
+    test('path provider save supports daemon version $version', () async {
       final requests = <http.Request>[];
       late ProviderContainer container;
       final client = ApiClient(
         client: MockClient((r) async {
           requests.add(r);
-          if (scenario == 'session change') {
+          if (version == 'session change') {
             (container.read(connection.connectionNotifierProvider.notifier)
                     as _Connection)
                 .replace(
@@ -1225,12 +1214,12 @@ void main() {
                 );
           }
           return http.Response(
-            scenario == 'server error'
+            version == 'server error'
                 ? '{"error":"path rejected"}'
                 : r.method == 'GET'
                 ? '[{"id":"ds","format_paths":{"openai_responses":"/responses"}}]'
                 : '{"id":"ds","format_paths":{"openai_responses":"/responses"}}',
-            scenario == 'server error' ? 400 : 200,
+            version == 'server error' ? 400 : 200,
           );
         }),
         baseUrl: 'http://daemon.test',
@@ -1240,11 +1229,9 @@ void main() {
         overrides: [
           connection.connectionNotifierProvider.overrideWith(
             () => _Connection(
-              scenario == 'legacy'
-                  ? 'v0.10.4'
-                  : scenario == 'unknown'
-                  ? null
-                  : 'v0.11.0',
+              version == 'session change' || version == 'server error'
+                  ? 'v0.11.0'
+                  : version,
             ),
           ),
           downstreamsProvider.overrideWith(_Downstreams.new),
@@ -1258,38 +1245,31 @@ void main() {
       final action = container
           .read(downstreamsProvider.notifier)
           .saveFormatPaths('ds', {'openai_responses': '/responses'});
-      if (scenario == 'success') {
-        await action;
-        expect(requests.map((r) => r.method), ['PUT', 'GET']);
-        expect(container.read(downstreamsProvider).value!.single.formatPaths, {
-          'openai_responses': '/responses',
-        });
-      } else {
+      if (version == 'session change' || version == 'server error') {
         await expectLater(
           action,
           throwsA(
             predicate<Object>(
               (e) => e.toString().contains(
-                scenario == 'session change'
+                version == 'session change'
                     ? 'original daemon'
-                    : scenario == 'server error'
-                    ? 'path rejected'
-                    : 'capability',
+                    : 'path rejected',
               ),
             ),
           ),
         );
-        expect(
-          requests.map((r) => r.method),
-          ['legacy', 'unknown'].contains(scenario) ? <String>[] : ['PUT'],
-        );
+        expect(requests.map((r) => r.method), ['PUT']);
         expect(identical(container.read(downstreamsProvider), cached), isTrue);
-      }
-      if (requests.isNotEmpty) {
-        expect(jsonDecode(requests.first.body), {
-          'format_paths': {'openai_responses': '/responses'},
+      } else {
+        await action;
+        expect(requests.map((r) => r.method), ['PUT', 'GET']);
+        expect(container.read(downstreamsProvider).value!.single.formatPaths, {
+          'openai_responses': '/responses',
         });
       }
+      expect(jsonDecode(requests.first.body), {
+        'format_paths': {'openai_responses': '/responses'},
+      });
     });
   }
 
@@ -1378,8 +1358,8 @@ void main() {
     });
   }
 
-  for (final version in <String?>['v0.10.4', 'v0.11.0', null]) {
-    test('toggle provider capability gate $version', () async {
+  for (final version in <String?>['v0.12.0', 'v99.0.0', null]) {
+    test('toggle provider works with daemon version $version', () async {
       final requests = <http.Request>[];
       final client = ApiClient(
         client: MockClient((request) async {
@@ -1409,23 +1389,18 @@ void main() {
       final action = container
           .read(downstreamsProvider.notifier)
           .setEnabled('ds', false);
-      if (version == 'v0.11.0') {
-        await action;
-        expect(requests.map((r) => r.method), ['PUT', 'GET']);
-        expect(jsonDecode(requests.first.body), {'is_enabled': false});
-        expect(
-          container.read(downstreamsProvider).value!.single.isEnabled,
-          isFalse,
-        );
-      } else {
-        await expectLater(action, throwsStateError);
-        expect(requests, isEmpty);
-      }
+      await action;
+      expect(requests.map((r) => r.method), ['PUT', 'GET']);
+      expect(jsonDecode(requests.first.body), {'is_enabled': false});
+      expect(
+        container.read(downstreamsProvider).value!.single.isEnabled,
+        isFalse,
+      );
     });
   }
 
-  for (final version in <String?>['v0.10.4', 'v0.11.0', null]) {
-    test('provider chooses detected contract $version', () async {
+  for (final version in <String?>['v0.12.0', 'v99.0.0', null, 'v0.10.4']) {
+    test('provider writes nested auth with daemon version $version', () async {
       final requests = <http.Request>[];
       final client = ApiClient(
         client: MockClient((request) async {
@@ -1453,22 +1428,12 @@ void main() {
       final action = container
           .read(downstreamsProvider.notifier)
           .saveApiKey('ds', 'new');
-      if (version == null) {
-        await expectLater(action, throwsStateError);
-        expect(requests, isEmpty);
-      } else {
-        await action;
-        expect(requests.map((r) => r.method), ['PUT', 'GET']);
-        expect(
-          jsonDecode(requests.first.body),
-          version == 'v0.11.0'
-              ? {
-                  'auth': {'type': 'api_key', 'api_key': 'new'},
-                }
-              : {'api_key': 'new'},
-        );
-        expect(container.read(downstreamsProvider).value, isEmpty);
-      }
+      await action;
+      expect(requests.map((r) => r.method), ['PUT', 'GET']);
+      expect(jsonDecode(requests.first.body), {
+        'auth': {'type': 'api_key', 'api_key': 'new'},
+      });
+      expect(container.read(downstreamsProvider).value, isEmpty);
     });
   }
 }

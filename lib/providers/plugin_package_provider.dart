@@ -8,7 +8,7 @@ import 'api_client_provider.dart';
 import 'connection_provider.dart';
 import 'plugin_provider.dart';
 
-enum PackageCapability { unknown, supported, unsupported, unavailable, error }
+enum PackageCapability { unknown, supported, unavailable, error }
 
 class PluginPackageState {
   final PackageCapability capability;
@@ -89,16 +89,12 @@ class PluginPackages extends Notifier<PluginPackageState> {
       if (!_current(generation) || request != _refresh) return;
       final code = error is PluginPackageException ? error.statusCode : null;
       state = PluginPackageState(
-        capability: code == 404
-            ? PackageCapability.unsupported
-            : code == 503
+        capability: code == 503
             ? PackageCapability.unavailable
             : PackageCapability.error,
         busy: state.busy,
         message: code == 401
             ? 'Authentication failed. Reconnect to manage plugins.'
-            : code == 404
-            ? 'This daemon does not support plugin packages.'
             : code == 503
             ? 'Plugin management is unavailable on this daemon.'
             : 'Could not refresh plugin packages. Retry when the daemon is reachable.',

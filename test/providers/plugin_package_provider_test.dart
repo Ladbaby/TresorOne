@@ -34,7 +34,7 @@ Future<void> flush() async {
 
 void main() {
   for (final status in [200, 404, 401, 503]) {
-    test('probe $status has independent capability', () async {
+    test('probe $status reports endpoint status independently', () async {
       final api = ApiClient(
         client: MockClient(
           (_) async => http.Response(status == 200 ? '[]' : '{}', status),
@@ -55,17 +55,14 @@ void main() {
         status == 200
             ? PackageCapability.supported
             : status == 404
-            ? PackageCapability.unsupported
+            ? PackageCapability.error
             : status == 503
             ? PackageCapability.unavailable
             : PackageCapability.error,
       );
       expect(
-        container
-            .read(connectionNotifierProvider)
-            .daemonVersion
-            .supportsV011Features,
-        isFalse,
+        container.read(connectionNotifierProvider).daemonVersion.version,
+        isNull,
       );
     });
   }

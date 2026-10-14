@@ -321,12 +321,8 @@ class _BindAddressControlState extends ConsumerState<BindAddressControl> {
         'Listening address editing is disabled because local startup would overwrite it.',
       );
     }
-    if (!connection.daemonVersion.supportsV011Features) {
-      return const Text(
-        'Listening address editing requires confirmed stable v0.11.x compatibility. '
-        'Check the connected daemon version in About; older or unverified daemons '
-        'can still be managed without changing their listener.',
-      );
+    if (!connection.isConnected) {
+      return const Text('Connect to a daemon to edit its listening address.');
     }
     if (widget.config.bindAddr == null) {
       return const Text(

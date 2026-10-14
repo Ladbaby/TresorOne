@@ -1333,14 +1333,8 @@ void main() {
     );
   }
 
-  for (final scenario in [
-    'legacy',
-    'unknown',
-    'disconnected',
-    'reenable',
-    'rc3',
-  ]) {
-    testWidgets('availability switch capability: $scenario', (tester) async {
+  for (final scenario in ['v0.12.0', 'future', 'missing', 'disconnected']) {
+    testWidgets('availability switch supports $scenario', (tester) async {
       final notifier = _Downstreams(
         Downstream(
           id: 'ds',
@@ -1356,13 +1350,13 @@ void main() {
             downstreamsProvider.overrideWith(() => notifier),
             connection.connectionNotifierProvider.overrideWith(
               () => _CapabilityConnection(
-                scenario == 'legacy'
-                    ? 'v0.10.4'
-                    : scenario == 'unknown'
+                scenario == 'v0.12.0'
+                    ? 'v0.12.0'
+                    : scenario == 'future'
+                    ? 'v99.0.0'
+                    : scenario == 'disconnected'
                     ? null
-                    : scenario == 'rc3'
-                    ? 'v0.12.0-rc.3'
-                    : 'v0.11.0',
+                    : null,
                 scenario != 'disconnected',
               ),
             ),
@@ -1375,18 +1369,16 @@ void main() {
       await tester.pumpAndSettle();
       final tile = tester.widget<Switch>(find.byType(Switch));
       expect(tile.value, isFalse);
-      if (scenario == 'reenable' || scenario == 'rc3') {
+      expect(tile.onChanged, scenario == 'disconnected' ? isNull : isNotNull);
+      if (scenario != 'disconnected') {
         final keyField = tester.widget<TextField>(
           find.byWidgetPredicate((w) => w is TextField && w.obscureText),
         );
         expect(keyField.readOnly, isFalse);
         expect(find.textContaining('Key editing unavailable'), findsNothing);
-        expect(tile.onChanged, isNotNull);
         await tester.tap(find.byType(Switch));
         await tester.pumpAndSettle();
         expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
-      } else {
-        expect(tile.onChanged, isNull);
       }
       expect(tester.takeException(), isNull);
     });
@@ -1710,12 +1702,7 @@ void main() {
               .onPressed,
           isNull,
         );
-        expect(
-          find.text(
-            'Key editing unavailable: disconnected or daemon credential API unverified.',
-          ),
-          findsOneWidget,
-        );
+        expect(find.text('Connect to edit this key.'), findsOneWidget);
         final keyField = tester.widget<TextField>(
           find.byWidgetPredicate((w) => w is TextField && w.obscureText),
         );

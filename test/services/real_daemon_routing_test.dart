@@ -7,6 +7,9 @@ import 'package:http/http.dart' as http;
 import 'package:tresor_one/core/http_client.dart';
 import 'package:tresor_one/services/local_mode_service.dart';
 import 'package:tresor_one/services/alias_service.dart';
+import 'package:tresor_one/models/downstream.dart';
+import 'package:tresor_one/services/downstream_service.dart';
+import 'package:tresor_one/services/daemon_version_service.dart';
 
 // Explicit opt-in: no downloads, accounts, production config or token migration.
 void main() {
@@ -294,6 +297,38 @@ plugin_cache_dir: ${jsonEncode('${temp.path}/plugin-cache')}
 icon_cache_dir: ${jsonEncode('${temp.path}/icon-cache')}
 ''');
         await start();
+        // Exercise the client credential path against the real modern daemon.
+        final api = ApiClient(
+          client: http.Client(),
+          baseUrl: base,
+          token: password,
+        );
+        try {
+          expect((await DaemonVersionService(api).fetch()).version, isNotEmpty);
+          final downstreams = DownstreamService(api);
+          final created = await downstreams.create(
+            Downstream(
+              id: 'credential-regression',
+              name: 'Credential regression',
+              baseUrl: 'https://example.invalid/v1',
+              auth: DownstreamAuth.apiKey('test-only-initial'),
+              apiFormats: const ['openai'],
+              createdAt: DateTime.now(),
+            ),
+          );
+          expect(created.auth!.type, 'api_key');
+          await downstreams.saveApiKey(created.id, 'test-only-replacement');
+          final saved = await downstreams.get(created.id);
+          expect(saved.auth!.type, 'api_key');
+          expect(saved.toJson().containsKey('api_key'), isFalse);
+          await downstreams.update(saved.copyWith(name: 'Renamed'));
+          expect((await downstreams.get(created.id)).apiKey, saved.apiKey);
+          await downstreams.saveApiKey(created.id, '');
+          expect((await downstreams.get(created.id)).apiKey ?? '', isEmpty);
+          await downstreams.delete(created.id);
+        } finally {
+          api.dispose();
+        }
         final first = await request('POST', '/api/plugin-packages/install', {
           'files': packageFiles('1.0.0'),
         });

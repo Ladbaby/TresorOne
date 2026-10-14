@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tresor_one/services/downstream_service.dart';
 import 'package:tresor_one/core/http_client.dart';
 import 'package:tresor_one/models/downstream.dart';
-import 'package:tresor_one/models/daemon_version.dart';
 import 'package:http/http.dart' as http;
 import 'package:mocktail/mocktail.dart';
 
@@ -114,12 +113,7 @@ void main() {
       const SecretIntent.change('new-secret'),
       const SecretIntent.clear(),
     ]) {
-      await service.saveOAuthRecipe(
-        'provider',
-        recipe,
-        clientSecret: intent,
-        contract: DownstreamAuthContract.nestedAuth,
-      );
+      await service.saveOAuthRecipe('provider', recipe, clientSecret: intent);
     }
     final writes = verify(
       () => mockClient.put(
@@ -149,7 +143,6 @@ void main() {
           'provider',
           recipe,
           clientSecret: SecretIntent.change(secret),
-          contract: DownstreamAuthContract.nestedAuth,
         ),
         throwsArgumentError,
       );
@@ -175,7 +168,6 @@ void main() {
             'provider',
             DownstreamAuth.fromJson({'type': 'oauth'}),
             clientSecret: const SecretIntent.preserve(),
-            contract: DownstreamAuthContract.nestedAuth,
           ),
           throwsStateError,
         );
@@ -768,10 +760,7 @@ void main() {
         outputModelIds: ['gpt-4'],
         createdAt: testDate,
       );
-      final result = await service.create(
-        newDs,
-        contract: DownstreamAuthContract.legacyApiKey,
-      );
+      final result = await service.create(newDs);
 
       expect(result.id, 'ds-2');
       expect(result.name, 'Test');
@@ -849,7 +838,7 @@ void main() {
         () => mockClient.get(any(), headers: any(named: 'headers')),
       ).thenAnswer(
         (_) async => http.Response(
-          '{"id":"ds-1","name":"x","base_url":"https://x","api_key":"sk-real-secret","api_formats":[],"output_model_ids":[],"created_at":"2026-01-01T00:00:00Z"}',
+          '{"id":"ds-1","name":"x","base_url":"https://x","auth":{"type":"api_key","api_key":"sk-real-secret"},"api_formats":[],"output_model_ids":[],"created_at":"2026-01-01T00:00:00Z"}',
           200,
         ),
       );
@@ -980,10 +969,7 @@ void main() {
         formatUrls: const {'anthropic': 'https://api.deepseek.com/anthropic'},
         createdAt: testDate,
       );
-      final result = await service.create(
-        newDs,
-        contract: DownstreamAuthContract.legacyApiKey,
-      );
+      final result = await service.create(newDs);
 
       expect(
         result.formatUrls,

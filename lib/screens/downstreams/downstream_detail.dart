@@ -8,7 +8,6 @@ import 'package:flutter_slidable/flutter_slidable.dart';
 import '../../core/constants.dart';
 import '../../core/theme.dart';
 import '../../models/downstream.dart';
-import '../../models/daemon_version.dart';
 import '../../providers/connection_provider.dart';
 import '../../providers/downstream_provider.dart';
 import '../../services/downstream_service.dart';
@@ -396,12 +395,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                 ButtonSegment(value: 'oauth', label: Text('OAuth')),
               ],
               selected: {oauthRecipe != null ? 'oauth' : 'api_key'},
-              onSelectionChanged:
-                  ref.watch(connectionNotifierProvider).isConnected &&
-                      ref
-                          .watch(connectionNotifierProvider)
-                          .daemonVersion
-                          .supportsV011Features
+              onSelectionChanged: authSession.isConnected
                   ? (selection) => _editAuthentication(ds, selection.single)
                   : null,
             ),
@@ -411,9 +405,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
             OAuthRecipeEditor(
               key: ValueKey('oauth-recipe-${ds.id}:$_discoveryGeneration'),
               recipe: oauthRecipe,
-              enabled:
-                  authSession.isConnected &&
-                  authSession.daemonVersion.supportsV011Features,
+              enabled: authSession.isConnected,
               onSave: (recipe, secret) async {
                 if (!mounted) throw StateError('Authentication editor closed.');
                 final session = ref.read(connectionNotifierProvider);
@@ -516,12 +508,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
 
   Widget _buildFormatPathsSection(ThemeData theme, Downstream ds) {
     final formats = {...ds.apiFormats, ...ds.formatPaths.keys};
-    final canEdit =
-        ref.watch(connectionNotifierProvider).isConnected &&
-        ref
-            .watch(connectionNotifierProvider)
-            .daemonVersion
-            .supportsV011Features;
+    final canEdit = ref.watch(connectionNotifierProvider).isConnected;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -719,12 +706,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
             value: ds.isEnabled,
             onChanged:
                 !_isTogglingEnabled &&
-                    ref.watch(connectionNotifierProvider).isConnected &&
-                    ref
-                            .watch(connectionNotifierProvider)
-                            .daemonVersion
-                            .downstreamAuthContract ==
-                        DownstreamAuthContract.nestedAuth
+                    ref.watch(connectionNotifierProvider).isConnected
                 ? (enabled) => _toggleEnabled(ds, enabled)
                 : null,
           ),
@@ -836,10 +818,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     final theme = Theme.of(context);
     final savedKey = ds.apiKey ?? '';
     final connection = ref.watch(connectionNotifierProvider);
-    final canEdit =
-        connection.isConnected &&
-        connection.daemonVersion.downstreamAuthContract !=
-            DownstreamAuthContract.unknown;
+    final canEdit = connection.isConnected;
     // The server masks real keys with the sentinel "***". From the
     // user's perspective, "***" means "there's a key, you just can't
     // see it" — so the placeholder should still advertise that.
@@ -865,9 +844,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                 border: InputBorder.none,
                 isDense: true,
                 contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                helperText: canEdit
-                    ? null
-                    : 'Key editing unavailable: disconnected or daemon credential API unverified.',
+                helperText: canEdit ? null : 'Connect to edit this key.',
                 hintText: hasSavedKey
                     ? '••••••••••••••••••••••••  (saved — type to replace)'
                     : 'No API key set — type one to add',
@@ -935,9 +912,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
         (current.apiKey ?? '').isEmpty ||
         !currentConnection.isConnected ||
         !identical(originalConnection.config, currentConnection.config) ||
-        originalConnection.token != currentConnection.token ||
-        currentConnection.daemonVersion.downstreamAuthContract ==
-            DownstreamAuthContract.unknown) {
+        originalConnection.token != currentConnection.token) {
       _showSnack(
         'Connection or provider changed; clear cancelled.',
         error: true,

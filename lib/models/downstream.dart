@@ -46,9 +46,8 @@ class Downstream {
   final String name;
   @JsonKey(name: 'base_url')
   final String baseUrl;
-  final String? _legacyApiKey;
-  @JsonKey(name: 'api_key')
-  String? get apiKey => auth != null ? auth!.apiKey : _legacyApiKey;
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  String? get apiKey => auth?.apiKey;
   final DownstreamAuth? auth;
   @JsonKey(name: 'is_enabled')
   final bool isEnabled;
@@ -75,19 +74,19 @@ class Downstream {
   @JsonKey(name: 'created_at')
   final DateTime createdAt;
 
-  const Downstream({
+  Downstream({
     required this.id,
     required this.name,
     required this.baseUrl,
     String? apiKey,
-    this.auth,
+    DownstreamAuth? auth,
     this.isEnabled = true,
     this.apiFormats = const [],
     this.outputModelIds = const [],
     this.formatUrls = const {},
     this.formatPaths = const {},
     required this.createdAt,
-  }) : _legacyApiKey = apiKey;
+  }) : auth = auth ?? (apiKey == null ? null : DownstreamAuth.apiKey(apiKey));
 
   /// Defensive JSON decoder. The generated [_$DownstreamFromJson] is
   /// strict: it crashes on null array elements and on date strings the
@@ -139,9 +138,7 @@ class Downstream {
         ? (DateTime.tryParse(createdAtRaw) ?? DateTime.now())
         : DateTime.now();
     final authRaw = json['auth'];
-    // Legacy responses may omit auth or report null. A present malformed
-    // nested object is a protocol error, not permission to trust a stale
-    // top-level key or guess the daemon's credential write contract.
+    // A malformed auth object is a protocol error.
     if (authRaw != null && authRaw is! Map) {
       throw const FormatException('Downstream auth must be an object or null.');
     }
@@ -152,7 +149,6 @@ class Downstream {
       id: (json['id'] as String?) ?? '',
       name: (json['name'] as String?) ?? '',
       baseUrl: (json['base_url'] as String?) ?? '',
-      apiKey: auth != null ? auth.apiKey : json['api_key'] as String?,
       auth: auth,
       isEnabled: (json['is_enabled'] as bool?) ?? true,
       apiFormats: apiFormats,
@@ -192,11 +188,7 @@ class Downstream {
     } else {
       base.remove('auth');
     }
-    // Match the Go `omitempty` semantics on the wire: if there are no
-    // per-format URL overrides, drop the key entirely so payloads to
-    // pre-feature daemons stay byte-identical to what they always saw
-    // — keeping an empty map would let an old daemon try to coerce it
-    // and potentially clobber future state.
+    // Match Go omitempty semantics for empty override maps.
     if (formatUrls.isEmpty) {
       base.remove('format_urls');
     }
@@ -261,15 +253,11 @@ class Downstream {
       id: id ?? this.id,
       name: name ?? this.name,
       baseUrl: baseUrl ?? this.baseUrl,
-      apiKey: clearAuth
-          ? apiKey
-          : apiKey ?? (auth ?? this.auth)?.apiKey ?? this.apiKey,
+      apiKey: clearAuth ? apiKey : apiKey,
       auth: clearAuth
           ? null
           : auth ??
-                (apiKey != null && this.auth != null
-                    ? DownstreamAuth.apiKey(apiKey)
-                    : this.auth),
+                (apiKey != null ? DownstreamAuth.apiKey(apiKey) : this.auth),
       isEnabled: isEnabled ?? this.isEnabled,
       apiFormats: apiFormats ?? this.apiFormats,
       outputModelIds: outputModelIds ?? this.outputModelIds,

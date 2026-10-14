@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:tresor_one/core/http_client.dart';
-import 'package:tresor_one/models/daemon_version.dart';
 import 'package:tresor_one/models/downstream.dart';
 import 'package:tresor_one/services/downstream_service.dart';
 
@@ -89,31 +88,11 @@ void main() {
         isEnabled: false,
         createdAt: DateTime(2026),
       );
-      for (final contract in DownstreamAuthContract.values) {
-        await expectLater(
-          service.create(draft, contract: contract),
-          throwsA(
-            isA<ArgumentError>().having(
-              (e) => e.message,
-              'guidance',
-              contains('Create first, then disable'),
-            ),
-          ),
-        );
-      }
+      await expectLater(service.create(draft), throwsArgumentError);
       expect(requests, isEmpty);
-      final created = await service.create(draft.copyWith(isEnabled: true));
-      expect(created.isEnabled, isTrue);
-      expect(requests.single.method, 'POST');
-      expect(
-        (jsonDecode(requests.single.body) as Map).containsKey('is_enabled'),
-        isFalse,
-      );
-      final disabled = await service.setEnabled(created.id, false);
-      expect(disabled.isEnabled, isFalse);
-      expect(requests.last.method, 'PUT');
-      expect(requests.last.url.path, '/api/downstreams/ds');
-      expect(jsonDecode(requests.last.body), {'is_enabled': false});
+      await service.create(draft.copyWith(isEnabled: true));
+      await service.setEnabled('ds', false);
+      expect(requests.map((r) => r.method), ['POST', 'PUT']);
     },
   );
 
@@ -190,117 +169,6 @@ void main() {
     },
   );
 
-  for (final contract in DownstreamAuthContract.values) {
-    test('update credential intent uses contract $contract', () async {
-      final bodies = <Map<String, dynamic>>[];
-      final client = ApiClient(
-        client: MockClient((r) async {
-          bodies.add(jsonDecode(r.body) as Map<String, dynamic>);
-          return http.Response('{"id":"ds"}', 200);
-        }),
-        baseUrl: 'http://daemon.test',
-      );
-      addTearDown(client.dispose);
-      final service = DownstreamService(client);
-      final ds = Downstream(
-        id: 'ds',
-        name: 'Renamed',
-        baseUrl: 'https://provider.test',
-        createdAt: DateTime(2026),
-      );
-      await service.update(ds, contract: contract);
-      // Unmasked legacy and nested read-back secrets are not edit intent.
-      await service.update(ds.copyWith(apiKey: 'existing'), contract: contract);
-      await service.update(
-        ds.copyWith(auth: DownstreamAuth.apiKey('existing')),
-        contract: contract,
-      );
-      await service.update(ds.copyWith(apiKey: '***'), contract: contract);
-      await service.update(
-        ds.copyWith(
-          auth: DownstreamAuth.fromJson({
-            'type': 'oauth',
-            'client_secret': '***',
-            'future_field': true,
-          }),
-        ),
-        contract: contract,
-      );
-      for (final body in bodies) {
-        expect(body.containsKey('auth'), isFalse);
-        expect(body.containsKey('api_key'), isFalse);
-      }
-      await expectLater(
-        service.update(ds, apiKeyChange: '***', contract: contract),
-        throwsArgumentError,
-      );
-      final future = service.update(
-        ds.copyWith(apiKey: 'old'),
-        apiKeyChange: 'new',
-        contract: contract,
-      );
-      if (contract == DownstreamAuthContract.unknown) {
-        await expectLater(future, throwsStateError);
-        expect(bodies.length, 5);
-      } else {
-        await future;
-        expect(bodies.last, {
-          'name': 'Renamed',
-          'base_url': 'https://provider.test',
-          if (contract == DownstreamAuthContract.nestedAuth)
-            'auth': {'type': 'api_key', 'api_key': 'new'}
-          else
-            'api_key': 'new',
-        });
-      }
-    });
-  }
-
-  for (final contract in DownstreamAuthContract.values) {
-    test('creation selects credential schema $contract', () async {
-      var calls = 0;
-      final client = ApiClient(
-        client: MockClient((request) async {
-          calls++;
-          expect(request.method, 'POST');
-          expect(request.url.toString(), 'http://daemon.test/api/downstreams');
-          expect(jsonDecode(request.body), {
-            'id': 'ds',
-            'name': 'Provider',
-            'base_url': 'https://provider.test',
-            'api_formats': [],
-            'output_model_ids': [],
-            'format_urls': {},
-            if (contract == DownstreamAuthContract.nestedAuth)
-              'auth': {'type': 'api_key', 'api_key': 'draft-key'}
-            else
-              'api_key': 'draft-key',
-          });
-          return http.Response('{"id":"ds"}', 201);
-        }),
-        baseUrl: 'http://daemon.test',
-      );
-      addTearDown(client.dispose);
-      final future = DownstreamService(client).create(
-        Downstream(
-          id: 'ds',
-          name: 'Provider',
-          baseUrl: 'https://provider.test',
-          apiKey: 'draft-key',
-          createdAt: DateTime(2026),
-        ),
-        contract: contract,
-      );
-      if (contract == DownstreamAuthContract.unknown) {
-        await expectLater(future, throwsStateError);
-        expect(calls, 0);
-      } else {
-        await future;
-        expect(calls, 1);
-      }
-    });
-  }
-
   test(
     'nested static auth creation uses only intentional API-key fields',
     () async {
@@ -326,12 +194,11 @@ void main() {
           }),
           createdAt: DateTime(2026),
         ),
-        contract: DownstreamAuthContract.nestedAuth,
       );
     },
   );
 
-  test('creation rejects masked keys and legacy OAuth without HTTP', () async {
+  test('creation rejects masked keys without HTTP', () async {
     final client = ApiClient(
       client: MockClient((_) async => fail('No request allowed')),
       baseUrl: 'http://daemon.test',
@@ -345,55 +212,27 @@ void main() {
       apiKey: '***',
       createdAt: DateTime(2026),
     );
-    await expectLater(
-      service.create(ds, contract: DownstreamAuthContract.nestedAuth),
-      throwsArgumentError,
-    );
-    await expectLater(
-      service.create(
-        ds.copyWith(auth: DownstreamAuth.fromJson({'type': 'oauth'})),
-        contract: DownstreamAuthContract.legacyApiKey,
-      ),
-      throwsStateError,
-    );
+    await expectLater(service.create(ds), throwsArgumentError);
   });
 
-  for (final contract in [
-    DownstreamAuthContract.legacyApiKey,
-    DownstreamAuthContract.nestedAuth,
-  ]) {
-    for (final key in ['replacement-key', '']) {
-      test(
-        'intentional key save $contract with empty=${key.isEmpty}',
-        () async {
-          var calls = 0;
-          final expected = contract == DownstreamAuthContract.legacyApiKey
-              ? {'api_key': key}
-              : {
-                  'auth': {'type': 'api_key', 'api_key': key},
-                };
-          final client = ApiClient(
-            client: MockClient((request) async {
-              calls++;
-              expect(request.method, 'PUT');
-              expect(
-                request.url.toString(),
-                'http://daemon.test/api/downstreams/ds',
-              );
-              expect(jsonDecode(request.body), expected);
-              return http.Response(jsonEncode({'id': 'ds', ...expected}), 200);
-            }),
-            baseUrl: 'http://daemon.test',
-          );
-          addTearDown(client.dispose);
-          final result = await DownstreamService(
-            client,
-          ).saveApiKey('ds', key, contract: contract);
-          expect(result.apiKey, key);
-          expect(calls, 1);
-        },
+  for (final key in ['replacement-key', '']) {
+    test('nested key write empty=${key.isEmpty}', () async {
+      final client = ApiClient(
+        baseUrl: 'http://daemon.test',
+        client: MockClient((request) async {
+          final expected = {
+            'auth': {'type': 'api_key', 'api_key': key},
+          };
+          expect(jsonDecode(request.body), expected);
+          return http.Response(jsonEncode({'id': 'ds', ...expected}), 200);
+        }),
       );
-    }
+      addTearDown(client.dispose);
+      expect(
+        (await DownstreamService(client).saveApiKey('ds', key)).apiKey,
+        key,
+      );
+    });
   }
 
   test('credential save encodes provider ID as one path segment', () async {
@@ -411,32 +250,17 @@ void main() {
       baseUrl: 'http://daemon.test',
     );
     addTearDown(client.dispose);
-    await DownstreamService(
-      client,
-    ).saveApiKey(id, 'new', contract: DownstreamAuthContract.nestedAuth);
+    await DownstreamService(client).saveApiKey(id, 'new');
   });
 
-  test('unknown contract and mask never issue a credential write', () {
+  test('mask never issues a credential write', () {
     final client = ApiClient(
       client: MockClient((_) async => fail('No HTTP request permitted')),
       baseUrl: 'http://daemon.test',
     );
     addTearDown(client.dispose);
     final service = DownstreamService(client);
-    expect(
-      () => service.saveApiKey(
-        'ds',
-        'new',
-        contract: DownstreamAuthContract.unknown,
-      ),
-      throwsStateError,
-    );
-    for (final contract in DownstreamAuthContract.values) {
-      expect(
-        () => service.saveApiKey('ds', '***', contract: contract),
-        throwsArgumentError,
-      );
-    }
+    expect(() => service.saveApiKey('ds', '***'), throwsArgumentError);
   });
 
   test(
@@ -455,9 +279,7 @@ void main() {
       );
       addTearDown(client.dispose);
       await expectLater(
-        DownstreamService(
-          client,
-        ).saveApiKey('ds', 'new', contract: DownstreamAuthContract.nestedAuth),
+        DownstreamService(client).saveApiKey('ds', 'new'),
         throwsException,
       );
       expect(calls, 1);

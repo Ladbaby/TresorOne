@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../models/downstream_oauth.dart';
 import '../providers/connection_provider.dart';
@@ -197,11 +197,8 @@ class _OAuthStatusState extends ConsumerState<DownstreamOAuthStatus> {
       }
     });
     final connection = ref.watch(connectionNotifierProvider);
-    if (!connection.isConnected ||
-        !connection.daemonVersion.supportsV011Features) {
-      return const Text(
-        'Provider OAuth status requires a connected stable v0.11.x daemon.',
-      );
+    if (!connection.isConnected) {
+      return const Text('Connect to a daemon to manage provider OAuth.');
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

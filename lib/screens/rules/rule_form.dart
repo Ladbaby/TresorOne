@@ -94,7 +94,6 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
   /// Pipeline steps
   late final List<PipelineStep> _steps;
   late final String _initialPipeline;
-  bool _legacyOptions = false;
   bool _invalidPipeline = false;
 
   // API format options — display label paired with wire id (matches Downstream form)
@@ -118,13 +117,6 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
       _selectedDownstreams.addAll(r.matchDownstreams);
       try {
         final raw = jsonDecode(r.pipelineConfig) as List;
-        _legacyOptions = raw.any((entry) {
-          final map = entry as Map<String, dynamic>;
-          final config = map['config'];
-          return (config != null && !(config is Map && config.isEmpty)) ||
-              (map['failure_policy'] != null &&
-                  map['failure_policy'] != 'fail_closed');
-        });
         _steps = [
           for (final entry in raw.asMap().entries)
             if (!r.ignoredPipelineSteps.contains(entry.key))
@@ -414,10 +406,6 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
               const Text(
                 'Legacy converter steps are excluded below. Saving removes them; other steps keep their order.',
               ),
-            if (_legacyOptions)
-              const Text(
-                'Legacy configuration is preserved for metadata-only edits. Changing the pipeline requires confirmation to remove it.',
-              ),
             if (_invalidPipeline)
               const Text(
                 'Stored pipeline could not be read. Metadata-only edits preserve it; changing it requires confirmation to replace it.',
@@ -499,13 +487,13 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
         );
         return;
       }
-      if (_legacyOptions || _invalidPipeline) {
+      if (_invalidPipeline) {
         final confirmed = await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
-            title: const Text('Replace legacy pipeline?'),
+            title: const Text('Replace unreadable pipeline?'),
             content: const Text(
-              'Saving this pipeline removes legacy configuration and failure policies. Older daemons may still use them. Cancel to preserve the stored pipeline.',
+              'The stored pipeline could not be read. Saving replaces it with the steps shown here. Cancel to keep the stored pipeline.',
             ),
             actions: [
               TextButton(

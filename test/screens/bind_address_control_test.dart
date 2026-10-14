@@ -10,17 +10,18 @@ import 'package:tresor_one/screens/settings/settings_pages.dart';
 class TestConnection extends connection.ConnectionNotifier {
   final bool local;
   final String? version;
-  TestConnection(this.local, {this.version = 'v0.11.0'});
+  final bool connected;
+  TestConnection(this.local, {this.version = 'v0.12.0', this.connected = true});
   @override
   connection.ConnectionState build() => connection.ConnectionState(
     config: ConnectionConfig(host: 'localhost', port: 9000, isLocalMode: local),
-    isConnected: true,
+    isConnected: connected,
     daemonVersion: DaemonVersion(version: version),
   );
 }
 
 void main() {
-  testWidgets('reported listener alone does not imply write capability', (
+  testWidgets('connected listener editing does not require version metadata', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -42,11 +43,9 @@ void main() {
         ),
       ),
     );
-    expect(find.byType(TextField), findsNothing);
-    expect(
-      find.textContaining('requires confirmed stable v0.11.x'),
-      findsOneWidget,
-    );
+    expect(find.byType(TextField), findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField)).enabled, isTrue);
+    expect(find.textContaining('requires confirmed stable'), findsNothing);
   });
 
   testWidgets(
@@ -97,6 +96,33 @@ void main() {
       );
     },
   );
+
+  testWidgets('disconnected listener cannot be edited', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          connection.connectionNotifierProvider.overrideWith(
+            () => TestConnection(false, connected: false),
+          ),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(
+            body: BindAddressControl(
+              config: RuntimeConfig(
+                proxyMode: 'auto',
+                bindAddr: '127.0.0.1:9000',
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.byType(TextField), findsNothing);
+    expect(
+      find.text('Connect to a daemon to edit its listening address.'),
+      findsOneWidget,
+    );
+  });
 
   testWidgets('managed local mode explains policy without an editor', (
     tester,

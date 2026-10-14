@@ -49,7 +49,7 @@ void main() {
     },
   );
 
-  test('optional 401 cannot disconnect or grant capabilities', () async {
+  test('optional 401 cannot disconnect an authenticated session', () async {
     final container = ProviderContainer(
       overrides: [
         connection.connectionNotifierProvider.overrideWith(_Connected.new),
@@ -65,10 +65,7 @@ void main() {
     final state = container.read(connection.connectionNotifierProvider);
     expect(state.isConnected, isTrue);
     expect(state.token, 'admin');
-    expect(
-      state.daemonVersion.downstreamAuthContract,
-      DownstreamAuthContract.unknown,
-    );
+    expect(state.daemonVersion.version, isNull);
   });
 
   test(

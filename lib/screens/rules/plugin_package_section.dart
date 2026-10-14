@@ -158,9 +158,6 @@ class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
     });
     final state = ref.watch(pluginPackagesProvider);
     final blocked = state.busy || _pending || state.loading;
-    if (state.capability == PackageCapability.unsupported) {
-      return const SizedBox.shrink();
-    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

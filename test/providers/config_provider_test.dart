@@ -26,9 +26,9 @@ class _Connection extends connection.ConnectionNotifier {
 
 void main() {
   test(
-    'listening address writes require verified version; core settings remain writable',
+    'listening address and core settings writes are independent of version metadata',
     () async {
-      for (final version in [null, 'v0.10.4', 'v0.11.0-rc.1', 'v0.11.0']) {
+      for (final version in [null, 'v0.12.0', 'v99.0.0', 'dev']) {
         final bodies = <Map<String, dynamic>>[];
         final client = ApiClient(
           baseUrl: 'http://localhost:9000',
@@ -49,20 +49,8 @@ void main() {
           final notifier = container.read(
             runtimeConfigNotifierProvider.notifier,
           );
-          if (version == 'v0.11.0') {
-            await notifier.patch(
-              RuntimeConfigPatch(bindAddr: '127.0.0.1:9001'),
-            );
-            expect(bodies.single, {'bind_addr': '127.0.0.1:9001'});
-          } else {
-            expect(
-              () => notifier.patch(
-                RuntimeConfigPatch(bindAddr: '127.0.0.1:9001'),
-              ),
-              throwsStateError,
-            );
-            expect(bodies, isEmpty);
-          }
+          await notifier.patch(RuntimeConfigPatch(bindAddr: '127.0.0.1:9001'));
+          expect(bodies.single, {'bind_addr': '127.0.0.1:9001'});
           await notifier.patch(RuntimeConfigPatch(capturePayloads: true));
           expect(bodies.last, {'capture_payloads': true});
         } finally {
@@ -72,6 +60,29 @@ void main() {
       }
     },
   );
+
+  test('disconnected settings writes are rejected without HTTP', () {
+    var requests = 0;
+    final client = ApiClient(
+      baseUrl: 'http://localhost:9000',
+      client: MockClient((_) async {
+        requests++;
+        return http.Response('{}', 200);
+      }),
+    );
+    final container = ProviderContainer(
+      overrides: [apiClientProvider.overrideWithValue(client)],
+    );
+    addTearDown(container.dispose);
+    addTearDown(client.dispose);
+    expect(
+      () => container
+          .read(runtimeConfigNotifierProvider.notifier)
+          .patch(RuntimeConfigPatch(bindAddr: '127.0.0.1:9001')),
+      throwsStateError,
+    );
+    expect(requests, 0);
+  });
 
   test(
     'connection switch cancels queued writes and discards old response',
@@ -86,7 +97,12 @@ void main() {
         }),
       );
       final container = ProviderContainer(
-        overrides: [apiClientProvider.overrideWithValue(client)],
+        overrides: [
+          apiClientProvider.overrideWithValue(client),
+          connection.connectionNotifierProvider.overrideWith(
+            () => _Connection(null),
+          ),
+        ],
       );
       addTearDown(container.dispose);
       final notifier = container.read(runtimeConfigNotifierProvider.notifier);
@@ -122,7 +138,12 @@ void main() {
         }),
       );
       final container = ProviderContainer(
-        overrides: [apiClientProvider.overrideWithValue(client)],
+        overrides: [
+          apiClientProvider.overrideWithValue(client),
+          connection.connectionNotifierProvider.overrideWith(
+            () => _Connection(null),
+          ),
+        ],
       );
       addTearDown(container.dispose);
       final notifier = container.read(runtimeConfigNotifierProvider.notifier);
