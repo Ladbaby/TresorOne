@@ -99,6 +99,10 @@ class Aliases extends _$Aliases {
     final targets = ref.read(downstreamsProvider);
     final groups = state.value;
     if (targets.hasError || targets.value == null || groups == null) return;
+    if (groups.any(
+      (g) => !g.supportsActivation && g.options.any((a) => a.id == id),
+    ))
+      return;
     final options = groups.expand((g) => g.options).where((a) => a.id == id);
     if (options.isEmpty ||
         !targets.value!.any(
@@ -184,6 +188,37 @@ class Aliases extends _$Aliases {
     } catch (e, st) {
       state = AsyncValue.error(e, st);
     }
+  }
+
+  /// Apply the canonical group response without losing the list on failures.
+  /// Errors propagate to the initiating control for inline feedback.
+  Future<void> updateGroup(
+    String inputModelId, {
+    AliasRouteMode? routeMode,
+    List<String>? optionOrder,
+  }) async {
+    if (_disposed) return;
+    if (!_disposalTracked) {
+      _disposalTracked = true;
+      ref.onDispose(() => _disposed = true);
+    }
+    final connection = ref.read(connectionNotifierProvider);
+    if (!connection.isConnected) return;
+    final updated = await AliasService(
+      ref.read(apiClientProvider),
+    ).updateGroup(inputModelId, routeMode: routeMode, optionOrder: optionOrder);
+    if (_disposed) return;
+    final current = ref.read(connectionNotifierProvider);
+    if (!current.isConnected ||
+        !identical(current.config, connection.config) ||
+        current.token != connection.token)
+      return;
+    final groups = state.value;
+    if (groups == null) return;
+    state = AsyncValue.data([
+      for (final group in groups)
+        if (group.inputModelId == inputModelId) updated else group,
+    ]);
   }
 
   /// Reorder groups.

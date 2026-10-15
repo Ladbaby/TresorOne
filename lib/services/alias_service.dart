@@ -135,6 +135,27 @@ class AliasService {
     }
   }
 
+  /// Update routing policy and/or the complete ordered list of option IDs.
+  Future<AliasGroup> updateGroup(
+    String inputModelId, {
+    AliasRouteMode? routeMode,
+    List<String>? optionOrder,
+  }) async {
+    final response = await _client.put(
+      '${Constants.apiAliases}/group/${Uri.encodeComponent(inputModelId)}',
+      body: {
+        if (routeMode != null) 'route_mode': routeMode.apiValue,
+        if (optionOrder != null) 'option_order': optionOrder,
+      },
+    );
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return AliasGroup.fromJson(
+        jsonDecode(response.body) as Map<String, dynamic>,
+      );
+    }
+    throw ApiClient.parseError(response, prefix: 'Alias');
+  }
+
   /// Delete all aliases in a group.
   Future<void> deleteGroup(String inputModelId) async {
     final response = await _client.delete(

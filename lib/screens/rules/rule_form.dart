@@ -193,15 +193,14 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
             );
           }
           for (final group in aliasGroups ?? <AliasGroup>[]) {
-            final active = group.options
-                .where(
-                  (option) => option.id == group.activeId || option.isActive,
-                )
-                .firstOrNull;
-            final target =
-                active != null && enabledIds.contains(active.downstreamId)
-                ? availableModels
-                : disabledModels;
+            final eligible = group.options.any(
+              (option) =>
+                  (!group.supportsActivation ||
+                      option.id == group.activeId ||
+                      option.isActive) &&
+                  enabledIds.contains(option.downstreamId),
+            );
+            final target = eligible ? availableModels : disabledModels;
             target.add(group.inputModelId);
             if (group.options.any((option) => option.isRegex)) {
               target.addAll(group.announcedNames);

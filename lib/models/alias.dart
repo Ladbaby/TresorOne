@@ -2,6 +2,30 @@ import 'package:json_annotation/json_annotation.dart';
 
 part 'alias.g.dart';
 
+/// Routing policy shared by every option in an alias group.
+enum AliasRouteMode {
+  @JsonValue('default')
+  defaultMode('Default'),
+  @JsonValue('load_balance')
+  loadBalance('Load Balance'),
+  @JsonValue('fallback')
+  fallback('Fallback');
+
+  const AliasRouteMode(this.label);
+  final String label;
+
+  String get apiValue => switch (this) {
+    defaultMode => 'default',
+    loadBalance => 'load_balance',
+    fallback => 'fallback',
+  };
+
+  static AliasRouteMode fromApi(Object? value) => values.firstWhere(
+    (mode) => mode.apiValue == value,
+    orElse: () => defaultMode,
+  );
+}
+
 /// Represents an alias mapping an input model ID to a downstream + output model.
 @JsonSerializable()
 class Alias {
@@ -22,6 +46,10 @@ class Alias {
   final bool isRegex;
   @JsonKey(name: 'group_order')
   final int groupOrder;
+  @JsonKey(name: 'route_mode')
+  final AliasRouteMode routeMode;
+  @JsonKey(name: 'option_order')
+  final int optionOrder;
   @JsonKey(name: 'created_at')
   final DateTime createdAt;
 
@@ -35,6 +63,8 @@ class Alias {
     required this.isActive,
     this.isRegex = false,
     required this.groupOrder,
+    this.routeMode = AliasRouteMode.defaultMode,
+    this.optionOrder = 0,
     required this.createdAt,
   });
 
@@ -65,6 +95,8 @@ class Alias {
       isActive: (json['is_active'] as bool?) ?? false,
       isRegex: (json['is_regex'] as bool?) ?? false,
       groupOrder: (json['group_order'] as num?)?.toInt() ?? 0,
+      routeMode: AliasRouteMode.fromApi(json['route_mode']),
+      optionOrder: (json['option_order'] as num?)?.toInt() ?? 0,
       createdAt: createdAt,
     );
   }
@@ -89,6 +121,8 @@ class Alias {
     bool? isActive,
     bool? isRegex,
     int? groupOrder,
+    AliasRouteMode? routeMode,
+    int? optionOrder,
     DateTime? createdAt,
   }) {
     return Alias(
@@ -101,6 +135,8 @@ class Alias {
       isActive: isActive ?? this.isActive,
       isRegex: isRegex ?? this.isRegex,
       groupOrder: groupOrder ?? this.groupOrder,
+      routeMode: routeMode ?? this.routeMode,
+      optionOrder: optionOrder ?? this.optionOrder,
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -118,6 +154,8 @@ class Alias {
         other.isActive == isActive &&
         other.isRegex == isRegex &&
         other.groupOrder == groupOrder &&
+        other.routeMode == routeMode &&
+        other.optionOrder == optionOrder &&
         other.createdAt == createdAt;
   }
 
@@ -142,6 +180,10 @@ class AliasGroup {
   @JsonKey(name: 'active_id')
   final String? activeId;
   final List<Alias> options;
+  @JsonKey(name: 'route_mode')
+  final AliasRouteMode routeMode;
+
+  bool get supportsActivation => routeMode == AliasRouteMode.defaultMode;
   @JsonKey(name: 'announced_names', defaultValue: <String>[])
   final List<String> announcedNames;
 
@@ -149,6 +191,7 @@ class AliasGroup {
     required this.inputModelId,
     this.activeId,
     required this.options,
+    this.routeMode = AliasRouteMode.defaultMode,
     this.announcedNames = const <String>[],
   });
 
@@ -170,6 +213,7 @@ class AliasGroup {
       inputModelId: (json['input_model_id'] as String?) ?? '',
       activeId: json['active_id'] as String?,
       options: options,
+      routeMode: AliasRouteMode.fromApi(json['route_mode']),
       announcedNames: announcedNames,
     );
   }
@@ -188,6 +232,7 @@ class AliasGroup {
     String? inputModelId,
     Object? activeId = _sentinel,
     List<Alias>? options,
+    AliasRouteMode? routeMode,
     List<String>? announcedNames,
   }) {
     return AliasGroup(
@@ -196,6 +241,7 @@ class AliasGroup {
           ? this.activeId
           : activeId as String?,
       options: options ?? this.options,
+      routeMode: routeMode ?? this.routeMode,
       announcedNames: announcedNames ?? this.announcedNames,
     );
   }
@@ -207,6 +253,7 @@ class AliasGroup {
         other.inputModelId == inputModelId &&
         other.activeId == activeId &&
         other.options == options &&
+        other.routeMode == routeMode &&
         other.announcedNames == announcedNames;
   }
 
@@ -215,6 +262,7 @@ class AliasGroup {
     inputModelId,
     activeId,
     Object.hashAll(options),
+    routeMode,
     Object.hashAll(announcedNames),
   );
 }

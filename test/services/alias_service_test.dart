@@ -26,6 +26,72 @@ void main() {
     service = AliasService(apiClient);
   });
 
+  group('AliasService.updateGroup', () {
+    for (final mode in AliasRouteMode.values) {
+      test('sends ${mode.apiValue} and preserves canonical ordering', () async {
+        final input = r'model/foo+bar.*';
+        when(
+          () => mockClient.put(
+            any(),
+            headers: any(named: 'headers'),
+            body: any(named: 'body'),
+          ),
+        ).thenAnswer((invocation) async {
+          expect(
+            (invocation.positionalArguments.first as Uri).toString(),
+            'http://127.0.0.1:11510/api/aliases/group/${Uri.encodeComponent(input)}',
+          );
+          expect(jsonDecode(invocation.namedArguments[#body] as String), {
+            'route_mode': mode.apiValue,
+            'option_order': ['b', 'a'],
+          });
+          return http.Response(
+            jsonEncode({
+              'input_model_id': input,
+              'route_mode': mode.apiValue,
+              'options': [
+                {'id': 'b', 'route_mode': mode.apiValue, 'option_order': 0},
+                {'id': 'a', 'route_mode': mode.apiValue, 'option_order': 1},
+              ],
+            }),
+            200,
+          );
+        });
+        final result = await service.updateGroup(
+          input,
+          routeMode: mode,
+          optionOrder: ['b', 'a'],
+        );
+        expect(result.routeMode, mode);
+        expect(result.supportsActivation, mode == AliasRouteMode.defaultMode);
+        expect(result.options.map((a) => a.id), ['b', 'a']);
+        expect(result.options.last.optionOrder, 1);
+        expect(result.options.last.copyWith().routeMode, mode);
+        expect(AliasGroup.fromJson(result.toJson()).routeMode, mode);
+        expect(Alias.fromJson(result.options.last.toJson()).routeMode, mode);
+      });
+    }
+
+    test('omits unchanged fields and surfaces rejected updates', () async {
+      when(
+        () => mockClient.put(
+          any(),
+          headers: any(named: 'headers'),
+          body: any(named: 'body'),
+        ),
+      ).thenAnswer((invocation) async {
+        expect(jsonDecode(invocation.namedArguments[#body] as String), {
+          'option_order': ['a'],
+        });
+        return http.Response('{"error":"invalid option order"}', 400);
+      });
+      await expectLater(
+        service.updateGroup('input', optionOrder: ['a']),
+        throwsException,
+      );
+    });
+  });
+
   group('AliasService.listGroups', () {
     test('returns list of alias groups on 200', () async {
       when(

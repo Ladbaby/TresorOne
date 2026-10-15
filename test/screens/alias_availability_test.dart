@@ -22,6 +22,20 @@ class _Downstreams extends Downstreams {
 
 class _Aliases extends Aliases {
   int activations = 0;
+  AliasRouteMode? savedMode;
+  List<String>? savedOrder;
+  bool reject = false;
+  @override
+  Future<void> updateGroup(
+    String inputModelId, {
+    AliasRouteMode? routeMode,
+    List<String>? optionOrder,
+  }) async {
+    if (reject) throw Exception('Save rejected');
+    savedMode = routeMode;
+    savedOrder = optionOrder;
+  }
+
   @override
   AsyncValue<List<AliasGroup>> build() => const AsyncData([]);
   @override
@@ -31,6 +45,99 @@ class _Aliases extends Aliases {
 }
 
 void main() {
+  for (final mode in [AliasRouteMode.loadBalance, AliasRouteMode.fallback]) {
+    testWidgets(
+      '${mode.label} supports priority but not activation at phone width',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final aliases = _Aliases();
+        final options = [
+          for (final id in ['a', 'b'])
+            Alias(
+              id: id,
+              inputModelId: 'input',
+              downstreamId: 'ds',
+              outputModelId: id,
+              isActive: false,
+              groupOrder: 0,
+              createdAt: DateTime(2026),
+            ),
+        ];
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              aliasesProvider.overrideWith(() => aliases),
+              downstreamsProvider.overrideWith(
+                () => _Downstreams([
+                  Downstream(
+                    id: 'ds',
+                    name: 'Provider',
+                    baseUrl: 'https://test',
+                    createdAt: DateTime(2026),
+                  ),
+                ]),
+              ),
+            ],
+            child: MaterialApp(
+              home: Scaffold(
+                body: AliasListView(
+                  groups: [
+                    AliasGroup(
+                      inputModelId: 'input',
+                      routeMode: mode,
+                      options: options,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Priority 1'), findsOneWidget);
+        await tester.tap(find.text('a'));
+        expect(aliases.activations, 0);
+        expect(
+          tester
+              .widget<IconButton>(
+                find.byWidgetPredicate(
+                  (w) => w is IconButton && w.tooltip == 'Move up a',
+                ),
+              )
+              .onPressed,
+          isNull,
+        );
+        expect(
+          tester
+              .widget<IconButton>(
+                find.byWidgetPredicate(
+                  (w) => w is IconButton && w.tooltip == 'Move down b',
+                ),
+              )
+              .onPressed,
+          isNull,
+        );
+        await tester.tap(find.byTooltip('Move down a'));
+        await tester.pumpAndSettle();
+        expect(aliases.savedOrder, ['b', 'a']);
+        await tester.tap(find.widgetWithText(OutlinedButton, mode.label));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Default').last);
+        await tester.pumpAndSettle();
+        expect(aliases.savedMode, AliasRouteMode.defaultMode);
+        aliases.reject = true;
+        await tester.tap(find.byTooltip('Move down a'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Save rejected'), findsOneWidget);
+        expect(find.text('a'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets('configured active alias styling follows verified availability', (
     tester,
   ) async {
@@ -70,6 +177,13 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    // Desktop routing lives alongside the group title, not in a body row.
+    expect(
+      (tester.getCenter(find.text('Routing')).dy -
+              tester.getCenter(find.text('input')).dy)
+          .abs(),
+      lessThan(24),
+    );
     final card = find
         .ancestor(of: find.text('test-model'), matching: find.byType(InkWell))
         .first;
@@ -154,6 +268,13 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    // Desktop routing lives alongside the group title, not in a body row.
+    expect(
+      (tester.getCenter(find.text('Routing')).dy -
+              tester.getCenter(find.text('input')).dy)
+          .abs(),
+      lessThan(24),
+    );
     final card = find
         .ancestor(of: find.text('test-model'), matching: find.byType(InkWell))
         .first;

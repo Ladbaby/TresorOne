@@ -20,6 +20,10 @@ Alias _$AliasFromJson(Map<String, dynamic> json) => Alias(
   isActive: json['is_active'] as bool,
   isRegex: json['is_regex'] as bool? ?? false,
   groupOrder: (json['group_order'] as num).toInt(),
+  routeMode:
+      $enumDecodeNullable(_$AliasRouteModeEnumMap, json['route_mode']) ??
+      AliasRouteMode.defaultMode,
+  optionOrder: (json['option_order'] as num?)?.toInt() ?? 0,
   createdAt: DateTime.parse(json['created_at'] as String),
 );
 
@@ -33,7 +37,15 @@ Map<String, dynamic> _$AliasToJson(Alias instance) => <String, dynamic>{
   'is_active': instance.isActive,
   'is_regex': instance.isRegex,
   'group_order': instance.groupOrder,
+  'route_mode': _$AliasRouteModeEnumMap[instance.routeMode]!,
+  'option_order': instance.optionOrder,
   'created_at': instance.createdAt.toIso8601String(),
+};
+
+const _$AliasRouteModeEnumMap = {
+  AliasRouteMode.defaultMode: 'default',
+  AliasRouteMode.loadBalance: 'load_balance',
+  AliasRouteMode.fallback: 'fallback',
 };
 
 AliasGroup _$AliasGroupFromJson(Map<String, dynamic> json) => AliasGroup(
@@ -42,6 +54,9 @@ AliasGroup _$AliasGroupFromJson(Map<String, dynamic> json) => AliasGroup(
   options: (json['options'] as List<dynamic>)
       .map((e) => Alias.fromJson(e as Map<String, dynamic>))
       .toList(),
+  routeMode:
+      $enumDecodeNullable(_$AliasRouteModeEnumMap, json['route_mode']) ??
+      AliasRouteMode.defaultMode,
   announcedNames:
       (json['announced_names'] as List<dynamic>?)
           ?.map((e) => e as String)
@@ -54,5 +69,6 @@ Map<String, dynamic> _$AliasGroupToJson(AliasGroup instance) =>
       'input_model_id': instance.inputModelId,
       'active_id': instance.activeId,
       'options': instance.options,
+      'route_mode': _$AliasRouteModeEnumMap[instance.routeMode]!,
       'announced_names': instance.announcedNames,
     };

@@ -202,7 +202,57 @@ void main() {
       }
     }
 
-    for (final blocked in ['disconnected', 'loading', 'unknown-alias']) {
+    test(
+      'group writes replace canonical state and failures retain data',
+      () async {
+        final notifier = container.read(aliasesProvider.notifier);
+        notifier.state = const AsyncData([
+          AliasGroup(inputModelId: 'input', activeId: 'old', options: []),
+        ]);
+        when(
+          () => mockClient.put(
+            any(),
+            headers: any(named: 'headers'),
+            body: any(named: 'body'),
+          ),
+        ).thenAnswer(
+          (_) async => http.Response(
+            jsonEncode({
+              'input_model_id': 'input',
+              'route_mode': 'fallback',
+              'announced_names': ['name'],
+              'options': [],
+            }),
+            200,
+          ),
+        );
+        await notifier.updateGroup('input', routeMode: AliasRouteMode.fallback);
+        final cached = container.read(aliasesProvider);
+        expect(cached.value!.single.routeMode, AliasRouteMode.fallback);
+        expect(cached.value!.single.activeId, isNull);
+        expect(cached.value!.single.announcedNames, ['name']);
+        when(
+          () => mockClient.put(
+            any(),
+            headers: any(named: 'headers'),
+            body: any(named: 'body'),
+          ),
+        ).thenAnswer((_) async => http.Response('rejected', 400));
+        await expectLater(
+          notifier.updateGroup('input', routeMode: AliasRouteMode.defaultMode),
+          throwsException,
+        );
+        expect(identical(container.read(aliasesProvider), cached), isTrue);
+      },
+    );
+
+    for (final blocked in [
+      'disconnected',
+      'loading',
+      'unknown-alias',
+      'fallback',
+      'load_balance',
+    ]) {
       test(
         '$blocked activation does not write or replace cached state',
         () async {
@@ -217,7 +267,11 @@ void main() {
           );
           final notifier = container.read(aliasesProvider.notifier);
           final cached = AsyncData([
-            AliasGroup(inputModelId: 'input', options: [option]),
+            AliasGroup(
+              inputModelId: 'input',
+              options: [option],
+              routeMode: AliasRouteMode.fromApi(blocked),
+            ),
           ]);
           notifier.state = cached;
           if (blocked == 'disconnected') {

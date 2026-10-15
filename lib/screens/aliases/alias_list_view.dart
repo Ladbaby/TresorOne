@@ -102,6 +102,37 @@ class _AliasGroupSection extends ConsumerStatefulWidget {
 }
 
 class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
+  bool _saving = false;
+  String? _error;
+
+  Future<void> _save({AliasRouteMode? mode, List<String>? order}) async {
+    if (_saving) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await ref
+          .read(aliasesProvider.notifier)
+          .updateGroup(
+            widget.group.inputModelId,
+            routeMode: mode,
+            optionOrder: order,
+          );
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Could not save routing: $e');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  void _move(int index, int offset) {
+    final order = widget.group.options.map((a) => a.id).toList();
+    final id = order.removeAt(index);
+    order.insert(index + offset, id);
+    _save(order: order);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -123,6 +154,11 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (_error != null)
+                  Text(
+                    _error!,
+                    style: TextStyle(color: theme.colorScheme.error),
+                  ),
                 if (isRegexGroup)
                   _AnnouncedNamesEditor(
                     inputModelId: widget.group.inputModelId,
@@ -163,10 +199,42 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
         return Wrap(
           spacing: spacing,
           runSpacing: spacing,
-          children: options.map((alias) {
+          children: options.asMap().entries.map((entry) {
+            final index = entry.key;
+            final alias = entry.value;
             return SizedBox(
               width: tileMaxWidth,
-              child: _AliasOptionCard(key: ValueKey(alias.id), alias: alias),
+              child: Column(
+                children: [
+                  if (!widget.group.supportsActivation)
+                    Row(
+                      children: [
+                        Text('Priority ${index + 1}'),
+                        const Spacer(),
+                        IconButton(
+                          tooltip: 'Move up ${alias.outputModelId}',
+                          icon: const Icon(Icons.arrow_upward, size: 18),
+                          onPressed: _saving || index == 0
+                              ? null
+                              : () => _move(index, -1),
+                        ),
+                        IconButton(
+                          tooltip: 'Move down ${alias.outputModelId}',
+                          icon: const Icon(Icons.arrow_downward, size: 18),
+                          onPressed: _saving || index == options.length - 1
+                              ? null
+                              : () => _move(index, 1),
+                        ),
+                      ],
+                    ),
+                  _AliasOptionCard(
+                    key: ValueKey(alias.id),
+                    alias: alias,
+                    supportsActivation:
+                        widget.group.supportsActivation && !_saving,
+                  ),
+                ],
+              ),
             );
           }).toList(),
         );
@@ -174,7 +242,132 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
     );
   }
 
+  Widget _buildRoutingPicker(ThemeData theme) {
+    final colors = theme.colorScheme;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          'Routing',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(width: 8),
+        MenuAnchor(
+          style: MenuStyle(
+            padding: const WidgetStatePropertyAll(EdgeInsets.all(6)),
+            shape: WidgetStatePropertyAll(
+              RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+                side: BorderSide(color: colors.outlineVariant),
+              ),
+            ),
+          ),
+          menuChildren: [
+            for (final mode in AliasRouteMode.values)
+              MenuItemButton(
+                style: ButtonStyle(
+                  minimumSize: const WidgetStatePropertyAll(Size(168, 40)),
+                  foregroundColor: mode == widget.group.routeMode
+                      ? WidgetStatePropertyAll(colors.primary)
+                      : null,
+                  backgroundColor: mode == widget.group.routeMode
+                      ? WidgetStatePropertyAll(
+                          colors.primary.withValues(alpha: 0.06),
+                        )
+                      : null,
+                  shape: WidgetStatePropertyAll(
+                    RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(6),
+                      side: mode == widget.group.routeMode
+                          ? BorderSide(color: colors.primary)
+                          : BorderSide.none,
+                    ),
+                  ),
+                ),
+                trailingIcon: mode == widget.group.routeMode
+                    ? const Icon(Icons.check, size: 18)
+                    : const SizedBox(width: 18),
+                onPressed: _saving
+                    ? null
+                    : () {
+                        if (mode != widget.group.routeMode) _save(mode: mode);
+                      },
+                child: Text(mode.label),
+              ),
+          ],
+          builder: (context, controller, child) => OutlinedButton(
+            onPressed: _saving
+                ? null
+                : () {
+                    if (controller.isOpen) {
+                      controller.close();
+                    } else {
+                      controller.open();
+                    }
+                  },
+            style: OutlinedButton.styleFrom(
+              foregroundColor: colors.onSurface,
+              backgroundColor: colors.surface.withValues(alpha: 0.6),
+              side: BorderSide(color: colors.outline.withValues(alpha: 0.6)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              minimumSize: const Size(148, 36),
+            ),
+            child: Semantics(
+              label: 'Routing mode for ${widget.group.inputModelId}',
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: 104,
+                    child: Text(widget.group.routeMode.label),
+                  ),
+                  Icon(
+                    Icons.keyboard_arrow_down,
+                    size: 18,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildHeader(ThemeData theme, bool isRegexGroup) {
+    final actions = <Widget>[
+      TextButton.icon(
+        icon: const Icon(Icons.add_circle_outline, size: 16),
+        label: const Text('Option'),
+        onPressed: () {
+          final encoded = Uri.encodeQueryComponent(widget.group.inputModelId);
+          context.push('/aliases/new?inputModel=$encoded');
+        },
+        style: TextButton.styleFrom(foregroundColor: context.accent),
+      ),
+      IconButton(
+        icon: const Icon(Icons.delete_outline, size: 18, color: Colors.red),
+        onPressed: () => _handleDeleteGroup(context),
+        tooltip: 'Delete group',
+      ),
+      ReorderableDragStartListener(
+        index: widget.index,
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Icon(
+            Icons.drag_handle,
+            size: 18,
+            color: theme.colorScheme.onSurface.withValues(alpha: 0.45),
+          ),
+        ),
+      ),
+    ];
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Material(
@@ -193,114 +386,101 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
                 color: theme.colorScheme.outline.withValues(alpha: 0.15),
               ),
             ),
-            child: Row(
-              children: [
-                // Expand/collapse chevron (rotated icon)
-                _ChevronIcon(isExpanded: widget.isExpanded),
-                const SizedBox(width: 10),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final compact = constraints.maxWidth < 640;
+                final heading = Row(
+                  children: [
+                    // Expand/collapse chevron (rotated icon)
+                    _ChevronIcon(isExpanded: widget.isExpanded),
+                    const SizedBox(width: 10),
 
-                // Group's input-model icon — mirrors Tresor's group header.
-                ModelIcon(modelId: widget.group.inputModelId, size: 22),
-                const SizedBox(width: 8),
+                    // Group's input-model icon — mirrors Tresor's group header.
+                    ModelIcon(modelId: widget.group.inputModelId, size: 22),
+                    const SizedBox(width: 8),
 
-                // Group name
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        widget.group.inputModelId,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: context.accent,
-                          fontWeight: FontWeight.bold,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      if (isRegexGroup || widget.group.options.length > 1) ...[
-                        const SizedBox(height: 2),
-                        Row(
-                          children: [
-                            if (isRegexGroup) ...[
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 5,
-                                  vertical: 1,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.purple.withValues(alpha: 0.15),
-                                  borderRadius: BorderRadius.circular(3),
-                                ),
-                                child: const Text(
-                                  'regex',
-                                  style: TextStyle(
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w600,
-                                    color: Colors.purple,
+                    // Group name
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            widget.group.inputModelId,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              color: context.accent,
+                              fontWeight: FontWeight.bold,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          if (isRegexGroup ||
+                              widget.group.options.length > 1) ...[
+                            const SizedBox(height: 2),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 2,
+                              children: [
+                                if (isRegexGroup) ...[
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 5,
+                                      vertical: 1,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Colors.purple.withValues(
+                                        alpha: 0.15,
+                                      ),
+                                      borderRadius: BorderRadius.circular(3),
+                                    ),
+                                    child: const Text(
+                                      'regex',
+                                      style: TextStyle(
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.w600,
+                                        color: Colors.purple,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                ],
+                                Text(
+                                  '${widget.group.options.length} option${widget.group.options.length == 1 ? '' : 's'}',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: theme.colorScheme.onSurface
+                                        .withValues(alpha: 0.5),
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: 6),
-                            ],
-                            Text(
-                              '${widget.group.options.length} option${widget.group.options.length == 1 ? '' : 's'}',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onSurface.withValues(
-                                  alpha: 0.5,
-                                ),
-                              ),
+                              ],
                             ),
                           ],
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-
-                // Action buttons
-                TextButton.icon(
-                  icon: const Icon(Icons.add_circle_outline, size: 16),
-                  label: const Text('Option'),
-                  onPressed: () {
-                    final encoded = Uri.encodeQueryComponent(
-                      widget.group.inputModelId,
-                    );
-                    context.push('/aliases/new?inputModel=$encoded');
-                  },
-                  style: TextButton.styleFrom(
-                    foregroundColor: context.accent,
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    minimumSize: Size.zero,
-                  ),
-                ),
-                const SizedBox(width: 4),
-                IconButton(
-                  icon: const Icon(
-                    Icons.delete_outline,
-                    size: 18,
-                    color: Colors.red,
-                  ),
-                  onPressed: () => _handleDeleteGroup(context),
-                  tooltip: 'Delete group',
-                  padding: const EdgeInsets.all(4),
-                ),
-                // Drag handle — long-press to reorder groups. The handle
-                // only intercepts gestures that start on the icon, so the
-                // header's tap-to-toggle behavior is preserved.
-                ReorderableDragStartListener(
-                  index: widget.index,
-                  child: Padding(
-                    padding: const EdgeInsets.all(4),
-                    child: Icon(
-                      Icons.drag_handle,
-                      size: 18,
-                      color: theme.colorScheme.onSurface.withValues(
-                        alpha: 0.45,
+                        ],
                       ),
                     ),
-                  ),
-                ),
-              ],
+
+                    if (!compact) ...[
+                      const SizedBox(width: 16),
+                      _buildRoutingPicker(theme),
+                      const SizedBox(width: 12),
+                      ...actions,
+                    ],
+                  ],
+                );
+                return compact
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          heading,
+                          const SizedBox(height: 12),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [_buildRoutingPicker(theme), ...actions],
+                          ),
+                        ],
+                      )
+                    : heading;
+              },
             ),
           ),
         ),
@@ -353,8 +533,13 @@ class _ChevronIcon extends StatelessWidget {
 /// alias. The card stretches to fill its allocated tile slot.
 class _AliasOptionCard extends ConsumerWidget {
   final Alias alias;
+  final bool supportsActivation;
 
-  const _AliasOptionCard({super.key, required this.alias});
+  const _AliasOptionCard({
+    super.key,
+    required this.alias,
+    required this.supportsActivation,
+  });
 
   Future<void> _handleDelete(BuildContext context, WidgetRef ref) async {
     final confirmed = await showConfirmDialog(
@@ -380,7 +565,7 @@ class _AliasOptionCard extends ConsumerWidget {
               (d) => d.id == alias.downstreamId && d.isEnabled,
             ) ==
             true;
-    final isActive = alias.isActive && available;
+    final isActive = supportsActivation && alias.isActive && available;
 
     // In dark mode [context.accent] (`colorScheme.primary`) is still a
     // bright saturated seed color, so painting it as a card background
@@ -403,7 +588,7 @@ class _AliasOptionCard extends ConsumerWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: available
+        onTap: available && supportsActivation
             ? () {
                 final current = ref.read(downstreamsProvider);
                 if (!alias.isActive &&
