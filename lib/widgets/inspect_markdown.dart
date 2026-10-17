@@ -87,10 +87,6 @@ class _InspectMarkdownState extends State<InspectMarkdown> {
             ),
           ],
         ),
-        if (_pages[_pageIndex].fallback)
-          const Text(
-            'This unusually large Markdown block is shown as selectable plain text on bounded pages.',
-          ),
         markdown,
       ],
     );
