@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:markdown/markdown.dart' as md;
 
+import 'inspect_image.dart';
+
 /// Markdown presentation used for free-text bodies in the log inspector.
 ///
 /// It preserves ordinary source line breaks while retaining GFM table parsing,
@@ -138,6 +140,10 @@ class _InspectMarkdownState extends State<InspectMarkdown> {
         ),
       },
       inlineSyntaxes: [_InspectInlineCodeSyntax()],
+      // Images written as markdown (`![](data:image/...)`) go through the same
+      // bounded thumbnail path as structured image blocks, so an inline capture
+      // can't blow up the modal at its decoded size.
+      imageBuilder: (uri, title, alt) => InspectImage(url: uri.toString()),
       styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
         p: body.copyWith(height: 1.5),
         pPadding: const EdgeInsets.only(bottom: 8),

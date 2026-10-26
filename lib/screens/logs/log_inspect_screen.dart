@@ -12,6 +12,7 @@ import '../../services/inspect_parser.dart';
 import '../../services/log_service.dart';
 import '../../utils/decode_format.dart';
 import '../../widgets/custom_window_title_bar.dart';
+import '../../widgets/inspect_image.dart';
 import '../../widgets/inspect_markdown.dart';
 
 /// Modal screen that shows the captured pre-plugin request/response
@@ -568,7 +569,7 @@ class _ParsedViewRenderer extends StatelessWidget {
           content: content,
           markdown: false,
         ),
-      ImageBlock(:final url) => _ImageBlockView(url: url),
+      ImageBlock(:final url) => InspectImage(url: url),
       SystemReminderBlock(:final tag, :final label, :final text) =>
         _SystemReminderBlockView(
           tag: tag,
@@ -1046,12 +1047,8 @@ class _ToolResultBlockView extends StatelessWidget {
                 fontFamily: 'Consolas',
               ),
             );
-          } else if (c['type'] == 'image' ||
-              c['type'] == 'input_image' ||
-              c['type'] == 'image_url') {
-            final imageUrl = c['image_url'];
-            final url = (imageUrl is Map ? imageUrl['url'] : null) ?? c['url'];
-            widgets.add(_ImageBlockView(url: url as String?));
+          } else if (looksLikeImagePart(c)) {
+            widgets.add(InspectImage(url: resolveImageReference(c)));
           } else {
             widgets.add(_JsonSection(label: '', value: c));
           }
@@ -1098,36 +1095,6 @@ class _ToolResultViewportState extends State<_ToolResultViewport> {
           controller: _scrollController,
           child: widget.child,
         ),
-      ),
-    );
-  }
-}
-
-class _ImageBlockView extends StatelessWidget {
-  final String? url;
-  const _ImageBlockView({required this.url});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    if (url == null || url!.isEmpty) {
-      return Text(
-        '(image — no url)',
-        style: theme.textTheme.bodySmall?.copyWith(
-          fontStyle: FontStyle.italic,
-          color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-        ),
-      );
-    }
-    // The upstream web UI shows the image inline; for a Flutter desktop
-    // client we surface the URL so the operator can click to open it.
-    // Avoid auto-loading arbitrary URLs into an Image widget — data: and
-    // huge remote URLs can stall the modal.
-    return SelectableText(
-      url!,
-      style: theme.textTheme.bodySmall?.copyWith(
-        fontFamily: 'monospace',
-        color: theme.colorScheme.primary,
       ),
     );
   }

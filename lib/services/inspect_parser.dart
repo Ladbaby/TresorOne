@@ -335,7 +335,9 @@ Object _extractResponsesContent(Object? content) {
       return {'type': 'text', 'text': (p['text'] as String?) ?? ''};
     }
     if (t == 'input_image' || t == 'image') {
-      return {'type': 'image', 'url': (p['source'] ?? p['url']) ?? ''};
+      // Responses API carries the reference in `image_url`, which is either a
+      // bare `data:` URI or an object wrapping one.
+      return {'type': 'image', 'url': resolveImageReference(p) ?? ''};
     }
     return p;
   }).toList();
@@ -828,15 +830,8 @@ List<ParsedContentBlock> normaliseContentBlocks(Object? content) {
             content: p['content'],
           ),
         );
-      } else if (p['type'] == 'image' ||
-          p['type'] == 'input_image' ||
-          p['type'] == 'image_url') {
-        final imageUrl = p['image_url'];
-        final url =
-            (imageUrl is Map ? imageUrl['url'] : null) ??
-            p['url'] ??
-            p['source_url'];
-        out.add(ImageBlock(url as String?));
+      } else if (looksLikeImagePart(p)) {
+        out.add(ImageBlock(resolveImageReference(p)));
       } else if (p['type'] == 'text' || p['text'] != null) {
         out.add(
           _detectInjectedWrapper(TextBlock((p['text'] as String?) ?? '')),
@@ -855,6 +850,115 @@ List<ParsedContentBlock> normaliseContentBlocks(Object? content) {
     ];
   }
   return [RawBlock(content)];
+}
+
+// ============================================================================
+// Image reference resolution
+// ============================================================================
+
+/// Normalize any provider's image part into a single renderable reference.
+///
+/// Every provider spells inline images differently, and only two of them put a
+/// plain string where the inspector historically expected one:
+///
+/// * OpenAI chat — `{type: 'image_url', image_url: {url: 'data:…'}}`
+/// * OpenAI Responses — `{type: 'input_image', image_url: 'data:…'}`
+/// * Anthropic — `{type: 'image', source: {type: 'base64', media_type, data}}`
+/// * Gemini — `{inlineData: {mimeType, data}}`
+/// * Ollama — `{images: ['…']}`
+///
+/// Anthropic and Gemini carry raw base64 rather than a `data:` URI, so the URI
+/// is rebuilt from the declared media type. Anything that cannot be resolved
+/// yields null and renders as a placeholder instead of throwing: a capture is
+/// often truncated mid-payload, and dropping one image should not blank the
+/// whole inspect modal.
+String? resolveImageReference(Map part) {
+  // OpenAI chat completions: image_url is an object holding the url.
+  final imageUrl = part['image_url'];
+  if (imageUrl is Map) {
+    final url = imageUrl['url'];
+    if (url is String && url.isNotEmpty) return url;
+  } else if (imageUrl is String && imageUrl.isNotEmpty) {
+    // OpenAI Responses API: image_url is the reference itself.
+    return imageUrl;
+  }
+
+  // Anthropic: source discriminated by `type`.
+  final source = part['source'];
+  if (source is Map) {
+    if (source['type'] == 'url') {
+      final url = source['url'];
+      if (url is String && url.isNotEmpty) return url;
+    }
+    final data = source['data'];
+    if (data is String && data.isNotEmpty) {
+      final mediaType =
+          (source['media_type'] as String?) ?? (source['type'] as String?);
+      return _buildDataUri(mediaType, data);
+    }
+  }
+
+  // Gemini: inlineData / inline_data.
+  for (final key in const ['inlineData', 'inline_data']) {
+    final inline = part[key];
+    if (inline is Map) {
+      final data = inline['data'];
+      if (data is String && data.isNotEmpty) {
+        return _buildDataUri(inline['mimeType'] as String?, data);
+      }
+    }
+  }
+
+  // Ollama chat: bare base64 strings, no media type declared.
+  final images = part['images'];
+  if (images is List && images.isNotEmpty && images.first is String) {
+    final data = images.first as String;
+    if (data.isNotEmpty) return _buildDataUri(null, data);
+  }
+
+  for (final key in const ['url', 'source_url']) {
+    final value = part[key];
+    if (value is String && value.isNotEmpty) return value;
+  }
+  return null;
+}
+
+/// Whether a content part should render as an image.
+///
+/// Declared image types are trusted outright. Without one, the part has to look
+/// like an image without resembling anything else: Anthropic `document` and
+/// `audio` parts carry the same `source: {type: 'base64', …}` shape, and
+/// misreading them as images would show "cannot decode" where a document block
+/// belongs.
+bool looksLikeImagePart(Map part) {
+  switch (part['type']) {
+    case 'image':
+    case 'input_image':
+    case 'image_url':
+      return true;
+    case 'document':
+    case 'audio':
+    case 'audio_url':
+    case 'text':
+    case 'input_text':
+    case 'output_text':
+    case 'file':
+      return false;
+  }
+  return part['source'] is Map ||
+      part['inlineData'] != null ||
+      part['inline_data'] != null ||
+      part['images'] is List;
+}
+
+String _buildDataUri(String? mediaType, String data) {
+  // Already a URI: pass through untouched so a `data:` with parameters
+  // (charset, base64 variants) survives byte-for-byte.
+  if (data.startsWith('data:')) return data;
+  final mime = (mediaType == null || mediaType.isEmpty)
+      ? 'image/png'
+      : mediaType;
+  return 'data:$mime;base64,$data';
 }
 
 // ============================================================================
