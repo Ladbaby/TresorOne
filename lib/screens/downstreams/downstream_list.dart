@@ -10,6 +10,7 @@ import '../../widgets/error_snackbar.dart';
 import '../../widgets/help_icon.dart';
 import '../../widgets/model_icon.dart';
 import 'downstream_detail.dart';
+import 'provider_catalog_screen.dart';
 
 /// Cherry-Studio style downstream screen — two-pane (master/detail) on
 /// desktop and tablet widths, single-pane (list with tap-to-open detail)
@@ -41,6 +42,23 @@ class _DownstreamScreenState extends ConsumerState<DownstreamScreen> {
 
   void _select(Downstream d) {
     setState(() => _selectedId = d.id);
+  }
+
+  /// Opens the catalog and, when a provider was installed, lands on it: the
+  /// user asked to add a provider, so the detail pane is what they want next.
+  Future<void> _openCatalog() async {
+    final installedId = await Navigator.of(context).push<String>(
+      MaterialPageRoute<String>(builder: (_) => const ProviderCatalogScreen()),
+    );
+    if (!mounted || installedId == null) return;
+    setState(() => _selectedId = installedId);
+    if (MediaQuery.sizeOf(context).width < 720) {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => _DetailOnlyRoute(downstreamId: installedId),
+        ),
+      );
+    }
   }
 
   @override
@@ -92,6 +110,7 @@ class _DownstreamScreenState extends ConsumerState<DownstreamScreen> {
                 selected: selected,
                 onSelect: _select,
                 onAdd: _openNew,
+                onFetch: _openCatalog,
                 showMaster: true,
                 searchQuery: _searchQuery,
                 onSearchChanged: (v) => setState(() => _searchQuery = v),
@@ -111,6 +130,7 @@ class _DownstreamScreenState extends ConsumerState<DownstreamScreen> {
                   );
                 },
                 onAdd: _openNew,
+                onFetch: _openCatalog,
                 searchQuery: _searchQuery,
                 onSearchChanged: (v) => setState(() => _searchQuery = v),
               );
@@ -128,6 +148,7 @@ class _DownstreamScreenState extends ConsumerState<DownstreamScreen> {
                 );
               },
               onAdd: _openNew,
+              onFetch: _openCatalog,
               searchQuery: _searchQuery,
               onSearchChanged: (v) => setState(() => _searchQuery = v),
             );
@@ -209,6 +230,7 @@ class _MasterDetail extends StatelessWidget {
   final Downstream? selected;
   final ValueChanged<Downstream> onSelect;
   final VoidCallback onAdd;
+  final VoidCallback onFetch;
   final bool showMaster;
   final String searchQuery;
   final ValueChanged<String> onSearchChanged;
@@ -220,6 +242,7 @@ class _MasterDetail extends StatelessWidget {
     required this.selected,
     required this.onSelect,
     required this.onAdd,
+    required this.onFetch,
     required this.showMaster,
     required this.searchQuery,
     required this.onSearchChanged,
@@ -239,6 +262,7 @@ class _MasterDetail extends StatelessWidget {
             selectedId: selected?.id,
             onSelect: onSelect,
             onAdd: onAdd,
+            onFetch: onFetch,
             searchQuery: searchQuery,
             onSearchChanged: onSearchChanged,
           ),
@@ -266,6 +290,7 @@ class _ListOnly extends StatelessWidget {
   final int allCount;
   final ValueChanged<Downstream> onSelect;
   final VoidCallback onAdd;
+  final VoidCallback onFetch;
   final String searchQuery;
   final ValueChanged<String> onSearchChanged;
 
@@ -275,6 +300,7 @@ class _ListOnly extends StatelessWidget {
     required this.allCount,
     required this.onSelect,
     required this.onAdd,
+    required this.onFetch,
     required this.searchQuery,
     required this.onSearchChanged,
   });
@@ -288,6 +314,7 @@ class _ListOnly extends StatelessWidget {
       selectedId: null,
       onSelect: onSelect,
       onAdd: onAdd,
+      onFetch: onFetch,
       searchQuery: searchQuery,
       onSearchChanged: onSearchChanged,
     );
@@ -304,6 +331,7 @@ class _ProviderListPane extends StatelessWidget {
   final String? selectedId;
   final ValueChanged<Downstream> onSelect;
   final VoidCallback onAdd;
+  final VoidCallback onFetch;
   final String searchQuery;
   final ValueChanged<String> onSearchChanged;
 
@@ -314,6 +342,7 @@ class _ProviderListPane extends StatelessWidget {
     required this.selectedId,
     required this.onSelect,
     required this.onAdd,
+    required this.onFetch,
     required this.searchQuery,
     required this.onSearchChanged,
   });
@@ -376,7 +405,25 @@ class _ProviderListPane extends StatelessWidget {
             ),
           ),
         Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+          child: SizedBox(
+            width: double.infinity,
+            // Above the manual add, because fetching a ready-made provider is
+            // the shorter path than filling the form by hand.
+            child: OutlinedButton.icon(
+              icon: const Icon(Icons.cloud_download_outlined, size: 16),
+              label: const Text('Fetch Providers'),
+              onPressed: onFetch,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: context.accent,
+                side: BorderSide(color: context.accent.withValues(alpha: 0.5)),
+                padding: const EdgeInsets.symmetric(vertical: 12),
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
           child: SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../models/downstream.dart';
 import '../services/downstream_service.dart';
+import 'extra_headers_editor.dart';
 
 // Auth blocks from Tresor v0.11.0 config.example.yaml. YAML space-delimited
 // scopes become wire arrays; scalar authorize parameters become strings.
@@ -18,6 +19,15 @@ const oauthRecipePresets = <String, Map<String, dynamic>>{
     'token_url': 'https://auth.openai.com/oauth/token',
     'client_id': 'app_EMoamEEZ73f0CkXaXp7hrann',
     'device_redirect_uri': 'https://auth.openai.com/deviceauth/callback',
+    // Identity headers are declared data now, not server-side injection. Without
+    // chatgpt-account-id the Codex backend rejects an otherwise valid token.
+    'extra_headers': {
+      'chatgpt-account-id': {
+        'from_claim': 'https://api.openai.com/auth.chatgpt_account_id',
+      },
+      'originator': 'pi',
+      'User-Agent': {'template': 'pi ({os} {os_release}; {arch})'},
+    },
   },
   'Grok': {
     'type': 'oauth',
@@ -32,14 +42,16 @@ const oauthRecipePresets = <String, Map<String, dynamic>>{
       'grok-cli:access',
       'api:access',
     ],
-  },
-  'Gemini': {
-    'type': 'oauth',
-    'flow': 'auth_code',
-    'authorization_url': 'https://accounts.google.com/o/oauth2/auth',
-    'token_url': 'https://oauth2.googleapis.com/token',
-    'scopes': ['https://www.googleapis.com/auth/generative-language'],
-    'extra_authorize_params': {'access_type': 'offline', 'prompt': 'true'},
+    // x.ai issues short-lived tokens without a standard expiry, so the daemon
+    // needs all of these to refresh reliably. Omitting them lets the login
+    // succeed and then fail later in ways the user cannot diagnose.
+    'request_nonce': true,
+    'require_refresh_token': true,
+    'default_token_lifetime_secs': 3600,
+    'refresh_on_unknown_expiry': true,
+    'refresh_skew_secs': 120,
+    'allowed_endpoint_hosts': ['x.ai', '*.x.ai'],
+    'persist_discovered_endpoints': true,
   },
 };
 
@@ -88,19 +100,66 @@ String? validateOAuthRecipe(Map<String, dynamic> recipe) {
       (path is! String || validateFormatPath(path) != null)) {
     return 'redirect_path must be a relative path starting with /, not //.';
   }
-  for (final field in ['extra_authorize_params', 'extra_headers']) {
-    final value = recipe[field];
-    if (value != null &&
-        (value is! Map<String, dynamic> ||
-            value.entries.any(
-              (entry) =>
-                  entry.key.isEmpty ||
-                  entry.value is! String ||
-                  (field == 'extra_headers' &&
-                      (RegExp(r'[\r\n]').hasMatch(entry.key) ||
-                          RegExp(r'[\r\n]').hasMatch(entry.value as String))),
-            ))) {
-      return '$field must contain nonempty keys and string values (headers cannot contain newlines).';
+  // Authorize params are scalars by definition; headers accept the daemon's
+  // three value forms and get their own validator.
+  final params = recipe['extra_authorize_params'];
+  if (params != null &&
+      (params is! Map<String, dynamic> ||
+          params.entries.any(
+            (entry) => entry.key.isEmpty || entry.value is! String,
+          ))) {
+    return 'extra_authorize_params must contain nonempty keys and string values.';
+  }
+  final headers = validateExtraHeaders(recipe['extra_headers']);
+  if (headers != null) return headers;
+  return validateAllowedEndpointHosts(recipe['allowed_endpoint_hosts']);
+}
+
+/// Mirrors the daemon's `validHostPattern`: lowercase DNS labels, each 1-63
+/// characters, no leading or trailing hyphen, optionally one leading `*.`.
+/// Validated client-side so the user sees the error in the field rather than the
+/// daemon's rejection after the fact.
+String? validateAllowedEndpointHosts(Object? value) {
+  if (value == null) return null;
+  if (value is! List) return 'Allowed endpoint hosts must be a list of hosts.';
+  for (final raw in value) {
+    if (raw is! String || raw.isEmpty) {
+      return 'Endpoint host entries must be nonempty strings.';
+    }
+    // The daemon lowercases and strips one trailing dot before validating.
+    final normalized = raw.toLowerCase();
+    final problem = _hostPatternProblem(
+      normalized.endsWith('.')
+          ? normalized.substring(0, normalized.length - 1)
+          : normalized,
+    );
+    if (problem != null) {
+      return 'Invalid allowed endpoint host "$raw": $problem';
+    }
+  }
+  return null;
+}
+
+String? _hostPatternProblem(String pattern) {
+  var host = pattern;
+  if (host.startsWith('*.')) {
+    host = host.substring(2);
+  } else if (host.contains('*')) {
+    return 'a wildcard may only appear once, as a leading *.';
+  }
+  if (host.isEmpty) return 'the host is empty.';
+  if (host.contains(RegExp(r'[:/\\_ ]'))) {
+    return 'hosts cannot contain ports, paths, backslashes, underscores or '
+        'spaces.';
+  }
+  for (final label in host.split('.')) {
+    if (label.isEmpty) return 'labels cannot be empty.';
+    if (label.length > 63) return 'labels cannot exceed 63 characters.';
+    if (label.startsWith('-') || label.endsWith('-')) {
+      return 'labels cannot start or end with a hyphen.';
+    }
+    if (!RegExp(r'^[a-z0-9-]+$').hasMatch(label)) {
+      return 'labels may only contain a-z, 0-9 and hyphens.';
     }
   }
   return null;
@@ -138,7 +197,20 @@ class _RecipeDialogState extends State<_RecipeDialog> {
     'device_redirect_uri',
     'client_id',
   ];
-  static const integers = ['redirect_port', 'refresh_skew_secs'];
+  static const integers = [
+    'redirect_port',
+    'refresh_skew_secs',
+    'default_token_lifetime_secs',
+  ];
+
+  /// Behavioural settings a preset may set and that the daemon reads at runtime.
+  static const policyKeys = [
+    'request_nonce',
+    'require_refresh_token',
+    'refresh_on_unknown_expiry',
+    'persist_discovered_endpoints',
+    'allowed_endpoint_hosts',
+  ];
   static const jsonFields = [
     'scopes',
     'extra_authorize_params',
@@ -152,8 +224,39 @@ class _RecipeDialogState extends State<_RecipeDialog> {
   String? error;
   String? preset;
 
+  /// Preset keys with no editor in this dialog — the policy block, notably. They
+  /// are carried through to the saved block verbatim: a preset that describes a
+  /// working provider must not arrive at the daemon with half its recipe missing.
+  final unrendered = <String, dynamic>{};
+
+  /// The keys a preset owns outright. Applying a preset replaces this whole
+  /// namespace, so switching from a Grok recipe to a Codex one cannot inherit
+  /// `allowed_endpoint_hosts: [x.ai]` — the daemon then rejects OpenAI's own
+  /// endpoints at login, which is the "authenticates, then fails" trap this
+  /// section exists to remove.
+  /// Only the keys this dialog cannot render. Every rendered field is already
+  /// owned by its controller, which `applyPreset` blanks and `save()` rewrites
+  /// or removes, so listing one here would be redundant.
+  ///
+  /// `wire` is deliberately absent: no preset declares one, and §5 requires a
+  /// profile-installed provider's dialect to survive verbatim. Stripping it here
+  /// would delete the dialect of the provider the user was editing.
+  static const presetOwned = policyKeys;
+
   void applyPreset(String name) {
     final draft = oauthRecipePresets[name]!;
+    unrendered
+      ..clear()
+      ..addEntries(
+        draft.entries.where(
+          (entry) =>
+              !strings.contains(entry.key) &&
+              !integers.contains(entry.key) &&
+              !jsonFields.contains(entry.key) &&
+              entry.key != 'flow' &&
+              entry.key != 'type',
+        ),
+      );
     setState(() {
       preset = name;
       flow = draft['flow'] as String;
@@ -167,7 +270,7 @@ class _RecipeDialogState extends State<_RecipeDialog> {
       }
       // Never reuse a different provider's stored secret implicitly.
       secret.clear();
-      secretIntent = name == 'Gemini' ? 'change' : 'clear';
+      secretIntent = 'clear';
       error = null;
     });
   }
@@ -205,9 +308,16 @@ class _RecipeDialogState extends State<_RecipeDialog> {
       error = null;
     });
     try {
-      final json = widget.recipe.toJson()
+      // An applied preset is the source of truth for the keys it owns: whatever
+      // the stored block held there belongs to a different provider.
+      final stored = widget.recipe.toJson();
+      if (preset != null) presetOwned.forEach(stored.remove);
+      final json = stored
         ..['type'] = 'oauth'
-        ..['flow'] = flow;
+        ..['flow'] = flow
+        // Keys the preset sets but this dialog has no widget for (the policy
+        // block). They follow the preset, since nothing here can edit them.
+        ..addAll(preset == null ? const {} : unrendered);
       // Masks are never draft edits. The service merges explicit secret intent.
       json.remove('client_secret');
       for (final field in [...strings, ...integers, ...jsonFields]) {
@@ -230,8 +340,14 @@ class _RecipeDialogState extends State<_RecipeDialog> {
                 'scopes must be a JSON array of strings',
               );
             }
-          } else if (value is! Map<String, dynamic> ||
-              value.values.any((item) => item is! String)) {
+          } else if (value is! Map<String, dynamic>) {
+            throw FormatException('$field must be a JSON object.');
+          } else if (field == 'extra_headers') {
+            // Values are literals (bare strings) or one-form objects; the
+            // dedicated validator owns the rules.
+            final problem = validateExtraHeaders(value);
+            if (problem != null) throw FormatException(problem);
+          } else if (value.values.any((item) => item is! String)) {
             throw FormatException(
               '$field must be a JSON object of string values',
             );
@@ -240,17 +356,6 @@ class _RecipeDialogState extends State<_RecipeDialog> {
         } else {
           json[field] = text;
         }
-      }
-      if (preset == 'Gemini' &&
-          (controllers['client_id']!.text.trim().isEmpty ||
-              secretIntent == 'clear' ||
-              (secretIntent == 'change' &&
-                  (secret.text.trim().isEmpty || secret.text == '***')) ||
-              (secretIntent == 'preserve' &&
-                  widget.recipe.toJson()['client_secret'] is! String))) {
-        throw const FormatException(
-          'Gemini confidential clients require your client_id and client_secret. Use a stored secret only if it belongs to this client.',
-        );
       }
       final validation = validateOAuthRecipe(json);
       if (validation != null) throw FormatException(validation);
@@ -280,7 +385,7 @@ class _RecipeDialogState extends State<_RecipeDialog> {
             mainAxisSize: MainAxisSize.min,
             children: [
               const Text(
-                'Draft only. Save the complete recipe before login. Scopes use a JSON array; parameter/header maps use JSON objects. Unknown recipe fields are retained.',
+                'Draft only. Save the complete recipe before login. Scopes use a JSON array; extra_authorize_params uses a JSON object of strings. Custom header values are a bare string, or one of {"from_claim": …} / {"template": …} / {"literal": …}. Unknown recipe fields are retained.',
               ),
               DropdownButtonFormField<String>(
                 initialValue: preset,
@@ -298,9 +403,8 @@ class _RecipeDialogState extends State<_RecipeDialog> {
                   'ChatGPT / Codex' =>
                     'Auth draft only. Also configure base URL https://chatgpt.com/backend-api/codex, format openai_responses and request path /responses in the provider editor.',
                   'Grok' =>
-                    'Auth draft only. Provider base URL: https://cli-chat-proxy.grok.com/v1; format: openai.',
-                  _ =>
-                    'Auth draft only. Provider base URL: https://generativelanguage.googleapis.com; format: gemini. Supply your confidential client ID and secret. No example credentials are inserted.',
+                    'Auth draft only. Provider base URL: https://api.x.ai/v1; format: openai.',
+                  _ => '',
                 }),
               DropdownButtonFormField<String>(
                 key: ValueKey('flow-$preset'),

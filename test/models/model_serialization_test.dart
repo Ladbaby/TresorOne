@@ -7,6 +7,7 @@ import 'package:tresor_one/models/rule.dart';
 import 'package:tresor_one/models/log_entry.dart';
 import 'package:tresor_one/models/log_inspect.dart';
 import 'package:tresor_one/models/plugin.dart';
+import 'package:tresor_one/models/plugin_package.dart';
 import 'package:tresor_one/models/runtime_config.dart';
 import 'package:tresor_one/models/connection_config.dart';
 
@@ -221,6 +222,108 @@ void main() {
       // No format_urls specified: the field defaults to an empty map.
       expect(copied.formatUrls, isEmpty);
     });
+
+    test('Downstream decodes provider plugin bindings leniently', () {
+      final ds = Downstream.fromJson({
+        'id': 'ds-1',
+        'name': 'Provider',
+        'base_url': 'https://api.example.com',
+        'created_at': '2026-01-01T00:00:00Z',
+        'plugins': [
+          {
+            'id': 'step-1',
+            'plugin_id': 'dialect',
+            'config': {'mode': 'x'},
+            'failure_policy': 'fail_closed',
+          },
+          // A binding without a plugin_id cannot be represented.
+          {'id': 'step-2', 'config': {}},
+          // Non-object entries are dropped, not fatal.
+          'nonsense',
+          {'plugin_id': 'second', 'failure_policy': 'ignore'},
+        ],
+      });
+      expect(ds.plugins, hasLength(2));
+      expect(ds.plugins.first.pluginId, 'dialect');
+      expect(ds.plugins.first.id, 'step-1');
+      expect(ds.plugins.first.config, {'mode': 'x'});
+      expect(ds.plugins.first.failurePolicy, 'fail_closed');
+      // The daemon clears anything that is not fail_closed.
+      expect(ds.plugins.last.failurePolicy, isNull);
+      expect(ds.plugins.last.id, isNull);
+    });
+
+    test('Downstream treats a missing or null plugins key as empty', () {
+      for (final raw in [null, <Object?>[]]) {
+        final ds = Downstream.fromJson({
+          'id': 'ds-1',
+          'name': 'Provider',
+          'base_url': 'https://api.example.com',
+          'created_at': '2026-01-01T00:00:00Z',
+          'plugins': raw,
+        });
+        expect(ds.plugins, isEmpty);
+      }
+    });
+
+    test('Downstream.toJson omits plugins so a PUT cannot clear bindings', () {
+      // The daemon treats `plugins: []` as "clear" and an absent key as "keep".
+      // Serializing the model wholesale must therefore never emit the field.
+      final ds = Downstream(
+        id: 'ds-1',
+        name: 'Provider',
+        baseUrl: 'https://api.example.com',
+        apiFormats: const ['openai'],
+        plugins: const [DownstreamPlugin(id: 'step-1', pluginId: 'dialect')],
+        createdAt: DateTime(2026, 1, 1),
+      );
+      expect(ds.toJson().containsKey('plugins'), isFalse);
+      // And a round-trip through toJson loses them, by design.
+      expect(Downstream.fromJson(ds.toJson()).plugins, isEmpty);
+      // The explicit wire form is available when a caller means to write it.
+      expect(ds.plugins.single.toJson(), {
+        'id': 'step-1',
+        'plugin_id': 'dialect',
+        'config': <String, dynamic>{},
+      });
+    });
+
+    test(
+      'Downstream equality covers plugin bindings key-order-insensitively',
+      () {
+        final base = Downstream(
+          id: 'ds-1',
+          name: 'Provider',
+          baseUrl: 'https://api.example.com',
+          createdAt: DateTime(2026, 1, 1),
+        );
+        final withPlugins = base.copyWith(
+          plugins: const [
+            DownstreamPlugin(
+              id: 'step-1',
+              pluginId: 'dialect',
+              config: {'b': 2, 'a': 1},
+            ),
+          ],
+        );
+        final reordered = base.copyWith(
+          plugins: [
+            DownstreamPlugin.fromJson({
+              'id': 'step-1',
+              'plugin_id': 'dialect',
+              'config': {'a': 1, 'b': 2},
+            })!,
+          ],
+        );
+        expect(withPlugins, reordered);
+        expect(withPlugins.hashCode, reordered.hashCode);
+        expect(base, isNot(withPlugins));
+        expect(
+          base.copyWith(plugins: const [DownstreamPlugin(pluginId: 'other')]),
+          isNot(withPlugins),
+        );
+      },
+    );
 
     test('Downstream round-trips format_urls through toJson and fromJson', () {
       // Mirrors the DeepSeek example from config.example.yaml: an
@@ -699,6 +802,133 @@ void main() {
       expect(inspect.request.contentType, 'application/json');
       expect(inspect.request.body, '{"model":"gpt-4o"}');
       expect(inspect.response.truncated, false);
+      // The pre-v0.13 shape omits every new field; nothing may be invented.
+      expect(inspect.usage, isNull);
+      expect(inspect.usageScope, isNull);
+      expect(inspect.flow, isNull);
+      expect(inspect.flowTruncated, isNull);
+      expect(inspect.taskId, isNull);
+      expect(inspect.executionId, isNull);
+      expect(inspect.inferenceId, isNull);
+      expect(inspect.isIntegration, isFalse);
+    });
+
+    test('LogInspect decodes integration usage, flow and ids', () {
+      final inspect = LogInspect.fromJson({
+        'id': 7,
+        'timestamp': '2026-08-01T00:00:00Z',
+        'path': '/v1/messages',
+        'method': 'POST',
+        'status': 200,
+        'usage_scope': 'task',
+        'usage': {'input_tokens': 10, 'output_tokens': 20, 'cached_tokens': 5},
+        'flow_truncated': true,
+        'task_id': 'task-1',
+        'execution_id': 'exec-1',
+        'inference_id': 'inf-1',
+        'request': {'content_type': 'application/json', 'body': '{}'},
+        'response': {'content_type': 'text/event-stream', 'body': ''},
+        'flow': [
+          {
+            'kind': 'generation_request',
+            'generation': 1,
+            'content_type': 'application/json',
+            'body': '{"model":"gpt-4o"}',
+          },
+          {'kind': 'tool_call', 'generation': 1, 'tool_name': 'search'},
+          {
+            'kind': 'tool_result',
+            'generation': 1,
+            'tool_name': 'search',
+            'call_id': 'call-1',
+            'body': 'result text',
+          },
+          {'kind': 'recovery', 'generation': 1, 'replayed': true},
+          {'kind': 'error', 'generation': 2, 'error': 'upstream 500'},
+        ],
+      });
+      expect(inspect.isIntegration, isTrue);
+      expect(inspect.usageScope, 'task');
+      expect(inspect.usage!.inputTokens, 10);
+      expect(inspect.usage!.cachedTokens, 5);
+      expect(inspect.flowTruncated, isTrue);
+      expect(inspect.taskId, 'task-1');
+      expect(inspect.executionId, 'exec-1');
+      expect(inspect.inferenceId, 'inf-1');
+      expect(inspect.flow, hasLength(5));
+      final request = inspect.flow!.first;
+      expect(request.kind, LogFlowEvent.generationRequest);
+      expect(request.contentType, 'application/json');
+      expect(request.body, '{"model":"gpt-4o"}');
+      expect(inspect.flow![2].callId, 'call-1');
+      expect(inspect.flow![3].replayed, isTrue);
+      expect(inspect.flow![4].error, 'upstream 500');
+      // Only the three round kinds survive the renderer's gate; `tool_call` and
+      // `recovery` are omitted, and `error` gets its own block rather than a
+      // round.
+      expect(
+        inspect.flow!
+            .where((e) => LogFlowEvent.renderedKinds.contains(e.kind))
+            .map((e) => e.kind),
+        [LogFlowEvent.generationRequest, LogFlowEvent.toolResult],
+      );
+      expect(LogFlowEvent.renderedKinds, hasLength(3));
+      expect(
+        LogFlowEvent.renderedKinds,
+        isNot(contains(LogFlowEvent.errorKind)),
+      );
+    });
+
+    test('LogInspect tolerates malformed usage and flow entries', () {
+      // A partial capture can carry shapes the typed model does not expect.
+      final inspect = LogInspect.fromJson({
+        'id': 1,
+        'timestamp': '2026-08-01T00:00:00Z',
+        'path': '/v1/messages',
+        'method': 'POST',
+        'status': 200,
+        'usage': 'not a map',
+        'flow': [
+          'nonsense',
+          {'kind': 'generation_request', 'generation': '2'},
+        ],
+        'request': {'content_type': 'application/json', 'body': '{}'},
+        'response': {'content_type': 'application/json', 'body': '{}'},
+      });
+      expect(inspect.usage, isNull);
+      // The non-object entry is dropped, the object one is kept.
+      expect(inspect.flow, hasLength(1));
+      // A stringified generation is coerced rather than thrown.
+      expect(inspect.flow!.single.generation, 2);
+    });
+
+    test('LogEntry decodes diagnostic and usage_scope', () {
+      final entry = LogEntry.fromJson({
+        'id': 3,
+        'timestamp': '2026-08-01T00:00:00Z',
+        'method': 'POST',
+        'path': '/v1/messages',
+        'model': 'claude',
+        'status': 400,
+        'duration': 12.5,
+        'diagnostic': 'request:empty_body',
+        'usage_scope': 'task',
+        'usage': {'input_tokens': 1},
+      });
+      expect(entry.diagnostic, 'request:empty_body');
+      expect(entry.usageScope, 'task');
+      // A normal entry carries neither.
+      final plain = LogEntry.fromJson({
+        'id': 4,
+        'timestamp': '2026-08-01T00:00:00Z',
+        'method': 'POST',
+        'path': '/v1/messages',
+        'model': 'claude',
+        'status': 200,
+        'duration': 1,
+      });
+      expect(plain.diagnostic, isNull);
+      expect(plain.usageScope, isNull);
     });
   });
 
@@ -774,5 +1004,46 @@ void main() {
       expect(entry.duration.isFinite, isTrue);
       expect(entry.duration, greaterThan(0));
     });
+  });
+
+  test('managed_by decodes leniently and is omitted when empty', () {
+    // Absence is the norm: the daemon omits the key for user-installed packages.
+    final plain = PluginPackage.fromJson({
+      'id': 'mine',
+      'version': '1',
+      'description': 'd',
+      'active': true,
+      'compatible': true,
+      'executable': true,
+    });
+    expect(plain.managedBy, isEmpty);
+    expect(plain.isManaged, isFalse);
+    expect(plain.toJson().containsKey('managed_by'), isFalse);
+
+    final owned = PluginPackage.fromJson({
+      'id': 'wire',
+      'version': '1',
+      'description': 'd',
+      'active': true,
+      'compatible': true,
+      'executable': true,
+      'managed_by': ['openai', 'openai-2'],
+    });
+    expect(owned.managedBy, ['openai', 'openai-2']);
+    expect(owned.isManaged, isTrue);
+    expect(owned.toJson()['managed_by'], ['openai', 'openai-2']);
+
+    // A malformed or empty list must not create a phantom owner.
+    final junk = PluginPackage.fromJson({
+      'id': 'x',
+      'version': '1',
+      'description': 'd',
+      'active': true,
+      'compatible': true,
+      'executable': true,
+      'managed_by': [1, '', null],
+    });
+    expect(junk.managedBy, isEmpty);
+    expect(junk.isManaged, isFalse);
   });
 }

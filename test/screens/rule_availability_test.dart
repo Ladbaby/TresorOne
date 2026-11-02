@@ -10,6 +10,8 @@ import 'package:tresor_one/models/plugin.dart';
 import 'package:tresor_one/models/rule.dart';
 import 'package:tresor_one/providers/alias_provider.dart';
 import 'package:tresor_one/providers/downstream_provider.dart';
+import 'package:tresor_one/models/plugin_package.dart';
+import 'package:tresor_one/providers/plugin_package_provider.dart';
 import 'package:tresor_one/providers/plugin_provider.dart';
 import 'package:tresor_one/providers/rule_provider.dart';
 import 'package:tresor_one/screens/rules/rule_list.dart';
@@ -39,6 +41,17 @@ class _Plugins extends Plugins {
 
   @override
   AsyncValue<List<Plugin>> build() => const AsyncData([]);
+}
+
+class _Packages extends PluginPackages {
+  _Packages([this.packages = const []]);
+  final List<PluginPackage> packages;
+
+  @override
+  PluginPackageState build() => PluginPackageState(
+    capability: PackageCapability.supported,
+    packages: packages,
+  );
 }
 
 class _SavedRules extends Rules {
@@ -135,6 +148,7 @@ void main() {
             overrides: [
               downstreamsProvider.overrideWith(_Targets.new),
               pluginsProvider.overrideWith(() => plugins),
+              pluginPackagesProvider.overrideWith(_Packages.new),
               rulesProvider.overrideWith(() => rules),
             ],
             child: MaterialApp.router(routerConfig: router),
@@ -201,7 +215,7 @@ void main() {
           await tester.pumpAndSettle();
           expect(rules.writes, isEmpty);
           expect(
-            find.textContaining('Select an available plugin'),
+            find.textContaining('Select an available plugin for every new'),
             findsOneWidget,
           );
           final dropdown = find.byType(DropdownButtonFormField<String>).last;
@@ -241,20 +255,27 @@ void main() {
         expect(find.text('Replace legacy pipeline?'), findsNothing);
         expect(rules.writes, hasLength(1));
         if (mode == 'migrate') {
-          expect(
-            rules.writes.single.pipelineConfig,
-            '[{"plugin_id":"package"},{"plugin_id":"package"}]',
-          );
+          // The stored step's `config` must survive the pipeline rewrite that
+          // adding a step forces; only its identity fields may be normalised.
+          final written =
+              jsonDecode(rules.writes.single.pipelineConfig) as List;
+          expect(written, hasLength(2));
+          expect(written.first['plugin_id'], 'package');
+          expect(written.first['config'], {'key': 1});
+          expect(written.first['id'], isA<String>());
+          expect(written.last['plugin_id'], 'package');
           expect(rules.pipelineWrites, [true]);
         } else if (mode == 'ignored') {
-          expect(
-            rules.writes.single.pipelineConfig,
-            '[{"plugin_id":"package"},{"plugin_id":"package"}]',
-          );
-          expect(jsonDecode(rules.writes.single.pipelineConfig), [
-            {'plugin_id': 'package'},
-            {'plugin_id': 'package'},
+          final written =
+              jsonDecode(rules.writes.single.pipelineConfig) as List;
+          expect(written, hasLength(2));
+          expect(written.map((step) => step['plugin_id']), [
+            'package',
+            'package',
           ]);
+          // Distinct ids: two steps asserting the same identity would be
+          // rejected by the daemon.
+          expect(written.map((step) => step['id']).toSet(), hasLength(2));
           expect(rules.pipelineWrites, [true]);
         } else if (mode != 'empty') {
           expect(rules.pipelineWrites, [false]);
@@ -642,4 +663,487 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  /// The pipeline shape Tresor stores: `{id, plugin_id, config}`. These tests
+  /// pin the round-trip contract, because dropping `id` or `config` on save
+  /// discards the step's plugin configuration.
+  group('pipeline step round-trip', () {
+    Future<_SavedRules> pumpForm(
+      WidgetTester tester, {
+      required Rule? existing,
+      required List<Plugin> plugins,
+    }) async {
+      tester.view.physicalSize = const Size(1000, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final inventory = _Plugins();
+      final rules = _SavedRules();
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, _) => const Scaffold(body: Text('Home')),
+            routes: [
+              GoRoute(
+                path: 'edit',
+                builder: (_, _) => RuleFormScreen(existing: existing),
+              ),
+            ],
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            downstreamsProvider.overrideWith(_Targets.new),
+            pluginsProvider.overrideWith(() => inventory),
+            rulesProvider.overrideWith(() => rules),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      router.push('/edit');
+      await tester.pumpAndSettle();
+      inventory.replace(plugins);
+      await tester.pumpAndSettle();
+      return rules;
+    }
+
+    testWidgets('untouched metadata edit keeps id and config verbatim', (
+      tester,
+    ) async {
+      const stored =
+          '[{"id":"abc123","plugin_id":"package","config":{"key":1,"nested":{"a":2}}}]';
+      final rules = await pumpForm(
+        tester,
+        existing: Rule(
+          id: 'r',
+          name: 'Existing',
+          patternPath: '*',
+          pipelineConfig: stored,
+          isEnabled: true,
+          createdAt: DateTime(2026),
+        ),
+        plugins: const [Plugin(id: 'package', description: 'Package')],
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Name'),
+        'Renamed',
+      );
+      await tester.ensureVisible(find.text('Save'));
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(rules.writes, hasLength(1));
+      // Pipeline untouched → not re-sent at all.
+      expect(rules.pipelineWrites, [false]);
+      expect(rules.writes.single.pipelineConfig, stored);
+    });
+
+    testWidgets('adding a step preserves sibling ids and configs', (
+      tester,
+    ) async {
+      const stored =
+          '[{"id":"abc123","plugin_id":"package","config":{"key":1}}]';
+      final rules = await pumpForm(
+        tester,
+        existing: Rule(
+          id: 'r',
+          name: 'Existing',
+          patternPath: '*',
+          pipelineConfig: stored,
+          isEnabled: true,
+          createdAt: DateTime(2026),
+        ),
+        plugins: const [Plugin(id: 'package', description: 'Package')],
+      );
+      await tester.ensureVisible(find.widgetWithText(FilledButton, 'Add Step'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Add Step'));
+      await tester.pumpAndSettle();
+      final dropdown = find.byType(DropdownButtonFormField<String>).last;
+      await tester.ensureVisible(dropdown);
+      await tester.tap(dropdown);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('package').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Save'));
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(rules.writes, hasLength(1));
+      expect(rules.pipelineWrites, [true]);
+      final written = jsonDecode(rules.writes.single.pipelineConfig) as List;
+      expect(written, hasLength(2));
+      expect(written.first, {
+        'id': 'abc123',
+        'plugin_id': 'package',
+        'config': {'key': 1},
+      });
+      expect(written.last['plugin_id'], 'package');
+      expect(written.last['id'], isNot('abc123'));
+      expect(written.last['config'], isEmpty);
+    });
+
+    testWidgets('config edits are written to the step', (tester) async {
+      const stored = '[{"id":"abc123","plugin_id":"package","config":{}}]';
+      final rules = await pumpForm(
+        tester,
+        existing: Rule(
+          id: 'r',
+          name: 'Existing',
+          patternPath: '*',
+          pipelineConfig: stored,
+          isEnabled: true,
+          createdAt: DateTime(2026),
+        ),
+        plugins: const [
+          Plugin(
+            id: 'package',
+            description: 'Package',
+            configSchema: {
+              'type': 'object',
+              'properties': {
+                'label': {'type': 'string', 'title': 'Label'},
+              },
+            },
+          ),
+        ],
+      );
+      expect(find.text('Configuration'), findsOneWidget);
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Label'),
+        'hello',
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Save'));
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(rules.writes, hasLength(1));
+      expect(jsonDecode(rules.writes.single.pipelineConfig), [
+        {
+          'id': 'abc123',
+          'plugin_id': 'package',
+          'config': {'label': 'hello'},
+        },
+      ]);
+    });
+
+    testWidgets('a nested object field stays an object, not a string', (
+      tester,
+    ) async {
+      const stored = '[{"id":"abc123","plugin_id":"package","config":{}}]';
+      final rules = await pumpForm(
+        tester,
+        existing: Rule(
+          id: 'r',
+          name: 'Existing',
+          patternPath: '*',
+          pipelineConfig: stored,
+          isEnabled: true,
+          createdAt: DateTime(2026),
+        ),
+        plugins: const [
+          Plugin(
+            id: 'package',
+            description: 'Package',
+            configSchema: {
+              'type': 'object',
+              'properties': {
+                'headers': {'type': 'object', 'title': 'Headers'},
+              },
+            },
+          ),
+        ],
+      );
+      final field = find.widgetWithText(TextFormField, 'Headers');
+      expect(field, findsOneWidget);
+      await tester.enterText(field, '{"x":"y"}');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Save'));
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(rules.writes, hasLength(1));
+      final config =
+          (jsonDecode(rules.writes.single.pipelineConfig) as List).single;
+      // A string here would be rejected by the daemon as an invalid config.
+      expect(config['config']['headers'], isA<Map>());
+      expect(config['config']['headers'], {'x': 'y'});
+    });
+
+    testWidgets('failure_policy survives an unrelated pipeline edit', (
+      tester,
+    ) async {
+      const stored =
+          '[{"id":"abc123","plugin_id":"package","config":{},"failure_policy":"fail_closed"}]';
+      final rules = await pumpForm(
+        tester,
+        existing: Rule(
+          id: 'r',
+          name: 'Existing',
+          patternPath: '*',
+          pipelineConfig: stored,
+          isEnabled: true,
+          createdAt: DateTime(2026),
+        ),
+        plugins: const [Plugin(id: 'package', description: 'Package')],
+      );
+      // Force a pipeline rewrite without touching the stored step.
+      await tester.ensureVisible(find.widgetWithText(FilledButton, 'Add Step'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Add Step'));
+      await tester.pumpAndSettle();
+      final dropdown = find.byType(DropdownButtonFormField<String>).last;
+      await tester.ensureVisible(dropdown);
+      await tester.tap(dropdown);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('package').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Save'));
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      final written = jsonDecode(rules.writes.single.pipelineConfig) as List;
+      expect(written.first['failure_policy'], 'fail_closed');
+      expect(written.last.containsKey('failure_policy'), isFalse);
+    });
+
+    testWidgets('key order alone does not count as a pipeline change', (
+      tester,
+    ) async {
+      // Same config, keys written in a different order than the editor rebuilds
+      // them. The daemon compares with reflect.DeepEqual, so this must not be
+      // reported as a change.
+      const stored =
+          '[{"id":"abc123","plugin_id":"package","config":{"b":2,"a":1}}]';
+      final rules = await pumpForm(
+        tester,
+        existing: Rule(
+          id: 'r',
+          name: 'Existing',
+          patternPath: '*',
+          pipelineConfig: stored,
+          isEnabled: true,
+          createdAt: DateTime(2026),
+        ),
+        plugins: const [
+          Plugin(
+            id: 'package',
+            description: 'Package',
+            configSchema: {
+              'type': 'object',
+              'properties': {
+                'a': {'type': 'integer', 'title': 'A'},
+                'b': {'type': 'integer', 'title': 'B'},
+              },
+            },
+          ),
+        ],
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Name'),
+        'Renamed',
+      );
+      await tester.ensureVisible(find.text('Save'));
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(rules.pipelineWrites, [false]);
+      expect(rules.writes.single.pipelineConfig, stored);
+    });
+
+    testWidgets('an untouched step whose plugin is gone does not block save', (
+      tester,
+    ) async {
+      // The daemon keeps a stored step valid via id+plugin_id+config, so a
+      // metadata-only save must succeed even though the package is not
+      // installed on this daemon.
+      const stored = '[{"id":"abc123","plugin_id":"gone","config":{"k":"v"}}]';
+      final rules = await pumpForm(
+        tester,
+        existing: Rule(
+          id: 'r',
+          name: 'Existing',
+          patternPath: '*',
+          pipelineConfig: stored,
+          isEnabled: true,
+          createdAt: DateTime(2026),
+        ),
+        plugins: const [],
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Name'),
+        'Renamed',
+      );
+      await tester.ensureVisible(find.text('Save'));
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Select an available plugin for every new'),
+        findsNothing,
+      );
+      expect(rules.writes, hasLength(1));
+      expect(rules.writes.single.name, 'Renamed');
+    });
+
+    testWidgets('a changed step with a missing plugin is still blocked', (
+      tester,
+    ) async {
+      const stored = '[{"id":"abc123","plugin_id":"package","config":{}}]';
+      final rules = await pumpForm(
+        tester,
+        existing: Rule(
+          id: 'r',
+          name: 'Existing',
+          patternPath: '*',
+          pipelineConfig: stored,
+          isEnabled: true,
+          createdAt: DateTime(2026),
+        ),
+        plugins: const [Plugin(id: 'package', description: 'Package')],
+      );
+      // Add a step and leave it unselected: that step is genuinely changed, so
+      // the save must be blocked even though the stored step is untouched.
+      await tester.ensureVisible(find.widgetWithText(FilledButton, 'Add Step'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Add Step'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Save'));
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(rules.writes, isEmpty);
+      expect(
+        find.textContaining('Select an available plugin for every new'),
+        findsOneWidget,
+      );
+    });
+  });
+
+  testWidgets('provider-managed packages are never offered as pipeline steps', (
+    tester,
+  ) async {
+    // `/api/plugins` lists managed packages too, but they belong to a provider
+    // profile: offering them as a step would let a rule take a dependency on
+    // code the provider owns and can delete.
+    final plugins = _Plugins();
+    final packages = _Packages(const [
+      PluginPackage(
+        id: 'mine',
+        version: '1',
+        description: 'My plugin',
+        active: true,
+        compatible: true,
+        executable: true,
+      ),
+      PluginPackage(
+        id: 'wire',
+        version: '2',
+        description: 'Provider plugin',
+        active: true,
+        compatible: true,
+        executable: true,
+        managedBy: ['openai'],
+      ),
+    ]);
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, _) => const Scaffold(body: Text('Home')),
+          routes: [
+            GoRoute(path: 'edit', builder: (_, _) => const RuleFormScreen()),
+          ],
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          downstreamsProvider.overrideWith(_Targets.new),
+          pluginsProvider.overrideWith(() => plugins),
+          pluginPackagesProvider.overrideWith(() => packages),
+          rulesProvider.overrideWith(_SavedRules.new),
+        ],
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    router.push('/edit');
+    await tester.pumpAndSettle();
+    // Replaced after the first build: a Notifier's state setter needs an element.
+    plugins.replace(const [
+      Plugin(id: 'mine', description: 'My plugin'),
+      Plugin(id: 'wire', description: 'Provider plugin'),
+    ]);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Add Step'));
+    await tester.tap(find.text('Add Step'));
+    await tester.pumpAndSettle();
+    // The step picker must offer the user's plugin only.
+    final picker = tester.widget<DropdownButton<String>>(
+      find.descendant(
+        of: find.byType(DropdownButtonFormField<String>).first,
+        matching: find.byType(DropdownButton<String>),
+      ),
+    );
+    final offered = picker.items!.map((item) => item.value).toList();
+    expect(offered, ['mine']);
+    expect(offered, isNot(contains('wire')));
+  });
+
+  testWidgets('a step whose plugin became provider-managed says so', (
+    tester,
+  ) async {
+    // Not "unavailable": the package is installed and running, the provider owns
+    // it. The distinction matters because the fix is uninstalling the provider,
+    // not reinstalling the plugin.
+    final plugins = _Plugins();
+    final packages = _Packages(const [
+      PluginPackage(
+        id: 'wire',
+        version: '2',
+        description: 'Provider plugin',
+        active: true,
+        compatible: true,
+        executable: true,
+        managedBy: ['openai'],
+      ),
+    ]);
+    final existing = Rule(
+      id: 'r',
+      name: 'Existing',
+      patternPath: '*',
+      pipelineConfig: '[{"plugin_id":"wire","id":"aabb","config":{}}]',
+      isEnabled: true,
+      createdAt: DateTime(2026),
+    );
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, _) => const Scaffold(body: Text('Home')),
+          routes: [
+            GoRoute(
+              path: 'edit',
+              builder: (_, _) => RuleFormScreen(existing: existing),
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          downstreamsProvider.overrideWith(_Targets.new),
+          pluginsProvider.overrideWith(() => plugins),
+          pluginPackagesProvider.overrideWith(() => packages),
+          rulesProvider.overrideWith(_SavedRules.new),
+        ],
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    router.push('/edit');
+    await tester.pumpAndSettle();
+    plugins.replace(const [Plugin(id: 'wire', description: 'Provider plugin')]);
+    await tester.pumpAndSettle();
+    expect(find.text('wire (managed by a provider)'), findsOneWidget);
+    expect(find.text('wire (unavailable)'), findsNothing);
+    expect(find.textContaining('Provided by openai'), findsOneWidget);
+  });
 }

@@ -23,6 +23,13 @@ LogInspect _$LogInspectFromJson(Map<String, dynamic> json) => LogInspect(
   decodeUnavailableReason: json['decode_unavailable_reason'] as String?,
   request: LogInspectBody.fromJson(json['request'] as Map<String, dynamic>),
   response: LogInspectBody.fromJson(json['response'] as Map<String, dynamic>),
+  usage: _usageFromJson(json['usage']),
+  usageScope: json['usage_scope'] as String?,
+  flow: _flowFromJson(json['flow']),
+  flowTruncated: json['flow_truncated'] as bool?,
+  taskId: json['task_id'] as String?,
+  executionId: json['execution_id'] as String?,
+  inferenceId: json['inference_id'] as String?,
 );
 
 Map<String, dynamic> _$LogInspectToJson(LogInspect instance) =>
@@ -43,6 +50,11 @@ Map<String, dynamic> _$LogInspectToJson(LogInspect instance) =>
       'decode_unavailable_reason': instance.decodeUnavailableReason,
       'request': instance.request,
       'response': instance.response,
+      if (instance.usageScope case final value?) 'usage_scope': value,
+      if (instance.flowTruncated case final value?) 'flow_truncated': value,
+      if (instance.taskId case final value?) 'task_id': value,
+      if (instance.executionId case final value?) 'execution_id': value,
+      if (instance.inferenceId case final value?) 'inference_id': value,
     };
 
 LogInspectBody _$LogInspectBodyFromJson(Map<String, dynamic> json) =>

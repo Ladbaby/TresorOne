@@ -154,4 +154,61 @@ void main() {
       expect(find.text('Version 0.4.5'), findsOneWidget);
     });
   });
+
+  testWidgets('lists the daemon provider dialects when reported', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final state = connection.ConnectionState(
+      config: ConnectionConfig.remote(endpoint: 'https://daemon.example:8080'),
+      token: 'secret-never-display',
+      isConnected: true,
+      daemonVersion: const DaemonVersion(
+        version: 'v0.13.0',
+        wireAdapters: ['chatgpt', 'grok'],
+      ),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          connection.connectionNotifierProvider.overrideWith(
+            () => _Connection(state),
+          ),
+        ],
+        child: const MaterialApp(home: AboutScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // Display-only data, but it is what makes a missing dialect diagnosable.
+    expect(find.text('Provider dialects'), findsOneWidget);
+    expect(find.text('chatgpt, grok'), findsOneWidget);
+  });
+
+  testWidgets('omits the dialects row when the daemon reports none', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final state = connection.ConnectionState(
+      config: ConnectionConfig.remote(endpoint: 'https://daemon.example:8080'),
+      token: 'secret-never-display',
+      isConnected: true,
+      daemonVersion: const DaemonVersion(version: 'v0.12.1'),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          connection.connectionNotifierProvider.overrideWith(
+            () => _Connection(state),
+          ),
+        ],
+        child: const MaterialApp(home: AboutScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // An older daemon must not show an empty row.
+    expect(find.text('Provider dialects'), findsNothing);
+    expect(find.text('Daemon version'), findsOneWidget);
+  });
 }

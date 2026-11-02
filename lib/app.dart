@@ -9,6 +9,7 @@ import 'models/rule.dart';
 import 'providers/connection_provider.dart';
 import 'providers/local_mode_provider.dart';
 import 'providers/theme_settings_provider.dart';
+import 'utils/default_tab.dart';
 import 'screens/about/about_screen.dart';
 import 'screens/aliases/alias_form.dart';
 import 'screens/aliases/alias_list.dart';
@@ -120,7 +121,9 @@ final GoRouter appRouter = GoRouter(
       final connState = ref.read(connectionNotifierProvider);
       final localState = ref.read(localModeNotifierProvider);
       if (connState.isConnected || localState.isRunning) {
-        return '/dashboard';
+        // The user's Default Tab decides the landing tab; fall back to the
+        // dashboard only when nothing is stored.
+        return cachedDefaultTabPath;
       }
       return null;
     }

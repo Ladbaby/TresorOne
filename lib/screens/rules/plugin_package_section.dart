@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme.dart';
 import '../../models/plugin_package.dart';
+import '../../widgets/collapsible_section.dart';
 import '../../widgets/status_badge.dart';
 import '../../providers/connection_provider.dart';
 import '../../providers/plugin_package_provider.dart';
@@ -64,6 +65,10 @@ class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
   String? _error;
   bool _pending = false;
   bool _expanded = false;
+
+  /// The managed-plugins block starts collapsed: it is a reference, not the
+  /// primary content. Mirrors the daemon's `hidden`-until-toggled `<details>`.
+  bool _managedOpen = false;
   int _generation = 0;
 
   @override
@@ -123,6 +128,10 @@ class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
   }
 
   Future<void> _change(PluginPackage package, {bool? enabled}) async {
+    // A provider-managed package is not the user's to modify. The buttons are
+    // already disabled, so this is the guard that keeps a future caller honest:
+    // the daemon happily deletes the package and the provider profile breaks.
+    if (package.isManaged) return;
     final generation = _generation;
     final deleting = enabled == null;
     if (deleting || enabled == false) {
@@ -156,10 +165,16 @@ class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
         _error = null;
         _pending = false;
         _expanded = false;
+        _managedOpen = false;
       });
     });
     final state = ref.watch(pluginPackagesProvider);
     final blocked = state.busy || _pending || state.loading;
+    // Provider-owned packages are not user plugins: their lifecycle belongs to
+    // the provider profile that installed them. They appear as rows of the same
+    // table, with the switch and delete controls disabled.
+    final managed = state.packages.where((p) => p.isManaged).toList();
+    final unmanaged = state.packages.where((p) => !p.isManaged).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -222,133 +237,23 @@ class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
             ],
           ),
           const SizedBox(height: 20),
-          if (!state.loading && state.packages.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Text('No plugin installed'),
+          if (unmanaged.isEmpty && !state.loading)
+            Padding(
+              padding: const EdgeInsets.all(16),
+              // Mirrors the daemon web UI: naming the managed plugins explains
+              // why this table is empty without a second contradicting message.
+              child: Text(
+                managed.isEmpty
+                    ? 'No plugin installed'
+                    : 'No user-installed plugins. The provider-managed ones are '
+                          'listed below.',
+              ),
             ),
-          if (state.packages.isNotEmpty)
-            LayoutBuilder(
-              builder: (context, constraints) {
-                if (constraints.maxWidth < 720) {
-                  return Column(
-                    children: state.packages
-                        .map(
-                          (p) => Card(
-                            child: Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          '${p.id}@${p.version}',
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .titleMedium
-                                              ?.copyWith(
-                                                fontWeight: FontWeight.bold,
-                                              ),
-                                        ),
-                                      ),
-                                      _toggle(p, blocked),
-                                      const SizedBox(width: 8),
-                                      StatusBadge(enabled: p.active),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 8),
-                                  _description(p),
-                                  const SizedBox(height: 8),
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.end,
-                                    children: [
-                                      Tooltip(
-                                        message: 'Delete ${p.id}@${p.version}',
-                                        child: TextButton.icon(
-                                          onPressed: blocked
-                                              ? null
-                                              : () => _change(p),
-                                          icon: const Icon(
-                                            Icons.delete_outlined,
-                                            size: 18,
-                                          ),
-                                          label: Text(
-                                            'Delete',
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .bodySmall
-                                                ?.copyWith(
-                                                  color: blocked
-                                                      ? null
-                                                      : Theme.of(
-                                                          context,
-                                                        ).colorScheme.error,
-                                                ),
-                                          ),
-                                          style: TextButton.styleFrom(
-                                            foregroundColor: Theme.of(
-                                              context,
-                                            ).colorScheme.error,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        )
-                        .toList(),
-                  );
-                }
-                return DataTable(
-                  headingRowColor: WidgetStatePropertyAll(
-                    Theme.of(context).colorScheme.surfaceContainerHighest,
-                  ),
-                  headingRowHeight: 48,
-                  columnSpacing: 16,
-                  columns: const [
-                    DataColumn(label: Text('Plugin')),
-                    DataColumn(label: Text('Description')),
-                    DataColumn(label: Text('Enabled')),
-                    DataColumn(label: Text('Actions')),
-                  ],
-                  rows: state.packages
-                      .map(
-                        (p) => DataRow(
-                          cells: [
-                            DataCell(
-                              SizedBox(
-                                width: constraints.maxWidth * .22,
-                                child: Text(
-                                  '${p.id}@${p.version}',
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.bodyMedium
-                                      ?.copyWith(fontWeight: FontWeight.w500),
-                                ),
-                              ),
-                            ),
-                            DataCell(
-                              SizedBox(
-                                width: constraints.maxWidth * .35,
-                                child: _description(p),
-                              ),
-                            ),
-                            DataCell(_toggle(p, blocked)),
-                            DataCell(_delete(p, blocked)),
-                          ],
-                        ),
-                      )
-                      .toList(),
-                  dataRowMinHeight: 64,
-                  dataRowMaxHeight: 80,
-                );
-              },
-            ),
+          if (unmanaged.isNotEmpty) _packageTable(unmanaged, blocked),
+        ],
+        if (managed.isNotEmpty) ...[
+          const SizedBox(height: 24),
+          _managedPluginsBlock(managed, blocked),
         ],
         if (state.busy) const LinearProgressIndicator(),
         if (state.message != null) Text(state.message!),
@@ -361,6 +266,170 @@ class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
                 : () => ref.read(pluginPackagesProvider.notifier).refresh(),
             child: const Text('Retry loading plugins'),
           ),
+      ],
+    );
+  }
+
+  /// The plugin table. One renderer for both the user's plugins and the
+  /// provider-managed ones, exactly like the daemon's `packageRow`: same
+  /// columns, same behaviour, only the source of the rows differs.
+  Widget _packageTable(List<PluginPackage> packages, bool blocked) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 720) {
+          return Column(
+            children: packages.map((p) => _packageCard(p, blocked)).toList(),
+          );
+        }
+        return DataTable(
+          headingRowColor: WidgetStatePropertyAll(
+            Theme.of(context).colorScheme.surfaceContainerHighest,
+          ),
+          headingRowHeight: 48,
+          columnSpacing: 16,
+          columns: const [
+            DataColumn(label: Text('Plugin')),
+            DataColumn(label: Text('Description')),
+            DataColumn(label: Text('Enabled')),
+            DataColumn(label: Text('Actions')),
+          ],
+          rows: packages
+              .map(
+                (p) => DataRow(
+                  cells: [
+                    DataCell(
+                      SizedBox(
+                        width: constraints.maxWidth * .22,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${p.id}@${p.version}',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodyMedium
+                                  ?.copyWith(fontWeight: FontWeight.w500),
+                            ),
+                            if (p.isManaged) _managedBy(p),
+                          ],
+                        ),
+                      ),
+                    ),
+                    DataCell(
+                      SizedBox(
+                        width: constraints.maxWidth * .35,
+                        child: _description(p),
+                      ),
+                    ),
+                    DataCell(_toggle(p, blocked)),
+                    DataCell(_delete(p, blocked)),
+                  ],
+                ),
+              )
+              .toList(),
+          dataRowMinHeight: 64,
+          dataRowMaxHeight: 80,
+        );
+      },
+    );
+  }
+
+  /// Phone-width rendering of one package row; same content as a table row.
+  Widget _packageCard(PluginPackage p, bool blocked) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${p.id}@${p.version}',
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.bold),
+                      ),
+                      if (p.isManaged) _managedBy(p),
+                    ],
+                  ),
+                ),
+                _toggle(p, blocked),
+                const SizedBox(width: 8),
+                StatusBadge(enabled: p.active),
+              ],
+            ),
+            const SizedBox(height: 8),
+            _description(p),
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                Tooltip(
+                  message: p.isManaged
+                      ? 'Installed by a provider. Removing the provider removes '
+                            'the plugin.'
+                      : 'Delete ${p.id}@${p.version}',
+                  child: TextButton.icon(
+                    onPressed: _inert(p, blocked) ? null : () => _change(p),
+                    icon: const Icon(Icons.delete_outlined, size: 18),
+                    label: Text(
+                      'Delete',
+                      // An inert row must not paint its label like a live
+                      // destructive action; the inner Text style would otherwise
+                      // win over the disabled button colour.
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: _inert(p, blocked)
+                            ? null
+                            : Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                    style: TextButton.styleFrom(
+                      foregroundColor: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// "via (owner)" under the plugin name, the way the daemon labels a managed
+  /// row. `/api/plugins` does not filter these out, so the client has to say why
+  /// a package the user never installed has no working controls.
+  Widget _managedBy(PluginPackage p) => Text(
+    'via ${p.managedBy.join(', ')}',
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    ),
+  );
+
+  /// The daemon's collapsible "Tresor managed plugins", rendered with the very
+  /// same table as the user's plugins — inside an ADVANCED block so they read as
+  /// "not yours to add to a rule". Mirrors `renderManagedPackages`.
+  Widget _managedPluginsBlock(List<PluginPackage> managed, bool blocked) {
+    return CollapsibleSection(
+      label: 'Tresor managed plugins (${managed.length})',
+      open: _managedOpen,
+      onToggle: () => setState(() => _managedOpen = !_managedOpen),
+      children: [
+        Text(
+          'DANGER ZONE: Plugins installed and enabled by a provider.',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 12),
+        _packageTable(managed, blocked),
       ],
     );
   }
@@ -498,34 +567,60 @@ class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
         ),
+      // The owning provider is shown once, next to the package name, the way the
+      // daemon renders it (`via <owner>` in the identity cell), not repeated here.
     ],
   );
-  Widget _toggle(PluginPackage p, bool blocked) => Semantics(
-    label: 'Enable ${p.id}@${p.version}',
-    child: Switch(
-      value: p.active,
-      thumbColor: WidgetStateProperty.resolveWith((states) {
-        if (!states.contains(WidgetState.disabled) &&
-            states.contains(WidgetState.selected)) {
-          return context.accent;
-        }
-        return null;
-      }),
-      trackColor: WidgetStateProperty.resolveWith((states) {
-        if (!states.contains(WidgetState.disabled) &&
-            states.contains(WidgetState.selected)) {
-          return context.accent.withValues(alpha: 0.5);
-        }
-        return null;
-      }),
-      onChanged: blocked || (!p.active && (!p.compatible || !p.executable))
-          ? null
-          : (value) => _change(p, enabled: value),
-    ),
-  );
+
+  /// A provider owns a managed package's lifecycle, so neither its switch nor its
+  /// delete button may do anything. Decided in one place because the phone layout
+  /// once shipped without the guard and the daemon honoured the delete.
+  bool _inert(PluginPackage p, bool blocked) => blocked || p.isManaged;
+
+  Widget _toggle(PluginPackage p, bool blocked) {
+    // The daemon explains an inert switch; without the hint a managed row reads
+    // as a broken control rather than a deliberate one.
+    final switch_ = Semantics(
+      label: 'Enable ${p.id}@${p.version}',
+      child: Switch(
+        value: p.active,
+        thumbColor: WidgetStateProperty.resolveWith((states) {
+          if (!states.contains(WidgetState.disabled) &&
+              states.contains(WidgetState.selected)) {
+            return context.accent;
+          }
+          return null;
+        }),
+        trackColor: WidgetStateProperty.resolveWith((states) {
+          if (!states.contains(WidgetState.disabled) &&
+              states.contains(WidgetState.selected)) {
+            return context.accent.withValues(alpha: 0.5);
+          }
+          return null;
+        }),
+        onChanged:
+            _inert(p, blocked) ||
+                (!p.active && (!p.compatible || !p.executable))
+            ? null
+            : (value) => _change(p, enabled: value),
+      ),
+    );
+    if (!p.isManaged) return switch_;
+    return Tooltip(
+      message:
+          'Enabled by the provider that installed it. '
+          'Remove the provider to remove the plugin.',
+      child: switch_,
+    );
+  }
+
   Widget _delete(PluginPackage p, bool blocked) => IconButton(
-    tooltip: 'Delete ${p.id}@${p.version}',
-    onPressed: blocked ? null : () => _change(p),
+    // A greyed-out button with no reason reads as a bug, so a managed row
+    // explains itself instead of offering a tooltip the daemon would honour.
+    tooltip: p.isManaged
+        ? 'Installed by a provider. Removing the provider removes the plugin.'
+        : 'Delete ${p.id}@${p.version}',
+    onPressed: _inert(p, blocked) ? null : () => _change(p),
     color: Theme.of(context).colorScheme.error,
     icon: const Icon(Icons.delete_outline),
   );

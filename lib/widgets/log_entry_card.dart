@@ -24,7 +24,9 @@ class LogEntryCard extends ConsumerWidget {
   /// list visually matches the rest of the UI; error/warn states stay
   /// fixed red/amber so they keep their meaning.
   Color rowColor(BuildContext context, LogEntry entry) {
-    if (entry.error != null) return Colors.red.withValues(alpha: 0.15);
+    if (entry.error != null || entry.diagnostic != null) {
+      return Colors.red.withValues(alpha: 0.15);
+    }
     if (entry.status >= 500) return Colors.red.withValues(alpha: 0.1);
     if (entry.status >= 400) return Colors.amber.withValues(alpha: 0.1);
     return context.accent.withValues(alpha: 0.05);
@@ -257,12 +259,16 @@ class LogEntryCard extends ConsumerWidget {
         ),
       );
     }
-    if (entry.error != null) {
+    // Integration entries report a stage-prefixed `diagnostic` that is more
+    // specific than `error` (e.g. `request:empty_body`), so it becomes the
+    // failure reason when present.
+    final failure = entry.diagnostic ?? entry.error;
+    if (failure != null && failure.isNotEmpty) {
       chips.add(
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 360),
           child: Text(
-            'ERR: ${entry.error}',
+            'ERR: $failure',
             style: theme.textTheme.bodySmall?.copyWith(color: Colors.red),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,

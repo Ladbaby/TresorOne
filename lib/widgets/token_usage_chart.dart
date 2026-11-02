@@ -123,7 +123,12 @@ class TokenUsageChart extends StatelessWidget {
     for (final point in series) {
       final parsed = DateTime.tryParse(point.bucket);
       if (parsed == null) continue;
-      final day = dateOnly(parsed);
+      // Hour buckets are UTC instants, so their calendar day has to be taken
+      // after converting to local time — otherwise a late-evening request in a
+      // negative-offset zone is filed under the previous day's cell, and a UTC
+      // day bucket (already a plain date) is unaffected because `toLocal` on a
+      // date-only value parses as local midnight.
+      final day = dateOnly(parsed.isUtc ? parsed.toLocal() : parsed);
       final key = _dayKey(day);
       totals.update(
         key,
@@ -266,7 +271,13 @@ class TokenUsageChart extends StatelessWidget {
     final parsed = DateTime.tryParse(bucket);
     if (parsed == null) return bucket;
     if (bucketSize == 'hour' || bucket.contains('T')) {
-      return '${parsed.month}/${parsed.day} ${parsed.hour.toString().padLeft(2, '0')}:00';
+      // Hour buckets arrive as UTC ("...T15:00:00Z") but the axis is a clock the
+      // user reads, so convert to local time the same way the log viewer does.
+      // Printing the raw UTC hour would show the wrong time — and for a "Today"
+      // range in a negative-offset zone the bar would sit under the wrong date.
+      final local = parsed.toLocal();
+      return '${local.month}/${local.day} '
+          '${local.hour.toString().padLeft(2, '0')}:00';
     }
     return '${parsed.month}/${parsed.day}';
   }

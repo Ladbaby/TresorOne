@@ -27,6 +27,8 @@ LogEntry _$LogEntryFromJson(Map<String, dynamic> json) => LogEntry(
   usage: json['usage'] == null
       ? null
       : UsageBlock.fromJson(json['usage'] as Map<String, dynamic>),
+  diagnostic: json['diagnostic'] as String?,
+  usageScope: json['usage_scope'] as String?,
   decodeTokens: (json['decode_tokens'] as num?)?.toInt(),
   decodeDurationMs: (json['decode_duration_ms'] as num?)?.toDouble(),
   decodeTokensPerSecond: (json['decode_tokens_per_second'] as num?)?.toDouble(),
@@ -50,6 +52,8 @@ Map<String, dynamic> _$LogEntryToJson(LogEntry instance) => <String, dynamic>{
   if (instance.level case final value?) 'level': value,
   if (instance.message case final value?) 'message': value,
   if (instance.usage?.toJson() case final value?) 'usage': value,
+  if (instance.diagnostic case final value?) 'diagnostic': value,
+  if (instance.usageScope case final value?) 'usage_scope': value,
   'decode_tokens': instance.decodeTokens,
   'decode_duration_ms': instance.decodeDurationMs,
   'decode_tokens_per_second': instance.decodeTokensPerSecond,

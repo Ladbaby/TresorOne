@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tresor_one/widgets/oauth_recipe_editor.dart';
 import 'package:tresor_one/services/downstream_service.dart';
+import 'package:tresor_one/widgets/extra_headers_editor.dart';
 import 'package:tresor_one/widgets/oauth_recipe_dialog.dart';
 import 'package:tresor_one/widgets/downstream_oauth_status.dart';
 import 'package:tresor_one/models/downstream.dart';
@@ -23,6 +24,7 @@ class _Downstreams extends Downstreams {
   void replaceForTest(Downstream next) => state = AsyncData([next]);
   void catalogForTest(AsyncValue<List<Downstream>> next) => state = next;
   final saves = <String>[];
+  DownstreamAuth? savedPreserveFrom;
   bool failSave = false;
   Completer<void>? toggleGate;
   int toggleCalls = 0;
@@ -63,6 +65,13 @@ class _Downstreams extends Downstreams {
     state = AsyncData([downstream.copyWith(auth: DownstreamAuth.apiKey(''))]);
   }
 
+  final headerSaves = <Map<String, Object?>?>[];
+
+  @override
+  Future<void> saveHeaders(String id, Map<String, Object?>? headers) async {
+    headerSaves.add(headers);
+  }
+
   @override
   Future<void> saveFormatPaths(String id, Map<String, String> paths) async {
     pathSaves.add(Map.of(paths));
@@ -84,8 +93,13 @@ class _Downstreams extends Downstreams {
   }
 
   @override
-  Future<void> saveApiKey(String id, String key) async {
+  Future<void> saveApiKey(
+    String id,
+    String key, {
+    DownstreamAuth? preserveFrom,
+  }) async {
     if (failSave) throw Exception('save rejected');
+    savedPreserveFrom = preserveFrom;
     saves.add(key);
   }
 
@@ -116,6 +130,16 @@ class _Connected extends connection.ConnectionNotifier {
   );
 }
 
+/// Expands the collapsed ADVANCED OAUTH block so the setup fields
+/// (Flow, URLs, Client ID, Scopes) render.
+Future<void> expandOAuthAdvanced(WidgetTester tester) async {
+  final header = find.text('ADVANCED OAUTH');
+  if (header.evaluate().isEmpty) return;
+  await tester.ensureVisible(header);
+  await tester.tap(header);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('API key switches directly to inline OAuth without popup', (
     tester,
@@ -142,6 +166,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('OAuth'));
     await tester.pumpAndSettle();
+    await expandOAuthAdvanced(tester);
     expect(find.byType(AlertDialog), findsNothing);
     expect(find.text('Flow'), findsOneWidget);
     expect(find.text('Additional OAuth settings'), findsNothing);
@@ -183,6 +208,7 @@ void main() {
         ),
       ),
     );
+    await expandOAuthAdvanced(tester);
     final scopes = find.byKey(const ValueKey('oauth-scopes'));
     await tester.ensureVisible(scopes);
     await tester.enterText(scopes, 'openid offline_access');
@@ -260,38 +286,41 @@ void main() {
         'https://auth.openai.com/oauth/token',
       );
       expect(oauthRecipePresets['Grok']!['scopes'], contains('offline_access'));
-      expect(oauthRecipePresets['Gemini']!['extra_authorize_params'], {
-        'access_type': 'offline',
-        'prompt': 'true',
-      });
+      // Gemini subscription support was dropped upstream; an API key needs no
+      // preset, so no api_key recipe replaced it.
+      expect(oauthRecipePresets.keys, isNot(contains('Gemini')));
     },
   );
 
-  testWidgets(
-    'presets stay draft-only and Gemini requires confidential credentials',
-    (tester) async {
-      var saves = 0;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Builder(
-            builder: (context) => TextButton(
-              onPressed: () => showOAuthRecipeDialog(
-                context: context,
-                recipe: DownstreamAuth.fromJson({
-                  'type': 'oauth',
-                  'flow': 'device',
-                }),
-                onSave: (_, _) async {
-                  saves++;
-                },
-              ),
-              child: const Text('Open recipe'),
+  testWidgets('presets stay draft-only and carry the recipe the daemon needs', (
+    tester,
+  ) async {
+    var saves = 0;
+    Map<String, dynamic>? saved;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showOAuthRecipeDialog(
+              context: context,
+              recipe: DownstreamAuth.fromJson({
+                'type': 'oauth',
+                'flow': 'device',
+              }),
+              onSave: (auth, _) async {
+                saves++;
+                saved = auth.toJson();
+              },
             ),
+            child: const Text('Open recipe'),
           ),
         ),
-      );
-      await tester.tap(find.text('Open recipe'));
-      await tester.pumpAndSettle();
+      ),
+    );
+    await tester.tap(find.text('Open recipe'));
+    await tester.pumpAndSettle();
+
+    Future<void> applyPreset(String name) async {
       await tester.tap(
         find.widgetWithText(
           DropdownButtonFormField<String>,
@@ -299,21 +328,198 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Gemini').last);
+      await tester.tap(find.text(name).last);
       await tester.pumpAndSettle();
-      expect(saves, 0);
-      await tester.tap(find.text('Save recipe'));
-      await tester.pumpAndSettle();
-      expect(saves, 0);
-      expect(
-        find.textContaining(
-          'Recipe not saved: FormatException: Gemini confidential clients',
+    }
+
+    // Applying a preset must not save by itself.
+    await applyPreset('Grok');
+    expect(saves, 0);
+    // Gemini subscription support was dropped: an API key needs no preset.
+    expect(oauthRecipePresets.keys, isNot(contains('Gemini')));
+
+    await tester.tap(find.text('Save recipe'));
+    await tester.pumpAndSettle();
+    expect(saves, 1);
+    // The x.ai recipe is unusable without its refresh policy, which this
+    // dialog has no widgets for — it must survive anyway.
+    expect(saved!['request_nonce'], isTrue);
+    expect(saved!['require_refresh_token'], isTrue);
+    expect(saved!['default_token_lifetime_secs'], 3600);
+    expect(saved!['refresh_on_unknown_expiry'], isTrue);
+    expect(saved!['refresh_skew_secs'], 120);
+    expect(saved!['allowed_endpoint_hosts'], ['x.ai', '*.x.ai']);
+    expect(saved!['persist_discovered_endpoints'], isTrue);
+  });
+
+  testWidgets('preset hints name the base URL the daemon expects', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showOAuthRecipeDialog(
+              context: context,
+              recipe: DownstreamAuth.fromJson({'type': 'oauth'}),
+              onSave: (_, _) async {},
+            ),
+            child: const Text('Open recipe'),
+          ),
         ),
-        findsOneWidget,
+      ),
+    );
+    await tester.tap(find.text('Open recipe'));
+    await tester.pumpAndSettle();
+    Future<void> pick(String name) async {
+      await tester.tap(
+        find.widgetWithText(
+          DropdownButtonFormField<String>,
+          'Apply editable recipe preset',
+        ),
       );
-      expect(find.widgetWithText(TextField, 'client_secret'), findsOneWidget);
-    },
-  );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(name).last);
+      await tester.pumpAndSettle();
+    }
+
+    await pick('Grok');
+    // The retired cli-chat-proxy host must not be suggested anywhere.
+    expect(find.textContaining('cli-chat-proxy'), findsNothing);
+    expect(find.textContaining('https://api.x.ai/v1'), findsOneWidget);
+
+    await pick('ChatGPT / Codex');
+    expect(
+      find.textContaining('chatgpt.com/backend-api/codex'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('openai_responses'), findsOneWidget);
+  });
+
+  testWidgets('the Codex preset saves its declared headers', (tester) async {
+    var saved = <String, dynamic>{};
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showOAuthRecipeDialog(
+              context: context,
+              recipe: DownstreamAuth.fromJson({'type': 'oauth'}),
+              onSave: (auth, _) async => saved = auth.toJson(),
+            ),
+            child: const Text('Open recipe'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open recipe'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.widgetWithText(
+        DropdownButtonFormField<String>,
+        'Apply editable recipe preset',
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ChatGPT / Codex').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save recipe'));
+    await tester.pumpAndSettle();
+    // The headers survive the dialog's own encoding, not just the preset map.
+    final headers = saved['extra_headers'] as Map<String, dynamic>;
+    expect(headers['originator'], 'pi');
+    expect(headers['User-Agent'], {
+      'template': 'pi ({os} {os_release}; {arch})',
+    });
+    expect(headers['chatgpt-account-id'], {
+      'from_claim': 'https://api.openai.com/auth.chatgpt_account_id',
+    });
+  });
+
+  testWidgets('switching presets drops the previous provider policy block', (
+    tester,
+  ) async {
+    // A stored Grok recipe carries allowed_endpoint_hosts: [x.ai]. Applying the
+    // Codex preset must not leave that behind: the daemon enforces the list
+    // against every endpoint URL, so auth.openai.com would be rejected at
+    // login after the recipe looked fine.
+    var saved = <String, dynamic>{};
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showOAuthRecipeDialog(
+              context: context,
+              recipe: DownstreamAuth.fromJson({
+                'type': 'oauth',
+                'flow': 'auth_code',
+                'discovery_url':
+                    'https://auth.x.ai/.well-known/'
+                    'openid-configuration',
+                'client_id': 'old',
+                'request_nonce': true,
+                'require_refresh_token': true,
+                'refresh_on_unknown_expiry': true,
+                'persist_discovered_endpoints': true,
+                'allowed_endpoint_hosts': ['x.ai', '*.x.ai'],
+                'wire': 'chatgpt',
+              }),
+              onSave: (auth, _) async => saved = auth.toJson(),
+            ),
+            child: const Text('Open recipe'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open recipe'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.widgetWithText(
+        DropdownButtonFormField<String>,
+        'Apply editable recipe preset',
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ChatGPT / Codex').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save recipe'));
+    await tester.pumpAndSettle();
+
+    // Nothing from the previous provider's policy survives.
+    for (final key in [
+      'request_nonce',
+      'require_refresh_token',
+      'refresh_on_unknown_expiry',
+      'persist_discovered_endpoints',
+      'allowed_endpoint_hosts',
+    ]) {
+      expect(saved.containsKey(key), isFalse, reason: '$key leaked');
+    }
+    // And the Codex recipe itself arrived intact.
+    expect(saved['flow'], 'device');
+    expect(saved['extra_headers'], isNotNull);
+    // A provider's dialect is not preset-owned: it must survive verbatim.
+    expect(saved['wire'], 'chatgpt');
+  });
+
+  testWidgets('the Codex preset declares the identity headers', (tester) async {
+    // The daemon no longer injects them; without chatgpt-account-id the backend
+    // rejects an otherwise valid token.
+    final headers =
+        oauthRecipePresets['ChatGPT / Codex']!['extra_headers']
+            as Map<String, dynamic>;
+    expect(headers['originator'], 'pi');
+    expect(headers['chatgpt-account-id'], {
+      'from_claim': 'https://api.openai.com/auth.chatgpt_account_id',
+    });
+    expect(headers['User-Agent'], {
+      'template': 'pi ({os} {os_release}; {arch})',
+    });
+    // It must survive the editor's own validator.
+    expect(validateExtraHeaders(headers), isNull);
+    // Codex stays on the device flow.
+    expect(oauthRecipePresets['ChatGPT / Codex']!['flow'], 'device');
+  });
 
   test('OAuth flow validation rejects unsafe or incomplete recipes', () {
     final device = <String, dynamic>{
@@ -565,6 +771,7 @@ void main() {
         ),
       ),
     );
+    await expandOAuthAdvanced(tester);
     expect(find.text('Additional OAuth settings'), findsNothing);
     expect(find.text('Flow'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -602,8 +809,8 @@ void main() {
           ),
         ),
       );
-      await tester.ensureVisible(find.text('ADVANCED'));
-      await tester.tap(find.text('ADVANCED'));
+      await tester.ensureVisible(find.text('ADVANCED REQUEST'));
+      await tester.tap(find.text('ADVANCED REQUEST'));
       await tester.pumpAndSettle();
       expect(find.text('Edit request paths'), findsNothing);
       expect(notifier.pathSaves, isEmpty);
@@ -1214,8 +1421,8 @@ void main() {
     const help =
         "Per-format URL + Path will determine the request's destination. Leave blank to use each API format's default path.";
     expect(find.text('PER-FORMAT REQUEST PATHS'), findsNothing);
-    await tester.ensureVisible(find.text('ADVANCED'));
-    await tester.tap(find.text('ADVANCED'));
+    await tester.ensureVisible(find.text('ADVANCED REQUEST'));
+    await tester.tap(find.text('ADVANCED REQUEST'));
     await tester.pumpAndSettle();
     expect(find.text('PER-FORMAT REQUEST PATHS'), findsOneWidget);
     expect(find.byTooltip(help), findsOneWidget);
@@ -1264,8 +1471,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('PER-FORMAT REQUEST PATHS'), findsNothing);
-    await tester.ensureVisible(find.text('ADVANCED'));
-    await tester.tap(find.text('ADVANCED'));
+    await tester.ensureVisible(find.text('ADVANCED REQUEST'));
+    await tester.tap(find.text('ADVANCED REQUEST'));
     await tester.pumpAndSettle();
     expect(find.text('PER-FORMAT REQUEST PATHS'), findsOneWidget);
     expect(find.text('/responses'), findsOneWidget);
@@ -1471,6 +1678,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await expandOAuthAdvanced(tester);
 
     for (final label in [
       'Device Auth URL',
@@ -1548,8 +1756,8 @@ void main() {
       tester.getCenter(find.byType(Switch)).dx,
       lessThan(tester.getCenter(find.byTooltip('Delete')).dx),
     );
-    await tester.ensureVisible(find.text('ADVANCED'));
-    await tester.tap(find.text('ADVANCED'));
+    await tester.ensureVisible(find.text('ADVANCED REQUEST'));
+    await tester.tap(find.text('ADVANCED REQUEST'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     await tester.ensureVisible(find.text('Add Model'));
@@ -1681,6 +1889,7 @@ void main() {
         ),
       );
       await tester.pump();
+      if (oauth) await expandOAuthAdvanced(tester);
       expect(find.text('Flow'), oauth ? findsOneWidget : findsNothing);
       expect(find.text('API KEY'), oauth ? findsNothing : findsOneWidget);
       expect(find.text('do-not-render'), findsNothing);
@@ -1712,4 +1921,187 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
+
+  testWidgets('saving a recipe re-sends the live stored headers, not a snapshot', (
+    tester,
+  ) async {
+    // The recipe PUT replaces the whole auth block. If the editor echoed the
+    // headers it captured at initState, a header edit made in ADVANCED REQUEST
+    // would be reverted by the next recipe save.
+    final writes = <Map<String, dynamic>>[];
+    final stored = ValueNotifier<Map<String, Object?>?>({'X-Start': 'first'});
+    addTearDown(stored.dispose);
+
+    Widget host(Map<String, Object?>? headers) => MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: OAuthRecipeEditor(
+            recipe: DownstreamAuth.fromJson({
+              'type': 'oauth',
+              'flow': 'device',
+              'device_auth_url': 'https://provider.test/device',
+              'device_token_url': 'https://provider.test/token',
+            }),
+            storedHeaders: headers,
+            onSave: (recipe, secret) async => writes.add(recipe.toJson()),
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(host(stored.value));
+    await tester.pumpAndSettle();
+    await expandOAuthAdvanced(tester);
+
+    // The user edits headers in the other block; this pane rebuilds with the new
+    // stored value.
+    stored.value = {'X-Start': 'first', 'X-Added': 'later'};
+    await tester.pumpWidget(host(stored.value));
+    await tester.pumpAndSettle();
+
+    final scopes = find.byKey(const ValueKey('oauth-scopes'));
+    await tester.ensureVisible(scopes);
+    await tester.enterText(scopes, 'openid');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+
+    expect(writes, isNotEmpty);
+    expect(writes.last['extra_headers'], {
+      'X-Start': 'first',
+      'X-Added': 'later',
+    });
+  });
+
+  /// The Custom Headers editor is the only one now — it sits last in ADVANCED
+  /// REQUEST on BOTH auth paths, and it is the sole owner of `extra_headers`.
+  group('custom headers', () {
+    Future<_Downstreams> pumpDetail(
+      WidgetTester tester,
+      DownstreamAuth auth,
+    ) async {
+      tester.view.physicalSize = const Size(1000, 2000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final notifier = _Downstreams(
+        Downstream(
+          id: 'ds',
+          name: 'Provider',
+          baseUrl: 'https://example.test',
+          auth: auth,
+          createdAt: DateTime(2026),
+        ),
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            downstreamsProvider.overrideWith(() => notifier),
+            connection.connectionNotifierProvider.overrideWith(_Connected.new),
+          ],
+          child: const MaterialApp(
+            home: Scaffold(body: DownstreamDetail(downstreamId: 'ds')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return notifier;
+    }
+
+    Future<void> openAdvancedRequest(WidgetTester tester) async {
+      final header = find.text('ADVANCED REQUEST');
+      await tester.ensureVisible(header);
+      await tester.tap(header);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets(
+      'an OAuth row also offers the editor, inside ADVANCED REQUEST',
+      (tester) async {
+        await pumpDetail(
+          tester,
+          DownstreamAuth.fromJson({
+            'type': 'oauth',
+            'flow': 'device',
+            'device_auth_url': 'https://provider.test/device',
+            'device_token_url': 'https://provider.test/token',
+          }),
+        );
+        // Hidden while the block is collapsed, like the other two sections.
+        expect(find.text('CUSTOM HEADERS'), findsNothing);
+        await openAdvancedRequest(tester);
+        expect(find.text('CUSTOM HEADERS'), findsOneWidget);
+        expect(find.text('Add custom headers'), findsOneWidget);
+        // It is the last section, after the per-format request paths.
+        expect(
+          tester.getTopLeft(find.text('CUSTOM HEADERS')).dy,
+          greaterThan(
+            tester.getTopLeft(find.text('PER-FORMAT REQUEST PATHS')).dy,
+          ),
+        );
+      },
+    );
+
+    testWidgets('an api_key row keeps the same editor', (tester) async {
+      await pumpDetail(
+        tester,
+        DownstreamAuth.fromJson({'type': 'api_key', 'api_key': '***'}),
+      );
+      await openAdvancedRequest(tester);
+      expect(find.text('CUSTOM HEADERS'), findsOneWidget);
+    });
+
+    testWidgets('switching to a row with identical headers still loads them', (
+      tester,
+    ) async {
+      // Regression: the drafts cache was keyed on the encoded stored block, so a
+      // switch between two rows with equal headers skipped the reload, showed
+      // "Add custom headers", and a save then wrote only the newly added row.
+      final first = Downstream(
+        id: 'a',
+        name: 'A',
+        baseUrl: 'https://a.test',
+        auth: DownstreamAuth.fromJson({
+          'type': 'api_key',
+          'api_key': '***',
+          'extra_headers': {'X-Same': 'v'},
+        }),
+        createdAt: DateTime(2026),
+      );
+      final second = first.copyWith(id: 'b', name: 'B');
+      final notifier = _Downstreams(first);
+      final selected = ValueNotifier('a');
+      addTearDown(selected.dispose);
+      tester.view.physicalSize = const Size(1000, 2000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            downstreamsProvider.overrideWith(() => notifier),
+            connection.connectionNotifierProvider.overrideWith(_Connected.new),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: ValueListenableBuilder<String>(
+                valueListenable: selected,
+                builder: (context, id, _) => DownstreamDetail(downstreamId: id),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      notifier.catalogForTest(AsyncData([first, second]));
+      await openAdvancedRequest(tester);
+      expect(find.text('Edit 1 custom header'), findsOneWidget);
+
+      selected.value = 'b';
+      await tester.pumpAndSettle();
+      await openAdvancedRequest(tester);
+      // Same stored value, different row: the draft must still be loaded.
+      expect(find.text('Edit 1 custom header'), findsOneWidget);
+    });
+  });
 }

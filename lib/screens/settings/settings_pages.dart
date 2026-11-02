@@ -1270,6 +1270,9 @@ class _DefaultTabControlState extends State<DefaultTabControl> {
             final ctx = context;
             final prefs = await SharedPreferences.getInstance();
             await prefs.setString(_prefsKey, value);
+            // Keep the router's cached landing tab in step with the choice, so
+            // the next connect lands on it without an app restart.
+            cachedDefaultTabPath = defaultTabPathForLabel(value);
             if (!mounted) return;
             setState(() => _currentTab = value);
             ScaffoldMessenger.of(ctx).showSnackBar(

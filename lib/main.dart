@@ -84,6 +84,9 @@ void main() async {
   // logic in ThemeSettingsNotifier.loadPersisted for legacy keys.
   final initialTheme = await _loadInitialTheme();
   final initialSilentLaunch = await _loadInitialSilentLaunch();
+  // Seeded before runApp: the router's redirect is synchronous and needs the
+  // landing tab without awaiting SharedPreferences.
+  await seedDefaultTabPath();
 
   // Coordinate first-frame window visibility with the native runner
   // BEFORE runApp. On Windows/Linux the native runner unconditionally

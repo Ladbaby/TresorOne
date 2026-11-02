@@ -101,6 +101,20 @@ class AboutScreen extends ConsumerWidget {
                           _reportedValue(connection.daemonVersion.buildTime),
                           theme,
                         ),
+                        // Dialects are display-only: a provider whose dialect
+                        // is missing fails at request time, and naming the
+                        // available set is what makes that diagnosable.
+                        if (connection
+                            .daemonVersion
+                            .wireAdapters
+                            .isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          _infoRow(
+                            'Provider dialects',
+                            connection.daemonVersion.wireAdapters.join(', '),
+                            theme,
+                          ),
+                        ],
                       ],
                     ],
                   ),

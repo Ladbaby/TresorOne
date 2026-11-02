@@ -15,6 +15,8 @@ LogEntry _entry({
   String? downstreamName,
   String? aliasGroup,
   String? error,
+  String? diagnostic,
+  String? usageScope,
   int status = 200,
   double duration = 0.1,
 }) {
@@ -32,6 +34,8 @@ LogEntry _entry({
     level: level,
     message: message,
     error: error,
+    diagnostic: diagnostic,
+    usageScope: usageScope,
   );
 }
 
@@ -139,6 +143,37 @@ void main() {
 
     test('duration formats multi-second values with one decimal', () {
       expect(LogEntryFormat.duration(1.234), '1.2s');
+    });
+  });
+
+  group('integration entries', () {
+    testWidgets('diagnostic replaces error as the failure reason', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(
+          LogEntryCard(
+            entry: _entry(
+              status: 400,
+              error: 'bad request',
+              diagnostic: 'request:empty_body',
+            ),
+          ),
+        ),
+      );
+      // The stage-prefixed diagnostic is more specific than the generic error,
+      // so it is the one shown.
+      expect(find.textContaining('request:empty_body'), findsOneWidget);
+      expect(find.textContaining('bad request'), findsNothing);
+    });
+
+    testWidgets('falls back to error when no diagnostic is present', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(LogEntryCard(entry: _entry(status: 400, error: 'bad request'))),
+      );
+      expect(find.textContaining('bad request'), findsOneWidget);
     });
   });
 }

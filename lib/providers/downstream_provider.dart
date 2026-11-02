@@ -10,6 +10,8 @@ import 'alias_provider.dart';
 import 'rule_provider.dart';
 import 'icon_provider.dart';
 import 'api_client_provider.dart';
+import 'plugin_package_provider.dart';
+import 'plugin_provider.dart';
 
 part 'downstream_provider.g.dart';
 
@@ -188,6 +190,18 @@ class Downstreams extends _$Downstreams {
     try {
       await service.delete(id);
       await refresh();
+      // Deleting the last provider that owned a plugin package removes that
+      // package server-side, so the inventory is stale until re-read. Refresh
+      // here rather than in the caller: every delete path goes through this.
+      try {
+        await ref.read(pluginPackagesProvider.notifier).refresh();
+        // The package refresh refreshes discovery too, but only when package
+        // listing succeeds; refresh it here so a removed plugin id cannot linger
+        // in the rule step picker until the next reconnect.
+        await ref.read(pluginsProvider.notifier).refresh();
+      } catch (_) {
+        // A stale plugin list must not fail a delete that already succeeded.
+      }
     } catch (e) {
       // Don't poison the cached list with this error; just rethrow so
       // the caller can show a snackbar. The list re-fetch on retry will
@@ -339,14 +353,43 @@ class Downstreams extends _$Downstreams {
     await refresh();
   }
 
+  /// Replace the custom request headers on a downstream, for either auth type.
+  /// `null` clears the block; the service reads the current auth first so the
+  /// stored credential is preserved rather than rewritten.
+  Future<void> saveHeaders(String id, Map<String, Object?>? headers) async {
+    final connection = ref.read(connectionNotifierProvider);
+    if (!connection.isConnected) throw StateError('No daemon connected.');
+    await DownstreamService(
+      ref.read(apiClientProvider),
+    ).saveHeaders(id, headers);
+    final current = ref.read(connectionNotifierProvider);
+    if (!current.isConnected ||
+        !identical(current.config, connection.config) ||
+        current.token != connection.token) {
+      throw StateError(
+        'Connection changed during header save; check the original daemon before retrying.',
+      );
+    }
+    await refresh();
+  }
+
   /// Intentional credential replacement using nested authentication.
-  Future<void> saveApiKey(String id, String key) async {
+  ///
+  /// [preserveFrom] is the row's current auth block; the daemon replaces a
+  /// non-nil `auth` wholesale, so passing it keeps declared `extra_headers` from
+  /// being cleared by a key edit.
+  Future<void> saveApiKey(
+    String id,
+    String key, {
+    DownstreamAuth? preserveFrom,
+  }) async {
     final connection = ref.read(connectionNotifierProvider);
     if (!connection.isConnected) throw StateError('No daemon connected.');
     final client = ref.read(apiClientProvider);
     await DownstreamService(client).saveApiKeyIntent(
       id,
       key.isEmpty ? const SecretIntent.clear() : SecretIntent.change(key),
+      preserveFrom: preserveFrom,
     );
     final current = ref.read(connectionNotifierProvider);
     if (!current.isConnected ||

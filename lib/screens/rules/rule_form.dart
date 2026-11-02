@@ -18,6 +18,7 @@ import '../../utils/haptic_feedback.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/help_icon.dart';
 import '../../widgets/api_format_icons.dart';
+import '../../widgets/config_schema_editor.dart';
 import '../../widgets/model_icon.dart';
 import '../../widgets/section_header.dart';
 
@@ -60,14 +61,42 @@ class RuleFormScreen extends ConsumerStatefulWidget {
 }
 
 /// Combined async value for plugins + downstreams.
+///
+/// Plugin packages installed by a provider profile are also discoverable through
+/// `/api/plugins`, but they are not rule plugins: the provider's recipe owns them
+/// and removing the provider is the only supported way to remove them. They are
+/// filtered out here so they are never offered as a pipeline step.
 final _ruleFormDataProvider = Provider<AsyncValue<Map<String, dynamic>>>((ref) {
   final plugins = ref.watch(pluginsProvider);
   final downstreams = ref.watch(downstreamsProvider);
+  final inventory = ref.watch(pluginPackagesProvider);
+  final managed = {
+    for (final p in inventory.packages)
+      if (p.isManaged) p.id,
+  };
+  // If the package inventory could not be read we cannot tell a managed plugin
+  // from a user one. Refusing to offer any package-backed plugin is the safe
+  // reading of §7: better an empty picker than one that offers code a provider
+  // owns and can delete.
+  final inventoryTrusted =
+      inventory.capability == PackageCapability.supported ||
+      inventory.capability == PackageCapability.unknown;
 
   return plugins.when(
     data: (p) {
+      final selectable = inventoryTrusted && managed.isEmpty
+          ? p
+          : p.where((plugin) => !managed.contains(plugin.id)).toList();
       return downstreams.when(
-        data: (d) => AsyncValue.data({'plugins': p, 'downstreams': d}),
+        data: (d) => AsyncValue.data({
+          // What a new step may choose.
+          'plugins': selectable,
+          // Everything, so an existing managed step can still show its config
+          // schema and be labelled accurately instead of "unavailable".
+          'allPlugins': p,
+          'managedIds': managed,
+          'downstreams': d,
+        }),
         loading: () => const AsyncValue.loading(),
         error: (e, st) => AsyncValue.error(e, st),
       );
@@ -120,9 +149,7 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
         _steps = [
           for (final entry in raw.asMap().entries)
             if (!r.ignoredPipelineSteps.contains(entry.key))
-              PipelineStep(
-                pluginId: (entry.value as Map)['plugin_id'] as String?,
-              ),
+              ?PipelineStep.fromJson(entry.value),
         ];
       } catch (_) {
         _invalidPipeline = true;
@@ -140,6 +167,34 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
     _nameController.dispose();
     _pathController.dispose();
     super.dispose();
+  }
+
+  /// Ids of steps whose `id + plugin_id + config` still match what was loaded.
+  ///
+  /// Mirrors the daemon's "unchanged step" rule: those steps stay saveable even
+  /// when their plugin is disabled or gone, because the user did not author the
+  /// change that made them unresolvable.
+  Set<String> _unchangedStepIds() {
+    if (widget.existing == null) return const {};
+    final before = <String, PipelineStep>{};
+    try {
+      final raw = jsonDecode(widget.existing!.pipelineConfig) as List;
+      for (final entry in raw.asMap().entries) {
+        if (widget.existing!.ignoredPipelineSteps.contains(entry.key)) continue;
+        final step = PipelineStep.fromJson(entry.value);
+        if (step != null) before[step.id] = step;
+      }
+    } catch (_) {
+      return const {};
+    }
+    return {
+      for (final step in _steps)
+        if (before[step.id] case final previous?
+            when previous.pluginId == step.pluginId &&
+                previous.failurePolicy == step.failurePolicy &&
+                canonicalJson(previous.config) == canonicalJson(step.config))
+          step.id,
+    };
   }
 
   @override
@@ -162,6 +217,10 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
           final plugins = (data['plugins'] as List<Plugin>)
               .where((p) => !_internalConverterIds.contains(p.id))
               .toList();
+          final allPlugins = (data['allPlugins'] as List<Plugin>)
+              .where((p) => !_internalConverterIds.contains(p.id))
+              .toList();
+          final managedIds = data['managedIds'] as Set<String>;
           final downstreams = data['downstreams'] as List<Downstream>;
           final enabledIds = {
             for (final d in downstreams)
@@ -220,6 +279,8 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
             downstreamIconNames,
             knownModelIds,
             hiddenModels,
+            allPlugins,
+            managedIds,
           );
         },
       ),
@@ -235,6 +296,8 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
     Map<String, String> downstreamIconNames,
     List<String> knownModelIds,
     Set<String> hiddenModels,
+    List<Plugin> allPlugins,
+    Set<String> managedIds,
   ) {
     return Form(
       key: formKey,
@@ -413,6 +476,8 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
             _PipelineConfigEditor(
               steps: _steps,
               plugins: plugins,
+              schemaPlugins: allPlugins,
+              managedIds: managedIds,
               onAddStep: () {
                 setState(() => _steps.add(PipelineStep()));
               },
@@ -470,17 +535,39 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
         pipelineConfig != _initialPipeline ||
         widget.existing!.ignoredPipelineSteps.isNotEmpty;
     if (includePipeline) {
-      final plugins = ref.read(pluginsProvider).value ?? <Plugin>[];
-      if (_steps.any(
+      final inventory = ref.read(pluginPackagesProvider);
+      final managed = {
+        for (final p in inventory.packages)
+          if (p.isManaged) p.id,
+      };
+      // An unreadable inventory cannot distinguish a managed plugin from a user
+      // one, so no package-backed plugin counts as selectable in that state.
+      final inventoryTrusted =
+          inventory.capability == PackageCapability.supported ||
+          inventory.capability == PackageCapability.unknown;
+      final plugins = inventoryTrusted
+          ? (ref.read(pluginsProvider).value ?? <Plugin>[])
+                .where((p) => !managed.contains(p.id))
+                .toList()
+          : <Plugin>[];
+      // A step the user did not touch is exempt: the daemon re-validates a
+      // stored step by `id + plugin_id + config` and keeps it valid even when
+      // its plugin is currently disabled or missing, so a metadata-only save
+      // must not be blocked by yesterday's package state. Only steps this form
+      // genuinely changes have to resolve to a live plugin.
+      final untouched = _unchangedStepIds();
+      final blockers = _steps.where(
         (s) =>
-            s.pluginId == null ||
-            _internalConverterIds.contains(s.pluginId) ||
-            !plugins.any((p) => p.id == s.pluginId),
-      )) {
+            !untouched.contains(s.id) &&
+            (s.pluginId == null ||
+                _internalConverterIds.contains(s.pluginId) ||
+                !plugins.any((p) => p.id == s.pluginId)),
+      );
+      if (blockers.isNotEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-              'Select an available plugin for every step, or remove unavailable steps before saving a changed pipeline.',
+              'Select an available plugin for every new or changed step, or remove it before saving.',
             ),
           ),
         );
@@ -565,14 +652,132 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
 }
 
 // --- Pipeline step model ---
+
+/// One rule pipeline step as Tresor stores it:
+/// `{id, plugin_id, config, failure_policy?}`.
+///
+/// The daemon assigns an `id` to a step that lacks one and uses
+/// `id + plugin_id + config` to recognise a step the user did not touch, so both
+/// fields must survive a round-trip. Dropping them turns every pipeline edit
+/// into a rewrite that discards the plugin configuration.
 class PipelineStep {
+  /// Stable step identity. Generated for new steps, preserved for stored ones.
+  final String id;
   final String? pluginId;
 
-  PipelineStep({this.pluginId});
+  /// Plugin configuration, validated by the daemon against the plugin's
+  /// `config_schema`. Empty means "no configuration".
+  final Map<String, dynamic> config;
+
+  /// Failure policy, preserved verbatim. The daemon clears anything other than
+  /// `fail_closed`, so this is either that value or `null`; it is carried
+  /// through rather than edited because the daemon's own UI does not expose it
+  /// and dropping it would silently reset a hand-authored pipeline.
+  final String? failurePolicy;
+
+  PipelineStep({
+    String? id,
+    this.pluginId,
+    Map<String, dynamic>? config,
+    this.failurePolicy,
+  }) : id = id ?? newPipelineStepId(),
+       config = Map.unmodifiable(config ?? const {});
+
+  PipelineStep copyWith({
+    String? id,
+    String? pluginId,
+    Map<String, dynamic>? config,
+  }) => PipelineStep(
+    id: id ?? this.id,
+    pluginId: pluginId ?? this.pluginId,
+    config: config ?? this.config,
+    failurePolicy: failurePolicy,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'plugin_id': pluginId,
+    'config': config,
+    if (failurePolicy != null) 'failure_policy': failurePolicy,
+  };
+
+  /// Parses one stored step, or `null` when the entry is not an object at all.
+  static PipelineStep? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final pluginId = raw['plugin_id'];
+    final id = raw['id'];
+    final config = raw['config'];
+    final policy = raw['failure_policy'];
+    return PipelineStep(
+      id: id is String && id.isNotEmpty ? id : null,
+      pluginId: pluginId is String ? pluginId : null,
+      config: config is Map
+          ? config.map((key, value) => MapEntry(key.toString(), value))
+          : const {},
+      failurePolicy: policy == 'fail_closed' ? policy as String : null,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is PipelineStep &&
+      other.id == id &&
+      other.pluginId == pluginId &&
+      other.failurePolicy == failurePolicy &&
+      canonicalJson(other.config) == canonicalJson(config);
+
+  @override
+  int get hashCode =>
+      Object.hash(id, pluginId, failurePolicy, canonicalJson(config));
+}
+
+/// JSON with object keys sorted at every depth.
+///
+/// Equality has to be key-order independent: the daemon compares stored steps
+/// with `reflect.DeepEqual` (order insensitive) and marshals Go maps with sorted
+/// keys, so a config rebuilt through the editor must not look "changed" merely
+/// because its keys landed in a different order.
+String canonicalJson(Object? value) {
+  final buffer = StringBuffer();
+  void write(Object? node) {
+    if (node is Map) {
+      final keys = node.keys.map((key) => key.toString()).toList()..sort();
+      buffer.write('{');
+      for (var i = 0; i < keys.length; i++) {
+        if (i > 0) buffer.write(',');
+        buffer.write(jsonEncode(keys[i]));
+        buffer.write(':');
+        write(node[keys[i]]);
+      }
+      buffer.write('}');
+    } else if (node is List) {
+      buffer.write('[');
+      for (var i = 0; i < node.length; i++) {
+        if (i > 0) buffer.write(',');
+        write(node[i]);
+      }
+      buffer.write(']');
+    } else {
+      buffer.write(jsonEncode(node));
+    }
+  }
+
+  write(value);
+  return buffer.toString();
+}
+
+/// Monotonic suffix so two steps created in the same microsecond differ.
+int _stepIdCounter = 0;
+
+/// A fresh step id: non-empty, unique within a pipeline, and opaque to the
+/// daemon (the server only requires uniqueness).
+String newPipelineStepId() {
+  _stepIdCounter++;
+  return 'step-${DateTime.now().microsecondsSinceEpoch}-$_stepIdCounter';
 }
 
 String _serializePipelineConfig(List<PipelineStep> steps) =>
-    jsonEncode(steps.map((s) => {'plugin_id': s.pluginId}).toList());
+    jsonEncode([for (final step in steps) step.toJson()]);
 
 // --- Reusable widgets ---
 
@@ -783,7 +988,13 @@ class _PatternModelChips extends StatelessWidget {
 /// Pipeline configuration editor with add/remove steps.
 class _PipelineConfigEditor extends StatefulWidget {
   final List<PipelineStep> steps;
+
+  /// Plugins a new step may choose; provider-managed packages are excluded.
   final List<Plugin> plugins;
+
+  /// The full inventory, used only to render a step that already exists.
+  final List<Plugin> schemaPlugins;
+  final Set<String> managedIds;
   final void Function() onAddStep;
   final void Function(int) onRemoveStep;
   final void Function(int, PipelineStep) onStepChanged;
@@ -791,6 +1002,8 @@ class _PipelineConfigEditor extends StatefulWidget {
   const _PipelineConfigEditor({
     required this.steps,
     required this.plugins,
+    required this.schemaPlugins,
+    required this.managedIds,
     required this.onAddStep,
     required this.onRemoveStep,
     required this.onStepChanged,
@@ -855,10 +1068,12 @@ class _PipelineConfigEditorState extends State<_PipelineConfigEditor> {
           final index = entry.key;
           final step = entry.value;
           return _PipelineStepCard(
-            key: ValueKey('$index-${step.pluginId}'),
+            key: ValueKey(step.id),
             index: index,
             step: step,
             plugins: widget.plugins,
+            schemaPlugins: widget.schemaPlugins,
+            managedIds: widget.managedIds,
             canDelete: true,
             onRemove: () => widget.onRemoveStep(index),
             onChanged: (updated) => widget.onStepChanged(index, updated),
@@ -886,7 +1101,13 @@ class _PipelineConfigEditorState extends State<_PipelineConfigEditor> {
 class _PipelineStepCard extends ConsumerStatefulWidget {
   final int index;
   final PipelineStep step;
+
+  /// Selectable plugins for the dropdown; excludes managed packages.
   final List<Plugin> plugins;
+
+  /// The full inventory, for schema lookup and an accurate label.
+  final List<Plugin> schemaPlugins;
+  final Set<String> managedIds;
   final bool canDelete;
   final VoidCallback onRemove;
   final void Function(PipelineStep) onChanged;
@@ -896,6 +1117,8 @@ class _PipelineStepCard extends ConsumerStatefulWidget {
     required this.index,
     required this.step,
     required this.plugins,
+    required this.schemaPlugins,
+    required this.managedIds,
     required this.canDelete,
     required this.onRemove,
     required this.onChanged,
@@ -907,18 +1130,29 @@ class _PipelineStepCard extends ConsumerStatefulWidget {
 
 class _PipelineStepCardState extends ConsumerState<_PipelineStepCard> {
   late String? _pluginId;
+  late Map<String, dynamic> _config;
 
   @override
   void initState() {
     super.initState();
     _pluginId = widget.step.pluginId;
+    _config = Map<String, dynamic>.from(widget.step.config);
   }
 
   @override
   void didUpdateWidget(_PipelineStepCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.step.pluginId != widget.step.pluginId) {
+    if (oldWidget.step.id != widget.step.id) {
+      // A different step now occupies this card; adopt its state wholesale.
       _pluginId = widget.step.pluginId;
+      _config = Map<String, dynamic>.from(widget.step.config);
+    } else {
+      if (oldWidget.step.pluginId != widget.step.pluginId) {
+        _pluginId = widget.step.pluginId;
+      }
+      if (!identical(oldWidget.step.config, widget.step.config)) {
+        _config = Map<String, dynamic>.from(widget.step.config);
+      }
     }
   }
 
@@ -936,23 +1170,52 @@ class _PipelineStepCardState extends ConsumerState<_PipelineStepCard> {
         ' Remove or replace this step; metadata-only edits preserve its ID.';
     if (inventory.capability == PackageCapability.supported &&
         versions.isNotEmpty) {
+      // A step whose plugin became provider-managed is not "unavailable": the
+      // package is installed and running, it just belongs to a provider now.
+      final managed = versions.where((p) => p.isManaged).toList();
+      if (managed.isNotEmpty) {
+        final owners = managed.first.managedBy.join(', ');
+        return 'Provided by $owners. Its package is managed by that provider '
+            'profile, not by Rules. Remove or replace this step.';
+      }
       final active = versions.where((p) => p.active).toList();
       if (active.isEmpty) return 'Installed package is disabled.$action';
       final package = active.first;
-      if (!package.compatible || !package.executable)
+      if (!package.compatible || !package.executable) {
         return '${package.diagnostic ?? 'Enabled package is incompatible or cannot execute.'}$action';
+      }
     }
     return 'Plugin unavailable: it may be disabled, deleted, or incompatible.$action';
   }
 
+  /// The selected plugin's declared config schema, or null when the step
+  /// takes no configuration (built-ins, unknown plugins, or a schema this
+  /// editor cannot render).
+  Map<String, dynamic>? get _configSchema {
+    if (_pluginId == null) return null;
+    for (final plugin in widget.schemaPlugins) {
+      if (plugin.id != _pluginId) continue;
+      return ConfigSchemaEditor.editableSchema(plugin.configSchema);
+    }
+    return null;
+  }
+
   void _notifyChanged() {
-    widget.onChanged(PipelineStep(pluginId: _pluginId));
+    widget.onChanged(
+      widget.step.copyWith(pluginId: _pluginId, config: _config),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    // Managed packages are absent from the selectable list on purpose, so they
+    // must not be reported as missing: the package is installed, the provider
+    // just owns it.
+    final managed = _pluginId != null && widget.managedIds.contains(_pluginId);
     final unavailable =
-        _pluginId != null && !widget.plugins.any((p) => p.id == _pluginId);
+        _pluginId != null &&
+        !managed &&
+        !widget.plugins.any((p) => p.id == _pluginId);
     final items = <DropdownMenuItem<String>>[
       if (unavailable)
         DropdownMenuItem(
@@ -960,6 +1223,15 @@ class _PipelineStepCardState extends ConsumerState<_PipelineStepCard> {
           enabled: false,
           child: Text(
             '$_pluginId (unavailable)',
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      if (managed)
+        DropdownMenuItem(
+          value: _pluginId,
+          enabled: false,
+          child: Text(
+            '$_pluginId (managed by a provider)',
             overflow: TextOverflow.ellipsis,
           ),
         ),
@@ -1045,12 +1317,41 @@ class _PipelineStepCardState extends ConsumerState<_PipelineStepCard> {
               isDense: true,
             ),
           ),
-          if (unavailable)
+          if (unavailable || managed)
             Text(
               _internalConverterIds.contains(_pluginId)
                   ? 'Internal converter: format conversion is automatic. Remove this step to change the pipeline.'
                   : _availabilityMessage(),
             ),
+          if (_configSchema case final schema?) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Text(
+                  'Configuration',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(width: 4),
+                const HelpIcon(
+                  message:
+                      'Values are validated by the daemon against the '
+                      "plugin's declared schema. Secrets are stored as plain "
+                      'text in the daemon database and config file.',
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            ConfigSchemaEditor(
+              schema: schema,
+              values: _config,
+              onChanged: (next) {
+                setState(() => _config = next);
+                _notifyChanged();
+              },
+            ),
+          ],
         ],
       ),
     );

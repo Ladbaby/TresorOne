@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../models/log_inspect.dart';
+import '../../models/usage_block.dart';
 import '../../providers/api_client_provider.dart';
 import '../../services/inspect_parser.dart';
 import '../../services/log_service.dart';
@@ -254,11 +255,61 @@ class _ParsedTabState extends State<_ParsedTab> {
             kind: 'response',
             markdown: _markdown,
             decodeTokensPerSecond: widget.data.decodeTokensPerSecond,
+            // A streamed capture often has no usage block inside the body, so
+            // fall back to the usage the daemon recorded beside it.
+            usageFallback: _parsedUsageOf(widget.data.usage),
+            usageScope: widget.data.usageScope,
           ),
+          if (widget.data.isIntegration) ...[
+            const SizedBox(height: 16),
+            _IntegrationSection(data: widget.data, markdown: _markdown),
+          ],
         ],
       ),
     );
   }
+}
+
+/// Public wrapper so the usage footer and its decode-speed gate can be
+/// exercised without the screen's Riverpod data loading.
+class InspectParsedSection extends StatefulWidget {
+  final String title;
+  final LogInspectBody body;
+  final String path;
+  final String kind;
+  final bool markdown;
+  final double? decodeTokensPerSecond;
+  final ParsedUsage? usageFallback;
+  final String? usageScope;
+
+  const InspectParsedSection({
+    super.key,
+    required this.title,
+    required this.body,
+    required this.path,
+    required this.kind,
+    this.markdown = true,
+    this.decodeTokensPerSecond,
+    this.usageFallback,
+    this.usageScope,
+  });
+
+  @override
+  State<InspectParsedSection> createState() => _InspectParsedSectionState();
+}
+
+class _InspectParsedSectionState extends State<InspectParsedSection> {
+  @override
+  Widget build(BuildContext context) => _ParsedSection(
+    title: widget.title,
+    body: widget.body,
+    path: widget.path,
+    kind: widget.kind,
+    markdown: widget.markdown,
+    decodeTokensPerSecond: widget.decodeTokensPerSecond,
+    usageFallback: widget.usageFallback,
+    usageScope: widget.usageScope,
+  );
 }
 
 class _ParsedSection extends StatefulWidget {
@@ -269,6 +320,11 @@ class _ParsedSection extends StatefulWidget {
   final bool markdown;
   final double? decodeTokensPerSecond;
 
+  /// Usage recorded beside the body. Used only when the body itself yields no
+  /// usage, matching the daemon inspector's `usage || metadata.usage`.
+  final ParsedUsage? usageFallback;
+  final String? usageScope;
+
   const _ParsedSection({
     required this.title,
     required this.body,
@@ -276,6 +332,8 @@ class _ParsedSection extends StatefulWidget {
     required this.kind,
     required this.markdown,
     this.decodeTokensPerSecond,
+    this.usageFallback,
+    this.usageScope,
   });
 
   @override
@@ -284,6 +342,11 @@ class _ParsedSection extends StatefulWidget {
 
 class _ParsedSectionState extends State<_ParsedSection> {
   ParsedView? _view;
+
+  /// The footer is a decode-speed readout, which is meaningless for an
+  /// integration summary: its usage is repeated from the generations it wraps.
+  bool get showDecodeSpeed => kind == 'response' && widget.usageScope != 'task';
+
   String get title => widget.title;
   LogInspectBody get body => widget.body;
   String get path => widget.path;
@@ -346,15 +409,12 @@ class _ParsedSectionState extends State<_ParsedSection> {
               color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
             ),
           ),
-          if (kind == 'response') ...[
+          if (kind == 'response' &&
+              (widget.usageFallback != null || showDecodeSpeed)) ...[
             const SizedBox(height: 8),
             _UsageFooter(
-              usage: const ParsedUsage(
-                inputTokens: null,
-                outputTokens: null,
-                cacheReadInputTokens: null,
-              ),
-              showDecodeSpeed: true,
+              usage: widget.usageFallback ?? _emptyUsage,
+              showDecodeSpeed: showDecodeSpeed,
               decodeTokensPerSecond: widget.decodeTokensPerSecond,
             ),
           ],
@@ -374,8 +434,9 @@ class _ParsedSectionState extends State<_ParsedSection> {
         view: view,
         markdown: markdown,
         truncated: body.truncated ?? false,
-        showDecodeSpeed: kind == 'response',
+        showDecodeSpeed: showDecodeSpeed,
         decodeTokensPerSecond: widget.decodeTokensPerSecond,
+        usageFallback: widget.usageFallback,
       );
     }
 
@@ -401,13 +462,28 @@ class _ParsedViewRenderer extends StatelessWidget {
   final bool showDecodeSpeed;
   final double? decodeTokensPerSecond;
 
+  /// Usage recorded beside the body, used when the body itself carries none.
+  /// The daemon's inspector does the same (`usage || metadata.usage`), which is
+  /// why a streamed capture otherwise shows a decode speed but no token counts.
+  final ParsedUsage? usageFallback;
+
   const _ParsedViewRenderer({
     required this.view,
     required this.markdown,
     this.truncated = false,
     this.showDecodeSpeed = false,
     this.decodeTokensPerSecond,
+    this.usageFallback,
   });
+
+  /// Body-derived usage wins; the recorded block is only a fallback.
+  ParsedUsage get _usage => view.usage ?? usageFallback ?? _emptyUsage;
+
+  /// Token counts come from `usage || metadata.usage` regardless of scope; a
+  /// task summary still reports real totals. Only the decode segment is gated,
+  /// because that is the measurement a task total would double count.
+  bool get _hasUsage =>
+      view.usage != null || usageFallback != null || showDecodeSpeed;
 
   @override
   Widget build(BuildContext context) {
@@ -422,15 +498,11 @@ class _ParsedViewRenderer extends StatelessWidget {
       children.add(
         _fallback(context, 'Parser unavailable for this body. Showing raw.'),
       );
-      if (showDecodeSpeed) {
+      if (_hasUsage) {
         children.add(
           _UsageFooter(
-            usage: const ParsedUsage(
-              inputTokens: null,
-              outputTokens: null,
-              cacheReadInputTokens: null,
-            ),
-            showDecodeSpeed: true,
+            usage: _usage,
+            showDecodeSpeed: showDecodeSpeed,
             decodeTokensPerSecond: decodeTokensPerSecond,
           ),
         );
@@ -454,17 +526,11 @@ class _ParsedViewRenderer extends StatelessWidget {
       for (final m in view.messages!) {
         children.add(_renderMessage(context, m));
       }
-      if (view.usage != null || showDecodeSpeed) {
+      if (_hasUsage) {
         children.add(const SizedBox(height: 8));
         children.add(
           _UsageFooter(
-            usage:
-                view.usage ??
-                const ParsedUsage(
-                  inputTokens: null,
-                  outputTokens: null,
-                  cacheReadInputTokens: null,
-                ),
+            usage: _usage,
             showDecodeSpeed: showDecodeSpeed,
             decodeTokensPerSecond: decodeTokensPerSecond,
           ),
@@ -478,17 +544,11 @@ class _ParsedViewRenderer extends StatelessWidget {
     children.add(
       _fallback(context, 'No parsed content reconstructed. Showing raw.'),
     );
-    if (showDecodeSpeed) {
+    if (_hasUsage) {
       children.add(
         _UsageFooter(
-          usage:
-              view.usage ??
-              const ParsedUsage(
-                inputTokens: null,
-                outputTokens: null,
-                cacheReadInputTokens: null,
-              ),
-          showDecodeSpeed: true,
+          usage: _usage,
+          showDecodeSpeed: showDecodeSpeed,
           decodeTokensPerSecond: decodeTokensPerSecond,
         ),
       );
@@ -1299,7 +1359,11 @@ class _RawTab extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           _BodySection(
-            title: 'Raw downstream response (before plugins)',
+            // For an integration the stored body is the client-facing
+            // projection, not the downstream's own response.
+            title: data.isIntegration
+                ? 'Raw client response'
+                : 'Raw downstream response (before plugins)',
             body: data.response,
           ),
           const SizedBox(height: 16),
@@ -1711,6 +1775,421 @@ class _ErrorView extends StatelessWidget {
             label: const Text('Retry'),
             onPressed: onRetry,
           ),
+        ],
+      ),
+    );
+  }
+}
+
+// ============================================================================
+// Integration (managed tool loop) details
+// ============================================================================
+
+const _emptyUsage = ParsedUsage(
+  inputTokens: null,
+  outputTokens: null,
+  cacheReadInputTokens: null,
+);
+
+/// Bridges the recorded usage block into the renderer's normalised shape. The
+/// two cache spellings are unified the same way `UsageBlock.cachedTotal` does.
+ParsedUsage? _parsedUsageOf(UsageBlock? usage) {
+  if (usage == null) return null;
+  final cached = usage.cacheReadTokens ?? usage.cachedTokens;
+  if (usage.inputTokens == null &&
+      usage.outputTokens == null &&
+      cached == null) {
+    return null;
+  }
+  return ParsedUsage(
+    inputTokens: usage.inputTokens,
+    outputTokens: usage.outputTokens,
+    cacheReadInputTokens: cached,
+  );
+}
+
+/// Public wrapper so the section can be exercised without the screen's
+/// data-loading scaffold (the screen itself fetches through Riverpod).
+class InspectIntegrationSection extends StatelessWidget {
+  final LogInspect data;
+  final bool markdown;
+
+  const InspectIntegrationSection({
+    super.key,
+    required this.data,
+    this.markdown = true,
+  });
+
+  @override
+  Widget build(BuildContext context) =>
+      _IntegrationSection(data: data, markdown: markdown);
+}
+
+/// The daemon's "Integration details" view: one collapsible block per round.
+///
+/// Only [LogFlowEvent.renderedKinds] are shown. `tool_call`, `recovery` and
+/// replayed events are deliberately omitted — the call is already visible in the
+/// generation request, and recoveries are transport detail — but an `error`
+/// event gets its own block because it explains why the run stopped.
+class _IntegrationSection extends StatelessWidget {
+  final LogInspect data;
+  final bool markdown;
+
+  const _IntegrationSection({required this.data, required this.markdown});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final flow = data.flow ?? const <LogFlowEvent>[];
+    final errors = flow.where((e) => e.kind == LogFlowEvent.errorKind).toList();
+    // Group the rendered events by round, preserving first-seen order so a
+    // partially captured flow still reads in execution order.
+    final rounds = <int, List<LogFlowEvent>>{};
+    for (final event in flow) {
+      if (!LogFlowEvent.renderedKinds.contains(event.kind)) continue;
+      rounds.putIfAbsent(event.generation, () => []).add(event);
+    }
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Integration details',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: theme.colorScheme.primary,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                if (data.usageScope == 'task')
+                  Text(
+                    'Usage is a task total',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                    ),
+                  ),
+              ],
+            ),
+            if (data.flowTruncated == true) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Flow capture limit reached. Some payloads or later events were '
+                'omitted; execution was not interrupted.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.error,
+                ),
+              ),
+            ],
+            for (final entry in rounds.entries)
+              _IntegrationRound(
+                generation: entry.key,
+                events: entry.value,
+                markdown: markdown,
+                initiallyExpanded: rounds.length == 1,
+              ),
+            if (errors.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              _IntegrationErrorCard(errors: errors),
+            ],
+            if (rounds.isEmpty && errors.isEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                'No generation events were captured for this execution.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontStyle: FontStyle.italic,
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                ),
+              ),
+            ],
+            if (data.taskId != null ||
+                data.executionId != null ||
+                data.inferenceId != null) ...[
+              const SizedBox(height: 12),
+              _MetaRow(label: 'Task', value: data.taskId),
+              _MetaRow(label: 'Execution', value: data.executionId),
+              _MetaRow(label: 'Inference', value: data.inferenceId),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MetaRow extends StatelessWidget {
+  final String label;
+  final String? value;
+
+  const _MetaRow({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    final text = value;
+    if (text == null || text.isEmpty) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 90,
+            child: Text(
+              label,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+              ),
+            ),
+          ),
+          Expanded(
+            child: SelectableText(
+              text,
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontFamily: 'monospace',
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _IntegrationErrorCard extends StatelessWidget {
+  final List<LogFlowEvent> errors;
+
+  const _IntegrationErrorCard({required this.errors});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.errorContainer.withValues(alpha: 0.35),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: theme.colorScheme.error),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Request failed',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.bold,
+              color: theme.colorScheme.error,
+            ),
+          ),
+          for (final event in errors)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: SelectableText(
+                event.error ?? '(no error detail captured)',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontFamily: 'monospace',
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One "Round N" block: the generation request, the generation response, and the
+/// tool results produced by that round.
+class _IntegrationRound extends StatelessWidget {
+  final int generation;
+  final List<LogFlowEvent> events;
+  final bool markdown;
+  final bool initiallyExpanded;
+
+  const _IntegrationRound({
+    required this.generation,
+    required this.events,
+    required this.markdown,
+    this.initiallyExpanded = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    // Consecutive tool results belong to one tool call, so they are clustered
+    // into a single card instead of a card per result.
+    final clusters = <List<LogFlowEvent>>[];
+    for (final event in events) {
+      if (event.kind == LogFlowEvent.toolResult &&
+          clusters.isNotEmpty &&
+          clusters.last.first.kind == LogFlowEvent.toolResult) {
+        clusters.last.add(event);
+      } else {
+        clusters.add([event]);
+      }
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Theme(
+        data: theme.copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          key: ValueKey('round-$generation'),
+          initiallyExpanded: initiallyExpanded,
+          tilePadding: EdgeInsets.zero,
+          childrenPadding: const EdgeInsets.only(left: 8, bottom: 8),
+          title: Text(
+            'Round $generation',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          subtitle: Text(
+            '${events.length} event${events.length == 1 ? '' : 's'}',
+            style: theme.textTheme.labelSmall,
+          ),
+          children: [
+            for (final cluster in clusters)
+              if (cluster.first.kind == LogFlowEvent.toolResult)
+                _IntegrationToolResults(events: cluster)
+              else
+                _IntegrationBodyCard(
+                  label: cluster.first.kind == LogFlowEvent.generationRequest
+                      ? 'Request'
+                      : 'Response',
+                  event: cluster.first,
+                  markdown: markdown,
+                ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A generation request or response, rendered with the existing parsed renderer.
+/// A generation always uses `chat_completions`, so the format is a constant
+/// rather than a guess derived from the client's URL.
+class _IntegrationBodyCard extends StatelessWidget {
+  final String label;
+  final LogFlowEvent event;
+  final bool markdown;
+
+  const _IntegrationBodyCard({
+    required this.label,
+    required this.event,
+    required this.markdown,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final body = event.body ?? '';
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              if (event.truncated)
+                Text(
+                  'truncated',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.error,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (body.isEmpty)
+            Text(
+              '(no body captured)',
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontStyle: FontStyle.italic,
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+              ),
+            )
+          else
+            _ParsedViewRenderer(
+              view: buildParsedView(
+                rawBody: body,
+                path: '/v1/chat/completions',
+                kind: event.kind == LogFlowEvent.generationResponse
+                    ? 'response'
+                    : 'request',
+                isStreaming: false,
+              ),
+              markdown: markdown,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One card for a run of consecutive tool results.
+class _IntegrationToolResults extends StatelessWidget {
+  final List<LogFlowEvent> events;
+
+  const _IntegrationToolResults({required this.events});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            events.length == 1
+                ? 'Tool result'
+                : 'Tool results (${events.length})',
+            style: theme.textTheme.bodySmall?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          for (final event in events) ...[
+            const SizedBox(height: 6),
+            if (event.toolName != null && event.toolName!.isNotEmpty)
+              Text(
+                event.toolName!,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  fontFamily: 'monospace',
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                ),
+              ),
+            SelectableText(
+              (event.body ?? '').isEmpty ? '(empty result)' : event.body!,
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontFamily: 'monospace',
+              ),
+            ),
+          ],
         ],
       ),
     );

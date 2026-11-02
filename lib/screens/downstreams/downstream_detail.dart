@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import 'package:flutter/services.dart';
@@ -8,6 +10,7 @@ import 'package:flutter_slidable/flutter_slidable.dart';
 import '../../core/constants.dart';
 import '../../core/theme.dart';
 import '../../models/downstream.dart';
+import '../../widgets/extra_headers_editor.dart';
 import '../../providers/connection_provider.dart';
 import '../../providers/downstream_provider.dart';
 import '../../services/downstream_service.dart';
@@ -18,6 +21,7 @@ import '../../widgets/error_snackbar.dart';
 import '../../widgets/downstream_oauth_status.dart';
 import '../../widgets/fetch_models_dialog.dart';
 import '../../widgets/help_icon.dart';
+import '../../widgets/collapsible_section.dart';
 import '../../widgets/model_icon.dart';
 import '../../widgets/oauth_recipe_editor.dart';
 
@@ -45,6 +49,11 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
   late final TextEditingController _apiKeyController;
   late final TextEditingController _addModelController;
 
+  /// Commits the name when focus leaves it. Without this the only commit paths
+  /// were Enter and `onEditingComplete`, so typing a new name and clicking
+  /// elsewhere silently lost the edit.
+  late final FocusNode _nameFocus;
+
   // ---- Transient UI state --------------------------------------------
   bool _isApiKeyRevealed = false;
   bool _apiKeyJustRevealed = false; // guard: don't auto-save right after reveal
@@ -71,6 +80,18 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
   Future<void> _pathWrites = Future.value();
   bool _advancedOpen = false;
 
+  /// Custom request headers for either auth type. `extra_headers` lives in the
+  /// auth block, so this edits that block in place; see
+  /// [DownstreamService.saveHeaders] for the wholesale-replacement caveats.
+  List<ExtraHeaderDraft> _headerDrafts = [];
+  bool _headersOpen = false;
+  bool _savingHeaders = false;
+  String? _headersError;
+
+  /// Canonical encoding of the stored header block the drafts were built from,
+  /// so an external change can be detected without comparing drafts to widgets.
+  String? _headerSource;
+
   @override
   void initState() {
     super.initState();
@@ -78,6 +99,17 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     _baseUrlController = TextEditingController();
     _apiKeyController = TextEditingController();
     _addModelController = TextEditingController();
+    _nameFocus = FocusNode()
+      ..addListener(() {
+        if (_nameFocus.hasFocus) return;
+        final list = ref.read(downstreamsProvider).valueOrNull ?? const [];
+        for (final d in list) {
+          if (d.id == widget.downstreamId) {
+            _commitName(d, _nameController.text);
+            return;
+          }
+        }
+      });
     _syncControllersFromCurrent();
   }
 
@@ -87,6 +119,15 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     if (oldWidget.downstreamId != widget.downstreamId) {
       _oauthDraft = null;
       _advancedOpen = false;
+      _disposeHeaderDrafts();
+      _headersOpen = false;
+      _headersError = null;
+      // The drafts are empty now, so the source they were built from no longer
+      // applies. Without this, switching to a row whose headers happen to encode
+      // identically would skip the reload below and leave the button reading "Add
+      // custom headers" — and a save would then write a block containing only the
+      // headers the user just added, silently dropping the stored ones.
+      _headerSource = null;
       for (final timer in _pathTimers.values) {
         timer.cancel();
       }
@@ -100,6 +141,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
   @override
   void dispose() {
     _nameController.dispose();
+    _nameFocus.dispose();
     _baseUrlController.dispose();
     _apiKeyController.dispose();
     _addModelController.dispose();
@@ -112,7 +154,15 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     for (final controller in _pathControllers.values) {
       controller.dispose();
     }
+    _disposeHeaderDrafts();
     super.dispose();
+  }
+
+  void _disposeHeaderDrafts() {
+    for (final draft in _headerDrafts) {
+      draft.dispose();
+    }
+    _headerDrafts = [];
   }
 
   /// Find the currently-rendered downstream and copy its values into
@@ -241,7 +291,16 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
         );
         if (key != null) {
           checkDraft();
-          await ref.read(downstreamsProvider.notifier).saveApiKey(id, key);
+          await ref
+              .read(downstreamsProvider.notifier)
+              .saveApiKey(
+                id,
+                key,
+                // Keep a declared header block from being cleared by a key edit.
+                preserveFrom: _currentDownstream(
+                  ref.read(downstreamsProvider).value ?? const [],
+                )?.auth,
+              );
         }
       } catch (error) {
         if (mounted) {
@@ -342,9 +401,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                     const SizedBox(width: 12),
                     const Expanded(
                       child: Text(
-                        'This provider is disabled and unavailable for gateway routing. '
-                        'Its models and configuration are retained. Use the header switch '
-                        'to restore availability.',
+                        'This provider is disabled and unavailable for gateway routing. ',
                       ),
                     ),
                   ],
@@ -406,6 +463,10 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
               key: ValueKey('oauth-recipe-${ds.id}:$_discoveryGeneration'),
               recipe: oauthRecipe,
               enabled: authSession.isConnected,
+              // The recipe PUT replaces the whole auth block, so hand it the live
+              // header block this pane owns instead of letting it re-send a
+              // stale copy from its own initState.
+              storedHeaders: _storedHeaders(ds),
               onSave: (recipe, secret) async {
                 if (!mounted) throw StateError('Authentication editor closed.');
                 final session = ref.read(connectionNotifierProvider);
@@ -448,55 +509,20 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
           const SizedBox(height: 8),
           _buildHostField(ds),
           const SizedBox(height: 20),
-          Container(
-            decoration: BoxDecoration(
-              border: Border.all(color: theme.colorScheme.outlineVariant),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Column(
-              children: [
-                InkWell(
-                  onTap: () => setState(() => _advancedOpen = !_advancedOpen),
-                  borderRadius: BorderRadius.circular(8),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Row(
-                      children: [
-                        Icon(
-                          _advancedOpen
-                              ? Icons.arrow_drop_down
-                              : Icons.arrow_right,
-                          size: 18,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          'ADVANCED',
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: 0.8,
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                if (_advancedOpen) ...[
-                  Divider(height: 1, color: theme.colorScheme.outlineVariant),
-                  Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      children: [
-                        _buildFormatUrlsSection(theme, ds),
-                        const SizedBox(height: 20),
-                        _buildFormatPathsSection(theme, ds),
-                      ],
-                    ),
-                  ),
-                ],
-              ],
-            ),
+          CollapsibleSection(
+            label: 'ADVANCED REQUEST',
+            open: _advancedOpen,
+            onToggle: () => setState(() => _advancedOpen = !_advancedOpen),
+            children: [
+              _buildFormatUrlsSection(theme, ds),
+              const SizedBox(height: 20),
+              _buildFormatPathsSection(theme, ds),
+              // `extra_headers` applies to both auth types and lives in the auth
+              // block either way, so the editor is the same one last in this
+              // block — API key and OAuth paths alike.
+              const SizedBox(height: 20),
+              _buildHeadersSection(ds, theme, authSession.isConnected),
+            ],
           ),
           const SizedBox(height: 20),
           _buildModelsSection(theme, ds),
@@ -506,6 +532,204 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     );
   }
 
+  /// Custom request headers for a downstream, on either auth path.
+  ///
+  /// `extra_headers` reaches the daemon for both auth types and lives inside the
+  /// auth block, so this edits that block in place and PUTs it back. `auth` is
+  /// replaced wholesale, which is why [DownstreamService.saveHeaders] re-reads
+  /// the row first: the echoed credential is the daemon's `***` mask, and PUT
+  /// restores the real one on sight.
+  Widget _buildHeadersSection(Downstream ds, ThemeData theme, bool connected) {
+    final canEdit = connected && !_savingHeaders;
+    // Track which row the drafts belong to, and re-read them whenever the stored
+    // block changes underneath a closed editor (another admin, or our own save
+    // returning fresh state). While the editor is open the drafts are the user's
+    // work in progress and are left alone.
+    final stored = jsonEncode(
+      _canonicalAuthHeaders(ds.auth?.toJson()['extra_headers']),
+    );
+    if (!_headersOpen && stored != _headerSource) {
+      _headerSource = stored;
+      _loadHeaderDrafts(ds);
+    }
+    if (!_headersOpen) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const _SectionLabel(
+            label: 'CUSTOM HEADERS',
+            tooltip:
+                'Extra HTTP headers sent with every request to this provider. '
+                'Values can be fixed text, a claim copied from the OAuth token, '
+                'or a template over this machine’s platform.',
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: canEdit
+                ? () => setState(() => _headersOpen = true)
+                : null,
+            icon: const Icon(Icons.tune, size: 18),
+            label: Text(
+              _headerDrafts.isEmpty
+                  ? 'Add custom headers'
+                  : 'Edit ${_headerDrafts.length} custom header'
+                        '${_headerDrafts.length == 1 ? '' : 's'}',
+            ),
+          ),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            const Expanded(
+              child: _SectionLabel(
+                label: 'CUSTOM HEADERS',
+                tooltip:
+                    'Extra HTTP headers sent with every request to this provider.',
+              ),
+            ),
+            TextButton(
+              onPressed: canEdit
+                  ? () => setState(() {
+                      _headerDrafts.add(ExtraHeaderDraft());
+                      _headersError = null;
+                    })
+                  : null,
+              child: const Text('+ Add'),
+            ),
+            TextButton(
+              onPressed: () => setState(() {
+                _disposeHeaderDrafts();
+                _headersOpen = false;
+                _headersError = null;
+              }),
+              child: const Text('Done'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        if (_headerDrafts.isEmpty)
+          Text(
+            'None',
+            style: theme.textTheme.bodySmall?.copyWith(
+              fontStyle: FontStyle.italic,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        for (final draft in _headerDrafts)
+          ExtraHeaderRowField(
+            key: ObjectKey(draft),
+            draft: draft,
+            enabled: canEdit,
+            onChanged: () => setState(() => _headersError = null),
+            onBlur: () {},
+            onRemove: () => setState(() {
+              _headerDrafts.remove(draft);
+              _headersError = null;
+              WidgetsBinding.instance.addPostFrameCallback(
+                (_) => draft.dispose(),
+              );
+            }),
+            decorationBuilder: (context, {hint}) => InputDecoration(
+              isDense: true,
+              hintText: hint,
+              filled: true,
+              fillColor: theme.colorScheme.surfaceContainerHighest.withValues(
+                alpha: 0.4,
+              ),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 12,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: BorderSide(color: theme.colorScheme.outlineVariant),
+              ),
+            ),
+          ),
+        if (_headersError != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            _headersError!,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.error,
+            ),
+          ),
+        ],
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerRight,
+          child: FilledButton(
+            onPressed: canEdit ? () => _saveHeaders(ds) : null,
+            child: Text(_savingHeaders ? 'Saving…' : 'Save headers'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Sorted-key rendering so two equal header blocks compare equal regardless of
+  /// the order the daemon emitted them in.
+  Object? _canonicalAuthHeaders(Object? value) {
+    if (value is Map) {
+      final keys = value.keys.map((k) => k.toString()).toList()..sort();
+      return {for (final key in keys) key: _canonicalAuthHeaders(value[key])};
+    }
+    if (value is List) return value.map(_canonicalAuthHeaders).toList();
+    return value;
+  }
+
+  /// The header block as currently stored on the daemon for [ds], independent of
+  /// any unsaved draft in this pane. The OAuth recipe editor re-sends it on every
+  /// save because its PUT replaces the whole auth block.
+  Map<String, Object?>? _storedHeaders(Downstream ds) {
+    final stored = ds.auth?.toJson()['extra_headers'];
+    if (stored is! Map) return null;
+    return {
+      for (final entry in stored.entries) entry.key.toString(): entry.value,
+    };
+  }
+
+  void _loadHeaderDrafts(Downstream ds) {
+    _disposeHeaderDrafts();
+    _headerDrafts = ExtraHeaderDraft.decode(ds.auth?.toJson()['extra_headers']);
+  }
+
+  Future<void> _saveHeaders(Downstream ds) async {
+    final built = buildExtraHeaders(_headerDrafts);
+    if (built.error != null) {
+      setState(() => _headersError = built.error);
+      return;
+    }
+    setState(() {
+      _savingHeaders = true;
+      _headersError = null;
+    });
+    try {
+      await ref
+          .read(downstreamsProvider.notifier)
+          .saveHeaders(ds.id, built.headers);
+      if (!mounted) return;
+      setState(() {
+        _savingHeaders = false;
+        _headersOpen = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _savingHeaders = false;
+        _headersError = 'Headers not saved: $error';
+      });
+    }
+  }
+
+  /// Per-format request paths, inside ADVANCED REQUEST.
   Widget _buildFormatPathsSection(ThemeData theme, Downstream ds) {
     final formats = {...ds.apiFormats, ...ds.formatPaths.keys};
     final canEdit = ref.watch(connectionNotifierProvider).isConnected;
@@ -677,7 +901,11 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
 
   // ---- Header (inline-editable name + delete) ------------------------
 
-  Widget _buildHeader(ThemeData theme, Downstream ds) {
+  Widget _buildHeader(ThemeData theme, Downstream ds) =>
+      _buildHeaderRow(theme, ds);
+
+  Widget _buildHeaderRow(ThemeData theme, Downstream ds) {
+    final connected = ref.watch(connectionNotifierProvider).isConnected;
     return Row(
       children: [
         ModelIcon(modelId: ds.name, size: 36),
@@ -685,6 +913,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
         Expanded(
           child: TextFormField(
             controller: _nameController,
+            focusNode: _nameFocus,
             decoration: const InputDecoration(
               border: InputBorder.none,
               isDense: true,
@@ -715,12 +944,14 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
           icon: const Icon(Icons.delete_outline, size: 22),
           tooltip: 'Delete',
           color: theme.colorScheme.error,
-          onPressed: () => _handleDelete(ds),
+          onPressed: connected ? () => _handleDelete(ds) : null,
         ),
       ],
     );
   }
 
+  /// Commits the inline-editable name. Called from Enter and from the field
+  /// losing focus, so a rename is never lost by clicking away.
   Future<void> _commitName(Downstream ds, String value) async {
     final trimmed = value.trim();
     if (trimmed.isEmpty || trimmed == ds.name) return;
@@ -920,7 +1151,9 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
       return;
     }
     try {
-      await ref.read(downstreamsProvider.notifier).saveApiKey(ds.id, '');
+      await ref
+          .read(downstreamsProvider.notifier)
+          .saveApiKey(ds.id, '', preserveFrom: ds.auth);
       if (!mounted) return;
       setState(() {
         _isApiKeyRevealed = false;
@@ -991,7 +1224,9 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     // No change vs. what we revealed last? Nothing to commit.
     if (_isApiKeyRevealed && typed == _revealedApiKey) return;
     try {
-      await ref.read(downstreamsProvider.notifier).saveApiKey(ds.id, typed);
+      await ref
+          .read(downstreamsProvider.notifier)
+          .saveApiKey(ds.id, typed, preserveFrom: ds.auth);
       if (!mounted) return;
       // Reset to masked state and clear the controller so the server's
       // masked placeholder takes over again.
@@ -1091,7 +1326,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
 
   // ---- PER-FORMAT URLS — one inline row per selected format ---------
 
-  /// Renders the PER-FORMAT URLS section between API HOST and MODELS.
+  /// Per-format base URL overrides, inside ADVANCED REQUEST.
   /// Mirrors the `detail-format-urls` block in Tresor's web UI: one
   /// inline URL TextField per selected API format, autosaving on blur
   /// with the FULL map replacement semantics the server requires

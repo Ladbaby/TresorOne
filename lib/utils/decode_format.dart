@@ -21,7 +21,10 @@ String decodeUnavailableMessage(String? reason) => switch (reason) {
   'unsupported_output' => 'This response type cannot be measured.',
   'unsupported_format' =>
     'Speed measurement is not available for this response format.',
-  'missing_output_usage' => 'The response did not report output token usage.',
+  // Fires both when no usage block exists AND when every output token was
+  // hidden reasoning, so it must not claim usage was missing.
+  'missing_output_usage' =>
+    'The response produced no visible output to measure.',
   'missing_terminal_marker' => 'The stream did not report completion.',
   'insufficient_timing_events' => 'Not enough output events to measure speed.',
   _ => 'No speed measurement available.',

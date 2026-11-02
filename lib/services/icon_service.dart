@@ -79,10 +79,14 @@ class IconService {
     }
   }
 
-  /// Build the public icon URL for [modelId]. Model IDs are URL-encoded
-  /// so colons / slashes in tag-like IDs (`claude-opus:foo`) survive transit.
+  /// Build the public icon URL for [modelId].
+  ///
+  /// Encoded as a *path* segment, not a query component: the daemon runs
+  /// `url.PathUnescape` on the path, where `+` is a literal plus. Query
+  /// encoding turns a space into `+`, so "OpenCode Go" would arrive as
+  /// "OpenCode+Go" and never resolve to its slug.
   String iconUrl(String modelId) =>
-      '$baseUrl/api/icons/${Uri.encodeQueryComponent(modelId)}';
+      '$baseUrl/api/icons/${Uri.encodeComponent(modelId)}';
 
   /// Fetch the SVG bytes for [modelId] from the daemon.
   ///

@@ -38,6 +38,18 @@ class LogEntry {
   final String? message;
   @JsonKey(name: 'usage', includeIfNull: false)
   final UsageBlock? usage;
+
+  /// Stage-prefixed failure reason on integration entries, e.g.
+  /// `request:empty_body` or `route:unsupported_method_path_or_codec`. It is
+  /// finer-grained than [error], so the list shows it as the failure reason when
+  /// present.
+  @JsonKey(name: 'diagnostic', includeIfNull: false)
+  final String? diagnostic;
+
+  /// `"task"` on integration task summaries. The usage on such an entry repeats
+  /// the underlying generations, so decode speed must not be rendered for it.
+  @JsonKey(name: 'usage_scope', includeIfNull: false)
+  final String? usageScope;
   @JsonKey(name: 'decode_tokens')
   final int? decodeTokens;
   @JsonKey(name: 'decode_duration_ms')
@@ -64,6 +76,8 @@ class LogEntry {
     this.level,
     this.message,
     this.usage,
+    this.diagnostic,
+    this.usageScope,
     this.decodeTokens,
     this.decodeDurationMs,
     this.decodeTokensPerSecond,

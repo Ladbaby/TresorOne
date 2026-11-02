@@ -1253,4 +1253,273 @@ void main() {
       },
     );
   });
+
+  // The daemon treats an absent `plugins` key as "keep existing" and an
+  // explicit `[]` as "clear". These tests pin the client side of that contract:
+  // no CRUD payload may mention `plugins`, even when the model carries
+  // provider-installed bindings.
+  group('write payloads never mention downstream plugins', () {
+    final bound = Downstream(
+      id: 'ds-1',
+      name: 'Provider',
+      baseUrl: 'https://api.example.com',
+      apiKey: 'sk-1',
+      apiFormats: const ['openai'],
+      outputModelIds: const ['m'],
+      plugins: const [
+        DownstreamPlugin(
+          id: 'step-1',
+          pluginId: 'dialect',
+          config: {'mode': 'x'},
+          failurePolicy: 'fail_closed',
+        ),
+      ],
+      createdAt: DateTime(2026, 1, 1),
+    );
+
+    test('create omits plugins', () async {
+      when(
+        () => mockClient.post(
+          any(),
+          headers: any(named: 'headers'),
+          body: any(named: 'body'),
+        ),
+      ).thenAnswer((_) async => http.Response(jsonEncode(bound.toJson()), 201));
+      await service.create(bound);
+      final body =
+          jsonDecode(
+                verify(
+                      () => mockClient.post(
+                        any(),
+                        headers: any(named: 'headers'),
+                        body: captureAny(named: 'body'),
+                      ),
+                    ).captured.single
+                    as String,
+              )
+              as Map<String, dynamic>;
+      expect(body.containsKey('plugins'), isFalse);
+    });
+
+    test('update omits plugins, including on the reconcile path', () async {
+      // A baseline that differs from the draft forces the fresh-GET reconcile
+      // branch, which builds the widest possible payload.
+      final baseline = bound.copyWith(
+        apiFormats: const ['openai', 'anthropic'],
+        outputModelIds: const [],
+      );
+      when(
+        () => mockClient.get(any(), headers: any(named: 'headers')),
+      ).thenAnswer(
+        (_) async => http.Response(
+          jsonEncode({
+            ...bound.toJson(),
+            'api_formats': ['openai', 'anthropic'],
+            'output_model_ids': <String>[],
+          }),
+          200,
+        ),
+      );
+      when(
+        () => mockClient.put(
+          any(),
+          headers: any(named: 'headers'),
+          body: any(named: 'body'),
+        ),
+      ).thenAnswer((_) async => http.Response(jsonEncode(bound.toJson()), 200));
+      await service.update(bound, baseline: baseline);
+      final body =
+          jsonDecode(
+                verify(
+                      () => mockClient.put(
+                        any(),
+                        headers: any(named: 'headers'),
+                        body: captureAny(named: 'body'),
+                      ),
+                    ).captured.single
+                    as String,
+              )
+              as Map<String, dynamic>;
+      expect(body.containsKey('plugins'), isFalse);
+      // The reconcile branch really ran, so this was the wide payload.
+      expect(body.containsKey('api_formats'), isTrue);
+    });
+  });
+
+  group('saveHeaders', () {
+    // The daemon only replaces the auth block wholesale and only preserves the
+    // stored key when it sees the mask echoed back, so the client must send the
+    // mask — never a blank key, which would clear the credential.
+    Map<String, dynamic> upstream() => {
+      'id': 'ds-1',
+      'name': 'Provider',
+      'base_url': 'https://api.example.com',
+      'auth': {'type': 'api_key', 'api_key': '***'},
+      'api_formats': ['openai'],
+      'output_model_ids': <String>[],
+      'created_at': '2026-01-01T00:00:00Z',
+    };
+
+    test('echoes the stored mask and adds the headers', () async {
+      when(
+        () => mockClient.get(any(), headers: any(named: 'headers')),
+      ).thenAnswer((_) async => http.Response(jsonEncode(upstream()), 200));
+      when(
+        () => mockClient.put(
+          any(),
+          headers: any(named: 'headers'),
+          body: any(named: 'body'),
+        ),
+      ).thenAnswer((_) async => http.Response(jsonEncode(upstream()), 200));
+
+      await service.saveHeaders('ds-1', {
+        'originator': 'pi',
+        'User-Agent': {'template': 'pi ({os})'},
+      });
+
+      final body =
+          jsonDecode(
+                verify(
+                      () => mockClient.put(
+                        any(),
+                        headers: any(named: 'headers'),
+                        body: captureAny(named: 'body'),
+                      ),
+                    ).captured.single
+                    as String,
+              )
+              as Map<String, dynamic>;
+      final auth = body['auth'] as Map<String, dynamic>;
+      expect(auth['type'], 'api_key');
+      // The mask is what tells the daemon to keep the real key.
+      expect(auth['api_key'], '***');
+      expect(auth['extra_headers'], {
+        'originator': 'pi',
+        'User-Agent': {'template': 'pi ({os})'},
+      });
+      // Nothing else is rewritten.
+      expect(body.keys, ['auth']);
+    });
+
+    test('null clears the block without touching the key', () async {
+      when(
+        () => mockClient.get(any(), headers: any(named: 'headers')),
+      ).thenAnswer((_) async => http.Response(jsonEncode(upstream()), 200));
+      when(
+        () => mockClient.put(
+          any(),
+          headers: any(named: 'headers'),
+          body: any(named: 'body'),
+        ),
+      ).thenAnswer((_) async => http.Response(jsonEncode(upstream()), 200));
+
+      await service.saveHeaders('ds-1', null);
+
+      final auth =
+          (jsonDecode(
+                    verify(
+                          () => mockClient.put(
+                            any(),
+                            headers: any(named: 'headers'),
+                            body: captureAny(named: 'body'),
+                          ),
+                        ).captured.single
+                        as String,
+                  )
+                  as Map<String, dynamic>)['auth']
+              as Map<String, dynamic>;
+      expect(auth.containsKey('extra_headers'), isFalse);
+      expect(auth['api_key'], '***');
+    });
+
+    test('rejects invalid header values before any request', () async {
+      await expectLater(
+        service.saveHeaders('ds-1', {
+          'X': {'template': '{bogus}'},
+        }),
+        throwsArgumentError,
+      );
+      verifyNever(
+        () => mockClient.put(
+          any(),
+          headers: any(named: 'headers'),
+          body: any(named: 'body'),
+        ),
+      );
+    });
+
+    test('works on an OAuth row and preserves the masked secret', () async {
+      // The user's OAuth path owns this editor too, and `auth` is replaced
+      // wholesale: only the echoed mask keeps the real secret alive.
+      when(
+        () => mockClient.get(any(), headers: any(named: 'headers')),
+      ).thenAnswer(
+        (_) async => http.Response(
+          jsonEncode({
+            ...upstream(),
+            'auth': {
+              'type': 'oauth',
+              'flow': 'device',
+              'client_id': 'cid',
+              'client_secret': '***',
+            },
+          }),
+          200,
+        ),
+      );
+      when(
+        () => mockClient.put(
+          any(),
+          headers: any(named: 'headers'),
+          body: any(named: 'body'),
+        ),
+      ).thenAnswer(
+        (_) async => http.Response(
+          jsonEncode({
+            ...upstream(),
+            'auth': {
+              'type': 'oauth',
+              'flow': 'device',
+              'client_id': 'cid',
+              'client_secret': '***',
+              'extra_headers': {'X': 'y'},
+            },
+          }),
+          200,
+        ),
+      );
+
+      await service.saveHeaders('ds-1', {'X': 'y'});
+
+      final body =
+          jsonDecode(
+                verify(
+                      () => mockClient.put(
+                        any(),
+                        headers: any(named: 'headers'),
+                        body: captureAny(named: 'body'),
+                      ),
+                    ).captured.single
+                    as String,
+              )
+              as Map<String, dynamic>;
+      final auth = body['auth'] as Map<String, dynamic>;
+      expect(auth['type'], 'oauth');
+      expect(auth['client_secret'], '***');
+      expect(auth['extra_headers'], {'X': 'y'});
+    });
+
+    test('rejects a row with no auth block', () async {
+      when(
+        () => mockClient.get(any(), headers: any(named: 'headers')),
+      ).thenAnswer(
+        (_) async =>
+            http.Response(jsonEncode({...upstream()}..remove('auth')), 200),
+      );
+      await expectLater(
+        service.saveHeaders('ds-1', {'X': 'y'}),
+        throwsArgumentError,
+      );
+    });
+  });
 }

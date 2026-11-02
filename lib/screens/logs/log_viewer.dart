@@ -71,6 +71,7 @@ class _LogViewerState extends ConsumerState<LogViewer> {
         e.downstreamName,
         e.downstreamId,
         e.error,
+        e.diagnostic,
         e.aliasGroup,
         e.method,
         e.status.toString(),

@@ -30,6 +30,20 @@ String defaultTabPathForLabel(String? label) {
   return defaultTabPaths[label] ?? defaultTabPath;
 }
 
+/// Synchronous mirror of the stored preference, seeded before `runApp`.
+///
+/// `GoRouter`'s redirect runs synchronously and cannot await prefs, so the
+/// resolved path has to be known up front. Reading it here (rather than
+/// hardcoding '/dashboard' in the redirect) is what makes Settings → Default Tab
+/// actually decide where the app lands.
+String cachedDefaultTabPath = defaultTabPath;
+
+/// Load the preference into [cachedDefaultTabPath] and return it.
+Future<String> seedDefaultTabPath() async {
+  cachedDefaultTabPath = await resolveDefaultTabPath();
+  return cachedDefaultTabPath;
+}
+
 /// Read the user's default-tab preference and return the route path to land
 /// on. Falls back to [defaultTabPath] when the pref is absent or unknown.
 Future<String> resolveDefaultTabPath() async {

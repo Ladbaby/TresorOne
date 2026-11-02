@@ -8,6 +8,11 @@ import 'package:tresor_one/screens/settings/settings_screen.dart';
 import 'package:tresor_one/models/connection_config.dart';
 import 'package:tresor_one/screens/dashboard_screen.dart';
 import 'package:tresor_one/providers/connection_provider.dart';
+import 'package:tresor_one/models/plugin.dart';
+import 'package:tresor_one/models/rule.dart';
+import 'package:tresor_one/providers/plugin_package_provider.dart';
+import 'package:tresor_one/providers/plugin_provider.dart';
+import 'package:tresor_one/providers/rule_provider.dart';
 
 /// Test seam: lets us simulate a ConnectionState reaching the
 /// `isReconnecting: true` branch of the notifier without spinning up a
@@ -271,4 +276,64 @@ void main() {
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
     });
   });
+
+  group('tab focus refresh', () {
+    testWidgets('switching to a tab refetches it immediately', (tester) async {
+      final notifier = _CountingRules();
+      Widget shell(DashboardTab tab) => UncontrolledProviderScope(
+        container: ProviderContainer(
+          overrides: [
+            rulesProvider.overrideWith(() => notifier),
+            pluginsProvider.overrideWith(_CountingPlugins.new),
+            pluginPackagesProvider.overrideWith(_NoPackages.new),
+            connectionNotifierProvider.overrideWith(_FakeConnected.new),
+          ],
+        ),
+        child: MaterialApp(
+          home: DashboardAutoRefresh(tab: tab, child: const SizedBox.shrink()),
+        ),
+      );
+
+      await tester.pumpWidget(shell(DashboardTab.aliases));
+      expect(_CountingRules.calls, 0);
+
+      // Selecting Rules must refetch now, not at the next timer interval.
+      await tester.pumpWidget(shell(DashboardTab.rules));
+      await tester.pump();
+      expect(_CountingRules.calls, greaterThan(0));
+    });
+  });
+}
+
+class _CountingRules extends Rules {
+  static int calls = 0;
+
+  @override
+  AsyncValue<List<Rule>> build() {
+    calls = 0;
+    return const AsyncValue.data(<Rule>[]);
+  }
+
+  @override
+  Future<void> refresh() async {
+    calls++;
+  }
+}
+
+class _CountingPlugins extends Plugins {
+  @override
+  AsyncValue<List<Plugin>> build() => const AsyncValue.data(<Plugin>[]);
+}
+
+class _NoPackages extends PluginPackages {
+  @override
+  PluginPackageState build() => const PluginPackageState();
+}
+
+class _FakeConnected extends ConnectionNotifier {
+  @override
+  ConnectionState build() => ConnectionState.connected(
+    config: const ConnectionConfig(host: '127.0.0.1', port: 11510),
+    token: 'token',
+  );
 }

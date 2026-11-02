@@ -41,12 +41,29 @@ String formatPercent(double? rate) {
 /// Format a series bucket for the "over time" chart axis.
 ///
 /// - Day bucket `"2026-08-14"` → `"08-14"`.
-/// - Hour bucket `"2026-08-14T15:00:00Z"` → `"08-14 15:00"`.
+/// - Hour bucket `"2026-08-14T15:00:00Z"` → `"08-14 15:00"` in **local** time,
+///   matching the log viewer; the daemon emits these keys in UTC.
 String formatBucketLabel(String bucket, String? bucketSize) {
   if (bucketSize == 'hour' && bucket.contains('T')) {
-    final date = bucket.substring(0, 10);
-    final time = bucket.substring(11, 16);
-    return '${date.substring(5, 10)} $time';
+    final parsed = DateTime.tryParse(bucket);
+    if (parsed != null) {
+      final local = parsed.toLocal();
+      final date =
+          '${local.month.toString().padLeft(2, '0')}-'
+          '${local.day.toString().padLeft(2, '0')}';
+      final time =
+          '${local.hour.toString().padLeft(2, '0')}:'
+          '${local.minute.toString().padLeft(2, '0')}';
+      return '$date $time';
+    }
+    // Unparseable and too-short buckets reach here; slicing them blind used to
+    // throw a RangeError and take the whole chart down.
+    if (bucket.length >= 16) {
+      final date = bucket.substring(0, 10);
+      final time = bucket.substring(11, 16);
+      return '${date.substring(5, 10)} $time';
+    }
+    return bucket;
   }
   if (bucket.length >= 10) {
     return bucket.substring(5, 10);

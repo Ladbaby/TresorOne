@@ -39,6 +39,88 @@ Object? _canonicalJson(Object? value) {
   return value;
 }
 
+/// One plugin bound to a downstream rather than to a rule, as Tresor stores it:
+/// `{id, plugin_id, config, failure_policy?}`.
+///
+/// Provider-installed downstreams carry their request-shaping plugins here. The
+/// daemon runs them after automatic format translation and before matched
+/// rules, and deliberately does not resolve `plugin_id` on save: a downstream
+/// may be saved before its plugin package is installed, and an unloadable
+/// binding degrades to a per-request warning rather than a failed save.
+///
+/// Treat this as read-mostly. [Downstream.toJson] deliberately omits it, because
+/// `PUT /api/downstreams/{id}` treats `plugins` as a pointer: sending `[]`
+/// clears the provider's bindings. Write it only through an explicit payload.
+class DownstreamPlugin {
+  /// Stable step identity. Preserved verbatim; the daemon generates one when a
+  /// binding arrives without it.
+  final String? id;
+  final String pluginId;
+
+  /// Plugin configuration, validated against the package's `config_schema`.
+  final Map<String, dynamic> config;
+
+  /// `fail_closed`, or `null` for the daemon default.
+  final String? failurePolicy;
+
+  const DownstreamPlugin({
+    this.id,
+    required this.pluginId,
+    this.config = const {},
+    this.failurePolicy,
+  });
+
+  /// Lenient decode: a binding that cannot be represented is dropped rather
+  /// than poisoning the rest of the downstream.
+  static DownstreamPlugin? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final pluginId = raw['plugin_id'];
+    if (pluginId is! String || pluginId.isEmpty) return null;
+    final id = raw['id'];
+    final config = raw['config'];
+    final policy = raw['failure_policy'];
+    return DownstreamPlugin(
+      id: id is String && id.isNotEmpty ? id : null,
+      pluginId: pluginId,
+      config: config is Map
+          ? config.map((key, value) => MapEntry(key.toString(), value))
+          : const {},
+      failurePolicy: policy == 'fail_closed' ? 'fail_closed' : null,
+    );
+  }
+
+  /// Wire form, exactly what the daemon accepts.
+  Map<String, dynamic> toJson() => {
+    if (id != null) 'id': id,
+    'plugin_id': pluginId,
+    'config': config,
+    if (failurePolicy != null) 'failure_policy': failurePolicy,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is DownstreamPlugin &&
+      other.id == id &&
+      other.pluginId == pluginId &&
+      other.failurePolicy == failurePolicy &&
+      _canonicalEncode(other.config) == _canonicalEncode(config);
+
+  @override
+  int get hashCode =>
+      Object.hash(id, pluginId, failurePolicy, _canonicalEncode(config));
+}
+
+/// Key-order-independent JSON, so a config rebuilt from the daemon compares
+/// equal to the same config authored elsewhere.
+String _canonicalEncode(Object? value) {
+  if (value is Map) {
+    final keys = value.keys.map((key) => key.toString()).toList()..sort();
+    return '{${keys.map((key) => '${jsonEncode(key)}:${_canonicalEncode(value[key])}').join(',')}}';
+  }
+  if (value is List) return '[${value.map(_canonicalEncode).join(',')}]';
+  return jsonEncode(value);
+}
+
 /// Represents a downstream LLM provider configured in Tresor.
 @JsonSerializable()
 class Downstream {
@@ -71,6 +153,14 @@ class Downstream {
   /// Mutation payloads must express explicit clear separately from omission.
   @JsonKey(name: 'format_paths')
   final Map<String, String> formatPaths;
+
+  /// Plugins bound to this downstream (provider profiles use them to shape a
+  /// provider's requests). Excluded from the generated JSON on purpose: the
+  /// daemon treats an absent `plugins` key as "keep existing" and an explicit
+  /// `[]` as "clear", so only a deliberate payload may write it.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  final List<DownstreamPlugin> plugins;
+
   @JsonKey(name: 'created_at')
   final DateTime createdAt;
 
@@ -85,6 +175,7 @@ class Downstream {
     this.outputModelIds = const [],
     this.formatUrls = const {},
     this.formatPaths = const {},
+    this.plugins = const [],
     required this.createdAt,
   }) : auth = auth ?? (apiKey == null ? null : DownstreamAuth.apiKey(apiKey));
 
@@ -145,6 +236,10 @@ class Downstream {
     final auth = authRaw is Map
         ? DownstreamAuth.fromJson(Map<String, dynamic>.from(authRaw))
         : null;
+    final pluginsRaw = json['plugins'];
+    final plugins = pluginsRaw is List
+        ? [for (final item in pluginsRaw) ?DownstreamPlugin.fromJson(item)]
+        : const <DownstreamPlugin>[];
     return Downstream(
       id: (json['id'] as String?) ?? '',
       name: (json['name'] as String?) ?? '',
@@ -155,6 +250,7 @@ class Downstream {
       outputModelIds: outputModelIds,
       formatUrls: formatUrls,
       formatPaths: formatPaths,
+      plugins: plugins,
       createdAt: createdAt,
     );
   }
@@ -210,7 +306,8 @@ class Downstream {
         jsonEncode(other.outputModelIds) == jsonEncode(outputModelIds) &&
         other.createdAt == createdAt &&
         _mapEq(other.formatUrls, formatUrls) &&
-        _mapEq(other.formatPaths, formatPaths);
+        _mapEq(other.formatPaths, formatPaths) &&
+        _listEq(other.plugins, plugins);
   }
 
   @override
@@ -233,6 +330,7 @@ class Downstream {
     Object.hashAll(
       (formatUrls.keys.toList()..sort()).map((k) => formatUrls[k]),
     ),
+    Object.hashAll(plugins),
   );
 
   Downstream copyWith({
@@ -247,6 +345,7 @@ class Downstream {
     List<String>? outputModelIds,
     Map<String, String>? formatUrls,
     Map<String, String>? formatPaths,
+    List<DownstreamPlugin>? plugins,
     DateTime? createdAt,
   }) {
     return Downstream(
@@ -263,9 +362,22 @@ class Downstream {
       outputModelIds: outputModelIds ?? this.outputModelIds,
       formatUrls: formatUrls ?? this.formatUrls,
       formatPaths: formatPaths ?? this.formatPaths,
+      plugins: plugins ?? this.plugins,
       createdAt: createdAt ?? this.createdAt,
     );
   }
+}
+
+/// Index-wise list equality for value-typed entries. Order matters: plugin
+/// bindings run in sequence, so the same bindings in a different order are a
+/// different downstream.
+bool _listEq<T>(List<T> a, List<T> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
 }
 
 /// Order-independent map equality helper. Used by [Downstream.operator==]

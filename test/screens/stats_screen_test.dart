@@ -455,4 +455,41 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('hour bars are labelled in local time, not the raw UTC hour', (
+    tester,
+  ) async {
+    // Selecting "Today" asks for hour buckets, which the daemon keys in UTC.
+    // The axis is a clock the user reads, so it must match the log viewer.
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: TokenUsageChart(
+            series: [
+              TimeSeriesPoint(
+                bucket: '2026-01-08T15:00:00Z',
+                inputTokens: 10,
+                outputTokens: 2,
+              ),
+            ],
+            bucketSize: 'hour',
+            range: StatsRangeInfo(from: '2026-01-08', to: '2026-01-08'),
+            heatmap: false,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final local = DateTime.utc(2026, 1, 8, 15).toLocal();
+    final expected =
+        '${local.month}/${local.day} '
+        '${local.hour.toString().padLeft(2, '0')}:00';
+    expect(find.text(expected), findsOneWidget);
+    // The raw UTC hour must not appear when it differs from local time.
+    if (local.hour != 15) {
+      expect(find.textContaining('1/8 15:00'), findsNothing);
+    }
+    expect(tester.takeException(), isNull);
+  });
 }

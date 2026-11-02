@@ -12,6 +12,14 @@ class Constants {
   static const String apiRules = '/api/rules';
   static const String apiPlugins = '/api/plugins';
   static const String apiPluginPackages = '/api/plugin-packages';
+
+  /// Provider profiles (v0.13+). A daemon without them answers 404/503, which
+  /// the client treats as "feature absent" rather than an error.
+  static const String apiProviderCatalog = '/api/provider-catalog';
+  static const String apiProviderCatalogRefresh =
+      '/api/provider-catalog/refresh';
+  static const String apiProviders = '/api/providers';
+  static const String apiProviderInstall = '/api/providers/install';
   static const String apiPluginPackageInstall = '/api/plugin-packages/install';
   static const String apiPluginPackageRemote =
       '/api/plugin-packages/install-remote';

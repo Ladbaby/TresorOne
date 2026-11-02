@@ -9,6 +9,7 @@ import '../core/constants.dart';
 import '../core/theme.dart';
 import '../providers/alias_provider.dart';
 import '../providers/downstream_provider.dart';
+import '../providers/plugin_package_provider.dart';
 import '../providers/plugin_provider.dart';
 import '../providers/rule_provider.dart';
 import '../providers/stats_provider.dart';
@@ -128,6 +129,22 @@ class _DashboardAutoRefreshState extends ConsumerState<DashboardAutoRefresh>
   }
 
   @override
+  void didUpdateWidget(covariant DashboardAutoRefresh oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Switching to a tab should show current data immediately instead of
+    // whatever the last interval refresh left behind (or an empty list on the
+    // first visit). This is the "initial + refocus" path; the periodic timer
+    // above keeps it fresh while the tab stays selected.
+    // Deferred: refreshing writes provider state, which is illegal while the
+    // tree is building (didUpdateWidget runs mid-build).
+    if (oldWidget.tab != widget.tab) {
+      Future.microtask(() {
+        if (mounted) unawaited(_refreshSelectedTab());
+      });
+    }
+  }
+
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // `inactive` can mean a still-visible desktop window losing focus.
     _appVisible =
@@ -155,6 +172,7 @@ class _DashboardAutoRefreshState extends ConsumerState<DashboardAutoRefresh>
           await Future.wait([
             ref.read(rulesProvider.notifier).refresh(),
             ref.read(pluginsProvider.notifier).refresh(),
+            ref.read(pluginPackagesProvider.notifier).refresh(),
           ]);
         default:
           break;

@@ -4,6 +4,7 @@ import '../core/constants.dart';
 import '../core/http_client.dart';
 import '../models/downstream.dart';
 import '../models/downstream_oauth.dart';
+import '../core/extra_headers.dart';
 
 /// Matches the daemon's relative-path rules. Empty values are invalid on the
 /// wire; editors may interpret blank fields as removing a map entry instead.
@@ -58,11 +59,24 @@ class DownstreamService {
 
   /// One wire contract for intentional static-key writes in every CRUD path.
   /// Raw unsaved model discovery deliberately does not use this serializer.
-  static Map<String, dynamic> _apiKeyFields(String key) {
+  ///
+  /// The daemon replaces a non-nil `auth` block wholesale, so a key write that
+  /// carried only `{type, api_key}` would drop the row's `extra_headers` (declared
+  /// request headers, which apply to api_key rows too). [preserveFrom] is the
+  /// current auth block for an existing row; fields this method does not
+  /// understand are carried over verbatim rather than silently cleared.
+  static Map<String, dynamic> _apiKeyFields(
+    String key, {
+    DownstreamAuth? preserveFrom,
+  }) {
     if (key == Constants.maskedApiKey) {
       throw ArgumentError('A masked API key cannot be saved as a new secret.');
     }
-    return {'auth': DownstreamAuth.apiKey(key).toJson()};
+    final fields = <String, dynamic>{
+      if (preserveFrom != null) ...preserveFrom.toJson(),
+      ...DownstreamAuth.apiKey(key).toJson(),
+    };
+    return {'auth': fields};
   }
 
   /// Starts daemon-managed login using the saved recipe, with no request body.
@@ -185,7 +199,12 @@ class DownstreamService {
     }
     final credentials = apiKeyChange == null
         ? <String, dynamic>{}
-        : _apiKeyFields(apiKeyChange);
+        : _apiKeyFields(
+            apiKeyChange,
+            // The editor draft may predate this save, and the daemon wants the
+            // whole auth block back; the baseline is the auth the editor loaded.
+            preserveFrom: downstream.auth ?? baseline?.auth,
+          );
     final body = <String, dynamic>{
       'name': downstream.name,
       'base_url': downstream.baseUrl,
@@ -272,16 +291,71 @@ class DownstreamService {
   /// Intentional API-key replacement only. An empty key explicitly clears it;
   /// masks are not new credentials. Omission/preservation uses unrelated patches
   /// instead.
-  Future<Downstream> saveApiKey(String id, String key) =>
-      patchFields(id, _apiKeyFields(key));
+  ///
+  /// [preserveFrom] is the row's current auth block as the caller last saw it.
+  /// The daemon replaces a non-nil `auth` wholesale, so without it a bare
+  /// `{type, api_key}` would drop the row's declared `extra_headers`. Every
+  /// editor path has this block already, so no extra read is needed.
+  Future<Downstream> saveApiKey(
+    String id,
+    String key, {
+    DownstreamAuth? preserveFrom,
+  }) => patchFields(id, _apiKeyFields(key, preserveFrom: preserveFrom));
+
+  /// Replace the custom request headers on a downstream.
+  ///
+  /// The daemon surfaces `extra_headers` for both auth types but exposes no
+  /// header-only endpoint, so this reads the current auth block, edits it, and
+  /// writes it back. The echoed credential is whatever the daemon just returned:
+  /// for an api_key row that is the `***` mask, and for an OAuth row the
+  /// `client_secret` is the same mask. PUT preserves both on sight, which is what
+  /// keeps this from being a credential write. A row with no stored credential
+  /// has nothing to preserve, so it needs no guard. [headers] of `null` clears
+  /// the block.
+  ///
+  /// Sending the whole auth block is what the daemon requires — a non-nil `auth`
+  /// replaces it wholesale — so any field the GET did not return cannot survive.
+  /// The daemon has no revision precondition, so this is last-write-wins: a
+  /// concurrent auth edit between the read and the write is overwritten, and the
+  /// PUT's own echo cannot reveal that it happened.
+  Future<Downstream> saveHeaders(
+    String id,
+    Map<String, Object?>? headers,
+  ) async {
+    final problem = validateExtraHeaders(headers);
+    if (problem != null) throw ArgumentError(problem);
+    final current = await get(id);
+    final auth = current.auth;
+    if (auth == null) {
+      throw ArgumentError(
+        'This provider has no authentication settings to edit.',
+      );
+    }
+    final block = auth.toJson();
+    if (headers == null || headers.isEmpty) {
+      block.remove('extra_headers');
+    } else {
+      block['extra_headers'] = headers;
+    }
+    return patchFields(id, {'auth': block});
+  }
 
   /// Preserve sends no credential write; change/clear are explicit replacements.
-  Future<Downstream> saveApiKeyIntent(String id, SecretIntent intent) =>
-      switch (intent) {
-        PreserveSecret() => get(id),
-        ChangeSecret(:final value) => saveApiKey(id, value),
-        ClearSecret() => saveApiKey(id, ''),
-      };
+  /// [preserveFrom] carries the row's current auth block so its declared headers
+  /// survive a key write.
+  Future<Downstream> saveApiKeyIntent(
+    String id,
+    SecretIntent intent, {
+    DownstreamAuth? preserveFrom,
+  }) => switch (intent) {
+    PreserveSecret() => get(id),
+    ChangeSecret(:final value) => saveApiKey(
+      id,
+      value,
+      preserveFrom: preserveFrom,
+    ),
+    ClearSecret() => saveApiKey(id, '', preserveFrom: preserveFrom),
+  };
 
   /// Replace a complete OAuth draft without accidentally dropping its secret.
   /// The draft's secret is not write intent: preserve uses fresh server state
