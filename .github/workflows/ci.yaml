@@ -26,7 +26,7 @@ jobs:
           cache-key: flutter-3.44.1
 
       - run: flutter pub get
-      - run: dart format --set-exit-if-changed lib test scripts
+      - run: dart format --set-exit-if-changed lib test
       - run: dart analyze --fatal-warnings
 
   test:
@@ -43,24 +43,6 @@ jobs:
           cache-key: flutter-test-3.44.1
 
       - run: flutter pub get
-      # Runs all tests under test/ except real daemon integration test
-      # (excluded via .testignore — runs in separate step below)
+      # Runs all tests under test/. Real-daemon contract checks are
+      # opt-in via TRESOR_TEST_BINARY and skip when it is unset.
       - run: flutter test test/
-
-  integration:
-    name: Real Daemon Integration
-    runs-on: ubuntu-latest
-    needs: [lint, test]
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: 3.44.1
-          channel: 'stable'
-          cache: true
-          cache-key: flutter-integration-3.44.1
-
-      - run: flutter pub get
-      # Runs standalone: downloads binary, starts daemon, tests all service APIs
-      - run: dart scripts/real_daemon_integration_test.dart

@@ -19,7 +19,7 @@ TresorOne is a cross-platform Flutter desktop client (Windows, macOS, Linux, iOS
 | Lint | `dart analyze --fatal-warnings` |
 | Run all tests | `flutter test test/` |
 | Run a single test | `flutter test test/path/to/test.dart` |
-| Run real daemon integration test | `dart scripts/real_daemon_integration_test.dart` |
+| Run real daemon contract tests | `TRESOR_TEST_BINARY=/path/to/tresor flutter test test/services/real_daemon_routing_test.dart` |
 | Generate code | `dart run build_runner build` |
 | Build Windows | `flutter build windows --release` |
 | Build macOS | `flutter build macos --release` |
@@ -27,7 +27,7 @@ TresorOne is a cross-platform Flutter desktop client (Windows, macOS, Linux, iOS
 | Build Android | `flutter build apk --release` |
 | Run app | `flutter run -d windows` (or `macos`, `linux`) |
 
-CI (`.github/workflows/ci.yaml`) runs format check, analyzer, `flutter test test/` (unit, widget, mock integration), and real daemon integration test (`dart scripts/real_daemon_integration_test.dart`) on push/PR to `main`. Uses Flutter 3.44.1 stable.
+CI (`.github/workflows/ci.yaml`) runs format check, analyzer, and `flutter test test/` (unit, widget, provider, screen) on push/PR to `main`. Uses Flutter 3.44.1 stable.
 
 ## Architecture
 
@@ -131,10 +131,10 @@ lib/
 - **Provider tests** (`test/providers/`): Test provider logic, connection state transitions
 - **Widget tests** (`test/widgets/`, `test/screens/`): Test UI components in isolation
 - **Model tests** (`test/models/`): JSON round-trip serialization for all models
-- **Integration test** (`test/integration/`): Mock HTTP server testing all service APIs
-- **Real daemon integration test** (`scripts/real_daemon_integration_test.dart`): Downloads actual Tresor binary, starts daemon, tests all service APIs (57 assertions). Auto-skips when binary unavailable. Runs via `dart` directly, excluded from `flutter test test/`.
+- **Screen tests** (`test/screens/`): Widget tests for full screens with faked providers
+- **Real daemon contract tests** (`test/services/real_daemon_routing_test.dart`, `test/services/config_service_test.dart`): Opt-in via `TRESOR_TEST_BINARY` (and `TRESOR_LEGACY_TEST_BINARY`); auto-skip when unset, so they never download binaries or touch a live daemon in CI.
 
-Test JSON responses use **snake_case** keys to match `.g.dart` deserializers. Total: ~50 tests.
+Test JSON responses use **snake_case** keys to match `.g.dart` deserializers.
 
 
 ## End-to-End Testing

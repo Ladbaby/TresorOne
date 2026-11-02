@@ -111,7 +111,7 @@ flutter build linux --release     # → build/linux/x64/release/bundle/
 | Lint | `dart analyze --fatal-warnings` |
 | Run all tests | `flutter test test/` |
 | Run a single test | `flutter test test/path/to/test.dart` |
-| Real daemon integration test | `dart scripts/real_daemon_integration_test.dart` |
+| Real daemon contract tests | `TRESOR_TEST_BINARY=/path/to/tresor flutter test test/services/real_daemon_routing_test.dart` |
 
 
 ---
