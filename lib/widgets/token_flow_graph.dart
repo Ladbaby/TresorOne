@@ -9,25 +9,45 @@ import '../providers/window_visible_provider.dart';
 import '../utils/number_format.dart';
 import 'model_icon.dart';
 
+/// What the right-hand column of [TokenFlowGraph] lists.
+///
+/// The left column is always the client IPs; this picks which dimension of the
+/// daemon's stats payload fills the outbound side.
+enum FlowRightSide {
+  /// Models the traffic was routed to.
+  models,
+
+  /// Downstreams the requests were sent to.
+  providers,
+}
+
 /// Sankey-style overview of where the range's traffic comes from and where it
 /// goes.
 ///
 /// Left column: the client IPs that called the gateway. Middle: the TresorOne
-/// hub. Right column: the downstreams those requests were routed to. Each node
-/// gets a bundle of hairlines whose thickness is proportional to its token
-/// share — the "power usage" reading, i.e. it answers "who is spending tokens,
-/// and on what" in one glance.
+/// hub. Right column: either the models the traffic was routed to or the
+/// downstreams it was sent to, per [rightSide]. Each node gets a ribbon whose
+/// thickness is proportional to its token share — the "power usage" reading,
+/// i.e. it answers "who is spending tokens, and on what" in one glance.
 ///
-/// The daemon's stats payload aggregates IPs and downstreams independently, so
-/// the two sides are not request-paired: each bundle is that node's own traffic
+/// The daemon's stats payload aggregates each dimension independently, so the
+/// two sides are not request-paired: each ribbon is that node's own traffic
 /// converging into (or fanning out of) the hub.
 class TokenFlowGraph extends ConsumerWidget {
   final UsageStats stats;
 
+  /// Which dimension fills the outbound (right) column.
+  final FlowRightSide rightSide;
+
   /// How many nodes each side shows before the rest are folded into "Other".
   final int maxNodes;
 
-  const TokenFlowGraph({super.key, required this.stats, this.maxNodes = 5});
+  const TokenFlowGraph({
+    super.key,
+    required this.stats,
+    this.rightSide = FlowRightSide.models,
+    this.maxNodes = 5,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -46,13 +66,27 @@ class TokenFlowGraph extends ConsumerWidget {
         ),
     ]);
     final right = _aggregate([
-      for (final p in stats.providers)
-        _FlowNode(
-          label: p.name,
-          iconId: p.name,
-          tokens: p.totalTokens,
-          requests: p.requestCount,
-        ),
+      for (final node in switch (rightSide) {
+        FlowRightSide.models => [
+          for (final m in stats.models)
+            _FlowNode(
+              label: m.model,
+              iconId: m.model,
+              tokens: m.totalTokens,
+              requests: m.requestCount,
+            ),
+        ],
+        FlowRightSide.providers => [
+          for (final p in stats.providers)
+            _FlowNode(
+              label: p.name,
+              iconId: p.name,
+              tokens: p.totalTokens,
+              requests: p.requestCount,
+            ),
+        ],
+      })
+        node,
     ]);
 
     if (left.isEmpty && right.isEmpty) {
@@ -91,77 +125,120 @@ class TokenFlowGraph extends ConsumerWidget {
           const minCenterWidth = 150.0;
           final labelWidth = ((width - _labelGap * 2 - minCenterWidth) / 2)
               .clamp(76.0, 168.0);
-          return SizedBox(
-            height: height,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(
-                  width: labelWidth,
-                  child: _labels(context, left, leftBands, height, true),
-                ),
-                const SizedBox(width: _labelGap),
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, inner) {
-                      final centerWidth = inner.maxWidth.isFinite
-                          ? inner.maxWidth
-                          : 280.0;
-                      final hubRadius = math.min(28.0, width * 0.1);
-                      final hubX = centerWidth / 2;
-                      final hubY = height / 2;
-                      return Stack(
-                        children: [
-                          Positioned.fill(
-                            child: _animated(
-                              animate,
-                              (progress) => CustomPaint(
-                                painter: _FlowPainter(
-                                  left: leftBands,
-                                  right: rightBands,
-                                  hubRadius: hubRadius,
-                                  // Inbound traffic is drawn as ink and outbound
-                                  // as the accent, so whose traffic it is reads
-                                  // at a glance without a legend. These are
-                                  // fully opaque: the painter applies the
-                                  // per-side opacity ramp along each strand, so
-                                  // the flow tightens into the hub and relaxes
-                                  // back out of it.
-                                  leftStrandColor: theme.colorScheme.onSurface,
-                                  rightStrandColor: context.accent,
-                                  stateColor: context.accent,
-                                  guideColor: theme.colorScheme.onSurface
-                                      .withValues(alpha: 0.14),
-                                  progress: progress,
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                height: height,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(
+                      width: labelWidth,
+                      child: _labels(context, left, leftBands, height, true),
+                    ),
+                    const SizedBox(width: _labelGap),
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (context, inner) {
+                          final centerWidth = inner.maxWidth.isFinite
+                              ? inner.maxWidth
+                              : 280.0;
+                          final hubRadius = math.min(28.0, width * 0.1);
+                          final hubX = centerWidth / 2;
+                          final hubY = height / 2;
+                          return Stack(
+                            children: [
+                              Positioned.fill(
+                                child: _animated(
+                                  animate,
+                                  (progress) => CustomPaint(
+                                    painter: _FlowPainter(
+                                      left: leftBands,
+                                      right: rightBands,
+                                      hubRadius: hubRadius,
+                                      // Inbound traffic is drawn as ink and
+                                      // outbound as the accent, so whose traffic
+                                      // it is reads at a glance without a legend.
+                                      // These are fully opaque: the painter
+                                      // applies the per-side opacity ramp along
+                                      // each strand, so the flow tightens into
+                                      // the hub and relaxes back out of it.
+                                      leftStrandColor:
+                                          theme.colorScheme.onSurface,
+                                      rightStrandColor: context.accent,
+                                      stateColor: context.accent,
+                                      guideColor: theme.colorScheme.onSurface
+                                          .withValues(alpha: 0.14),
+                                      progress: progress,
+                                    ),
+                                  ),
                                 ),
                               ),
-                            ),
-                          ),
-                          Positioned(
-                            left: hubX - hubRadius,
-                            top: hubY - hubRadius,
-                            width: hubRadius * 2,
-                            height: hubRadius * 2,
-                            child: _Hub(
-                              radius: hubRadius,
-                              tooltip:
-                                  'TresorOne\n'
-                                  '${formatCompactTokenCount(stats.total.totalTokens)} tokens · '
-                                  '${formatCompactTokenCount(stats.total.requests)} requests',
-                            ),
-                          ),
-                        ],
-                      );
-                    },
-                  ),
+                              Positioned(
+                                left: hubX - hubRadius,
+                                top: hubY - hubRadius,
+                                width: hubRadius * 2,
+                                height: hubRadius * 2,
+                                child: _Hub(
+                                  radius: hubRadius,
+                                  tooltip:
+                                      'TresorOne\n'
+                                      '${formatCompactTokenCount(stats.total.totalTokens)} tokens · '
+                                      '${formatCompactTokenCount(stats.total.requests)} requests',
+                                ),
+                              ),
+                              // The single figure the whole graph adds up to,
+                              // hung just under the solid state bar. That bar is
+                              // the node the inbound traffic lands on, so the
+                              // total reads as its label rather than as a caption
+                              // floating below the dashed axis.
+                              Positioned(
+                                left: 0,
+                                right: 0,
+                                top: math.min(
+                                  hubY +
+                                      _FlowPainter.trunkHeight(
+                                            leftBands,
+                                            rightBands,
+                                            height,
+                                          ) /
+                                          2 +
+                                      6,
+                                  height - _totalCaptionHeight,
+                                ),
+                                child: IgnorePointer(
+                                  child: SizedBox(
+                                    height: _totalCaptionHeight,
+                                    child: Text(
+                                      formatCompactTokenCount(
+                                        stats.total.totalTokens,
+                                      ),
+                                      textAlign: TextAlign.center,
+                                      style: theme.textTheme.labelSmall
+                                          ?.copyWith(
+                                            color: theme
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                          ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: _labelGap),
+                    SizedBox(
+                      width: labelWidth,
+                      child: _labels(context, right, rightBands, height, false),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: _labelGap),
-                SizedBox(
-                  width: labelWidth,
-                  child: _labels(context, right, rightBands, height, false),
-                ),
-              ],
-            ),
+              ),
+            ],
           );
         },
       ),
@@ -281,6 +358,9 @@ const double _labelHeight = 44.0;
 
 /// Air between a label column and the ribbons it names.
 const double _labelGap = 8.0;
+
+/// Height reserved for the total-tokens caption under the state bar.
+const double _totalCaptionHeight = 16.0;
 
 /// Vertical clearance kept between neighbouring bundles.
 ///
@@ -562,7 +642,7 @@ class _FlowPainter extends CustomPainter {
     // Both sides must pass through the *same* band, or the conjunction reads as
     // two flows of different sizes meeting at a seam. One shared height is
     // resolved first, and both sides are scaled into it.
-    final trunkHeight = _trunkHeight(left, right, size.height);
+    final trunkHeight = _FlowPainter.trunkHeight(left, right, size.height);
     final leftTrunk = _trunk(left, hubY, trunkHeight);
     final rightTrunk = _trunk(right, hubY, trunkHeight);
 
@@ -668,7 +748,7 @@ class _FlowPainter extends CustomPainter {
   /// The height is at least half the graph, which is what stops the middle from
   /// pinching to a nub behind the icon: the ribbons keep most of their vertical
   /// extent as they converge, and the state bar reads as a proper Sankey node.
-  static double _trunkHeight(
+  static double trunkHeight(
     List<_Band> left,
     List<_Band> right,
     double canvasHeight,

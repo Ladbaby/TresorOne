@@ -38,6 +38,9 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
   /// default) or the summary card grid.
   _OverviewView _overview = _OverviewView.flow;
 
+  /// Which dimension the flow graph's right-hand column lists.
+  FlowRightSide _flowRightSide = FlowRightSide.models;
+
   /// `false` → leaderboard (icon / distribution bar / cache ring),
   /// `true` → the full numeric table. One flag per ranking section.
   bool _modelsAsTable = false;
@@ -120,6 +123,15 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
+              // Only meaningful while the graph is on screen, so it appears
+              // with it rather than sitting over a view it does not affect.
+              if (_overview == _OverviewView.flow) ...[
+                _FlowDimensionMenu(
+                  selected: _flowRightSide,
+                  onSelected: (value) => setState(() => _flowRightSide = value),
+                ),
+                const SizedBox(width: 8),
+              ],
               _ViewToggle<_OverviewView>(
                 selected: _overview,
                 onSelected: (value) => setState(() => _overview = value),
@@ -140,7 +152,10 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
           ),
           const SizedBox(height: 12),
           switch (_overview) {
-            _OverviewView.flow => TokenFlowGraph(stats: stats),
+            _OverviewView.flow => TokenFlowGraph(
+              stats: stats,
+              rightSide: _flowRightSide,
+            ),
             _OverviewView.cards => _SummaryCards(stats: stats),
           },
           const SizedBox(height: 24),
@@ -454,6 +469,67 @@ class _ViewToggle<T> extends StatelessWidget {
       segments: segments,
       selected: {selected},
       onSelectionChanged: (values) => onSelected(values.first),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Flow dimension menu
+// ---------------------------------------------------------------------------
+
+/// Picks which dimension the flow graph's right-hand column lists.
+///
+/// Styled to match the "Sort" selector in the ranking sections: an outlined
+/// button opening a popup menu, so the header row reads consistently.
+class _FlowDimensionMenu extends StatelessWidget {
+  final FlowRightSide selected;
+  final void Function(FlowRightSide value) onSelected;
+
+  const _FlowDimensionMenu({required this.selected, required this.onSelected});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return PopupMenuButton<FlowRightSide>(
+      tooltip: 'Right-hand column',
+      initialValue: selected,
+      onSelected: onSelected,
+      itemBuilder: (context) => const [
+        PopupMenuItem(
+          value: FlowRightSide.models,
+          child: Row(
+            children: [
+              Icon(Icons.memory, size: 20),
+              SizedBox(width: 12),
+              Text('Models'),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: FlowRightSide.providers,
+          child: Row(
+            children: [
+              Icon(Icons.dns_outlined, size: 20),
+              SizedBox(width: 12),
+              Text('Providers'),
+            ],
+          ),
+        ),
+      ],
+      child: IgnorePointer(
+        child: OutlinedButton.icon(
+          onPressed: () {},
+          style: OutlinedButton.styleFrom(
+            foregroundColor: theme.colorScheme.onSurface,
+            side: BorderSide(color: theme.colorScheme.outline),
+          ),
+          icon: const Icon(Icons.account_tree_outlined, size: 18),
+          label: Text(switch (selected) {
+            FlowRightSide.models => 'Models',
+            FlowRightSide.providers => 'Providers',
+          }),
+        ),
+      ),
     );
   }
 }

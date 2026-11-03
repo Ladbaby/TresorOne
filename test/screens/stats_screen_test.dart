@@ -350,6 +350,88 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'the dimension menu sits left of the toggle and drives the graph',
+    (tester) async {
+      tester.view.physicalSize = const Size(900, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [statsProvider.overrideWith(() => FakeStats())],
+          child: const MaterialApp(home: StatsScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Defaults to Models, and is positioned left of the segmented control.
+      expect(find.text('Models'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Models')).dx,
+        lessThan(tester.getTopLeft(find.byTooltip('Cards')).dx),
+      );
+
+      final graph = tester.widget<TokenFlowGraph>(find.byType(TokenFlowGraph));
+      expect(graph.rightSide, FlowRightSide.models);
+
+      // The label is wrapped in IgnorePointer so the PopupMenuButton receives
+      // the press; tap the button's rendered box instead of the text.
+      // (the button's own hit target is suppressed, the menu catches the press)
+      final menuButton = find.byWidgetPredicate(
+        (w) => w is PopupMenuButton<FlowRightSide>,
+      );
+      await tester.ensureVisible(menuButton);
+      await tester.tap(menuButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Providers').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Providers'), findsOneWidget);
+      expect(
+        tester.widget<TokenFlowGraph>(find.byType(TokenFlowGraph)).rightSide,
+        FlowRightSide.providers,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('the graph reports the range total below the hub', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(900, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [statsProvider.overrideWith(() => FakeStats())],
+        child: const MaterialApp(home: StatsScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // `sample` reports no grand total; the caption still renders the figure.
+    final caption = find.text('0');
+    expect(caption, findsOneWidget);
+
+    // It hangs off the *solid* state bar, not off the bottom of the graph: the
+    // text must start below the hub's centre but stay well inside the card.
+    final graphBox = tester.getRect(find.byType(TokenFlowGraph));
+    final captionBox = tester.getRect(caption);
+    expect(
+      captionBox.top,
+      greaterThan(graphBox.center.dy),
+      reason: 'total should sit below the middle line',
+    );
+    expect(
+      captionBox.bottom,
+      lessThan(graphBox.bottom),
+      reason: 'total should stay inside the graph, not fall below it',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('every "Top …" section defaults to the leaderboard', (
     tester,
   ) async {
