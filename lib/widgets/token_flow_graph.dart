@@ -122,18 +122,13 @@ class TokenFlowGraph extends ConsumerWidget {
                                   hubRadius: hubRadius,
                                   // Inbound traffic is drawn as ink and outbound
                                   // as the accent, so whose traffic it is reads
-                                  // at a glance without a legend. The alphas are
-                                  // tuned so both sides carry the same visual
-                                  // weight against the card, even though accent
-                                  // is a far lighter hue than onSurface.
-                                  leftStrandColor: theme.colorScheme.onSurface
-                                      .withValues(alpha: 0.34),
-                                  rightStrandColor: context.accent.withValues(
-                                    alpha: 0.24,
-                                  ),
-                                  leftMarkerColor: theme.colorScheme.onSurface
-                                      .withValues(alpha: 0.8),
-                                  rightMarkerColor: context.accent,
+                                  // at a glance without a legend. These are
+                                  // fully opaque: the painter applies the
+                                  // per-side opacity ramp along each strand, so
+                                  // the flow tightens into the hub and relaxes
+                                  // back out of it.
+                                  leftStrandColor: theme.colorScheme.onSurface,
+                                  rightStrandColor: context.accent,
                                   stateColor: context.accent,
                                   guideColor: theme.colorScheme.onSurface
                                       .withValues(alpha: 0.14),
@@ -202,6 +197,21 @@ class TokenFlowGraph extends ConsumerWidget {
     double height,
     bool alignRight,
   ) {
+    // Captions are a fixed [_labelHeight] tall, so two of them collide whenever
+    // their centres end up closer than that. Bands are already laid out with
+    // that in mind, but pin the result anyway: a layout that had to compress
+    // the graph must never make two names overlap.
+    final limit = math.max(0.0, height - _labelHeight);
+    final tops = <double>[];
+    var floor = 0.0;
+    for (final band in bands) {
+      final top = math.max(
+        math.min(band.center - _labelHeight / 2, limit),
+        floor,
+      );
+      tops.add(top);
+      floor = top + _labelHeight;
+    }
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -210,10 +220,7 @@ class TokenFlowGraph extends ConsumerWidget {
             left: 0,
             right: 0,
             height: _labelHeight,
-            top: (bands[i].center - _labelHeight / 2).clamp(
-              0.0,
-              math.max(0.0, height - _labelHeight),
-            ),
+            top: tops[i],
             child: _FlowLabel(node: nodes[i], alignRight: alignRight),
           ),
       ],
@@ -221,12 +228,17 @@ class TokenFlowGraph extends ConsumerWidget {
   }
 
   /// Entry animation: bundles grow out from their node once, then stay put.
+  ///
+  /// Linear on purpose. The painter splits this value into two sequential
+  /// phases, so easing the whole tween would stretch one phase against the
+  /// other — the inbound half would race to the hub and leave a long dead pause
+  /// before the outbound half started. Each phase is eased inside the painter
+  /// instead, where its own 0..1 range is known.
   Widget _animated(bool animate, Widget Function(double progress) builder) {
     if (!animate) return builder(1);
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 600),
-      curve: Curves.easeOutCubic,
+      duration: const Duration(milliseconds: 900),
       builder: (context, value, _) => builder(value),
     );
   }
@@ -270,63 +282,103 @@ const double _labelHeight = 44.0;
 /// Air between a label column and the ribbons it names.
 const double _labelGap = 8.0;
 
-/// Lay out one side of the graph.
+/// Vertical clearance kept between neighbouring bundles.
+///
+/// Even when two nodes have identical token shares their hairline fans must not
+/// touch: without this they meet at a shared edge and the strands read as one
+/// scrambled knot instead of two distinct flows.
+const double _bandGap = 4.0;
+
+/// Places one side's bundles down the graph.
 ///
 /// Each node's bundle is centred on the middle of the slice its token share
-/// would give it, so ribbon thickness reads as traffic. Labels are then
-/// relaxed top-down so two captions never overlap when one node dominates;
-/// if that relaxation cannot fit, the side falls back to an even spread
-/// instead of letting the last label run off the bottom.
+/// would give it, so ribbon thickness reads as traffic. Centres are then
+/// relaxed top-down so that neighbours always clear each other — the gap
+/// between two of them has to satisfy *both* the caption (always
+/// [_labelHeight] tall) and the two bundles themselves, plus [_bandGap] of air.
+/// Resolving both constraints together is what keeps a dominant node's thick
+/// fan from running into the next one.
 List<_Band> _layoutBands(List<int> tokens, double height) {
   if (tokens.isEmpty) return const [];
+  final count = tokens.length;
   final total = tokens.fold<int>(0, (sum, t) => sum + t);
+
+  double shareOf(int i) => total <= 0 ? 1 / count : tokens[i] / total;
+
+  // Thickness does not depend on where a bundle sits, so resolve it first: the
+  // gaps below are sized from it.
+  final thickness = [
+    for (var i = 0; i < count; i++) _thicknessFor(shareOf(i), height),
+  ];
+
+  // Centre-to-centre distance two neighbours need: room for both captions and
+  // both bundles, plus breathing space.
+  double gapBetween(int a, int b) =>
+      _bandGap + math.max(_labelHeight, (thickness[a] + thickness[b]) / 2);
 
   // Ideal centres: the middle of each node's proportional slice.
   final ideal = <double>[];
   var cumulative = 0.0;
-  for (final t in tokens) {
-    final share = total <= 0 ? 1 / tokens.length : t / total;
-    ideal.add((cumulative + share / 2) * height);
-    cumulative += share;
+  for (var i = 0; i < count; i++) {
+    ideal.add((cumulative + shareOf(i) / 2) * height);
+    cumulative += shareOf(i);
   }
 
-  // Relax top-down: a label may never start before the previous one ended.
+  // Relax top-down: a bundle may never start before the previous one ended.
   final relaxed = <double>[];
-  for (var i = 0; i < ideal.length; i++) {
+  for (var i = 0; i < count; i++) {
     relaxed.add(
-      i == 0 ? ideal[i] : math.max(ideal[i], relaxed[i - 1] + _labelHeight),
+      i == 0
+          ? ideal[i]
+          : math.max(ideal[i], relaxed[i - 1] + gapBetween(i - 1, i)),
     );
   }
 
-  final span = relaxed.last - relaxed.first + _labelHeight;
-  final List<double> centers;
-  if (span > height) {
-    // Skewed enough that relaxation overflows. Even spread keeps every caption
-    // readable; the bundles' varying thickness still carries the proportions.
-    final step = height / (tokens.length + 1);
-    centers = [for (var i = 0; i < tokens.length; i++) step * (i + 1)];
-  } else {
+  // Space the relaxed stack occupies, counting the outer half-bundles.
+  final needed = relaxed.last - relaxed.first + _labelHeight;
+  if (needed <= height) {
     // Centre the relaxed stack inside the available height.
-    final shift = (height - span) / 2 - (relaxed.first - _labelHeight / 2);
-    centers = [for (final c in relaxed) c + shift];
+    final shift = (height - needed) / 2 - (relaxed.first - _labelHeight / 2);
+    return [
+      for (var i = 0; i < count; i++) _Band(relaxed[i] + shift, thickness[i]),
+    ];
   }
 
+  // Too tight for the ideal positions. Spread evenly over the full height and
+  // thin the bundles to whatever room that leaves, so neighbours stay visually
+  // separate instead of the tail running off the bottom.
+  final step = (height - _labelHeight) / math.max(1, count - 1);
+  final top = height / 2 - step * (count - 1) / 2;
+  final cap = math.max(2.0, step - _bandGap);
   return [
-    for (var i = 0; i < tokens.length; i++)
-      _Band(
-        centers[i],
-        // Thin bundles only stack into a readable band up to a point; past that
-        // the extra height would just smear the hairlines together.
-        math.min(
-          _labelHeight,
-          math.max(
-            8.0,
-            (total <= 0 ? 1 / tokens.length : tokens[i] / total) * height * 0.7,
-          ),
-        ),
-      ),
+    for (var i = 0; i < count; i++)
+      _Band(top + step * i, math.min(thickness[i], cap)),
   ];
 }
+
+/// How tall a bundle is for a node holding [share] of its side's traffic.
+///
+/// Thin bundles only stack into a readable band up to a point; past that the
+/// extra height would just smear the hairlines together.
+double _thicknessFor(double share, double height) =>
+    math.min(_labelHeight, math.max(8.0, share * height * 0.7));
+
+/// The vertical extents [TokenFlowGraph] gives each of one side's bundles.
+///
+/// Exposed so the anti-overlap guarantee can be asserted directly: no two
+/// bundles may share pixels, whatever the traffic distribution. Each entry is
+/// `(top, bottom)` in graph coordinates.
+@visibleForTesting
+List<({double top, double bottom})> debugBandExtents(
+  List<int> tokens,
+  double height,
+) => [
+  for (final band in _layoutBands(tokens, height))
+    (
+      top: band.center - band.thickness / 2,
+      bottom: band.center + band.thickness / 2,
+    ),
+];
 
 class _FlowLabel extends StatelessWidget {
   final _FlowNode node;
@@ -435,14 +487,43 @@ class _Hub extends StatelessWidget {
   }
 }
 
+/// Entry-animation timing for [TokenFlowGraph], split into its two phases.
+///
+/// The graph reads as one left-to-right stream: the inbound flows grow from the
+/// client IPs into the hub, and only once they arrive do the outbound flows
+/// leave the hub for the downstreams. Exposed (rather than private to the
+/// painter) so the ordering is directly testable.
+class TokenFlowAnimation {
+  /// Fraction of the whole animation spent growing the inbound flows.
+  static const inboundShare = 0.55;
+
+  /// Eases each phase independently: inbound decelerates *into* the hub, and
+  /// outbound eases in as it leaves it. A single curve across the whole tween
+  /// would starve whichever phase got the short end of it.
+  const TokenFlowAnimation._();
+
+  /// How much of the inbound (left) half is drawn at [progress] (0..1).
+  static double inboundReveal(double progress) =>
+      Curves.easeOutCubic.transform((progress / inboundShare).clamp(0.0, 1.0));
+
+  /// How much of the outbound (right) half is drawn at [progress] (0..1).
+  ///
+  /// Stays at 0 until the inbound half has fully arrived.
+  static double outboundReveal(double progress) =>
+      Curves.easeInOutCubic.transform(
+        ((progress - inboundShare) / (1 - inboundShare)).clamp(0.0, 1.0),
+      );
+}
+
 class _FlowPainter extends CustomPainter {
   final List<_Band> left;
   final List<_Band> right;
   final double hubRadius;
+
+  /// Opaque base colours for each side. Their opacity is applied per-pixel by
+  /// the strand gradients, not baked in here.
   final Color leftStrandColor;
   final Color rightStrandColor;
-  final Color leftMarkerColor;
-  final Color rightMarkerColor;
   final Color stateColor;
   final Color guideColor;
   final double progress;
@@ -453,24 +534,30 @@ class _FlowPainter extends CustomPainter {
     required this.hubRadius,
     required this.leftStrandColor,
     required this.rightStrandColor,
-    required this.leftMarkerColor,
-    required this.rightMarkerColor,
     required this.stateColor,
     required this.guideColor,
     required this.progress,
   });
 
-  /// Where along a strand a travelling marker sits (0 = label side, 1 = hub).
-  static const _markerT = [0.26, 0.5, 0.74];
-
   /// Width of the Sankey "state" bar standing where the two flows meet.
   static const _stateWidth = 3.0;
+
+  /// Opacity ramp of the inbound (left) strands, left to right: faint at the
+  /// client IPs, firmest where they reach the hub.
+  static const _inboundStartAlpha = 0.4;
+  static const _inboundEndAlpha = 0.2;
+
+  /// Opacity ramp of the outbound (right) strands, left to right: it picks up at
+  /// the hub where the inbound flow landed, then fades towards the downstreams.
+  static const _outboundStartAlpha = 0.2;
+  static const _outboundEndAlpha = 0.4;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
     final hubX = size.width / 2;
     final hubY = size.height / 2;
+    final hubCenter = Offset(hubX, hubY);
 
     // Both sides must pass through the *same* band, or the conjunction reads as
     // two flows of different sizes meeting at a seam. One shared height is
@@ -478,6 +565,10 @@ class _FlowPainter extends CustomPainter {
     final trunkHeight = _trunkHeight(left, right, size.height);
     final leftTrunk = _trunk(left, hubY, trunkHeight);
     final rightTrunk = _trunk(right, hubY, trunkHeight);
+
+    // Staged reveal, both halves growing left to right.
+    final inboundReveal = TokenFlowAnimation.inboundReveal(progress);
+    final outboundReveal = TokenFlowAnimation.outboundReveal(progress);
 
     // Everything here is masked out of the hub's disc. Cutting the strands at a
     // fixed x instead would leave a straight vertical edge behind the logo,
@@ -487,10 +578,7 @@ class _FlowPainter extends CustomPainter {
     canvas.saveLayer(Offset.zero & size, Paint());
     final hubHole = Path()
       ..addOval(
-        Rect.fromCircle(
-          center: Offset(hubX, hubY),
-          radius: hubRadius + _hubClearance,
-        ),
+        Rect.fromCircle(center: hubCenter, radius: hubRadius + _hubClearance),
       );
     canvas.clipPath(
       Path.combine(
@@ -511,9 +599,17 @@ class _FlowPainter extends CustomPainter {
         inner: leftTrunk[i],
         outerX: 0,
         innerX: hubX,
-        color: leftStrandColor,
-        markerColor: leftMarkerColor,
-        seed: i,
+        gradient: _strandGradient(
+          outerX: 0,
+          innerX: hubX,
+          from: _inboundStartAlpha,
+          to: _inboundEndAlpha,
+          base: leftStrandColor,
+        ),
+        reveal: inboundReveal,
+        // Inbound strands already start at the label column, so growth towards
+        // the hub is the path's natural direction.
+        fromInner: false,
       );
     }
     for (var i = 0; i < right.length; i++) {
@@ -523,13 +619,24 @@ class _FlowPainter extends CustomPainter {
         inner: rightTrunk[i],
         outerX: size.width,
         innerX: hubX,
-        color: rightStrandColor,
-        markerColor: rightMarkerColor,
-        seed: i + 11,
+        gradient: _strandGradient(
+          outerX: hubX,
+          innerX: size.width,
+          from: _outboundStartAlpha,
+          to: _outboundEndAlpha,
+          base: rightStrandColor,
+        ),
+        reveal: outboundReveal,
+        // Outbound strands are built from the right edge inwards, so their
+        // natural growth points *left*. Reversing makes them depart the hub and
+        // travel rightwards, continuing the inbound stream instead of flowing
+        // back towards the middle.
+        fromInner: true,
       );
     }
 
-    _paintState(canvas, hubX, trunkHeight, size.height);
+    // The state bar is the node the inbound flow lands on, so it grows with it.
+    _paintState(canvas, hubX, trunkHeight * inboundReveal, size.height);
 
     canvas.restore();
   }
@@ -575,18 +682,26 @@ class _FlowPainter extends CustomPainter {
 
   /// Stack one side's bundles into the shared band through the hub, preserving
   /// their order and relative thickness.
+  ///
+  /// A small gap is kept between neighbours so adjacent fans stay legible where
+  /// they run closest together. The band's outer edges still land exactly on
+  /// [height], which is what makes the two sides meet flush at the state bar.
   static List<_Band> _trunk(List<_Band> bands, double hubY, double height) {
     if (bands.isEmpty) return const [];
     final sum = _sumThickness(bands);
+    // Leave room for the gaps first, so the bundles still fill the band end to
+    // end once they are spread out.
+    final gap = bands.length > 1 ? math.min(_bandGap, height * 0.03) : 0.0;
+    final usable = height - gap * (bands.length - 1);
     // Stretch and squeeze alike: both sides must fill the shared band exactly,
     // or their edges will not meet.
-    final scale = sum > 0 ? height / sum : 1.0;
+    final scale = sum > 0 ? usable / sum : 1.0;
     var y = hubY - height / 2;
     final out = <_Band>[];
     for (final band in bands) {
       final thickness = band.thickness * scale;
       out.add(_Band(y + thickness / 2, thickness));
-      y += thickness;
+      y += thickness + gap;
     }
     return out;
   }
@@ -612,51 +727,61 @@ class _FlowPainter extends CustomPainter {
     }
   }
 
+  /// Horizontal alpha ramp for one side's strands, spanning exactly the segment
+  /// the strands occupy.
+  ///
+  /// Both sides share the same opaque base colour and differ only in the ramp,
+  /// so the two ramps meet at the same 0.5 alpha on either side of the state bar
+  /// — the flow looks continuous through the hub rather than stepping at it.
+  Shader _strandGradient({
+    required double outerX,
+    required double innerX,
+    required double from,
+    required double to,
+    required Color base,
+  }) {
+    return LinearGradient(
+      colors: [
+        base.withValues(alpha: from),
+        base.withValues(alpha: to),
+      ],
+    ).createShader(
+      Rect.fromLTRB(math.min(outerX, innerX), 0, math.max(outerX, innerX), 1),
+    );
+  }
+
   /// Draws one node's bundle: a fan of hairlines from its band on the label
-  /// side into its slice of the hub trunk, plus travelling square markers.
+  /// side into its slice of the hub trunk.
+  ///
+  /// [reveal] drives the entry animation for this half only (0 = nothing drawn,
+  /// 1 = complete). [fromInner] flips which end the strands grow from, so the
+  /// right-hand side can travel away from the hub instead of towards it.
   void _paintBundle(
     Canvas canvas, {
     required _Band outer,
     required _Band inner,
     required double outerX,
     required double innerX,
-    required Color color,
-    required Color markerColor,
-    required int seed,
+    required Shader gradient,
+    required double reveal,
+    required bool fromInner,
   }) {
+    if (reveal <= 0) return;
     final strands = (outer.thickness / 2.5).clamp(5, 22).round();
     final stroke = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1
-      ..color = color;
-    final marker = Paint()..color = markerColor.withValues(alpha: 0.85);
+      ..shader = gradient;
 
     for (var i = 0; i < strands; i++) {
       // Spread across the bundle's thickness on both ends, so the strands enter
       // the trunk side by side rather than piling onto one line.
       final f = strands == 1 ? 0.5 : i / (strands - 1);
       final strand = _strand(f, outer, inner, outerX, innerX);
-      canvas.drawPath(_trim(strand.path, progress), stroke);
-    }
-
-    // Three markers per bundle, each on a different strand and at a jittered
-    // position along it, so neighbouring bundles never form a neat vertical
-    // row of squares across the graph.
-    for (var k = 0; k < _markerT.length; k++) {
-      final t = (_markerT[k] + seed * 0.037 + k * 0.011) % 0.92 + 0.04;
-      if (t > progress) continue;
-      final f = strands == 1
-          ? 0.5
-          : ((seed * 7 + k * 5) % strands) / (strands - 1);
-      final strand = _strand(f, outer, inner, outerX, innerX);
-      canvas.drawRect(
-        Rect.fromCenter(
-          center: _cubicPoint(strand, t),
-          width: 4.5,
-          height: 4.5,
-        ),
-        marker,
-      );
+      // Strands are trimmed from their start, so which end that is decides the
+      // direction the flow appears to travel in.
+      final path = fromInner ? strand.reversed.path : strand.path;
+      canvas.drawPath(_trim(path, reveal), stroke);
     }
   }
 
@@ -678,14 +803,6 @@ class _FlowPainter extends CustomPainter {
     );
   }
 
-  static Offset _cubicPoint(_Strand s, double t) {
-    final mt = 1 - t;
-    return s.p0 * (mt * mt * mt) +
-        s.c1 * (3 * mt * mt * t) +
-        s.c2 * (3 * mt * t * t) +
-        s.p3 * (t * t * t);
-  }
-
   static Path _trim(Path path, double progress) {
     if (progress >= 1) return path;
     final out = Path();
@@ -703,8 +820,6 @@ class _FlowPainter extends CustomPainter {
       oldDelegate.hubRadius != hubRadius ||
       oldDelegate.leftStrandColor != leftStrandColor ||
       oldDelegate.rightStrandColor != rightStrandColor ||
-      oldDelegate.leftMarkerColor != leftMarkerColor ||
-      oldDelegate.rightMarkerColor != rightMarkerColor ||
       oldDelegate.stateColor != stateColor;
 }
 
@@ -721,6 +836,14 @@ class _Strand {
     required this.c2,
     required this.p3,
   });
+
+  /// The same curve walked end-to-start.
+  ///
+  /// A path only reveals along the direction it was built in, so the outbound
+  /// side reverses its strands to grow away from the hub rather than towards it.
+  /// Reversing the control points (not the pixels) keeps the geometry identical,
+  /// so both sides still meet the state bar exactly.
+  _Strand get reversed => _Strand(p0: p3, c1: c2, c2: c1, p3: p0);
 
   Path get path => Path()
     ..moveTo(p0.dx, p0.dy)
