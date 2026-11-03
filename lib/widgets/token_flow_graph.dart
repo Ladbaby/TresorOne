@@ -544,13 +544,13 @@ class _FlowPainter extends CustomPainter {
 
   /// Opacity ramp of the inbound (left) strands, left to right: faint at the
   /// client IPs, firmest where they reach the hub.
-  static const _inboundStartAlpha = 0.4;
-  static const _inboundEndAlpha = 0.2;
+  static const _inboundStartAlpha = 0.35;
+  static const _inboundEndAlpha = 0.1;
 
   /// Opacity ramp of the outbound (right) strands, left to right: it picks up at
   /// the hub where the inbound flow landed, then fades towards the downstreams.
-  static const _outboundStartAlpha = 0.2;
-  static const _outboundEndAlpha = 0.4;
+  static const _outboundStartAlpha = 0.1;
+  static const _outboundEndAlpha = 0.35;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -750,11 +750,15 @@ class _FlowPainter extends CustomPainter {
     );
   }
 
-  /// Draws one node's bundle: a fan of hairlines from its band on the label
-  /// side into its slice of the hub trunk.
+  /// Draws one node's ribbon: a solid filled band sweeping from its slice of the
+  /// label column into its slice of the hub trunk.
+  ///
+  /// The two edges are the same cubic curves the hairline fan used, taken at its
+  /// extremes, so the outline is unchanged — only the interior is now filled
+  /// instead of being suggested by a bundle of strokes.
   ///
   /// [reveal] drives the entry animation for this half only (0 = nothing drawn,
-  /// 1 = complete). [fromInner] flips which end the strands grow from, so the
+  /// 1 = complete). [fromInner] flips which end the ribbon grows from, so the
   /// right-hand side can travel away from the hub instead of towards it.
   void _paintBundle(
     Canvas canvas, {
@@ -767,22 +771,61 @@ class _FlowPainter extends CustomPainter {
     required bool fromInner,
   }) {
     if (reveal <= 0) return;
-    final strands = (outer.thickness / 2.5).clamp(5, 22).round();
-    final stroke = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1
-      ..shader = gradient;
+    final ribbon = _ribbonPath(outer, inner, outerX, innerX);
 
-    for (var i = 0; i < strands; i++) {
-      // Spread across the bundle's thickness on both ends, so the strands enter
-      // the trunk side by side rather than piling onto one line.
-      final f = strands == 1 ? 0.5 : i / (strands - 1);
-      final strand = _strand(f, outer, inner, outerX, innerX);
-      // Strands are trimmed from their start, so which end that is decides the
-      // direction the flow appears to travel in.
-      final path = fromInner ? strand.reversed.path : strand.path;
-      canvas.drawPath(_trim(path, reveal), stroke);
-    }
+    // A filled region cannot be trimmed along a path the way strokes can, so the
+    // reveal is a wipe instead: clip to the part of the sweep that has been
+    // uncovered so far. It moves in the same left-to-right direction the stroke
+    // trim used to, which is what makes the two halves read as one stream.
+    final startX = fromInner ? innerX : outerX;
+    final headX = startX + ((fromInner ? outerX : innerX) - startX) * reveal;
+
+    final wiped = reveal >= 1
+        ? ribbon
+        : Path.combine(
+            PathOperation.intersect,
+            ribbon,
+            Path()..addRect(
+              Rect.fromLTRB(
+                math.min(startX, headX),
+                ribbon.getBounds().top,
+                math.max(startX, headX),
+                ribbon.getBounds().bottom,
+              ),
+            ),
+          );
+    canvas.drawPath(wiped, Paint()..shader = gradient);
+  }
+
+  /// The closed outline of one node's ribbon.
+  ///
+  /// Both edges come from [_strand], so the shape follows exactly the curve a
+  /// single hairline would — the ribbon is just that curve given its full
+  /// breadth. The ends are vertical, matching the flat cuts at the label column
+  /// and the state bar.
+  Path _ribbonPath(_Band outer, _Band inner, double outerX, double innerX) {
+    final top = _strand(0, outer, inner, outerX, innerX);
+    final bottom = _strand(1, outer, inner, outerX, innerX);
+    return Path()
+      ..moveTo(top.p0.dx, top.p0.dy)
+      ..cubicTo(
+        top.c1.dx,
+        top.c1.dy,
+        top.c2.dx,
+        top.c2.dy,
+        top.p3.dx,
+        top.p3.dy,
+      )
+      ..lineTo(bottom.p3.dx, bottom.p3.dy)
+      ..cubicTo(
+        bottom.c2.dx,
+        bottom.c2.dy,
+        bottom.c1.dx,
+        bottom.c1.dy,
+        bottom.p0.dx,
+        bottom.p0.dy,
+      )
+      ..close();
   }
 
   _Strand _strand(
@@ -803,15 +846,6 @@ class _FlowPainter extends CustomPainter {
     );
   }
 
-  static Path _trim(Path path, double progress) {
-    if (progress >= 1) return path;
-    final out = Path();
-    for (final metric in path.computeMetrics()) {
-      out.addPath(metric.extractPath(0, metric.length * progress), Offset.zero);
-    }
-    return out;
-  }
-
   @override
   bool shouldRepaint(_FlowPainter oldDelegate) =>
       oldDelegate.progress != progress ||
@@ -823,7 +857,7 @@ class _FlowPainter extends CustomPainter {
       oldDelegate.stateColor != stateColor;
 }
 
-/// Cubic control points for one hairline of a bundle.
+/// Cubic control points for one edge of a bundle's ribbon.
 class _Strand {
   final Offset p0;
   final Offset c1;
@@ -836,16 +870,4 @@ class _Strand {
     required this.c2,
     required this.p3,
   });
-
-  /// The same curve walked end-to-start.
-  ///
-  /// A path only reveals along the direction it was built in, so the outbound
-  /// side reverses its strands to grow away from the hub rather than towards it.
-  /// Reversing the control points (not the pixels) keeps the geometry identical,
-  /// so both sides still meet the state bar exactly.
-  _Strand get reversed => _Strand(p0: p3, c1: c2, c2: c1, p3: p0);
-
-  Path get path => Path()
-    ..moveTo(p0.dx, p0.dy)
-    ..cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, p3.dx, p3.dy);
 }
