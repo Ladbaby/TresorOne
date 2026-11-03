@@ -59,6 +59,7 @@ flutter:
   assets:
     - assets/images/logo_TresorOne.png
     - assets/images/logo_TresorOne.ico
+    - assets/images/logo_TresorOne_without_border.png
     - assets/images/logo_small_TresorOne.png
     - assets/images/logo_small_TresorOne.ico
     - assets/icons/anthropic.svg

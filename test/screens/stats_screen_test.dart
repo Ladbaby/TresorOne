@@ -6,6 +6,7 @@ import 'package:tresor_one/providers/stats_provider.dart';
 import 'package:tresor_one/screens/dashboard/stats_screen.dart';
 import 'package:tresor_one/widgets/model_icon.dart';
 import 'package:tresor_one/widgets/stats_leaderboard.dart';
+import 'package:tresor_one/widgets/token_flow_graph.dart';
 import 'package:tresor_one/widgets/token_usage_chart.dart';
 
 const sample = UsageStats(
@@ -134,6 +135,11 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.text('42.5'), findsNothing);
+        // The Overview section starts on the token-flow graph; the summary
+        // cards (and their cache N/A) are one toggle away.
+        await tester.ensureVisible(find.byTooltip('Cards'));
+        await tester.tap(find.byTooltip('Cards'));
+        await tester.pumpAndSettle();
         final ip = tester
             .widgetList<StatsLeaderboard>(find.byType(StatsLeaderboard))
             .singleWhere((widget) => widget.headerLabel == 'IP');
@@ -303,6 +309,46 @@ void main() {
     of: find.ancestor(of: find.text(title), matching: find.byType(Row)),
     matching: find.byType(SegmentedButton<bool>),
   );
+
+  testWidgets('Overview defaults to the flow graph and swaps to the cards', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(900, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [statsProvider.overrideWith(() => FakeStats())],
+        child: const MaterialApp(home: StatsScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // The section sits between the range selector and "Token Usage".
+    expect(find.text('Overview'), findsOneWidget);
+
+    // Default: the graph, not the cards.
+    expect(find.byType(TokenFlowGraph), findsOneWidget);
+    expect(find.text('TOTAL TOKENS'), findsNothing);
+    expect(find.byTooltip('Cards'), findsOneWidget);
+
+    await tester.ensureVisible(find.byTooltip('Cards'));
+    await tester.tap(find.byTooltip('Cards'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TokenFlowGraph), findsNothing);
+    expect(find.text('TOTAL TOKENS'), findsOneWidget);
+    expect(find.text('CACHE HIT RATE'), findsOneWidget);
+
+    await tester.ensureVisible(find.byTooltip('Token flow'));
+    await tester.tap(find.byTooltip('Token flow'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TokenFlowGraph), findsOneWidget);
+    expect(find.text('TOTAL TOKENS'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('every "Top …" section defaults to the leaderboard', (
     tester,

@@ -9,14 +9,15 @@ import '../../providers/stats_provider.dart';
 import '../../utils/number_format.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/model_icon.dart';
+import '../../widgets/token_flow_graph.dart';
 import '../../widgets/token_usage_chart.dart';
 import '../../widgets/stats_leaderboard.dart';
 
 /// Dashboard tab — aggregated token-usage statistics from the daemon's
 /// `GET /api/stats` endpoint.
 ///
-/// Renders a time-range filter, summary cards (total tokens, cache hit rate,
-/// requests, top provider, top model), a "Token Usage" chart (bar or heatmap),
+/// Renders a time-range filter, an "Overview" section (token-flow graph or
+/// summary cards — graph by default), a "Token Usage" chart (bar or heatmap),
 /// a "Top Models" section (leaderboard or table), and table sections for
 /// providers and client IPs.
 class StatsScreen extends ConsumerStatefulWidget {
@@ -32,6 +33,10 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
   late DateTime _customTo;
   String? _rangeDraft;
   bool _heatmap = false;
+
+  /// Which rendering the "Overview" section shows: the token-flow graph (the
+  /// default) or the summary card grid.
+  _OverviewView _overview = _OverviewView.flow;
 
   /// `false` → leaderboard (icon / distribution bar / cache ring),
   /// `true` → the full numeric table. One flag per ranking section.
@@ -107,7 +112,37 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                 .refresh(from: _customFrom, to: _customTo),
           ),
           const SizedBox(height: 16),
-          _SummaryCards(stats: stats),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Overview',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              _ViewToggle<_OverviewView>(
+                selected: _overview,
+                onSelected: (value) => setState(() => _overview = value),
+                segments: const [
+                  ButtonSegment(
+                    value: _OverviewView.flow,
+                    icon: Icon(Icons.account_tree_outlined),
+                    tooltip: 'Token flow',
+                  ),
+                  ButtonSegment(
+                    value: _OverviewView.cards,
+                    icon: Icon(Icons.grid_view),
+                    tooltip: 'Cards',
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          switch (_overview) {
+            _OverviewView.flow => TokenFlowGraph(stats: stats),
+            _OverviewView.cards => _SummaryCards(stats: stats),
+          },
           const SizedBox(height: 24),
           Row(
             children: [
@@ -215,6 +250,13 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
     );
   }
 }
+
+// ---------------------------------------------------------------------------
+// Overview
+// ---------------------------------------------------------------------------
+
+/// Rendering modes of the Dashboard's "Overview" section.
+enum _OverviewView { flow, cards }
 
 // ---------------------------------------------------------------------------
 // Ranking section (leaderboard / table)
