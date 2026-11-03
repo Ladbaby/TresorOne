@@ -152,6 +152,8 @@ class TokenFlowGraph extends ConsumerWidget {
                               Positioned.fill(
                                 child: _animated(
                                   animate,
+                                  left,
+                                  right,
                                   (progress) => CustomPaint(
                                     painter: _FlowPainter(
                                       left: leftBands,
@@ -306,19 +308,88 @@ class TokenFlowGraph extends ConsumerWidget {
 
   /// Entry animation: bundles grow out from their node once, then stay put.
   ///
-  /// Linear on purpose. The painter splits this value into two sequential
-  /// phases, so easing the whole tween would stretch one phase against the
-  /// other — the inbound half would race to the hub and leave a long dead pause
-  /// before the outbound half started. Each phase is eased inside the painter
-  /// instead, where its own 0..1 range is known.
-  Widget _animated(bool animate, Widget Function(double progress) builder) {
+  /// Replays when the traffic behind the graph actually changes — a new range,
+  /// or a different right-hand dimension — so switching either re-reads the flow
+  /// from the top instead of silently swapping the ribbons. A background refresh
+  /// that returns the same numbers must *not* replay it: the Dashboard polls
+  /// stats once a minute, and replaying on every fetch made the graph animate on
+  /// its own roughly that often.
+  Widget _animated(
+    bool animate,
+    List<_FlowNode> left,
+    List<_FlowNode> right,
+    Widget Function(double progress) builder,
+  ) {
     if (!animate) return builder(1);
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 900),
-      builder: (context, value, _) => builder(value),
+    return _FlowEntryAnimation(
+      signature: _signature(left, right),
+      builder: builder,
     );
   }
+
+  /// Identifies what the graph is currently drawing.
+  ///
+  /// [UsageStats] has no value equality, so a plain `identical` check treated
+  /// every poll response as new data. Comparing the rendered nodes instead means
+  /// a refresh only replays the animation when something on screen really moved.
+  String _signature(List<_FlowNode> left, List<_FlowNode> right) => [
+    rightSide.name,
+    for (final n in left) '${n.label}:${n.tokens}',
+    '|',
+    for (final n in right) '${n.label}:${n.tokens}',
+  ].join(',');
+}
+
+/// Drives the graph's entry animation, restarting it when its inputs change.
+///
+/// A `TweenAnimationBuilder` with a fixed `0 → 1` tween only animates on its
+/// first build, so refreshing the range or swapping the right-hand dimension
+/// would repaint the ribbons with no motion at all. Owning an
+/// [AnimationController] lets the same widget replay on demand.
+class _FlowEntryAnimation extends StatefulWidget {
+  /// Changes only when what the graph draws changes — see
+  /// [TokenFlowGraph._signature].
+  final String signature;
+  final Widget Function(double progress) builder;
+
+  const _FlowEntryAnimation({required this.signature, required this.builder});
+
+  @override
+  State<_FlowEntryAnimation> createState() => _FlowEntryAnimationState();
+}
+
+class _FlowEntryAnimationState extends State<_FlowEntryAnimation>
+    with SingleTickerProviderStateMixin {
+  /// Linear on purpose. The painter splits this value into two sequential
+  /// phases, each eased inside the painter where its own 0..1 range is known;
+  /// easing the whole tween here would distort that split.
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  )..forward();
+
+  @override
+  void didUpdateWidget(covariant _FlowEntryAnimation oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Replay only when what the graph draws actually differs. Keying off the
+    // UsageStats instance instead would restart on every background poll, which
+    // is why the graph seemed to animate by itself about once a minute.
+    if (widget.signature != oldWidget.signature) {
+      _controller.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _controller,
+    builder: (context, _) => widget.builder(_controller.value),
+  );
 }
 
 /// One node on either side of the graph.
@@ -574,25 +645,39 @@ class _Hub extends StatelessWidget {
 /// leave the hub for the downstreams. Exposed (rather than private to the
 /// painter) so the ordering is directly testable.
 class TokenFlowAnimation {
-  /// Fraction of the whole animation spent growing the inbound flows.
-  static const inboundShare = 0.55;
-
-  /// Eases each phase independently: inbound decelerates *into* the hub, and
-  /// outbound eases in as it leaves it. A single curve across the whole tween
-  /// would starve whichever phase got the short end of it.
   const TokenFlowAnimation._();
 
   /// How much of the inbound (left) half is drawn at [progress] (0..1).
+  ///
+  /// Both halves are two units of *one* continuous amount of work, with the
+  /// inbound consuming the first unit and the outbound the second. The work is
+  /// accumulated from a single rate that only ever decreases — see [_work].
+  ///
+  /// Easing the halves as two separate curves made the flow visibly stutter:
+  /// the inbound half braked to a stop at the hub, then the outbound half
+  /// restarted at speed and braked again, giving fast → slow → fast → slow.
+  /// Sharing one deceleration across the whole animation gives the single
+  /// fast → slow run the motion should have.
   static double inboundReveal(double progress) =>
-      Curves.easeOutCubic.transform((progress / inboundShare).clamp(0.0, 1.0));
+      _work(progress).clamp(0.0, 1.0);
 
   /// How much of the outbound (right) half is drawn at [progress] (0..1).
   ///
-  /// Stays at 0 until the inbound half has fully arrived.
+  /// Stays at 0 until the inbound half has fully arrived, i.e. until [_work]
+  /// has accumulated its first whole unit.
   static double outboundReveal(double progress) =>
-      Curves.easeInOutCubic.transform(
-        ((progress - inboundShare) / (1 - inboundShare)).clamp(0.0, 1.0),
-      );
+      (_work(progress) - 1).clamp(0.0, 1.0);
+
+  /// Total work accumulated by [progress], in halves (2 = animation complete).
+  ///
+  /// The rate starts at its peak and decays linearly to zero, so the flow is
+  /// fastest on the first IP and settles as it reaches the last downstream.
+  /// Integrating `rate(p) = 4 * (1 - p)` over 0..1 gives
+  /// `2 * (1 - (1 - p)²)`, which is exactly 2 units at the end — one per half.
+  static double _work(double progress) {
+    final p = progress.clamp(0.0, 1.0);
+    return 2 * (1 - (1 - p) * (1 - p));
+  }
 }
 
 class _FlowPainter extends CustomPainter {
