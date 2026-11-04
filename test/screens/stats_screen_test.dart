@@ -365,12 +365,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Defaults to Models, and is positioned left of the segmented control.
-      // The graph now captions its own models column, so scope the finder to
-      // the dimension menu rather than matching any "Models" on the screen.
+      // Defaults to All — the full IPs → gateway → providers → models chain —
+      // and is positioned left of the segmented control. The graph captions its
+      // own stages, so scope the finder to the dimension menu rather than
+      // matching any "Models" on the screen.
       final menuLabel = find.descendant(
         of: find.byType(PopupMenuButton<FlowRightSide>),
-        matching: find.text('Models'),
+        matching: find.text('All'),
       );
       expect(menuLabel, findsOneWidget);
       expect(
@@ -379,7 +380,7 @@ void main() {
       );
 
       final graph = tester.widget<TokenFlowGraph>(find.byType(TokenFlowGraph));
-      expect(graph.rightSide, FlowRightSide.models);
+      expect(graph.rightSide, FlowRightSide.all);
 
       // The label is wrapped in IgnorePointer so the PopupMenuButton receives
       // the press; tap the button's rendered box instead of the text.
