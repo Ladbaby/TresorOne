@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -841,9 +842,17 @@ void main() {
 
     // Without an axis a reader cannot turn a bar's height into a number, which
     // is exactly what was missing.
-    expect(find.text('70M'), findsOneWidget);
-    expect(find.text('35M'), findsOneWidget);
+    expect(find.text('80M'), findsOneWidget);
     expect(find.text('0'), findsWidgets);
+    // A fixed half-and-full axis gave exactly two gridlines whatever the data.
+    // Four or five intervals is enough resolution to read a bar off.
+    for (final label in ['20M', '40M', '60M']) {
+      expect(
+        find.text(label),
+        findsOneWidget,
+        reason: 'missing gridline $label',
+      );
+    }
 
     // The colour split is only meaningful if it is named on screen.
     expect(find.text('Input tokens'), findsOneWidget);
@@ -897,9 +906,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    // A raw peak of 1.23M would put an unreadable figure at the top; the axis
-    // rounds up so the halfway tick stays halvable in the reader's head.
-    expect(find.text('1.3M'), findsOneWidget);
+    // A raw peak of 1.23M would put an unreadable figure at the top; instead
+    // the axis steps in round numbers and every label is a multiple of the
+    // step, so the reader can interpolate between gridlines.
+    expect(find.text('1.5M'), findsOneWidget);
+    expect(find.text('500K'), findsOneWidget);
+    expect(find.text('1M'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
   testWidgets('the Clients "Other" puts its count before its name', (
@@ -994,5 +1006,141 @@ void main() {
     expect(labels.first, isNot('Other'));
     expect(labels.first, matches(r'^[\d.]+[KM]?$'));
     expect(tester.takeException(), isNull);
+  });
+  testWidgets('the bars grow up from the baseline instead of popping in', (
+    tester,
+  ) async {
+    double barHeight() {
+      // The tallest bar's outer ClipRRect is what scales; measure its box.
+      final rects = tester
+          .widgetList<ClipRRect>(find.byType(ClipRRect))
+          .map((w) => tester.getSize(find.byWidget(w)))
+          .toList();
+      return rects.map((s) => s.height).reduce(math.max);
+    }
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: TokenUsageChart(
+            series: [
+              TimeSeriesPoint(
+                bucket: '2026-01-08',
+                inputTokens: 60,
+                outputTokens: 40,
+              ),
+              TimeSeriesPoint(
+                bucket: '2026-01-09',
+                inputTokens: 30,
+                outputTokens: 20,
+              ),
+            ],
+            bucketSize: 'day',
+            range: StatsRangeInfo(from: '2026-01-08', to: '2026-01-09'),
+            heatmap: false,
+          ),
+        ),
+      ),
+    );
+
+    // First frame: the controller has not advanced, so the bars have no height
+    // yet. This is the moment the growth starts from.
+    await tester.pump();
+    final start = barHeight();
+    await tester.pump(const Duration(milliseconds: 150));
+    final middle = barHeight();
+    await tester.pumpAndSettle();
+    final settled = barHeight();
+
+    expect(start, lessThan(middle), reason: 'bars must rise, not appear');
+    expect(middle, lessThan(settled), reason: 'growth must be gradual');
+    expect(settled, greaterThan(0));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('an unchanged series does not replay the growth', (tester) async {
+    Widget chart(List<TimeSeriesPoint> series) => MaterialApp(
+      home: Scaffold(
+        body: TokenUsageChart(
+          series: series,
+          bucketSize: 'day',
+          range: const StatsRangeInfo(from: '2026-01-08', to: '2026-01-09'),
+          heatmap: false,
+        ),
+      ),
+    );
+
+    const series = [
+      TimeSeriesPoint(bucket: '2026-01-08', inputTokens: 60, outputTokens: 40),
+      TimeSeriesPoint(bucket: '2026-01-09', inputTokens: 30, outputTokens: 20),
+    ];
+
+    await tester.pumpWidget(chart(series));
+    await tester.pumpAndSettle();
+    final settled = tester.getSize(find.byType(ClipRRect).first).height;
+
+    // A background poll hands over an equal-but-new list. Replaying here would
+    // make the chart animate by itself about once a minute.
+    await tester.pumpWidget(chart(List<TimeSeriesPoint>.of(series)));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(
+      tester.getSize(find.byType(ClipRRect).first).height,
+      settled,
+      reason: 'identical data must not restart the animation',
+    );
+
+    // Different data does replay.
+    await tester.pumpWidget(
+      chart(const [
+        TimeSeriesPoint(
+          bucket: '2026-01-08',
+          inputTokens: 20,
+          outputTokens: 10,
+        ),
+      ]),
+    );
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(
+      tester.getSize(find.byType(ClipRRect).first).height,
+      lessThan(settled),
+      reason: 'new data should grow again from the baseline',
+    );
+  });
+  testWidgets('switching back from the heatmap replays the growth', (
+    tester,
+  ) async {
+    const series = [
+      TimeSeriesPoint(bucket: '2026-01-08', inputTokens: 60, outputTokens: 40),
+      TimeSeriesPoint(bucket: '2026-01-09', inputTokens: 30, outputTokens: 20),
+    ];
+
+    Widget chart(bool heatmap) => MaterialApp(
+      home: Scaffold(
+        body: TokenUsageChart(
+          series: series,
+          bucketSize: 'day',
+          range: const StatsRangeInfo(from: '2026-01-08', to: '2026-01-09'),
+          heatmap: heatmap,
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(chart(false));
+    await tester.pumpAndSettle();
+    final settled = tester.getSize(find.byType(ClipRRect).first).height;
+
+    // Away to the heatmap and back. The same state object is reused, so the
+    // controller is still where the first run left it; without the view mode
+    // in the signature the bars would reappear already grown.
+    await tester.pumpWidget(chart(true));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(chart(false));
+    await tester.pump(const Duration(milliseconds: 16));
+
+    expect(
+      tester.getSize(find.byType(ClipRRect).first).height,
+      lessThan(settled),
+      reason: 'returning to the bars should grow them again',
+    );
   });
 }

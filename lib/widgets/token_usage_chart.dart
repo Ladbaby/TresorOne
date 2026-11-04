@@ -5,7 +5,7 @@ import '../models/usage_stats.dart';
 import '../utils/stats_bucket.dart';
 
 /// Displays token usage as either a bucket bar chart or a daily heatmap.
-class TokenUsageChart extends StatelessWidget {
+class TokenUsageChart extends StatefulWidget {
   final List<TimeSeriesPoint> series;
   final String? bucketSize;
   final StatsRangeInfo range;
@@ -25,9 +25,81 @@ class TokenUsageChart extends StatelessWidget {
     this.onPlotWidth,
   });
 
+  /// Identifies what is on screen, so a repaint only replays the growth when
+  /// the reader would expect it to.
+  ///
+  /// [UsageStats] has no value equality, so keying off the list identity would
+  /// restart the animation on every background poll — the same trap the flow
+  /// graph guards against.
+  ///
+  /// [heatmap] is part of the signature even though the heatmap never animates:
+  /// switching back to the bars is a fresh presentation of the data, and without
+  /// this the same widget state would hand over a controller that had long
+  /// since settled, so the bars would appear at full height with no growth.
+  String get signature => [
+    heatmap ? 'heatmap' : 'bars',
+    bucketSize ?? '',
+    for (final point in series)
+      '${point.bucket}:${point.inputTokens}:${point.outputTokens}',
+  ].join('|');
+
   @override
-  Widget build(BuildContext context) =>
-      heatmap ? _buildHeatmap(context) : _buildBars(context);
+  State<TokenUsageChart> createState() => _TokenUsageChartState();
+}
+
+class _TokenUsageChartState extends State<TokenUsageChart>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 650),
+  );
+
+  /// 0 → 1, one shared progress for every bar.
+  ///
+  /// All bars grow together rather than in a staggered wave: the chart is read
+  /// as one distribution, and a left-to-right ripple would make the first bars
+  /// look like they carried more traffic for the length of the animation.
+  late final Animation<double> _grow = CurvedAnimation(
+    parent: _controller,
+    // Decelerating, like the flow graph: fast off the baseline, settling into
+    // place. A linear rise reads as mechanical.
+    curve: Curves.easeOutCubic,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.forward();
+  }
+
+  @override
+  void didUpdateWidget(covariant TokenUsageChart oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.signature != oldWidget.signature) {
+      _controller.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.heatmap
+      ? _buildHeatmap(context)
+      : AnimatedBuilder(
+          animation: _grow,
+          builder: (context, _) => _buildBars(context, _grow.value),
+        );
+
+  // The builders below were written against the widget's own fields; forward
+  // them rather than threading `widget.` through every call site.
+  List<TimeSeriesPoint> get series => widget.series;
+  String? get bucketSize => widget.bucketSize;
+  StatsRangeInfo get range => widget.range;
+  ValueChanged<double>? get onPlotWidth => widget.onPlotWidth;
 
   /// Height of the plot. Short on purpose: the shape of the series is what the
   /// chart is for, so it reads as a trend at a glance rather than as something
@@ -48,13 +120,18 @@ class TokenUsageChart extends StatelessWidget {
   /// the same line as the value it names.
   static const _tickGutter = 7.0;
 
-  Widget _buildBars(BuildContext context) {
+  /// Most intervals the axis may be divided into. Five or six reads as a scale;
+  /// more turns the plot into ruled paper and crowds the labels at this height,
+  /// which is why the step search walks up until it is under this.
+  static const _maxIntervals = 5;
+
+  Widget _buildBars(BuildContext context, double grow) {
     if (series.isEmpty) return _empty(context, 'No token usage in this range.');
     final theme = Theme.of(context);
-    // The axis is scaled to a round number rather than to the peak, so the tick
-    // labels are values a reader can do arithmetic with and the tallest bar is
-    // not necessarily flush against the top gridline.
-    final axisMax = _niceCeiling(
+    // The axis is built from round steps rather than from the peak, so the tick
+    // labels are values a reader can read off, and the tallest bar is not
+    // necessarily flush against the top gridline.
+    final axis = _axisFor(
       series.fold<int>(0, (value, point) => math.max(value, point.totalTokens)),
     );
     final count = series.length;
@@ -102,10 +179,18 @@ class TokenUsageChart extends StatelessWidget {
                         SizedBox(
                           width: _axisWidth,
                           height: _plotHeight + _tickGutter * 2,
-                          child: _valueAxis(theme, axisMax),
+                          child: _valueAxis(theme, axis.ticks),
                         ),
                         const SizedBox(width: _axisGap),
-                        Expanded(child: _plotArea(context, theme, axisMax)),
+                        Expanded(
+                          child: _plotArea(
+                            context,
+                            theme,
+                            axis,
+                            grow,
+                            axis.ticks,
+                          ),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 5),
@@ -163,36 +248,35 @@ class TokenUsageChart extends StatelessWidget {
     );
   }
 
-  /// Three values down the left of the plot. The box is taller than the plot by
-  /// a gutter at each end so the top and bottom labels straddle their gridlines
+  /// The axis labels, one per gridline. The box is taller than the plot by a
+  /// gutter at each end so the top and bottom labels straddle their gridlines
   /// instead of hanging off them, which is what keeps every number level with
   /// the line it describes.
-  Widget _valueAxis(ThemeData theme, int axisMax) {
+  Widget _valueAxis(ThemeData theme, List<_AxisTick> ticks) {
     final style = theme.textTheme.labelSmall?.copyWith(
       color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
       letterSpacing: 0,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
-    Widget tick(String text) => Align(
-      alignment: Alignment.centerRight,
-      child: Text(text, maxLines: 1, softWrap: false, style: style),
-    );
-
-    final ticks = axisMax <= 0
-        // An all-zero range has nothing to interpolate between.
-        ? [(0.0, '0')]
-        : [(0.0, _compact(axisMax)), (0.5, _compact(axisMax ~/ 2)), (1.0, '0')];
 
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        for (final (fraction, label) in ticks)
+        for (final tick in ticks)
           Positioned(
-            top: _plotHeight * fraction,
+            top: _plotHeight * (1 - tick.fraction),
             left: 0,
             right: 0,
             height: _tickGutter * 2,
-            child: tick(label),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Text(
+                tick.label,
+                maxLines: 1,
+                softWrap: false,
+                style: style,
+              ),
+            ),
           ),
       ],
     );
@@ -200,22 +284,28 @@ class TokenUsageChart extends StatelessWidget {
 
   /// The gridlines and the bars. Both live in one `Stack` so a gridline can pass
   /// behind a bar rather than cutting across it.
-  Widget _plotArea(BuildContext context, ThemeData theme, int axisMax) {
+  Widget _plotArea(
+    BuildContext context,
+    ThemeData theme,
+    _Axis axis,
+    double grow,
+    List<_AxisTick> ticks,
+  ) {
     final grid = theme.dividerColor.withValues(alpha: 0.35);
     return SizedBox(
       height: _plotHeight + _tickGutter * 2,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          for (final fraction in [0.0, 0.5, 1.0])
+          for (final tick in ticks)
             Positioned(
               left: 0,
               right: 0,
-              top: _tickGutter + _plotHeight * fraction,
+              top: _tickGutter + _plotHeight * (1 - tick.fraction),
               child: Container(
                 height: 1,
                 // The baseline carries more weight than the gridlines above it.
-                color: fraction == 1.0
+                color: tick.fraction == 0
                     ? theme.dividerColor.withValues(alpha: 0.5)
                     : grid,
               ),
@@ -231,7 +321,7 @@ class TokenUsageChart extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 for (final point in series)
-                  Expanded(child: _bar(context, point, axisMax)),
+                  Expanded(child: _bar(context, point, axis, grow)),
               ],
             ),
           ),
@@ -282,7 +372,12 @@ class TokenUsageChart extends StatelessWidget {
 
   /// One bucket: output stacked on input, both in the accent so the bar reads
   /// as a single quantity with a visible split.
-  Widget _bar(BuildContext context, TimeSeriesPoint point, int axisMax) {
+  Widget _bar(
+    BuildContext context,
+    TimeSeriesPoint point,
+    _Axis axis,
+    double grow,
+  ) {
     final accent = Theme.of(context).colorScheme.primary;
 
     // Split the bar's height by share, not by plotting each segment and letting
@@ -298,11 +393,17 @@ class TokenUsageChart extends StatelessWidget {
     final inputHeight = heightOf(point.inputTokens);
 
     // The bar as a whole is scaled to the axis' top, so its height can be read
-    // off the gridlines instead of only against the tallest bar. A non-empty
-    // bucket keeps a sliver so it never disappears into the baseline.
-    final barHeight = axisMax <= 0
+    // off the gridlines instead of only against the tallest bar.
+    //
+    // The growth is applied to this one figure, not to the two segments: both
+    // are laid out as fractions of the bar's final height, so scaling the bar
+    // moves the whole stack up from the baseline with the input/output split
+    // held intact. Growing the segments separately would let the split drift
+    // during the animation, which reads as the data changing rather than
+    // arriving.
+    final barHeight = axis.max <= 0
         ? 0.0
-        : math.max(1.5, _plotHeight * total / axisMax);
+        : math.max(1.5, _plotHeight * total / axis.max) * grow;
     final scale = total <= 0 ? 0.0 : barHeight / _plotHeight;
 
     return Tooltip(
@@ -544,39 +645,84 @@ class TokenUsageChart extends StatelessWidget {
     return '${parsed.month}/${parsed.day}';
   }
 
-  /// Rounds [peak] up to a value that reads well as the top of an axis: one
-  /// significant figure, so the ticks above it come out as ``69.1M`` and
-  /// ``34.5M`` rather than ``68.7M`` and ``34.3M``. A reader interpolating
-  /// between gridlines can do the halving in their head only if the numbers
-  /// cooperate.
-  static int _niceCeiling(int peak) {
-    if (peak <= 0) return 0;
-    // Keep at most two significant figures: enough that a bar is not squashed
-    // under a ceiling far above it, few enough that halving stays clean.
+  /// Builds an axis for [peak], stepping in round numbers (1, 2 or 5 × 10ⁿ).
+  ///
+  /// A fixed half-and-full axis always drew exactly two gridlines, which is
+  /// almost no resolution: the reader could tell a bar sat "between 35M and
+  /// 70M" and nothing more. Picking the step from the magnitude instead keeps
+  /// the gridline count in a readable band at every scale — a few hundred
+  /// tokens and a few hundred million both get four or five intervals, with
+  /// labels that are easy to read off.
+  static _Axis _axisFor(int peak) {
+    if (peak <= 0) {
+      return const _Axis(max: 0, ticks: [_AxisTick(fraction: 0, label: '0')]);
+    }
+    // Smallest round step that does not produce more than [_maxIntervals]
+    // intervals. Walking up from the smallest candidate is what stops the
+    // axis collapsing to two lines: a step that is merely "big enough" can
+    // still be far too coarse for the peak above it.
     var magnitude = 1;
-    while (peak ~/ (magnitude * 10) > 0) {
+    var step = peak;
+    var found = false;
+    while (!found) {
+      for (final multiple in const [1, 2, 5]) {
+        final candidate = magnitude * multiple;
+        if ((peak / candidate).ceil() <= _maxIntervals) {
+          step = candidate;
+          found = true;
+          break;
+        }
+      }
       magnitude *= 10;
     }
-    final step = magnitude ~/ 10 == 0 ? 1 : magnitude ~/ 10;
-    final rounded = ((peak + step - 1) ~/ step) * step;
-    // Never round down below the peak — the tallest bar must still fit.
-    return rounded < peak ? peak : rounded;
+
+    // Round the top up to a whole number of steps, so every label is a
+    // multiple of the step rather than an arbitrary fraction of the peak.
+    final intervals = math.max(1, (peak / step).ceil());
+    return _Axis(
+      max: intervals * step,
+      ticks: [
+        for (var line = 0; line <= intervals; line++)
+          _AxisTick(fraction: line / intervals, label: _compact(line * step)),
+      ],
+    );
   }
 
+  /// Shortens a token count for a label.
+  ///
+  /// One decimal is only worth its width when it discriminates: an axis tick of
+  /// "70M" is cleaner than "70.0M", but "1.5M" must keep its digit or it would
+  /// read as a different number. Any unit that would round to 1000 of itself is
+  /// promoted to the next one, so a billion never renders as "1000M".
   static String _compact(int value) {
-    // One decimal is only worth its width when it actually discriminates: an
-    // axis tick of "70M" is cleaner than "70.0M", but "69.1M" must keep its
-    // digit or it would read as a different number.
-    String trim(double scaled, String suffix) {
-      final text = scaled >= 100
-          ? scaled.round().toString()
-          : scaled.toStringAsFixed(1);
-      return '${text.endsWith('.0') ? text.substring(0, text.length - 2) : text}'
-          '$suffix';
-    }
-
-    if (value >= 1000000) return trim(value / 1000000, 'M');
-    if (value >= 1000) return trim(value / 1000, 'k');
+    if (value >= 1000000000) return _shorten(value / 1000000000, 'B');
+    if (value >= 1000000) return _shorten(value / 1000000, 'M');
+    if (value >= 1000) return _shorten(value / 1000, 'K');
     return '$value';
   }
+
+  static String _shorten(double scaled, String suffix) {
+    final text = scaled >= 100
+        ? scaled.round().toString()
+        : scaled.toStringAsFixed(1);
+    return '${text.endsWith('.0') ? text.substring(0, text.length - 2) : text}'
+        '$suffix';
+  }
+}
+
+/// One labelled gridline.
+class _AxisTick {
+  /// Position up the plot: 0 at the baseline, 1 at the top.
+  final double fraction;
+  final String label;
+
+  const _AxisTick({required this.fraction, required this.label});
+}
+
+/// The value axis: its top value and every gridline along it.
+class _Axis {
+  final int max;
+  final List<_AxisTick> ticks;
+
+  const _Axis({required this.max, required this.ticks});
 }
