@@ -515,6 +515,16 @@ class _FlowDimensionMenu extends StatelessWidget {
             ],
           ),
         ),
+        PopupMenuItem(
+          value: FlowRightSide.all,
+          child: Row(
+            children: [
+              Icon(Icons.call_split, size: 20),
+              SizedBox(width: 12),
+              Text('All'),
+            ],
+          ),
+        ),
       ],
       child: IgnorePointer(
         child: OutlinedButton.icon(
@@ -527,6 +537,7 @@ class _FlowDimensionMenu extends StatelessWidget {
           label: Text(switch (selected) {
             FlowRightSide.models => 'Models',
             FlowRightSide.providers => 'Providers',
+            FlowRightSide.all => 'All',
           }),
         ),
       ),

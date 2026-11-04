@@ -78,7 +78,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             return _DashboardDesktopLayout(
               navigationShell: widget.navigationShell,
             );
-          } else if (constraints.maxWidth >= 600) {
+          } else if (constraints.maxWidth >= Constants.mobileBreakpoint) {
             return _DashboardTabletLayout(
               navigationShell: widget.navigationShell,
             );

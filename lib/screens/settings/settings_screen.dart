@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/constants.dart';
 import '../../providers/config_provider.dart';
 import '../../providers/local_mode_provider.dart';
 import '../../widgets/more_section.dart';
@@ -32,8 +33,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Detect mobile layout (< 600px matches the dashboard mobile breakpoint)
-    final isMobile = MediaQuery.sizeOf(context).width < 600;
+    // Detect mobile layout at the shared dashboard breakpoint.
+    final isMobile =
+        MediaQuery.sizeOf(context).width < Constants.mobileBreakpoint;
 
     // Build the flat list of widgets for the ListView.
     final List<Widget> items = [];

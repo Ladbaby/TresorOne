@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/constants.dart';
 import '../../core/theme.dart';
 import '../../models/rule.dart';
 import '../../providers/downstream_provider.dart';
@@ -147,7 +148,7 @@ class _RulesBody extends ConsumerWidget {
     );
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (constraints.maxWidth < 600) {
+        if (constraints.maxWidth < Constants.mobileBreakpoint) {
           return Column(
             children: rules
                 .map(

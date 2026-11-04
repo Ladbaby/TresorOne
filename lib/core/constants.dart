@@ -5,6 +5,15 @@ class Constants {
   /// Default Tresor admin port
   static const int defaultPort = 11510;
 
+  /// Width below which the app switches to its mobile layout.
+  ///
+  /// The dashboard already keys its three layouts off this: at or above it the
+  /// desktop/tablet chrome (including the custom window title bar) is shown,
+  /// below it the header is dropped for a plain Material bar. Anything else that
+  /// sheds detail on a narrow window must use the same threshold, or the graph
+  /// and the window chrome disagree about which mode the app is in.
+  static const double mobileBreakpoint = 600.0;
+
   /// API base paths
   static const String apiAuth = '/api/auth';
   static const String apiDownstreams = '/api/downstreams';

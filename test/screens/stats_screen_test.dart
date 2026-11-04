@@ -366,9 +366,15 @@ void main() {
       await tester.pumpAndSettle();
 
       // Defaults to Models, and is positioned left of the segmented control.
-      expect(find.text('Models'), findsOneWidget);
+      // The graph now captions its own models column, so scope the finder to
+      // the dimension menu rather than matching any "Models" on the screen.
+      final menuLabel = find.descendant(
+        of: find.byType(PopupMenuButton<FlowRightSide>),
+        matching: find.text('Models'),
+      );
+      expect(menuLabel, findsOneWidget);
       expect(
-        tester.getTopLeft(find.text('Models')).dx,
+        tester.getTopLeft(menuLabel).dx,
         lessThan(tester.getTopLeft(find.byTooltip('Cards')).dx),
       );
 
@@ -391,6 +397,17 @@ void main() {
       expect(
         tester.widget<TokenFlowGraph>(find.byType(TokenFlowGraph)).rightSide,
         FlowRightSide.providers,
+      );
+
+      // "All" is the third option: providers and models together.
+      await tester.tap(menuButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('All').last);
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.widget<TokenFlowGraph>(find.byType(TokenFlowGraph)).rightSide,
+        FlowRightSide.all,
       );
       expect(tester.takeException(), isNull);
     },
