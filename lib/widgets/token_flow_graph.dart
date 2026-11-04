@@ -172,6 +172,11 @@ class TokenFlowGraph extends ConsumerWidget {
     // Scale by the column's *visible span*, not the sum of its band thicknesses:
     // the gaps between bands are part of the height the eye measures, so scaling
     // the sum alone makes the column come out well under the intended ratio.
+    //
+    // This is deliberately its own height rather than the hub's trunk. The hub's
+    // bar is short — it is sized from the traffic, not from a column — so reusing
+    // it here made the provider stage collapse well below the waypoint it is
+    // supposed to be.
     final providerBands = chain == null
         ? const <_Band>[]
         : _FlowPainter.debugTrunk(
@@ -907,21 +912,25 @@ class TokenFlowGraph extends ConsumerWidget {
     /// provider names read as nodes inside the chart.
     bool overlay = false,
   }) {
-    // Captions are a fixed [_labelHeight] tall, so two of them collide whenever
-    // their centres end up closer than that. Bands are already laid out with
-    // that in mind, but pin the result anyway: a layout that had to compress
-    // the graph must never make two names overlap.
+    // A caption is [_labelHeight] tall, so two of them collide whenever their
+    // centres land closer than that. Proportional bands do exactly that: a
+    // long tail of small nodes packs its centres tightly, because that is what
+    // their traffic shares are.
+    //
+    // Pushing those captions apart — the old floor clamp — is what broke the
+    // reading: it moved every name off the ribbon it belongs to and, once the
+    // stack overran the canvas, made the column stop responding to height at
+    // all. Instead, let a caption that has no room next to it collapse to a
+    // single line. Its centre still sits on its band, so the name stays with
+    // its flow, and the block simply gets shorter rather than moving sideways.
+    // The box stays one caption tall whatever the content: it is only the
+    // *centring* height, and the block inside is free to be shorter. Sizing the
+    // box itself to the compact content would move the caption off its band.
     final limit = math.max(0.0, height - _labelHeight);
-    final tops = <double>[];
-    var floor = 0.0;
-    for (final band in bands) {
-      final top = math.max(
-        math.min(band.center - _labelHeight / 2, limit),
-        floor,
-      );
-      tops.add(top);
-      floor = top + _labelHeight;
-    }
+    final tops = <double>[
+      for (final band in bands)
+        math.max(0.0, math.min(band.center - _labelHeight / 2, limit)),
+    ];
     if (overlay) {
       // Overlay labels are centred horizontally on the seam and vertically on
       // their band, so the name belongs to the flow passing behind it.
@@ -1243,55 +1252,48 @@ List<_Band> _layoutBands(List<int> tokens, double height) {
 
   double shareOf(int i) => total <= 0 ? 1 / count : tokens[i] / total;
 
-  // Thickness does not depend on where a bundle sits, so resolve it first: the
-  // gaps below are sized from it.
-  final thickness = [
+  // Place the ribbons top to bottom and let the gaps take up the slack.
+  //
+  // A band's thickness is capped, so the column cannot simply be partitioned by
+  // share: a node holding 72% of the traffic gets 44pt, not 72% of the height,
+  // and the height it did not use has to go somewhere. Parking each node at its
+  // share midpoint leaves that unused height as a hole beneath it — which is
+  // what put a 68pt gap between the first two rows and started the flow a third
+  // of the way down.
+  //
+  // Spreading the slack across the gaps instead keeps the column's first ribbon
+  // at the top and its last at the bottom. Proportion is still the reading, but
+  // it is carried by thickness — which is exact — rather than by the y of a
+  // node's centre, which the cap makes meaningless.
+  final outer = _labelHeight / 2;
+  final usable = math.max(0.0, height - outer * 2);
+  final natural = [
     for (var i = 0; i < count; i++) _thicknessFor(shareOf(i), height),
   ];
-
-  // Centre-to-centre distance two neighbours need: room for both captions and
-  // both bundles, plus breathing space.
-  double gapBetween(int a, int b) =>
-      _bandGap + math.max(_labelHeight, (thickness[a] + thickness[b]) / 2);
-
-  // Ideal centres: the middle of each node's proportional slice.
-  final ideal = <double>[];
-  var cumulative = 0.0;
+  final used = natural.fold<double>(0, (sum, t) => sum + t);
+  // When the bundles plus the minimum gaps do not fit, every bundle gives up the
+  // same fraction of its height rather than the layout falling back to equal
+  // slabs. The gaps keep their floor, so the rows stay separated and the column
+  // stays a scale model of the shares.
+  final fitGaps = count > 1 ? _bandGap * (count - 1) : 0.0;
+  final scale = used + fitGaps > usable && used > 0
+      ? math.max(0.0, (usable - fitGaps) / used)
+      : 1.0;
+  final thickness = [for (final t in natural) math.max(2.0, t * scale)];
+  final gap = count > 1
+      ? math.max(
+          _bandGap,
+          (usable - thickness.fold<double>(0, (sum, t) => sum + t)) /
+              (count - 1),
+        )
+      : 0.0;
+  final out = <_Band>[];
+  var cursor = outer;
   for (var i = 0; i < count; i++) {
-    ideal.add((cumulative + shareOf(i) / 2) * height);
-    cumulative += shareOf(i);
+    out.add(_Band(cursor + thickness[i] / 2, thickness[i]));
+    cursor += thickness[i] + gap;
   }
-
-  // Relax top-down: a bundle may never start before the previous one ended.
-  final relaxed = <double>[];
-  for (var i = 0; i < count; i++) {
-    relaxed.add(
-      i == 0
-          ? ideal[i]
-          : math.max(ideal[i], relaxed[i - 1] + gapBetween(i - 1, i)),
-    );
-  }
-
-  // Space the relaxed stack occupies, counting the outer half-bundles.
-  final needed = relaxed.last - relaxed.first + _labelHeight;
-  if (needed <= height) {
-    // Centre the relaxed stack inside the available height.
-    final shift = (height - needed) / 2 - (relaxed.first - _labelHeight / 2);
-    return [
-      for (var i = 0; i < count; i++) _Band(relaxed[i] + shift, thickness[i]),
-    ];
-  }
-
-  // Too tight for the ideal positions. Spread evenly over the full height and
-  // thin the bundles to whatever room that leaves, so neighbours stay visually
-  // separate instead of the tail running off the bottom.
-  final step = (height - _labelHeight) / math.max(1, count - 1);
-  final top = height / 2 - step * (count - 1) / 2;
-  final cap = math.max(2.0, step - _bandGap);
-  return [
-    for (var i = 0; i < count; i++)
-      _Band(top + step * i, math.min(thickness[i], cap)),
-  ];
+  return out;
 }
 
 /// How tall a bundle is for a node holding [share] of its side's traffic.
@@ -1492,6 +1494,13 @@ class _FlowLabel extends StatelessWidget {
         ? [Shadow(color: theme.colorScheme.surface, blurRadius: 2)]
         : null;
 
+    // "Other" is a bucket for everything the graph folded away, not a node with
+    // a ribbon of its own worth naming under. Stacking its count beneath the
+    // name made it read like one of the models above it; putting the count
+    // beside the name marks it as an aside and keeps the block one line tall,
+    // which matters because it is usually the row with the least room.
+    final inline = node.muted;
+
     final row = Row(
       mainAxisAlignment: alignRight
           ? MainAxisAlignment.end
@@ -1516,23 +1525,38 @@ class _FlowLabel extends StatelessWidget {
                   shadows: halo,
                 ),
               ),
-              Text(
-                formatCompactTokenCount(node.tokens),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                // One style for every token count in the graph — the IP column's.
-                // A compact caption loses its name, so it is tempting to promote
-                // the count to fill the space, but that makes the provider stage
-                // read as a different kind of number than the stages around it.
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: muted,
-                  letterSpacing: 0,
-                  shadows: halo,
+              if (!inline)
+                Text(
+                  formatCompactTokenCount(node.tokens),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  // One style for every token count in the graph — the IP
+                  // column's. A compact caption loses its name, so it is
+                  // tempting to promote the count to fill the space, but that
+                  // makes one stage read as a different kind of number than the
+                  // stages around it.
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: muted,
+                    letterSpacing: 0,
+                    shadows: halo,
+                  ),
                 ),
-              ),
             ],
           ),
         ),
+        if (inline)
+          Padding(
+            padding: EdgeInsets.only(left: alignRight ? 0 : 6, right: 6),
+            child: Text(
+              formatCompactTokenCount(node.tokens),
+              maxLines: 1,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: muted,
+                letterSpacing: 0,
+                shadows: halo,
+              ),
+            ),
+          ),
         if (alignRight && icon != null) ...[const SizedBox(width: 8), icon],
       ],
     );
@@ -1826,12 +1850,11 @@ class _FlowPainter extends CustomPainter {
   static double sumThickness(List<_Band> bands) =>
       bands.fold<double>(0, (total, band) => total + band.thickness);
 
-  /// Top-to-bottom height a column occupies, gaps included.
+  /// The visible top-to-bottom height of a column, gaps included.
   ///
   /// This is what the eye measures as the column's height, so anything that
   /// scales a column relative to another must use it rather than the sum of the
   /// band thicknesses.
-  @visibleForTesting
   static double spanOf(List<_Band> bands) => bands.isEmpty
       ? 0.0
       : bands.last.center +
