@@ -17,16 +17,24 @@ class StatsService {
   /// Presets: `today`, `yesterday`, `last_7_days` (default), `last_14_days`,
   /// `last_4_weeks`, `this_month`, `last_month`, `this_year`, `last_year`,
   /// `custom`.
+  ///
+  /// [bucket] picks the series granularity (`hour`, `day`, `week`, `month`).
+  /// Only the client knows how wide the chart is, so it asks for the
+  /// granularity that keeps the bars readable rather than accepting whatever
+  /// the preset happens to default to. Omit it and the daemon keeps its own
+  /// per-preset default.
   Future<UsageStats> fetch({
     String range = 'last_7_days',
     DateTime? from,
     DateTime? to,
+    String? bucket,
   }) async {
     final query = <String, String>{'range': range};
     if (range == 'custom' && from != null && to != null) {
       query['from'] = from.toIso8601String().substring(0, 10);
       query['to'] = to.toIso8601String().substring(0, 10);
     }
+    if (bucket != null) query['bucket'] = bucket;
     final response = await _client.get(
       Constants.apiStats,
       queryParameters: query,

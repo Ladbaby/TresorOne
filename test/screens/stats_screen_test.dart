@@ -63,15 +63,68 @@ const sample = UsageStats(
       requestCount: 12,
     ),
   ],
+  series: [
+    TimeSeriesPoint(
+      bucket: '2026-01-02',
+      inputTokens: 80000,
+      outputTokens: 20000,
+      requestCount: 12,
+    ),
+    TimeSeriesPoint(
+      bucket: '2026-01-03',
+      inputTokens: 120000,
+      outputTokens: 30000,
+      requestCount: 18,
+    ),
+    TimeSeriesPoint(
+      bucket: '2026-01-04',
+      inputTokens: 60000,
+      outputTokens: 15000,
+      requestCount: 9,
+    ),
+    TimeSeriesPoint(
+      bucket: '2026-01-05',
+      inputTokens: 140000,
+      outputTokens: 36000,
+      requestCount: 21,
+    ),
+    TimeSeriesPoint(
+      bucket: '2026-01-06',
+      inputTokens: 90000,
+      outputTokens: 22000,
+      requestCount: 14,
+    ),
+    TimeSeriesPoint(
+      bucket: '2026-01-07',
+      inputTokens: 160000,
+      outputTokens: 41000,
+      requestCount: 24,
+    ),
+    TimeSeriesPoint(
+      bucket: '2026-01-08',
+      inputTokens: 110000,
+      outputTokens: 28000,
+      requestCount: 17,
+    ),
+  ],
 );
 
 class FakeStats extends Stats {
   int calls = 0;
+
+  /// Every width the screen handed down, in order.
+  final List<double?> widths = [];
   @override
   AsyncValue<UsageStats> build() => const AsyncData(sample);
   @override
-  Future<void> refresh({String? preset, DateTime? from, DateTime? to}) async {
+  Future<void> refresh({
+    String? preset,
+    DateTime? from,
+    DateTime? to,
+    double? chartWidth,
+  }) async {
     calls++;
+    widths.add(chartWidth);
     if (preset != null) range = preset;
     if (from != null && to != null) range = 'custom';
     state = const AsyncData(sample);
@@ -115,7 +168,12 @@ class DecodeStats extends FakeStats {
     ),
   );
   @override
-  Future<void> refresh({String? preset, DateTime? from, DateTime? to}) async {}
+  Future<void> refresh({
+    String? preset,
+    DateTime? from,
+    DateTime? to,
+    double? chartWidth,
+  }) async {}
 }
 
 void main() {
@@ -242,8 +300,87 @@ void main() {
         ),
       ),
     );
-    expect(find.byTooltip('1/8\n0 tokens'), findsOneWidget);
+    expect(find.byTooltip('1/8\nTotal 0 · In 0 · Out 0'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+  testWidgets('sparse series do not stretch across the whole card', (
+    tester,
+  ) async {
+    // Eight daily bars on a wide card used to be ~187px each — a row of blocks
+    // rather than a timeline. The plot now caps each bar instead of filling.
+    tester.view.physicalSize = const Size(1400, 400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    double? reported;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 1400,
+            child: TokenUsageChart(
+              series: [
+                for (var i = 0; i < 8; i++)
+                  TimeSeriesPoint(
+                    bucket: '2026-01-0${i + 1}',
+                    inputTokens: 100 + i,
+                    outputTokens: 10,
+                  ),
+              ],
+              bucketSize: 'day',
+              range: const StatsRangeInfo(from: '2026-01-01', to: '2026-01-08'),
+              heatmap: false,
+              onPlotWidth: (w) => reported = w,
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    // The chart reports the width left for bars so the caller can bucket
+    // against it: the card's width minus the value axis.
+    expect(reported, 1400.0 - 46.0);
+    // ...but draws itself narrower, capped at 48px a bar. The plot column is
+    // stretched to the capped width, so measuring it measures the cap.
+    final plot = tester.getSize(
+      find
+          .descendant(
+            of: find.byType(TokenUsageChart),
+            matching: find.byType(Column),
+          )
+          .first,
+    );
+    expect(plot.width, lessThan(600.0));
+  });
+  testWidgets('dense series fill the available width', (tester) async {
+    double? reported;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 600,
+            child: TokenUsageChart(
+              series: [
+                for (var i = 0; i < 192; i++)
+                  TimeSeriesPoint(
+                    bucket: '2026-01-01T00:00:00Z',
+                    inputTokens: 100 + i,
+                    outputTokens: 10,
+                  ),
+              ],
+              bucketSize: 'hour',
+              range: const StatsRangeInfo(from: '2026-01-01', to: '2026-01-08'),
+              heatmap: false,
+              onPlotWidth: (w) => reported = w,
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    // 600px of card less the value axis is what the bars get to divide up.
+    expect(reported, 600.0 - 46.0);
+    // 192 bars is far past the 48px cap, so the plot takes everything it has.
+    expect(tester.getSize(find.byType(TokenUsageChart)).width, 600.0);
   });
   testWidgets(
     'phone filters scroll, Custom gates dates, and chart modes switch',
@@ -430,7 +567,11 @@ void main() {
     await tester.pumpAndSettle();
 
     // `sample` reports no grand total; the caption still renders the figure.
-    final caption = find.text('0');
+    // Scoped to the graph: the usage chart's value axis also labels a zero.
+    final caption = find.descendant(
+      of: find.byType(TokenFlowGraph),
+      matching: find.text('0'),
+    );
     expect(caption, findsOneWidget);
 
     // It hangs off the *solid* state bar, not off the bottom of the graph: the
@@ -627,15 +768,231 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    // The tick under a bar carries only the hour: the axis is a sequence, and
+    // the full timestamp is still on the tooltip.
     final local = DateTime.utc(2026, 1, 8, 15).toLocal();
-    final expected =
-        '${local.month}/${local.day} '
-        '${local.hour.toString().padLeft(2, '0')}:00';
+    final expected = '${local.hour.toString().padLeft(2, '0')}:00';
     expect(find.text(expected), findsOneWidget);
     // The raw UTC hour must not appear when it differs from local time.
     if (local.hour != 15) {
-      expect(find.textContaining('1/8 15:00'), findsNothing);
+      expect(find.text('15:00'), findsNothing);
     }
+    // The tooltip keeps the full stamp, localised the same way, and breaks
+    // the total into the two figures the stacked bar draws.
+    final stamp =
+        '${local.month}/${local.day} '
+        '${local.hour.toString().padLeft(2, '0')}:00';
+    expect(find.byTooltip('$stamp\nTotal 12 · In 10 · Out 2'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('the screen hands the plot width to the provider', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final fake = FakeStats();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [statsProvider.overrideWith(() => fake)],
+        child: const MaterialApp(home: StatsScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // The chart measures itself during layout and reports upwards, so the
+    // provider can pick a bucket that suits the window. Without this the app
+    // would keep asking the daemon for whatever the preset defaults to.
+    expect(fake.widths.whereType<double>(), isNotEmpty);
+    final measured = fake.widths.whereType<double>().first;
+    expect(measured, greaterThan(0));
+    // A card in a 1200px window is narrower than the window but far from zero.
+    expect(measured, lessThanOrEqualTo(1200));
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('the bar chart labels its value axis and explains its colours', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: TokenUsageChart(
+            series: [
+              TimeSeriesPoint(
+                bucket: '2026-01-08',
+                inputTokens: 69000000,
+                outputTokens: 1000000,
+              ),
+              TimeSeriesPoint(
+                bucket: '2026-01-09',
+                inputTokens: 30000000,
+                outputTokens: 500000,
+              ),
+            ],
+            bucketSize: 'day',
+            range: StatsRangeInfo(from: '2026-01-08', to: '2026-01-09'),
+            heatmap: false,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Without an axis a reader cannot turn a bar's height into a number, which
+    // is exactly what was missing.
+    expect(find.text('70M'), findsOneWidget);
+    expect(find.text('35M'), findsOneWidget);
+    expect(find.text('0'), findsWidgets);
+
+    // The colour split is only meaningful if it is named on screen.
+    expect(find.text('Input tokens'), findsOneWidget);
+    expect(find.text('Output tokens'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('an all-zero series still draws a readable axis', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: TokenUsageChart(
+            series: [
+              TimeSeriesPoint(
+                bucket: '2026-01-08',
+                inputTokens: 0,
+                outputTokens: 0,
+              ),
+            ],
+            bucketSize: 'day',
+            range: StatsRangeInfo(from: '2026-01-08', to: '2026-01-08'),
+            heatmap: false,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('0'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the axis rounds its top tick to a readable number', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: TokenUsageChart(
+            series: [
+              TimeSeriesPoint(
+                bucket: '2026-01-08',
+                inputTokens: 1234567,
+                outputTokens: 0,
+              ),
+            ],
+            bucketSize: 'day',
+            range: StatsRangeInfo(from: '2026-01-08', to: '2026-01-08'),
+            heatmap: false,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // A raw peak of 1.23M would put an unreadable figure at the top; the axis
+    // rounds up so the halfway tick stays halvable in the reader's head.
+    expect(find.text('1.3M'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('the Clients "Other" puts its count before its name', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: TokenFlowGraph(
+              stats: UsageStats(
+                capturePayloads: true,
+                range: const StatsRangeInfo(
+                  from: '2026-01-01',
+                  to: '2026-01-08',
+                ),
+                bucketSize: 'day',
+                total: const StatsTotal(
+                  inputTokens: 100,
+                  outputTokens: 50,
+                  requests: 3,
+                ),
+                ips: const [
+                  IpStatsRow(
+                    clientIp: '10.0.0.1',
+                    inputTokens: 2000000,
+                    outputTokens: 0,
+                  ),
+                  IpStatsRow(
+                    clientIp: '10.0.0.2',
+                    inputTokens: 1500000,
+                    outputTokens: 0,
+                  ),
+                  IpStatsRow(
+                    clientIp: '10.0.0.3',
+                    inputTokens: 1200000,
+                    outputTokens: 0,
+                  ),
+                  IpStatsRow(
+                    clientIp: '10.0.0.4',
+                    inputTokens: 900000,
+                    outputTokens: 0,
+                  ),
+                  IpStatsRow(
+                    clientIp: '10.0.0.5',
+                    inputTokens: 800000,
+                    outputTokens: 0,
+                  ),
+                  IpStatsRow(
+                    clientIp: '10.0.0.6',
+                    inputTokens: 700000,
+                    outputTokens: 0,
+                  ),
+                ],
+                providers: const [],
+                models: const [],
+                series: const [],
+              ),
+              rightSide: FlowRightSide.all,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Everything past the node limit folds into "Other". In the Clients column
+    // the count reads as a quantity of unlabelled traffic, so it comes first:
+    // "2M Other", not "Other 2M".
+    final other = find.text('Other');
+    expect(other, findsOneWidget);
+
+    // Order within Other's own row, not against the column: the IP rows above
+    // also carry compact counts and comparing raw x positions would pick those
+    // up instead.
+    final row = find.ancestor(of: other, matching: find.byType(Row)).first;
+    final labels = tester
+        .widgetList<Text>(find.descendant(of: row, matching: find.byType(Text)))
+        .map((t) => t.data)
+        .whereType<String>()
+        .toList();
+    final nameIndex = labels.indexOf('Other');
+    expect(
+      nameIndex,
+      greaterThan(0),
+      reason: 'something must precede the name',
+    );
+    // Whatever comes first is the count: "1.5M Other", not "Other 1.5M".
+    expect(labels.first, isNot('Other'));
+    expect(labels.first, matches(r'^[\d.]+[KM]?$'));
     expect(tester.takeException(), isNull);
   });
 }

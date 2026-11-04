@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme.dart';
 import '../../models/usage_stats.dart';
+import '../../utils/stats_bucket.dart';
 import '../../providers/stats_provider.dart';
 import '../../utils/number_format.dart';
 import '../../widgets/empty_state.dart';
@@ -49,6 +50,13 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
   LeaderboardSort _modelsSort = LeaderboardSort.totalTokens;
   LeaderboardSort _providersSort = LeaderboardSort.totalTokens;
 
+  /// Last width reported by the Token Usage plot, and the granularity it was
+  /// bucketed at. Re-fetching on every pixel of a window resize would hammer the
+  /// daemon, so the request is only re-issued when the width crosses into a
+  /// different bucket — the data is identical within one.
+  double? _chartWidth;
+  StatsBucket? _chartBucket;
+
   @override
   void initState() {
     super.initState();
@@ -58,6 +66,29 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
     // Load on first entry; keepAlive means later tab switches keep the data.
     Future.microtask(() {
       ref.read(statsProvider.notifier).refresh();
+    });
+  }
+
+  /// The Token Usage plot reported the width it has to fill.
+  ///
+  /// Re-fetch only when that width changes the answer to "which granularity?"
+  /// — dragging a window edge would otherwise re-request the same buckets
+  /// dozens of times, since every intermediate width resolves to the same
+  /// granularity.
+  void _onChartWidth(double width) {
+    if (_chartWidth != null && (width - _chartWidth!).abs() < 1.0) return;
+    _chartWidth = width;
+
+    final notifier = ref.read(statsProvider.notifier);
+    final bucket = bucketForRange(days: notifier.windowDays, width: width);
+    if (bucket == _chartBucket) return;
+    _chartBucket = bucket;
+
+    // The first report arrives during layout; kicking off a fetch from there
+    // would rebuild mid-frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      notifier.refresh(chartWidth: width);
     });
   }
 
@@ -99,9 +130,16 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
             customFrom: _customFrom,
             customTo: _customTo,
             onPreset: (preset) {
-              setState(() => _rangeDraft = preset);
+              setState(() {
+                _rangeDraft = preset;
+                // A new range means a new bar count, so the remembered
+                // granularity no longer describes what is on screen.
+                _chartBucket = null;
+              });
               if (preset != 'custom') {
-                ref.read(statsProvider.notifier).refresh(preset: preset);
+                ref
+                    .read(statsProvider.notifier)
+                    .refresh(preset: preset, chartWidth: _chartWidth);
               }
             },
             onCustomChanged: (from, to) {
@@ -110,9 +148,16 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                 _customTo = to;
               });
             },
-            onApplyCustom: () => ref
-                .read(statsProvider.notifier)
-                .refresh(from: _customFrom, to: _customTo),
+            onApplyCustom: () {
+              _chartBucket = null;
+              ref
+                  .read(statsProvider.notifier)
+                  .refresh(
+                    from: _customFrom,
+                    to: _customTo,
+                    chartWidth: _chartWidth,
+                  );
+            },
           ),
           const SizedBox(height: 16),
           Row(
@@ -191,6 +236,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
             bucketSize: stats.bucketSize,
             range: stats.range,
             heatmap: _heatmap,
+            onPlotWidth: _onChartWidth,
           ),
           const SizedBox(height: 24),
           _RankingSection(

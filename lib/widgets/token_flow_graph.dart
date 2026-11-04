@@ -215,7 +215,14 @@ class TokenFlowGraph extends ConsumerWidget {
                   children: [
                     SizedBox(
                       width: labelWidth,
-                      child: _labels(context, left, leftBands, height, true),
+                      child: _labels(
+                        context,
+                        left,
+                        leftBands,
+                        height,
+                        true,
+                        countFirst: true,
+                      ),
                     ),
                     const SizedBox(width: _labelGap),
                     Expanded(
@@ -912,6 +919,12 @@ class TokenFlowGraph extends ConsumerWidget {
     /// are centred on their band and paint above the ribbons, which is how the
     /// provider names read as nodes inside the chart.
     bool overlay = false,
+
+    /// Put the token count before the name. Only the Clients column does this:
+    /// its "Other" bucket reads as "2.0M Other", a quantity of unlabelled
+    /// traffic, where on the right of the graph "Other 2.0M" reads as a name
+    /// followed by its size. Same rule, different grammar on each side.
+    bool countFirst = false,
   }) {
     // A caption is [_labelHeight] tall, so two of them collide whenever their
     // centres land closer than that. Proportional bands do exactly that: a
@@ -949,6 +962,7 @@ class TokenFlowGraph extends ConsumerWidget {
                   node: nodes[i],
                   alignRight: alignRight,
                   onFlow: true,
+                  countFirst: countFirst,
                 ),
               ),
             ),
@@ -964,7 +978,11 @@ class TokenFlowGraph extends ConsumerWidget {
             right: 0,
             height: _labelHeight,
             top: tops[i],
-            child: _FlowLabel(node: nodes[i], alignRight: alignRight),
+            child: _FlowLabel(
+              node: nodes[i],
+              alignRight: alignRight,
+              countFirst: countFirst,
+            ),
           ),
       ],
     );
@@ -1465,10 +1483,15 @@ class _FlowLabel extends StatelessWidget {
   /// hairline halo so it stays readable where it crosses the flow.
   final bool onFlow;
 
+  /// Draw the token count before the name rather than after it. Set for the
+  /// Clients column only.
+  final bool countFirst;
+
   const _FlowLabel({
     required this.node,
     required this.alignRight,
     this.onFlow = false,
+    this.countFirst = false,
   });
 
   @override
@@ -1509,6 +1532,19 @@ class _FlowLabel extends StatelessWidget {
       mainAxisSize: onFlow ? MainAxisSize.min : MainAxisSize.max,
       children: [
         if (!alignRight && icon != null) ...[icon, const SizedBox(width: 8)],
+        if (inline && countFirst)
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: Text(
+              formatCompactTokenCount(node.tokens),
+              maxLines: 1,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: muted,
+                letterSpacing: 0,
+                shadows: halo,
+              ),
+            ),
+          ),
         Flexible(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -1545,7 +1581,7 @@ class _FlowLabel extends StatelessWidget {
             ],
           ),
         ),
-        if (inline)
+        if (inline && !countFirst)
           Padding(
             padding: EdgeInsets.only(left: alignRight ? 0 : 6, right: 6),
             child: Text(
