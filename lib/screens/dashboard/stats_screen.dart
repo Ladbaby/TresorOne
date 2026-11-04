@@ -39,7 +39,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
   _OverviewView _overview = _OverviewView.flow;
 
   /// Which dimension the flow graph's right-hand column lists.
-  FlowRightSide _flowRightSide = FlowRightSide.models;
+  FlowRightSide _flowRightSide = FlowRightSide.all;
 
   /// `false` → leaderboard (icon / distribution bar / cache ring),
   /// `true` → the full numeric table. One flag per ranking section.

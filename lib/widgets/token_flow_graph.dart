@@ -54,7 +54,7 @@ class TokenFlowGraph extends ConsumerWidget {
   const TokenFlowGraph({
     super.key,
     required this.stats,
-    this.rightSide = FlowRightSide.models,
+    this.rightSide = FlowRightSide.all,
     this.maxNodes = 5,
   });
 
@@ -636,19 +636,20 @@ class TokenFlowGraph extends ConsumerWidget {
     required double centerX,
     required bool showCount,
   }) {
-    // The provider captions are compact — one line instead of the two a model
-    // gets — so they need one line's worth of box, not [_labelHeight]. Reserving
-    // the full two-line height padded every caption off its own band, which is
-    // what pushed the icons away from the middle of the ribbons.
+    // A provider caption is one line, and it sits on its band's centre. No
+    // floor clamp: pushing neighbours apart to guarantee the text never touches
+    // moved each count off the ribbon it belongs to, while the icons beside them
+    // stayed put — so the stage read as counts floating free of the flow. The
+    // bands are now spaced from their own thicknesses rather than from a caption
+    // height, so they can pack tightly; a count that overlaps its neighbour is
+    // still readable because the rows are ranked, and the tooltip carries the
+    // figure in full.
     const box = _compactLabelHeight;
     final limit = math.max(0.0, height - box);
-    final tops = <double>[];
-    var floor = 0.0;
-    for (final band in bands) {
-      final top = math.max(math.min(band.center - box / 2, limit), floor);
-      tops.add(top);
-      floor = top + box;
-    }
+    final tops = <double>[
+      for (final band in bands)
+        math.max(0.0, math.min(band.center - box / 2, limit)),
+    ];
     // The count ends just short of the bar; the icon starts just past it.
     const countWidth = 68.0;
     const iconWidth = 26.0;
