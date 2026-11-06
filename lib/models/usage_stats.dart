@@ -160,6 +160,11 @@ class ProviderStatsRow {
   @JsonKey(name: 'downstream_id')
   final String downstreamId;
   final String name;
+
+  /// The declared CDN icon slug, absent when the downstream was not installed
+  /// from a provider recipe. Carried so the dashboard draws the same glyph as
+  /// the provider's own page instead of inferring one from the name.
+  final String? icon;
   @JsonKey(name: 'input_tokens')
   final int inputTokens;
   @JsonKey(name: 'output_tokens')
@@ -184,6 +189,7 @@ class ProviderStatsRow {
   const ProviderStatsRow({
     required this.downstreamId,
     required this.name,
+    this.icon,
     required this.inputTokens,
     required this.outputTokens,
     this.cacheCreationTokens = 0,

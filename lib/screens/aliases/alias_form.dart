@@ -441,6 +441,11 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
     // to add. The confirm button only appears once a selection exists
     // (see build).
 
+    // Past `hasOptions` a downstream is guaranteed, and holding it in a
+    // non-nullable local keeps that guarantee readable inside the card builder
+    // below, which is a closure the compiler cannot promote through.
+    final Downstream downstream = selected;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -528,15 +533,16 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                           // visually dominant.
                           Row(
                             children: [
-                              ModelIcon(
-                                modelId: selected!.name,
+                              ModelIcon.forDeclared(
+                                icon: downstream.icon,
+                                fallbackName: downstream.name,
                                 size: 16,
                                 opacity: 0.7,
                               ),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
-                                  selected.name,
+                                  downstream.name,
                                   style: theme.textTheme.bodySmall?.copyWith(
                                     color: isSelected
                                         ? Colors.white.withValues(alpha: 0.85)

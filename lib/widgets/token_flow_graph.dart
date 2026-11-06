@@ -97,7 +97,10 @@ class TokenFlowGraph extends ConsumerWidget {
                 for (final p in stats.providers)
                   _FlowNode(
                     label: p.name,
-                    iconId: p.name,
+                    // A provider installed from a recipe names its icon slug
+                    // exactly; one made by hand is inferred from its name.
+                    iconId: p.icon?.isNotEmpty == true ? p.icon : p.name,
+                    iconDeclared: p.icon?.isNotEmpty == true,
                     tokens: p.totalTokens,
                     requests: p.requestCount,
                   ),
@@ -725,6 +728,10 @@ class TokenFlowGraph extends ConsumerWidget {
     final providerNames = {
       for (final p in stats.providers) p.downstreamId: p.name,
     };
+    final providerIcons = {
+      for (final p in stats.providers)
+        if (p.icon != null && p.icon!.isNotEmpty) p.downstreamId: p.icon!,
+    };
 
     // Roll the per-(provider, model) rows up into provider totals, keeping the
     // models each one serves so the links can be drawn.
@@ -735,7 +742,13 @@ class TokenFlowGraph extends ConsumerWidget {
         () => _ChainProvider(
           id: row.downstreamId,
           label: providerNames[row.downstreamId] ?? row.downstreamId,
-          iconId: providerNames[row.downstreamId] ?? row.downstreamId,
+          // A provider installed from a recipe names its icon slug exactly; one
+          // made by hand is inferred from its name.
+          iconId:
+              providerIcons[row.downstreamId] ??
+              providerNames[row.downstreamId] ??
+              row.downstreamId,
+          iconDeclared: providerIcons.containsKey(row.downstreamId),
         ),
       );
       entry.tokens += row.totalTokens;
@@ -803,6 +816,8 @@ class TokenFlowGraph extends ConsumerWidget {
           // single vendor, so it renders the generic glyph instead of
           // borrowing the icon of whichever provider created the slot.
           iconId: keptProviders.contains(provider.id) ? provider.iconId : null,
+          iconDeclared:
+              keptProviders.contains(provider.id) && provider.iconDeclared,
           muted: !keptProviders.contains(provider.id),
         ),
       );
@@ -847,6 +862,7 @@ class TokenFlowGraph extends ConsumerWidget {
         _FlowNode(
           label: p.label,
           iconId: p.iconId,
+          iconDeclared: p.iconDeclared,
           tokens: p.tokens,
           requests: p.requests,
           muted: p.muted,
@@ -1101,6 +1117,7 @@ class _ChainProvider {
   final String id;
   final String label;
   final String? iconId;
+  final bool iconDeclared;
   final bool muted;
   int tokens = 0;
   int requests = 0;
@@ -1110,6 +1127,7 @@ class _ChainProvider {
     required this.id,
     required this.label,
     this.iconId,
+    this.iconDeclared = false,
     this.muted = false,
   });
 }
@@ -1138,6 +1156,9 @@ class _FlowNode {
   /// Model / provider id used to resolve the leading [ModelIcon]. `null` for
   /// client IPs (they get a generic device glyph) and for "Other".
   final String? iconId;
+
+  /// [iconId] is a slug a provider recipe declared, so it is resolved verbatim.
+  final bool iconDeclared;
   final int tokens;
   final int requests;
   final bool muted;
@@ -1145,6 +1166,7 @@ class _FlowNode {
   const _FlowNode({
     required this.label,
     this.iconId,
+    this.iconDeclared = false,
     required this.tokens,
     required this.requests,
     this.muted = false,
@@ -1226,7 +1248,11 @@ class _ProviderIcon extends StatelessWidget {
     if (node.iconId == null) return const SizedBox.shrink();
     // The same widget the model column uses, at the same size, so a provider and
     // a model are the same kind of mark on the graph.
-    final icon = ModelIcon(modelId: node.iconId!, size: 18);
+    final icon = ModelIcon(
+      modelId: node.iconId!,
+      declaredSlug: node.iconDeclared,
+      size: 18,
+    );
     return Tooltip(
       message: _nodeTooltip(node),
       child: Center(child: icon),
@@ -1500,7 +1526,11 @@ class _FlowLabel extends StatelessWidget {
     final muted = theme.colorScheme.onSurface.withValues(alpha: 0.5);
 
     final icon = node.iconId != null
-        ? ModelIcon(modelId: node.iconId!, size: 18)
+        ? ModelIcon(
+            modelId: node.iconId!,
+            declaredSlug: node.iconDeclared,
+            size: 18,
+          )
         : node.muted
         ? null
         : Icon(

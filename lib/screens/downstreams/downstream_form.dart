@@ -145,7 +145,14 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
                 padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
                 child: Row(
                   children: [
-                    ModelIcon(modelId: _nameController.text, size: 28),
+                    // The name is a field being edited, so inferring an icon from
+                    // it would make the header glyph change mid-keystroke and drop
+                    // the icon the provider recipe declared.
+                    ModelIcon.forDeclared(
+                      icon: widget.existing!.icon,
+                      fallbackName: _nameController.text,
+                      size: 28,
+                    ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(

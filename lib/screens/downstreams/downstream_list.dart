@@ -472,7 +472,11 @@ class _ProviderRow extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             child: Row(
               children: [
-                ModelIcon(modelId: downstream.name, size: 18),
+                ModelIcon.forDeclared(
+                  icon: downstream.icon,
+                  fallbackName: downstream.name,
+                  size: 18,
+                ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(

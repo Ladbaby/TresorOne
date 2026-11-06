@@ -276,7 +276,11 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
               for (final p in stats.providers)
                 LeaderboardRow(
                   name: p.name,
-                  iconId: p.name,
+                  // A provider installed from a recipe carries the exact icon
+                  // slug it declared; one made by hand has none and its name is
+                  // inferred from instead.
+                  iconId: p.icon?.isNotEmpty == true ? p.icon : p.name,
+                  iconDeclared: p.icon?.isNotEmpty == true,
                   inputTokens: p.inputTokens,
                   outputTokens: p.outputTokens,
                   totalTokens: p.totalTokens,
@@ -450,6 +454,7 @@ class _RankingSection extends StatelessWidget {
               for (final r in sortedRows)
                 _StatsTableRowData(
                   iconId: r.iconId,
+                  iconDeclared: r.iconDeclared,
                   name: r.name,
                   requests: r.requestCount,
                   inputTokens: r.inputTokens,
@@ -794,7 +799,10 @@ class _SummaryCards extends StatelessWidget {
         _StatCardData(
           title: 'TOP PROVIDER',
           name: topProvider.name,
-          iconId: topProvider.name,
+          iconId: topProvider.icon?.isNotEmpty == true
+              ? topProvider.icon
+              : topProvider.name,
+          iconDeclared: topProvider.icon?.isNotEmpty == true,
           subtitle:
               '${formatCompactTokenCount(topProvider.totalTokens)} tokens · '
               '${topProvider.requestCount} reqs',
@@ -878,6 +886,9 @@ class _StatCardData {
   final String? value;
   final String? name;
   final String? iconId;
+
+  /// [iconId] is a declared provider icon slug, so it is resolved verbatim.
+  final bool iconDeclared;
   final String? subtitle;
 
   const _StatCardData({
@@ -885,6 +896,7 @@ class _StatCardData {
     this.value,
     this.name,
     this.iconId,
+    this.iconDeclared = false,
     this.subtitle,
   });
 }
@@ -904,7 +916,11 @@ class _StatCard extends StatelessWidget {
       value = Row(
         children: [
           if (d.iconId != null) ...[
-            ModelIcon(modelId: d.iconId!, size: 20),
+            ModelIcon(
+              modelId: d.iconId!,
+              declaredSlug: d.iconDeclared,
+              size: 20,
+            ),
             const SizedBox(width: 8),
           ],
           Flexible(
@@ -981,6 +997,9 @@ class _StatCard extends StatelessWidget {
 /// the same columns; only the leading label differs ("Model" vs "Provider").
 class _StatsTableRowData {
   final String? iconId;
+
+  /// [iconId] is a declared provider icon slug, so it is resolved verbatim.
+  final bool iconDeclared;
   final String name;
   final int requests;
   final int inputTokens;
@@ -991,6 +1010,7 @@ class _StatsTableRowData {
 
   const _StatsTableRowData({
     this.iconId,
+    this.iconDeclared = false,
     required this.name,
     required this.requests,
     required this.inputTokens,
@@ -1076,7 +1096,11 @@ class _StatsTable extends StatelessWidget {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               if (r.iconId != null) ...[
-                                ModelIcon(modelId: r.iconId!, size: 16),
+                                ModelIcon(
+                                  modelId: r.iconId!,
+                                  declaredSlug: r.iconDeclared,
+                                  size: 16,
+                                ),
                                 const SizedBox(width: 8),
                               ],
                               Flexible(

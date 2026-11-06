@@ -21,6 +21,10 @@ class LeaderboardRow {
   /// Model / provider id used to resolve the leading [ModelIcon]. When null the
   /// row leaves the icon slot empty (e.g. client IPs).
   final String? iconId;
+
+  /// [iconId] is a slug a provider recipe declared, so it is resolved verbatim
+  /// instead of being guessed at from a name.
+  final bool iconDeclared;
   final int inputTokens;
   final int outputTokens;
   final int totalTokens;
@@ -34,6 +38,7 @@ class LeaderboardRow {
   const LeaderboardRow({
     required this.name,
     this.iconId,
+    this.iconDeclared = false,
     required this.inputTokens,
     required this.outputTokens,
     required this.totalTokens,
@@ -517,7 +522,11 @@ class _LeaderboardRow extends StatelessWidget {
             width: metrics.iconSlotWidth,
             child: row.iconId == null
                 ? null
-                : ModelIcon(modelId: row.iconId!, size: metrics.iconSize),
+                : ModelIcon(
+                    modelId: row.iconId!,
+                    declaredSlug: row.iconDeclared,
+                    size: metrics.iconSize,
+                  ),
           ),
       ],
     );

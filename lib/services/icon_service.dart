@@ -88,16 +88,31 @@ class IconService {
   String iconUrl(String modelId) =>
       '$baseUrl/api/icons/${Uri.encodeComponent(modelId)}';
 
+  /// Build the icon URL for a *declared* slug.
+  ///
+  /// A provider recipe names the exact icon slug ("ai302-color"), so the daemon
+  /// must resolve it literally instead of running its name-pattern table, which
+  /// would rewrite it to something like "ai-color" and miss. `?slug=1` is the
+  /// daemon's signal for that; only other values of `modelId` are guessed at.
+  String slugIconUrl(String slug) => '${iconUrl(slug)}?slug=1';
+
   /// Fetch the SVG bytes for [modelId] from the daemon.
   ///
   /// Returns null when the daemon returns a non-OK status (e.g. 503 during a
   /// CDN-outage log flood, or 404 before the index resolves the slug). The
   /// caller should fall back to [IconRegistry.resolveLocal].
-  Future<IconSource> fetch(String modelId) async {
-    final url = iconUrl(modelId);
+  Future<IconSource> fetch(String modelId) => _fetchUrl(iconUrl(modelId));
+
+  /// Fetch the SVG bytes for an icon slug a provider recipe declared.
+  ///
+  /// The slug is data, not a hint: it is requested verbatim so the daemon's
+  /// pattern table cannot rewrite it.
+  Future<IconSource> fetchSlug(String slug) => _fetchUrl(slugIconUrl(slug));
+
+  Future<IconSource> _fetchUrl(String url) async {
     final existing = _inflight[url];
     if (existing != null) return existing;
-    final future = _doFetch(modelId, url);
+    final future = _doFetch(url);
     _inflight[url] = future;
     try {
       return await future;
@@ -106,7 +121,7 @@ class IconService {
     }
   }
 
-  Future<IconSource> _doFetch(String modelId, String url) async {
+  Future<IconSource> _doFetch(String url) async {
     await _rateLimit();
     try {
       final response = await _client

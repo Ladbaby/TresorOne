@@ -161,6 +161,15 @@ class Downstream {
   @JsonKey(includeFromJson: false, includeToJson: false)
   final List<DownstreamPlugin> plugins;
 
+  /// The CDN icon slug the provider recipe declared, when this downstream came
+  /// from one ("qwen-color", "ai302-color"). Read-back only: it is set by an
+  /// install and follows the recipe on update, never edited in the provider
+  /// form, so it is not part of a CRUD payload.
+  ///
+  /// Empty for a hand-made downstream, whose icon is inferred from its name.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  final String? icon;
+
   @JsonKey(name: 'created_at')
   final DateTime createdAt;
 
@@ -176,6 +185,7 @@ class Downstream {
     this.formatUrls = const {},
     this.formatPaths = const {},
     this.plugins = const [],
+    this.icon,
     required this.createdAt,
   }) : auth = auth ?? (apiKey == null ? null : DownstreamAuth.apiKey(apiKey));
 
@@ -240,6 +250,12 @@ class Downstream {
     final plugins = pluginsRaw is List
         ? [for (final item in pluginsRaw) ?DownstreamPlugin.fromJson(item)]
         : const <DownstreamPlugin>[];
+    // Pre-icon daemons omit the key (Go `omitempty`), so an absent or blank
+    // value is "no declared icon", not an error.
+    final iconRaw = json['icon'];
+    final icon = iconRaw is String && iconRaw.trim().isNotEmpty
+        ? iconRaw.trim()
+        : null;
     return Downstream(
       id: (json['id'] as String?) ?? '',
       name: (json['name'] as String?) ?? '',
@@ -251,6 +267,7 @@ class Downstream {
       formatUrls: formatUrls,
       formatPaths: formatPaths,
       plugins: plugins,
+      icon: icon,
       createdAt: createdAt,
     );
   }
@@ -305,6 +322,7 @@ class Downstream {
         jsonEncode(other.apiFormats) == jsonEncode(apiFormats) &&
         jsonEncode(other.outputModelIds) == jsonEncode(outputModelIds) &&
         other.createdAt == createdAt &&
+        other.icon == icon &&
         _mapEq(other.formatUrls, formatUrls) &&
         _mapEq(other.formatPaths, formatPaths) &&
         _listEq(other.plugins, plugins);
@@ -331,6 +349,7 @@ class Downstream {
       (formatUrls.keys.toList()..sort()).map((k) => formatUrls[k]),
     ),
     Object.hashAll(plugins),
+    icon,
   );
 
   Downstream copyWith({
@@ -346,6 +365,7 @@ class Downstream {
     Map<String, String>? formatUrls,
     Map<String, String>? formatPaths,
     List<DownstreamPlugin>? plugins,
+    String? icon,
     DateTime? createdAt,
   }) {
     return Downstream(
@@ -363,6 +383,7 @@ class Downstream {
       formatUrls: formatUrls ?? this.formatUrls,
       formatPaths: formatPaths ?? this.formatPaths,
       plugins: plugins ?? this.plugins,
+      icon: icon ?? this.icon,
       createdAt: createdAt ?? this.createdAt,
     );
   }

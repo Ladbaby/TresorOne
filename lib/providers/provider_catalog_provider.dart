@@ -11,38 +11,32 @@ import 'plugin_package_provider.dart';
 ///
 /// Capability is detected from the daemon's answer, not from a version: a 404 or
 /// 503 means the feature is absent and the UI hides it instead of showing an
-/// error banner.
+/// error banner. [unknown] is not a guess about the daemon — it means nothing has
+/// been read from it yet, which the UI renders as loading rather than as an
+/// empty catalog.
 enum ProviderCapability { unknown, supported, unavailable, error }
 
 class ProviderCatalogState {
   final ProviderCapability capability;
   final ProviderCatalog catalog;
-
-  /// Installed providers, keyed by downstream id.
-  final Map<String, InstalledProvider> installed;
   final bool loading;
   final bool busy;
 
-  /// A user-facing message: a refresh failure or the daemon's own sentence.
+  /// The daemon's own sentence for a failed read, shown only when it explains a
+  /// list the user can otherwise act on.
   final String? message;
 
   const ProviderCatalogState({
     this.capability = ProviderCapability.unknown,
     this.catalog = const ProviderCatalog(),
-    this.installed = const {},
     this.loading = false,
     this.busy = false,
     this.message,
   });
 
-  bool get isSupported =>
-      capability == ProviderCapability.supported ||
-      capability == ProviderCapability.unknown;
-
   ProviderCatalogState copyWith({
     ProviderCapability? capability,
     ProviderCatalog? catalog,
-    Map<String, InstalledProvider>? installed,
     bool? loading,
     bool? busy,
     String? message,
@@ -50,7 +44,6 @@ class ProviderCatalogState {
   }) => ProviderCatalogState(
     capability: capability ?? this.capability,
     catalog: catalog ?? this.catalog,
-    installed: installed ?? this.installed,
     loading: loading ?? this.loading,
     busy: busy ?? this.busy,
     message: clearMessage ? null : (message ?? this.message),
@@ -66,7 +59,7 @@ final providerCatalogProvider =
       ProviderCatalogNotifier.new,
     );
 
-/// Catalog browsing, install, and provenance lookup.
+/// Catalog browsing and install.
 ///
 /// Not an AsyncNotifier: "the daemon has no provider API" is a normal state the
 /// UI must render as absence, which an error would obscure.
@@ -90,11 +83,17 @@ class ProviderCatalogNotifier extends Notifier<ProviderCatalogState> {
         state = const ProviderCatalogState();
       }
     });
+    // Nothing has been read yet: capability stays `unknown`, which is how the
+    // screen tells "not asked yet" from "asked, and the answer was nothing".
     return const ProviderCatalogState();
   }
 
-  /// Loads the catalog and the installed-provider map together: the screen needs
-  /// both to label an entry "Installed as …" and to offer another copy.
+  /// Reads the catalog the daemon already holds.
+  ///
+  /// The daemon fetches the remote index itself at startup and on its own retry
+  /// loop, and the web UI's catalog only ever GETs this endpoint — so a browse
+  /// costs one read, and the screen refreshes by re-reading rather than by
+  /// asking the daemon to re-download.
   Future<void> load() async {
     final session = ref.read(connectionNotifierProvider);
     if (!session.isConnected) return;
@@ -103,16 +102,12 @@ class ProviderCatalogNotifier extends Notifier<ProviderCatalogState> {
     final service = ref.read(providerServiceProvider);
     try {
       final catalog = await service.catalog();
-      final installed = await service.installed();
       if (_stale(generation, session)) return;
       state = ProviderCatalogState(
         capability: catalog.isDisabled
             ? ProviderCapability.unavailable
             : ProviderCapability.supported,
         catalog: catalog,
-        installed: {
-          for (final provider in installed) provider.downstream.id: provider,
-        },
       ).copyWith(message: catalog.error);
     } on ProviderException catch (error) {
       if (_stale(generation, session)) return;
@@ -130,39 +125,17 @@ class ProviderCatalogNotifier extends Notifier<ProviderCatalogState> {
     }
   }
 
-  /// Re-fetch the remote index. The daemon enforces a cooldown after a failure
-  /// and returns a sentence saying so; that message is shown, and the call is not
-  /// retried automatically.
-  Future<void> refreshCatalog() async {
-    final session = ref.read(connectionNotifierProvider);
-    if (!session.isConnected || state.busy) return;
-    state = state.copyWith(busy: true, clearMessage: true);
-    try {
-      await ref.read(providerServiceProvider).refreshCatalog();
-    } on ProviderException catch (error) {
-      if (_disposed) return;
-      state = state.copyWith(busy: false, message: error.message);
-      // A refresh failure must not hide an already-loaded catalog.
-      return;
-    } catch (error) {
-      // A timeout is not a ProviderException; without this the error escapes to
-      // the zone and leaves the buttons disabled.
-      if (_disposed) return;
-      state = state.copyWith(busy: false, message: '$error');
-      return;
-    }
-    if (_disposed) return;
-    state = state.copyWith(busy: false);
-    await load();
-  }
-
-  /// Installs a catalog entry. Repeat installs are normal (two accounts), so a
-  /// non-empty `installed` list is not a reason to skip.
+  /// Installs a catalog entry. Repeat installs are normal (two accounts, two
+  /// endpoints), so an entry that is already installed installs another copy.
+  ///
+  /// [region] is one of the entry's [ProviderCatalogEntry.regions] ids, and is
+  /// ignored for an entry that has no choice to make.
   Future<ProviderInstallResult> install(
     ProviderCatalogEntry entry, {
     String? apiKey,
     String? clientSecret,
     bool allowPlugins = false,
+    String? region,
   }) async {
     final session = ref.read(connectionNotifierProvider);
     if (!session.isConnected) throw StateError('No daemon connected.');
@@ -175,6 +148,9 @@ class ProviderCatalogNotifier extends Notifier<ProviderCatalogState> {
             apiKey: apiKey,
             clientSecret: clientSecret,
             allowPlugins: allowPlugins,
+            // A provider sold at several endpoints installs at the one picked;
+            // absent, the daemon takes the profile's default.
+            region: entry.hasRegionChoice ? region : null,
           );
       if (_disposed) return result;
       state = state.copyWith(busy: false);
@@ -214,6 +190,4 @@ class ProviderCatalogNotifier extends Notifier<ProviderCatalogState> {
         !identical(current.config, session.config) ||
         current.token != session.token;
   }
-
-  void clearMessage() => state = state.copyWith(clearMessage: true);
 }

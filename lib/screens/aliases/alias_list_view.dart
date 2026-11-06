@@ -7,6 +7,7 @@ import '../../models/alias.dart';
 import '../../providers/alias_provider.dart';
 import '../../providers/downstream_provider.dart';
 import '../../utils/haptic_feedback.dart';
+import '../../widgets/choice_menu.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/model_icon.dart';
@@ -254,87 +255,18 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
           ),
         ),
         const SizedBox(width: 8),
-        MenuAnchor(
-          style: MenuStyle(
-            padding: const WidgetStatePropertyAll(EdgeInsets.all(6)),
-            shape: WidgetStatePropertyAll(
-              RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-                side: BorderSide(color: colors.outlineVariant),
-              ),
-            ),
-          ),
-          menuChildren: [
+        ChoiceMenu<AliasRouteMode>(
+          value: widget.group.routeMode,
+          enabled: !_saving,
+          // A fixed label column keeps the trigger's width steady as the mode
+          // changes, so the row does not shift under the pointer.
+          labelWidth: 104,
+          semanticsLabel: 'Routing mode for ${widget.group.inputModelId}',
+          options: [
             for (final mode in AliasRouteMode.values)
-              MenuItemButton(
-                style: ButtonStyle(
-                  minimumSize: const WidgetStatePropertyAll(Size(168, 40)),
-                  foregroundColor: mode == widget.group.routeMode
-                      ? WidgetStatePropertyAll(colors.primary)
-                      : null,
-                  backgroundColor: mode == widget.group.routeMode
-                      ? WidgetStatePropertyAll(
-                          colors.primary.withValues(alpha: 0.06),
-                        )
-                      : null,
-                  shape: WidgetStatePropertyAll(
-                    RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(6),
-                      side: mode == widget.group.routeMode
-                          ? BorderSide(color: colors.primary)
-                          : BorderSide.none,
-                    ),
-                  ),
-                ),
-                trailingIcon: mode == widget.group.routeMode
-                    ? const Icon(Icons.check, size: 18)
-                    : const SizedBox(width: 18),
-                onPressed: _saving
-                    ? null
-                    : () {
-                        if (mode != widget.group.routeMode) _save(mode: mode);
-                      },
-                child: Text(mode.label),
-              ),
+              ChoiceOption(value: mode, label: mode.label),
           ],
-          builder: (context, controller, child) => OutlinedButton(
-            onPressed: _saving
-                ? null
-                : () {
-                    if (controller.isOpen) {
-                      controller.close();
-                    } else {
-                      controller.open();
-                    }
-                  },
-            style: OutlinedButton.styleFrom(
-              foregroundColor: colors.onSurface,
-              backgroundColor: colors.surface.withValues(alpha: 0.6),
-              side: BorderSide(color: colors.outline.withValues(alpha: 0.6)),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              minimumSize: const Size(148, 36),
-            ),
-            child: Semantics(
-              label: 'Routing mode for ${widget.group.inputModelId}',
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(
-                    width: 104,
-                    child: Text(widget.group.routeMode.label),
-                  ),
-                  Icon(
-                    Icons.keyboard_arrow_down,
-                    size: 18,
-                    color: colors.onSurfaceVariant,
-                  ),
-                ],
-              ),
-            ),
-          ),
+          onChanged: (mode) => _save(mode: mode),
         ),
       ],
     );
@@ -665,8 +597,9 @@ class _AliasOptionCard extends ConsumerWidget {
               // primary model-id icon on row 1 stays visually dominant.
               Row(
                 children: [
-                  ModelIcon(
-                    modelId: alias.downstreamName ?? alias.downstreamId,
+                  ModelIcon.forDeclared(
+                    icon: alias.downstreamIcon,
+                    fallbackName: alias.downstreamName ?? alias.downstreamId,
                     size: 16,
                     opacity: 0.7,
                   ),

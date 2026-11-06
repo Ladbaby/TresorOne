@@ -37,6 +37,24 @@ Future<IconSource> iconFor(Ref ref, String modelId) async {
   return _resolveLocal(modelId);
 }
 
+/// Resolved icon source for a CDN slug a provider recipe declared.
+///
+/// Separate from [iconFor] because the resolution rule differs: a declared slug
+/// is requested verbatim (`?slug=1`) instead of being run through the daemon's
+/// name-pattern table, which would rewrite e.g. "ai302-color" to "ai-color" and
+/// render the generic glyph even though the recipe named the right icon.
+@riverpod
+Future<IconSource> declaredIconFor(Ref ref, String slug) async {
+  final connection = ref.watch(connectionNotifierProvider);
+  if (!connection.isConnected) {
+    return _resolveLocal(slug);
+  }
+  final service = ref.watch(iconServiceProvider);
+  final remote = await service.fetchSlug(slug);
+  if (!remote.isMissing && remote.bytes != null) return remote;
+  return _resolveLocal(slug);
+}
+
 /// Current daemon-side icon index status. Rebuilt when [iconRefresh] completes.
 @riverpod
 class IconIndexInfo extends _$IconIndexInfo {

@@ -36,6 +36,12 @@ class Alias {
   final String downstreamId;
   @JsonKey(name: 'downstream_name')
   final String? downstreamName;
+
+  /// The CDN icon slug the option's downstream provider declared, when that
+  /// downstream came from a provider recipe. Empty for a hand-made downstream,
+  /// whose icon is inferred from [downstreamName] instead.
+  @JsonKey(name: 'downstream_icon')
+  final String? downstreamIcon;
   @JsonKey(name: 'output_model_id')
   final String outputModelId;
   @JsonKey(name: 'api_formats', defaultValue: <String>[])
@@ -58,6 +64,7 @@ class Alias {
     required this.inputModelId,
     required this.downstreamId,
     this.downstreamName,
+    this.downstreamIcon,
     required this.outputModelId,
     this.apiFormats = const [],
     required this.isActive,
@@ -90,6 +97,7 @@ class Alias {
       inputModelId: (json['input_model_id'] as String?) ?? '',
       downstreamId: (json['downstream_id'] as String?) ?? '',
       downstreamName: json['downstream_name'] as String?,
+      downstreamIcon: json['downstream_icon'] as String?,
       outputModelId: (json['output_model_id'] as String?) ?? '',
       apiFormats: apiFormats,
       isActive: (json['is_active'] as bool?) ?? false,
@@ -116,6 +124,7 @@ class Alias {
     String? inputModelId,
     String? downstreamId,
     String? downstreamName,
+    String? downstreamIcon,
     String? outputModelId,
     List<String>? apiFormats,
     bool? isActive,
@@ -130,6 +139,7 @@ class Alias {
       inputModelId: inputModelId ?? this.inputModelId,
       downstreamId: downstreamId ?? this.downstreamId,
       downstreamName: downstreamName ?? this.downstreamName,
+      downstreamIcon: downstreamIcon ?? this.downstreamIcon,
       outputModelId: outputModelId ?? this.outputModelId,
       apiFormats: apiFormats ?? this.apiFormats,
       isActive: isActive ?? this.isActive,
@@ -149,6 +159,7 @@ class Alias {
         other.inputModelId == inputModelId &&
         other.downstreamId == downstreamId &&
         other.downstreamName == downstreamName &&
+        other.downstreamIcon == downstreamIcon &&
         other.outputModelId == outputModelId &&
         other.apiFormats == apiFormats &&
         other.isActive == isActive &&

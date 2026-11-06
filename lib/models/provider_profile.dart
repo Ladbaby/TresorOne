@@ -1,5 +1,57 @@
 import 'downstream.dart';
 
+/// One endpoint choice of a provider that sells the same API at several
+/// regions / plans.
+///
+/// Presentational only: a picker offers the id, and an install sends it back so
+/// the daemon re-reads the recipe and resolves the endpoints there. A stale
+/// index therefore costs a wrong label, never a wrong endpoint.
+class ProviderRegion {
+  /// Slug an install passes back to select this region.
+  final String id;
+
+  /// What a user reads ("US East (N. Virginia)"). Empty means [id] doubles as
+  /// the label.
+  final String name;
+
+  const ProviderRegion({required this.id, this.name = ''});
+
+  /// The label for a picker: the human name, or the id when the recipe has none.
+  String get label => name.isEmpty ? id : name;
+
+  factory ProviderRegion.fromJson(Map<String, dynamic> json) => ProviderRegion(
+    id: json['id'] as String? ?? '',
+    name: json['name'] as String? ?? '',
+  );
+}
+
+/// Reader-facing group of a catalog entry: who operates the endpoint.
+///
+/// A recipe states its category; an absent or unrecognised value becomes
+/// [other], so an entry written before the field existed is still listed rather
+/// than hidden.
+enum ProviderCategory {
+  official('Official'),
+  selfHosted('Self-hosted'),
+  other('Others');
+
+  const ProviderCategory(this.label);
+
+  /// Section heading, matching the daemon web UI.
+  final String label;
+
+  /// Normalises the daemon's wire value, mirroring the daemon's
+  /// `NormalizeCategory` (including the aliases it accepts).
+  static ProviderCategory fromApi(Object? value) {
+    final v = value is String ? value.trim().toLowerCase() : '';
+    return switch (v) {
+      'official' => official,
+      'self-hosted' || 'selfhosted' || 'self_hosted' || 'local' => selfHosted,
+      _ => other,
+    };
+  }
+}
+
 /// One entry of the daemon's provider catalog (`GET /api/provider-catalog`).
 ///
 /// The catalog is served from a remote index and has **no compiled-in
@@ -21,13 +73,21 @@ class ProviderCatalogEntry {
 
   /// HTTPS location of the full profile document.
   final String url;
-  final String? digest;
   final List<String> features;
   final String? minVersion;
 
   /// The profile binds plugins, i.e. installing it pulls in executable code.
   /// Consent must be asked before installing.
   final bool needsPlugins;
+
+  /// Who operates the endpoint, mirrored from the recipe so the catalog can be
+  /// grouped without downloading it.
+  final ProviderCategory category;
+
+  /// Endpoint choices the profile offers, mirrored from the recipe so a picker
+  /// can be shown before installing. Empty (or a single entry) means there is
+  /// nothing to choose; one entry installs no region.
+  final List<ProviderRegion> regions;
 
   /// Whether this daemon can run the profile (features/version).
   final bool available;
@@ -44,14 +104,23 @@ class ProviderCatalogEntry {
     this.version = 0,
     this.summary = const {},
     this.url = '',
-    this.digest,
     this.features = const [],
     this.minVersion,
     this.needsPlugins = false,
+    this.category = ProviderCategory.other,
+    this.regions = const [],
     this.available = true,
     this.reason,
     this.installed = const [],
   });
+
+  /// A picker is offered only when there is a real choice: a provider sold at one
+  /// endpoint has nothing to pick, and a picker would imply otherwise.
+  bool get hasRegionChoice => regions.length > 1;
+
+  /// The region an install sends when the user does not pick one: the first the
+  /// recipe declares, which is what the daemon resolves an empty choice to.
+  String? get defaultRegionId => regions.isEmpty ? null : regions.first.id;
 
   factory ProviderCatalogEntry.fromJson(Map<String, dynamic> json) {
     final rawSummary = json['summary'];
@@ -72,7 +141,6 @@ class ProviderCatalogEntry {
             }
           : const {},
       url: json['url'] as String? ?? '',
-      digest: json['digest'] as String?,
       features: switch (json['features']) {
         final List<dynamic> value => [
           for (final item in value)
@@ -82,6 +150,15 @@ class ProviderCatalogEntry {
       },
       minVersion: json['min_version'] as String?,
       needsPlugins: json['needs_plugins'] == true,
+      category: ProviderCategory.fromApi(json['category']),
+      regions: switch (json['regions']) {
+        final List<dynamic> value => [
+          for (final item in value)
+            if (item is Map)
+              ProviderRegion.fromJson(Map<String, dynamic>.from(item)),
+        ],
+        _ => const [],
+      },
       available: json['available'] != false,
       reason: json['reason'] as String?,
       installed: switch (json['installed']) {
@@ -126,7 +203,6 @@ class ProviderProvenance {
 
   /// Integer version of the applied profile.
   final int version;
-  final String digest;
   final String source;
 
   /// The exact field set the profile wrote, as a JSON **string**.
@@ -140,7 +216,6 @@ class ProviderProvenance {
     required this.downstreamId,
     required this.profileId,
     required this.version,
-    this.digest = '',
     this.source = '',
     this.applied = '',
   });
@@ -154,7 +229,6 @@ class ProviderProvenance {
           final String value => int.tryParse(value) ?? 0,
           _ => 0,
         },
-        digest: json['digest'] as String? ?? '',
         source: json['source'] as String? ?? '',
         applied: switch (json['applied']) {
           final String value => value,
@@ -211,7 +285,6 @@ class ProviderInstallResult {
   final String downstreamId;
   final String profileId;
   final int version;
-  final String digest;
 
   /// Fields the profile wrote.
   final List<String> applied;
@@ -227,7 +300,6 @@ class ProviderInstallResult {
     required this.downstreamId,
     required this.profileId,
     this.version = 0,
-    this.digest = '',
     this.applied = const [],
     this.kept = const [],
     this.conflicts = const [],
@@ -243,7 +315,6 @@ class ProviderInstallResult {
           final String value => int.tryParse(value) ?? 0,
           _ => 0,
         },
-        digest: json['digest'] as String? ?? '',
         applied: _stringList(json['applied']),
         kept: _stringList(json['kept']),
         conflicts: _stringList(json['conflicts']),

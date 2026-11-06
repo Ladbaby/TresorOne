@@ -234,9 +234,12 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
             ...enabledIds,
             ..._selectedDownstreams.where((id) => !disabledIds.contains(id)),
           }.toList();
-          final downstreamIconNames = {
+          // A provider installed from a recipe names its icon slug exactly, so
+          // the slug is carried beside the name; one made by hand has none and
+          // its name is inferred from instead.
+          final downstreamIcons = {
             for (final downstream in downstreams)
-              downstream.id: downstream.name,
+              downstream.id: (icon: downstream.icon, name: downstream.name),
           };
           _downstreamIdToName = {
             for (final d in downstreams) d.id: ruleDownstreamLabel(d),
@@ -276,7 +279,7 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
             isNew,
             plugins,
             downstreamNames,
-            downstreamIconNames,
+            downstreamIcons,
             knownModelIds,
             hiddenModels,
             allPlugins,
@@ -293,7 +296,7 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
     bool isNew,
     List<Plugin> plugins,
     List<String> downstreamNames,
-    Map<String, String> downstreamIconNames,
+    Map<String, ({String? icon, String name})> downstreamIcons,
     List<String> knownModelIds,
     Set<String> hiddenModels,
     List<Plugin> allPlugins,
@@ -443,8 +446,11 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
               selected: _selectedDownstreams,
               labelBuilder: (id) =>
                   _downstreamIdToName![id] ?? 'Unavailable downstream',
-              iconBuilder: (id) =>
-                  ModelIcon(modelId: downstreamIconNames[id] ?? id, size: 18),
+              iconBuilder: (id) => ModelIcon.forDeclared(
+                icon: downstreamIcons[id]?.icon,
+                fallbackName: downstreamIcons[id]?.name ?? id,
+                size: 18,
+              ),
               onToggle: (id) {
                 setState(() {
                   if (_selectedDownstreams.contains(id)) {

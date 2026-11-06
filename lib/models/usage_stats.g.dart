@@ -112,6 +112,7 @@ ProviderStatsRow _$ProviderStatsRowFromJson(
 ) => ProviderStatsRow(
   downstreamId: json['downstream_id'] as String,
   name: json['name'] as String,
+  icon: json['icon'] as String?,
   inputTokens: (json['input_tokens'] as num).toInt(),
   outputTokens: (json['output_tokens'] as num).toInt(),
   cacheCreationTokens: (json['cache_creation_tokens'] as num?)?.toInt() ?? 0,
@@ -128,6 +129,7 @@ Map<String, dynamic> _$ProviderStatsRowToJson(ProviderStatsRow instance) =>
     <String, dynamic>{
       'downstream_id': instance.downstreamId,
       'name': instance.name,
+      'icon': instance.icon,
       'input_tokens': instance.inputTokens,
       'output_tokens': instance.outputTokens,
       'cache_creation_tokens': instance.cacheCreationTokens,

@@ -91,6 +91,11 @@ class ProviderService {
   /// daemon disambiguates the id and name. [allowPlugins] is the user's consent
   /// for executable code — without it the profile still installs and reports the
   /// skipped plugin bindings in [ProviderInstallResult.conflicts].
+  ///
+  /// [region] selects which of the profile's endpoint choices to install at.
+  /// Empty takes the profile's default; an id is validated against the recipe
+  /// by the daemon, so an unknown one fails the install instead of quietly
+  /// landing at another endpoint.
   Future<ProviderInstallResult> install({
     String? profileId,
     Map<String, dynamic>? profile,
@@ -98,6 +103,7 @@ class ProviderService {
     String? apiKey,
     String? clientSecret,
     bool allowPlugins = false,
+    String? region,
   }) async {
     if (profileId == null && profile == null) {
       throw ArgumentError(
@@ -114,6 +120,7 @@ class ProviderService {
         'api_key': ?apiKey,
         'client_secret': ?clientSecret,
         'allow_plugins': allowPlugins,
+        if (region != null && region.isNotEmpty) 'region': region,
       },
       timeout: installTimeout,
     );

@@ -213,6 +213,168 @@ class _IconForProviderElement
   String get modelId => (origin as IconForProvider).modelId;
 }
 
+String _$declaredIconForHash() => r'ca0d3849a78009a66922e27dd37b48d8fb61f992';
+
+/// Resolved icon source for a CDN slug a provider recipe declared.
+///
+/// Separate from [iconFor] because the resolution rule differs: a declared slug
+/// is requested verbatim (`?slug=1`) instead of being run through the daemon's
+/// name-pattern table, which would rewrite e.g. "ai302-color" to "ai-color" and
+/// render the generic glyph even though the recipe named the right icon.
+///
+/// Copied from [declaredIconFor].
+@ProviderFor(declaredIconFor)
+const declaredIconForProvider = DeclaredIconForFamily();
+
+/// Resolved icon source for a CDN slug a provider recipe declared.
+///
+/// Separate from [iconFor] because the resolution rule differs: a declared slug
+/// is requested verbatim (`?slug=1`) instead of being run through the daemon's
+/// name-pattern table, which would rewrite e.g. "ai302-color" to "ai-color" and
+/// render the generic glyph even though the recipe named the right icon.
+///
+/// Copied from [declaredIconFor].
+class DeclaredIconForFamily extends Family<AsyncValue<IconSource>> {
+  /// Resolved icon source for a CDN slug a provider recipe declared.
+  ///
+  /// Separate from [iconFor] because the resolution rule differs: a declared slug
+  /// is requested verbatim (`?slug=1`) instead of being run through the daemon's
+  /// name-pattern table, which would rewrite e.g. "ai302-color" to "ai-color" and
+  /// render the generic glyph even though the recipe named the right icon.
+  ///
+  /// Copied from [declaredIconFor].
+  const DeclaredIconForFamily();
+
+  /// Resolved icon source for a CDN slug a provider recipe declared.
+  ///
+  /// Separate from [iconFor] because the resolution rule differs: a declared slug
+  /// is requested verbatim (`?slug=1`) instead of being run through the daemon's
+  /// name-pattern table, which would rewrite e.g. "ai302-color" to "ai-color" and
+  /// render the generic glyph even though the recipe named the right icon.
+  ///
+  /// Copied from [declaredIconFor].
+  DeclaredIconForProvider call(String slug) {
+    return DeclaredIconForProvider(slug);
+  }
+
+  @override
+  DeclaredIconForProvider getProviderOverride(
+    covariant DeclaredIconForProvider provider,
+  ) {
+    return call(provider.slug);
+  }
+
+  static const Iterable<ProviderOrFamily>? _dependencies = null;
+
+  @override
+  Iterable<ProviderOrFamily>? get dependencies => _dependencies;
+
+  static const Iterable<ProviderOrFamily>? _allTransitiveDependencies = null;
+
+  @override
+  Iterable<ProviderOrFamily>? get allTransitiveDependencies =>
+      _allTransitiveDependencies;
+
+  @override
+  String? get name => r'declaredIconForProvider';
+}
+
+/// Resolved icon source for a CDN slug a provider recipe declared.
+///
+/// Separate from [iconFor] because the resolution rule differs: a declared slug
+/// is requested verbatim (`?slug=1`) instead of being run through the daemon's
+/// name-pattern table, which would rewrite e.g. "ai302-color" to "ai-color" and
+/// render the generic glyph even though the recipe named the right icon.
+///
+/// Copied from [declaredIconFor].
+class DeclaredIconForProvider extends AutoDisposeFutureProvider<IconSource> {
+  /// Resolved icon source for a CDN slug a provider recipe declared.
+  ///
+  /// Separate from [iconFor] because the resolution rule differs: a declared slug
+  /// is requested verbatim (`?slug=1`) instead of being run through the daemon's
+  /// name-pattern table, which would rewrite e.g. "ai302-color" to "ai-color" and
+  /// render the generic glyph even though the recipe named the right icon.
+  ///
+  /// Copied from [declaredIconFor].
+  DeclaredIconForProvider(String slug)
+    : this._internal(
+        (ref) => declaredIconFor(ref as DeclaredIconForRef, slug),
+        from: declaredIconForProvider,
+        name: r'declaredIconForProvider',
+        debugGetCreateSourceHash: const bool.fromEnvironment('dart.vm.product')
+            ? null
+            : _$declaredIconForHash,
+        dependencies: DeclaredIconForFamily._dependencies,
+        allTransitiveDependencies:
+            DeclaredIconForFamily._allTransitiveDependencies,
+        slug: slug,
+      );
+
+  DeclaredIconForProvider._internal(
+    super._createNotifier, {
+    required super.name,
+    required super.dependencies,
+    required super.allTransitiveDependencies,
+    required super.debugGetCreateSourceHash,
+    required super.from,
+    required this.slug,
+  }) : super.internal();
+
+  final String slug;
+
+  @override
+  Override overrideWith(
+    FutureOr<IconSource> Function(DeclaredIconForRef provider) create,
+  ) {
+    return ProviderOverride(
+      origin: this,
+      override: DeclaredIconForProvider._internal(
+        (ref) => create(ref as DeclaredIconForRef),
+        from: from,
+        name: null,
+        dependencies: null,
+        allTransitiveDependencies: null,
+        debugGetCreateSourceHash: null,
+        slug: slug,
+      ),
+    );
+  }
+
+  @override
+  AutoDisposeFutureProviderElement<IconSource> createElement() {
+    return _DeclaredIconForProviderElement(this);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is DeclaredIconForProvider && other.slug == slug;
+  }
+
+  @override
+  int get hashCode {
+    var hash = _SystemHash.combine(0, runtimeType.hashCode);
+    hash = _SystemHash.combine(hash, slug.hashCode);
+
+    return _SystemHash.finish(hash);
+  }
+}
+
+@Deprecated('Will be removed in 3.0. Use Ref instead')
+// ignore: unused_element
+mixin DeclaredIconForRef on AutoDisposeFutureProviderRef<IconSource> {
+  /// The parameter `slug` of this provider.
+  String get slug;
+}
+
+class _DeclaredIconForProviderElement
+    extends AutoDisposeFutureProviderElement<IconSource>
+    with DeclaredIconForRef {
+  _DeclaredIconForProviderElement(super.provider);
+
+  @override
+  String get slug => (origin as DeclaredIconForProvider).slug;
+}
+
 String _$iconIndexInfoHash() => r'1ecda09524c2569b9b7883fe513a07985301478b';
 
 /// Current daemon-side icon index status. Rebuilt when [iconRefresh] completes.

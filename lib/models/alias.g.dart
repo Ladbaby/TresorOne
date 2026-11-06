@@ -11,6 +11,7 @@ Alias _$AliasFromJson(Map<String, dynamic> json) => Alias(
   inputModelId: json['input_model_id'] as String,
   downstreamId: json['downstream_id'] as String,
   downstreamName: json['downstream_name'] as String?,
+  downstreamIcon: json['downstream_icon'] as String?,
   outputModelId: json['output_model_id'] as String,
   apiFormats:
       (json['api_formats'] as List<dynamic>?)
@@ -32,6 +33,7 @@ Map<String, dynamic> _$AliasToJson(Alias instance) => <String, dynamic>{
   'input_model_id': instance.inputModelId,
   'downstream_id': instance.downstreamId,
   'downstream_name': instance.downstreamName,
+  'downstream_icon': instance.downstreamIcon,
   'output_model_id': instance.outputModelId,
   'api_formats': instance.apiFormats,
   'is_active': instance.isActive,

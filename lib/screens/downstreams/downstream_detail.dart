@@ -908,7 +908,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     final connected = ref.watch(connectionNotifierProvider).isConnected;
     return Row(
       children: [
-        ModelIcon(modelId: ds.name, size: 36),
+        ModelIcon.forDeclared(icon: ds.icon, fallbackName: ds.name, size: 36),
         const SizedBox(width: 14),
         Expanded(
           child: TextFormField(
