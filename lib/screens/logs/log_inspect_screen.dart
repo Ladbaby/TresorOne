@@ -590,7 +590,28 @@ class _ParsedViewRenderer extends StatelessWidget {
   }
 
   Widget _renderMessage(BuildContext context, ParsedMessage m) {
-    final blocks = normaliseContentBlocks(m.content);
+    var blocks = [
+      ...normaliseContentBlocks(m.content),
+      ...normaliseToolCalls(m.toolCalls),
+    ];
+    // OpenAI Chat tool results arrive as role:"tool" messages with a plain
+    // string content and a tool_call_id sibling. Render them through the
+    // tool_result block path so they get the same labelled header as
+    // Anthropic tool_result blocks, instead of a bare text block.
+    if (m.role == 'tool' &&
+        (m.toolCallId ?? '').isNotEmpty &&
+        blocks.isNotEmpty &&
+        !blocks.any((b) => b is ToolResultBlock)) {
+      blocks = [
+        ToolResultBlock(
+          toolUseId: m.toolCallId!,
+          isError: false,
+          content: m.content is String
+              ? m.content
+              : blocks.whereType<TextBlock>().map((b) => b.text).join('\n'),
+        ),
+      ];
+    }
     if (blocks.isEmpty) {
       return _MessageCard(role: m.role, child: const Text('(empty)'));
     }

@@ -89,11 +89,21 @@ class RawBlock extends ParsedContentBlock {
 class ParsedMessage {
   final String role; // 'system' | 'user' | 'assistant' | 'tool'
   // Content is a list of content blocks OR (rare) a single string.
-  final Object content;
+  // Nullable because OpenAI Chat assistant turns that only call tools send
+  // `"content": null`; the daemon's normaliser keeps it nullable for the same
+  // reason, and the renderer folds [toolCalls] in at draw time.
+  final Object? content;
   final String? stopReason;
   final String? finishReason;
   final String? status; // OpenAI Responses uses status, others use stop/finish
   final ParsedUsage? usage;
+
+  /// OpenAI Chat sibling arrays that carry the tool interaction instead of
+  /// `content`: `tool_calls` on the assistant turn and `tool_call_id` on the
+  /// following `role:"tool"` result. Dropping them made assistant turns render
+  /// as "(empty)" in the daemon's inspector, so they travel with the message.
+  final Object? toolCalls;
+  final String? toolCallId;
 
   const ParsedMessage({
     required this.role,
@@ -102,6 +112,8 @@ class ParsedMessage {
     this.finishReason,
     this.status,
     this.usage,
+    this.toolCalls,
+    this.toolCallId,
   });
 }
 
@@ -268,6 +280,12 @@ _NormalisedRequest _normaliseChatRequest(Map<String, dynamic> body) {
       ParsedMessage(
         role: (m['role'] as String?) ?? 'user',
         content: m['content'],
+        // Preserve tool-call semantics so the renderer can show them:
+        // assistant turns carry a sibling tool_calls array (content is
+        // often empty or null), and role:"tool" results carry
+        // tool_call_id as the link back to the matching call.
+        toolCalls: m['tool_calls'],
+        toolCallId: m['tool_call_id'] as String?,
       ),
     );
   }
@@ -850,6 +868,47 @@ List<ParsedContentBlock> normaliseContentBlocks(Object? content) {
     ];
   }
   return [RawBlock(content)];
+}
+
+/// Convert an OpenAI Chat `tool_calls` array
+/// (`[{id, type, function: {name, arguments}}]`) into the same
+/// [ToolUseBlock]s the content normaliser emits, so the renderer can
+/// dispatch them through the existing tool_use branch.
+///
+/// `arguments` is an encoded JSON string; it is parsed when possible and
+/// kept as the raw string when malformed, because operators need to see
+/// what is actually on the wire rather than a silently rewrapped payload.
+/// Returns [] for a missing or non-list input. Mirrors the daemon web UI's
+/// `normaliseToolCalls`.
+List<ParsedContentBlock> normaliseToolCalls(Object? toolCalls) {
+  if (toolCalls is! List) return const [];
+  final out = <ParsedContentBlock>[];
+  for (final tc in toolCalls) {
+    if (tc is! Map) continue;
+    final fn = tc['function'] is Map ? tc['function'] as Map : const {};
+    Object? input = <String, dynamic>{};
+    final args = fn['arguments'];
+    if (args is String) {
+      if (args.trim().isNotEmpty) {
+        try {
+          final decoded = jsonDecode(args);
+          input = decoded is Map ? _asStringMap(decoded) : decoded;
+        } catch (_) {
+          input = args;
+        }
+      }
+    } else if (args != null) {
+      input = args;
+    }
+    out.add(
+      ToolUseBlock(
+        id: (tc['id'] as String?) ?? (tc['tool_call_id'] as String?) ?? '',
+        name: (fn['name'] as String?) ?? (tc['name'] as String?) ?? 'tool_call',
+        input: input,
+      ),
+    );
+  }
+  return out;
 }
 
 // ============================================================================
