@@ -699,6 +699,75 @@ void main() {
       expect(sections.length, 2);
       expect((sections[1] as JsonSection).label, 'custom_thing');
     });
+
+    test('assistant turn with content:null and tool_calls does not throw', () {
+      // Regression: an agent loop sends an assistant turn whose `content` is
+      // null because the whole payload is the sibling `tool_calls` array.
+      // ParsedMessage.content used to be a non-nullable Object, so the cast
+      // threw inside build and release builds painted Flutter's gray
+      // ErrorWidget in place of the whole Parsed tab.
+      final body = {
+        'model': 'main-model',
+        'messages': [
+          {'role': 'user', 'content': 'can you see my screen?'},
+          {
+            'role': 'assistant',
+            'content': null,
+            'reasoning_content': 'I should read the screen.',
+            'tool_calls': [
+              {
+                'id': 'call_1',
+                'type': 'function',
+                'function': {'name': 'screen', 'arguments': '{}'},
+              },
+            ],
+          },
+          {
+            'role': 'tool',
+            'tool_call_id': 'call_1',
+            'content': 'Error: screen not available.',
+          },
+        ],
+      };
+
+      final sections = buildRequestSections(body, 'chat_completions', null);
+      final messages = (sections.last as MessagesSection).messages;
+      expect(messages, hasLength(3));
+
+      final assistant = messages[1];
+      expect(assistant.role, 'assistant');
+      expect(assistant.content, isNull);
+      expect(assistant.toolCalls, isA<List>());
+
+      // The renderer folds the sibling array in, so the turn is not "(empty)".
+      expect(normaliseContentBlocks(assistant.content), isEmpty);
+      final calls = normaliseToolCalls(assistant.toolCalls);
+      expect(calls, hasLength(1));
+      final call = calls.single as ToolUseBlock;
+      expect(call.id, 'call_1');
+      expect(call.name, 'screen');
+      expect(call.input, <String, dynamic>{});
+
+      // The result turn keeps the id that links back to the call.
+      expect(messages[2].role, 'tool');
+      expect(messages[2].toolCallId, 'call_1');
+    });
+
+    test('tool_calls arguments stay on the wire when they are not JSON', () {
+      final calls = normaliseToolCalls([
+        {
+          'id': 'call_2',
+          'function': {'name': 'bash', 'arguments': '{"partial":'},
+        },
+        {
+          'id': 'call_3',
+          'function': {'name': 'bash', 'arguments': ''},
+        },
+      ]);
+      expect((calls[0] as ToolUseBlock).input, '{"partial":');
+      // An empty argument string means "no arguments", not malformed JSON.
+      expect((calls[1] as ToolUseBlock).input, <String, dynamic>{});
+    });
   });
 
   group('tool extraction', () {
@@ -1332,6 +1401,82 @@ data: {"type":"message_stop"}
 
     test('returns null when neither side is present', () {
       expect(normaliseUsage({'foo': 'bar'}), isNull);
+    });
+
+    test('coerces token counts serialised as JSON floats', () {
+      // Gateways in front of Gemini/Anthropic emit counts as doubles. The
+      // daemon's asInt64 truncates, so the client must not throw a TypeError
+      // (which blanks the whole Inspect modal in a release build).
+      final u = normaliseUsage({'input_tokens': 12.0, 'output_tokens': 34.7});
+      expect(u!.inputTokens, 12);
+      expect(u.outputTokens, 34);
+    });
+
+    test('coerces numeric strings and ignores non-numeric junk', () {
+      final u = normaliseUsage({
+        'prompt_tokens': '12',
+        'completion_tokens': 'x',
+      });
+      expect(u!.inputTokens, 12);
+      expect(u.outputTokens, isNull);
+    });
+
+    test('subtracts Responses nested cache from float-typed input', () {
+      // subtractCache previously required `input_tokens is int`, so a float
+      // skipped the conversion and reported an inflated fresh-input count.
+      final u = normaliseUsage({
+        'input_tokens': 100.0,
+        'input_tokens_details': {'cached_tokens': 40.0},
+      });
+      expect(u!.inputTokens, 60);
+      expect(u.cacheReadInputTokens, 40);
+    });
+
+    test('does not subtract cache when it exceeds the total', () {
+      final u = normaliseUsage({
+        'input_tokens': 10,
+        'input_tokens_details': {'cached_tokens': 99},
+      });
+      expect(u!.inputTokens, 10);
+    });
+  });
+
+  group('lenient field coercion', () {
+    test('asString accepts scalars and rejects collections', () {
+      expect(asString('x'), 'x');
+      expect(asString(7), '7');
+      expect(asString(1.5), '1.5');
+      expect(asString(true), 'true');
+      expect(asString(null), isNull);
+      expect(asString([1]), isNull);
+      expect(asString({'a': 1}), isNull);
+    });
+
+    test('asInt truncates doubles and parses numeric strings', () {
+      expect(asInt(7), 7);
+      expect(asInt(7.9), 7);
+      expect(asInt('42'), 42);
+      expect(asInt('4.2'), 4);
+      expect(asInt(null), isNull);
+      expect(asInt('x'), isNull);
+      expect(asInt([1]), isNull);
+    });
+
+    test('a mistyped finish_reason degrades instead of throwing', () {
+      final resp = buildParsedView(
+        rawBody: jsonEncode({
+          'choices': [
+            {
+              'message': {'content': 'hi'},
+              'finish_reason': 3,
+            },
+          ],
+        }),
+        path: '/v1/chat/completions',
+        kind: 'response',
+        isStreaming: false,
+      );
+      expect(resp.messages!.single.finishReason, '3');
     });
   });
 

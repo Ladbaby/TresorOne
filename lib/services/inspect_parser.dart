@@ -235,6 +235,43 @@ String? detectFormat(String? path, Map<String, dynamic>? body) {
 Map<String, dynamic> _asStringMap(Map m) =>
     m.map((k, v) => MapEntry(k.toString(), v));
 
+// ----------------------------------------------------------------------------
+// Lenient field coercion
+// ----------------------------------------------------------------------------
+//
+// The daemon's web UI reads captured bodies with plain JS, where
+// `m.role || 'user'` accepts any type and `12.0` is a number. Dart's `as
+// String?` / `as int?` are *casts*, not conversions: they throw a TypeError on
+// a value of the wrong type, and a throw inside `build` makes Flutter paint its
+// gray ErrorWidget in release builds — the inspector disappears entirely.
+//
+// A capture is verbatim wire data from arbitrary providers and proxies, so a
+// mistyped field is normal input here, not programmer error: some gateways emit
+// token counts as JSON floats, and a provider echoing `finish_reason: 3` should
+// degrade to "no finish reason", not blank the whole Inspect modal.
+//
+// These helpers coerce instead of asserting, matching the daemon's behaviour.
+
+/// Read [value] as a String, coercing numbers/bools to their text form.
+/// Returns null for null and for collection values (which have no meaningful
+/// single-line text form).
+String? asString(Object? value) {
+  if (value == null) return null;
+  if (value is String) return value;
+  if (value is num || value is bool) return value.toString();
+  return null;
+}
+
+/// Read [value] as an int, truncating doubles the way the daemon's `asInt64`
+/// does. Returns null when the value is not numeric.
+int? asInt(Object? value) {
+  if (value == null) return null;
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  if (value is String) return num.tryParse(value)?.toInt();
+  return null;
+}
+
 // ============================================================================
 // Request normaliser
 // ============================================================================
@@ -278,14 +315,14 @@ _NormalisedRequest _normaliseChatRequest(Map<String, dynamic> body) {
     }
     messages.add(
       ParsedMessage(
-        role: (m['role'] as String?) ?? 'user',
+        role: (asString(m['role'])) ?? 'user',
         content: m['content'],
         // Preserve tool-call semantics so the renderer can show them:
         // assistant turns carry a sibling tool_calls array (content is
         // often empty or null), and role:"tool" results carry
         // tool_call_id as the link back to the matching call.
         toolCalls: m['tool_calls'],
-        toolCallId: m['tool_call_id'] as String?,
+        toolCallId: asString(m['tool_call_id']),
       ),
     );
   }
@@ -304,13 +341,13 @@ void _appendSystemContent(List<TextBlock> out, Object? content) {
       if (b is String) {
         if (b.isNotEmpty) out.add(TextBlock(b));
       } else if (b is Map) {
-        out.add(TextBlock((b['text'] as String?) ?? ''));
+        out.add(TextBlock((asString(b['text'])) ?? ''));
       }
     }
     return;
   }
   if (content is Map) {
-    out.add(TextBlock((content['text'] as String?) ?? ''));
+    out.add(TextBlock((asString(content['text'])) ?? ''));
     return;
   }
   out.add(TextBlock(content.toString()));
@@ -326,7 +363,7 @@ _NormalisedRequest _normaliseResponsesRequest(Map<String, dynamic> body) {
     if (t == null || t == 'message') {
       messages.add(
         ParsedMessage(
-          role: (item['role'] as String?) ?? 'user',
+          role: (asString(item['role'])) ?? 'user',
           content: _extractResponsesContent(item['content']),
         ),
       );
@@ -336,7 +373,7 @@ _NormalisedRequest _normaliseResponsesRequest(Map<String, dynamic> body) {
       messages.add(ParsedMessage(role: 'tool', content: item));
     } else {
       messages.add(
-        ParsedMessage(role: (item['role'] as String?) ?? 'user', content: item),
+        ParsedMessage(role: (asString(item['role'])) ?? 'user', content: item),
       );
     }
   }
@@ -350,7 +387,7 @@ Object _extractResponsesContent(Object? content) {
     if (p is! Map) return p;
     final t = p['type'];
     if (t == 'input_text' || t == 'output_text') {
-      return {'type': 'text', 'text': (p['text'] as String?) ?? ''};
+      return {'type': 'text', 'text': (asString(p['text'])) ?? ''};
     }
     if (t == 'input_image' || t == 'image') {
       // Responses API carries the reference in `image_url`, which is either a
@@ -373,7 +410,7 @@ List<TextBlock>? _normaliseInstructionsField(Object? instructions) {
       if (b is String) {
         if (b.isNotEmpty) out.add(TextBlock(b));
       } else if (b is Map) {
-        out.add(TextBlock((b['text'] as String?) ?? ''));
+        out.add(TextBlock((asString(b['text'])) ?? ''));
       }
     }
     return out.isEmpty ? null : out;
@@ -388,7 +425,7 @@ _NormalisedRequest _normaliseAnthropicRequest(Map<String, dynamic> body) {
         .whereType<Map>()
         .map(
           (m) => ParsedMessage(
-            role: (m['role'] as String?) ?? 'user',
+            role: (asString(m['role'])) ?? 'user',
             content: m['content'],
           ),
         )
@@ -402,7 +439,7 @@ List<TextBlock>? _normaliseAnthropicSystem(Object? system) {
   if (system is List) {
     return system
         .whereType<Map>()
-        .map((b) => TextBlock((b['text'] as String?) ?? ''))
+        .map((b) => TextBlock((asString(b['text'])) ?? ''))
         .toList();
   }
   return [TextBlock(system.toString())];
@@ -416,7 +453,7 @@ _NormalisedRequest _normaliseGeminiRequest(Map<String, dynamic> body) {
     if (parts is List) {
       sys = parts
           .whereType<Map>()
-          .map((p) => TextBlock((p['text'] as String?) ?? ''))
+          .map((p) => TextBlock((asString(p['text'])) ?? ''))
           .where((b) => b.text.isNotEmpty)
           .toList();
     }
@@ -426,7 +463,7 @@ _NormalisedRequest _normaliseGeminiRequest(Map<String, dynamic> body) {
       .map((c) {
         final role = c['role'] == 'model'
             ? 'assistant'
-            : (c['role'] as String?) ?? 'user';
+            : (asString(c['role'])) ?? 'user';
         return ParsedMessage(role: role, content: c['parts'] ?? const []);
       })
       .toList();
@@ -493,8 +530,8 @@ ParsedResponse? _normaliseChatResponse(Map<String, dynamic> body) {
       }
       blocks.add(
         ToolUseBlock(
-          id: (tc['id'] as String?) ?? '',
-          name: ((fn is Map ? fn['name'] : null) as String?) ?? 'tool_use',
+          id: (asString(tc['id'])) ?? '',
+          name: (asString(fn is Map ? fn['name'] : null)) ?? 'tool_use',
           input: input,
         ),
       );
@@ -505,7 +542,7 @@ ParsedResponse? _normaliseChatResponse(Map<String, dynamic> body) {
     message: ParsedMessage(
       role: 'assistant',
       content: blocks,
-      finishReason: choice['finish_reason'] as String?,
+      finishReason: asString(choice['finish_reason']),
       usage: _normaliseUsage(body['usage']),
     ),
     usage: _normaliseUsage(body['usage']),
@@ -525,7 +562,7 @@ ParsedResponse? _normaliseResponsesResponse(Map<String, dynamic> body) {
       if (t == 'message' && item['content'] is List) {
         for (final p in item['content'] as List) {
           if (p is Map && p['type'] == 'output_text') {
-            blocks.add(TextBlock((p['text'] as String?) ?? ''));
+            blocks.add(TextBlock((asString(p['text'])) ?? ''));
           } else if (p != null) {
             blocks.add(RawBlock(p));
           }
@@ -556,8 +593,8 @@ ParsedResponse? _normaliseResponsesResponse(Map<String, dynamic> body) {
         }
         blocks.add(
           ToolUseBlock(
-            id: (item['id'] as String?) ?? (item['call_id'] as String?) ?? '',
-            name: (item['name'] as String?) ?? 'tool_use',
+            id: (asString(item['id'])) ?? (asString(item['call_id'])) ?? '',
+            name: (asString(item['name'])) ?? 'tool_use',
             input: input,
           ),
         );
@@ -571,7 +608,7 @@ ParsedResponse? _normaliseResponsesResponse(Map<String, dynamic> body) {
     message: ParsedMessage(
       role: 'assistant',
       content: blocks,
-      status: body['status'] as String?,
+      status: asString(body['status']),
       usage: _normaliseUsage(body['usage']),
     ),
     usage: _normaliseUsage(body['usage']),
@@ -596,7 +633,7 @@ ParsedResponse? _normaliseAnthropicResponse(Map<String, dynamic> body) {
     message: ParsedMessage(
       role: 'assistant',
       content: blocks,
-      stopReason: body['stop_reason'] as String?,
+      stopReason: asString(body['stop_reason']),
       usage: _normaliseUsage(body['usage']),
     ),
     usage: _normaliseUsage(body['usage']),
@@ -628,14 +665,14 @@ ParsedResponse? _normaliseGeminiResponse(Map<String, dynamic> body) {
           final args = fc['args'];
           blocks.add(
             ToolUseBlock(
-              id: (fc['id'] as String?) ?? '',
-              name: (fc['name'] as String?) ?? 'tool_use',
+              id: (asString(fc['id'])) ?? '',
+              name: (asString(fc['name'])) ?? 'tool_use',
               input: args is Map ? args : <String, dynamic>{},
             ),
           );
         }
       }
-      finishReason ??= candidate['finishReason'] as String?;
+      finishReason ??= asString(candidate['finishReason']);
     }
   }
   return ParsedResponse(
@@ -657,39 +694,37 @@ ParsedUsage? _normaliseUsage(Object? u) {
 /// Public for testing — wraps [_normaliseUsage].
 ParsedUsage? normaliseUsage(Object? u) {
   if (u is! Map) return null;
-  final input =
-      (u['input_tokens'] ?? u['prompt_tokens'] ?? u['promptTokenCount'])
-          as int?;
-  final output =
-      (u['output_tokens'] ??
-              u['completion_tokens'] ??
-              u['candidatesTokenCount'])
-          as int?;
+  // Coerce rather than cast: gateways do emit token counts as JSON floats, and
+  // `as int?` throws on a double. The daemon's `asInt64` truncates instead.
+  final input = asInt(
+    u['input_tokens'] ?? u['prompt_tokens'] ?? u['promptTokenCount'],
+  );
+  final output = asInt(
+    u['output_tokens'] ?? u['completion_tokens'] ?? u['candidatesTokenCount'],
+  );
   final responsesDetails = u['input_tokens_details'];
   final chatDetails = u['prompt_tokens_details'];
-  final cached =
-      (u['cache_read_input_tokens'] ??
-              u['cached_tokens'] ??
-              u['cachedContentTokenCount'] ??
-              (responsesDetails is Map
-                  ? responsesDetails['cached_tokens']
-                  : null) ??
-              (chatDetails is Map ? chatDetails['cached_tokens'] : null))
-          as int?;
+  final cached = asInt(
+    u['cache_read_input_tokens'] ??
+        u['cached_tokens'] ??
+        u['cachedContentTokenCount'] ??
+        (responsesDetails is Map ? responsesDetails['cached_tokens'] : null) ??
+        (chatDetails is Map ? chatDetails['cached_tokens'] : null),
+  );
   if (input == null && output == null && cached == null) return null;
   // Only the raw Responses nested shape includes cache reads in its input
   // total. Canonical daemon usage already reports fresh input separately.
   final rawCached = responsesDetails is Map
-      ? responsesDetails['cached_tokens']
+      ? asInt(responsesDetails['cached_tokens'])
       : null;
   final subtractCache =
       u['cache_read_input_tokens'] == null &&
-      u['input_tokens'] is int &&
-      rawCached is int &&
+      u['input_tokens'] != null &&
+      rawCached != null &&
       rawCached >= 0 &&
-      rawCached <= (u['input_tokens'] as int);
+      rawCached <= input!;
   return ParsedUsage(
-    inputTokens: subtractCache ? input! - rawCached : input,
+    inputTokens: subtractCache ? input - rawCached : input,
     outputTokens: output,
     cacheReadInputTokens: cached,
   );
@@ -717,7 +752,7 @@ List<ParsedTool> extractTools(Map<String, dynamic>? body, String format) {
       final schema = t['input_schema'];
       out.add(
         ParsedTool(
-          name: (t['name'] as String?) ?? (t['type'] as String?) ?? '',
+          name: (asString(t['name'])) ?? (asString(t['type'])) ?? '',
           description: t['description'] is String
               ? t['description'] as String
               : '',
@@ -736,12 +771,12 @@ List<ParsedTool> extractTools(Map<String, dynamic>? body, String format) {
       out.add(
         ParsedTool(
           name:
-              ((fn['name'] as String?) ??
-              (fn['type'] as String?) ??
-              (t['name'] as String?) ??
-              (t['type'] as String?) ??
+              ((asString(fn['name'])) ??
+              (asString(fn['type'])) ??
+              (asString(t['name'])) ??
+              (asString(t['type'])) ??
               ''),
-          description: (fn['description'] as String?) ?? '',
+          description: (asString(fn['description'])) ?? '',
           schema: params is Map ? params : <String, dynamic>{},
           raw: t,
         ),
@@ -758,8 +793,8 @@ List<ParsedTool> extractTools(Map<String, dynamic>? body, String format) {
           final params = d['parameters'];
           out.add(
             ParsedTool(
-              name: (d['name'] as String?) ?? '',
-              description: (d['description'] as String?) ?? '',
+              name: (asString(d['name'])) ?? '',
+              description: (asString(d['description'])) ?? '',
               schema: params is Map ? params : <String, dynamic>{},
               raw: d,
             ),
@@ -768,8 +803,7 @@ List<ParsedTool> extractTools(Map<String, dynamic>? body, String format) {
       } else {
         out.add(
           ParsedTool(
-            name:
-                ((tool['name'] as String?) ?? (tool['type'] as String?) ?? ''),
+            name: ((asString(tool['name'])) ?? (asString(tool['type'])) ?? ''),
             description: '',
             schema: <String, dynamic>{},
             raw: tool,
@@ -815,7 +849,7 @@ List<ParsedContentBlock> normaliseContentBlocks(Object? content) {
           p['thinking'] != null) {
         out.add(
           ThinkingBlock(
-            (p['thinking'] as String?) ?? (p['text'] as String?) ?? '',
+            (asString(p['thinking'])) ?? (asString(p['text'])) ?? '',
           ),
         );
       } else if (p['type'] == 'tool_use' ||
@@ -825,10 +859,10 @@ List<ParsedContentBlock> normaliseContentBlocks(Object? content) {
         final fn = p['functionCall'] is Map ? p['functionCall'] as Map : p;
         out.add(
           ToolUseBlock(
-            id: (p['id'] as String?) ?? '',
+            id: (asString(p['id'])) ?? '',
             name:
-                ((fn['name'] as String?) ??
-                (fn['function'] as String?) ??
+                ((asString(fn['name'])) ??
+                (asString(fn['function'])) ??
                 'tool_use'),
             input:
                 fn['args'] ??
@@ -843,7 +877,7 @@ List<ParsedContentBlock> normaliseContentBlocks(Object? content) {
         // it's a prompt-cache marker, not content.
         out.add(
           ToolResultBlock(
-            toolUseId: (p['tool_use_id'] as String?) ?? '',
+            toolUseId: (asString(p['tool_use_id'])) ?? '',
             isError: p['is_error'] == true,
             content: p['content'],
           ),
@@ -851,9 +885,7 @@ List<ParsedContentBlock> normaliseContentBlocks(Object? content) {
       } else if (looksLikeImagePart(p)) {
         out.add(ImageBlock(resolveImageReference(p)));
       } else if (p['type'] == 'text' || p['text'] != null) {
-        out.add(
-          _detectInjectedWrapper(TextBlock((p['text'] as String?) ?? '')),
-        );
+        out.add(_detectInjectedWrapper(TextBlock((asString(p['text'])) ?? '')));
       } else {
         out.add(RawBlock(p));
       }
@@ -864,7 +896,7 @@ List<ParsedContentBlock> normaliseContentBlocks(Object? content) {
   if (content is Map &&
       (content['type'] == 'text' || content['text'] != null)) {
     return [
-      _detectInjectedWrapper(TextBlock((content['text'] as String?) ?? '')),
+      _detectInjectedWrapper(TextBlock((asString(content['text'])) ?? '')),
     ];
   }
   return [RawBlock(content)];
@@ -902,8 +934,8 @@ List<ParsedContentBlock> normaliseToolCalls(Object? toolCalls) {
     }
     out.add(
       ToolUseBlock(
-        id: (tc['id'] as String?) ?? (tc['tool_call_id'] as String?) ?? '',
-        name: (fn['name'] as String?) ?? (tc['name'] as String?) ?? 'tool_call',
+        id: (asString(tc['id'])) ?? (asString(tc['tool_call_id'])) ?? '',
+        name: (asString(fn['name'])) ?? (asString(tc['name'])) ?? 'tool_call',
         input: input,
       ),
     );
@@ -952,7 +984,7 @@ String? resolveImageReference(Map part) {
     final data = source['data'];
     if (data is String && data.isNotEmpty) {
       final mediaType =
-          (source['media_type'] as String?) ?? (source['type'] as String?);
+          (asString(source['media_type'])) ?? (asString(source['type']));
       return _buildDataUri(mediaType, data);
     }
   }
@@ -963,7 +995,7 @@ String? resolveImageReference(Map part) {
     if (inline is Map) {
       final data = inline['data'];
       if (data is String && data.isNotEmpty) {
-        return _buildDataUri(inline['mimeType'] as String?, data);
+        return _buildDataUri(asString(inline['mimeType']), data);
       }
     }
   }
@@ -1262,7 +1294,7 @@ class SseReassembler {
     if (toolCalls is List) {
       for (final tcDelta in toolCalls) {
         if (tcDelta is! Map) continue;
-        final idx = (tcDelta['index'] as int?) ?? 0;
+        final idx = (asInt(tcDelta['index'])) ?? 0;
         msg['tool_calls'] ??= [];
         final tcList = msg['tool_calls'] as List;
         while (tcList.length <= idx) {
@@ -1338,7 +1370,7 @@ class SseReassembler {
       final item = data['item'];
       if (item is! Map) return;
       _snapshot ??= {'object': 'response', 'output': []};
-      final idx = (data['output_index'] as int?) ?? _responsesOutput.length;
+      final idx = (asInt(data['output_index'])) ?? _responsesOutput.length;
       while (_responsesOutput.length <= idx) {
         _responsesOutput.add({});
       }
@@ -1349,7 +1381,7 @@ class SseReassembler {
       final delta = data['delta'];
       if (delta is! String || delta.isEmpty) return;
       final idx =
-          (data['output_index'] as int?) ?? (_responsesOutput.length - 1);
+          (asInt(data['output_index'])) ?? (_responsesOutput.length - 1);
       if (idx < 0 || idx >= _responsesOutput.length) return;
       final item = _responsesOutput[idx];
       var content = item['content'];
@@ -1437,7 +1469,7 @@ class SseReassembler {
         _snapshot!['content'] = content;
       }
       final contentList = content;
-      final idx = (data['index'] as int?) ?? contentList.length;
+      final idx = (asInt(data['index'])) ?? contentList.length;
       final block = data['content_block'] is Map
           ? _deepCopyMap(data['content_block'] as Map)
           : <String, dynamic>{};
@@ -1455,7 +1487,7 @@ class SseReassembler {
         _snapshot!['content'] = content;
       }
       final contentList = content;
-      final idx = (data['index'] as int?) ?? 0;
+      final idx = (asInt(data['index'])) ?? 0;
       final delta = data['delta'];
       if (delta is! Map) return;
       while (contentList.length <= idx) {
@@ -1485,7 +1517,7 @@ class SseReassembler {
       if (_snapshot == null) return;
       final content = _snapshot!['content'];
       if (content is! List) return;
-      final idx = (data['index'] as int?) ?? 0;
+      final idx = (asInt(data['index'])) ?? 0;
       if (idx < 0 || idx >= content.length) return;
       final block = content[idx];
       if (block is Map && block['_partial_json'] is String) {
@@ -1550,7 +1582,7 @@ class SseReassembler {
 
   void _mergeGeminiCandidate(int position, Map<String, dynamic> candidate) {
     final candidates = _snapshot!['candidates'] as List;
-    final idx = (candidate['index'] as int?) ?? position;
+    final idx = (asInt(candidate['index'])) ?? position;
     while (candidates.length <= idx) {
       candidates.add(<String, dynamic>{});
     }
