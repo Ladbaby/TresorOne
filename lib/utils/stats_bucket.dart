@@ -33,21 +33,47 @@ enum StatsBucket {
 /// the card empty, which is the very thing the bucket choice exists to avoid.
 const double _minBarWidth = 5.0;
 
-/// The widest a bar is allowed to get. Past this the plot stops growing and
-/// leaves the rest of the card empty, because a row of four fat blocks says
-/// less than a row of twelve slim ones. A short range is expected to have spare
-/// room to its right; the alternative is bars that read as tiles.
+/// The widest a bar is allowed to get. Past this the surplus becomes spacing
+/// between columns rather than a fatter block, because a row of four fat tiles
+/// says less than a row of twelve slim ones — the chart still spans the card,
+/// but the bars keep their proportion.
 const double _preferredBarWidth = 48.0;
+
+/// The finest granularity a [days]-long range is allowed to use, whatever the
+/// chart's width.
+///
+/// Width alone is the wrong signal: a wide desktop card happily fits 192 hourly
+/// bars, so "7D" used to come back hourly on a large window and daily on a small
+/// one. The range is what decides how much resolution any reader wants — a week
+/// is a week of days, a year is a year of months — and the width may only
+/// *coarsen* that answer when the bars would otherwise be unreadable.
+StatsBucket naturalBucketForDays(int days) {
+  if (days <= 1) return StatsBucket.hour;
+  // Up to a quarter: daily bars still carry a meaningful shape, and even a
+  // 120-day custom range fits them at the 5px floor on a normal card.
+  if (days <= 120) return StatsBucket.day;
+  // Anything longer reads as a calendar of months: 365 daily bars is a wall of
+  // slivers at any width, and 12 month columns are what the eye expects.
+  return StatsBucket.month;
+}
 
 /// Picks the granularity for a [days]-long range on a chart [width] wide.
 ///
-/// Returns the finest bucket whose bars still clear [_minBarWidth], falling back
-/// to the coarsest available when even that is too dense (a year of months is
-/// twelve bars, which always fits).
+/// Starts from [naturalBucketForDays] and walks coarser only as far as it must:
+/// the finest bucket at or below that ceiling whose bars still clear
+/// [_minBarWidth]. Falling back to [StatsBucket.month] when even that is too
+/// dense is safe, because twelve months always fit.
 StatsBucket bucketForRange({required int days, required double width}) {
+  // A single day is always hourly, even on a phone. Coarsening it to a day
+  // would leave exactly one bar, which says less than 24 skinny ones — the
+  // floor exists to keep bars distinguishable, not to erase the whole series.
+  if (days <= 1) return StatsBucket.hour;
+
   // Guard against a zero-width first layout: never divide by nothing.
   final usable = width >= _minBarWidth ? width : 0.0;
+  final finest = naturalBucketForDays(days);
   for (final bucket in StatsBucket.values) {
+    if (bucket.index < finest.index) continue;
     final count = (days / bucket.days).ceil();
     if (count <= 1 || usable / count >= _minBarWidth) return bucket;
   }
@@ -58,9 +84,9 @@ StatsBucket bucketForRange({required int days, required double width}) {
 int barCountForRange({required int days, required StatsBucket bucket}) =>
     days <= 0 ? 1 : math.max(1, (days / bucket.days).ceil());
 
-/// The width the plot should occupy for [count] bars: never wider than
-/// [_preferredBarWidth] a bar, so a sparse range does not stretch a handful of
-/// blocks across the whole card.
+/// The natural width for [count] bars: never more than [_preferredBarWidth]
+/// each. Only used as the fallback when the chart has no bounded width to
+/// measure, since the real plot always fills its parent.
 double plotWidthForBars(int count) =>
     count <= 0 ? 0.0 : count * _preferredBarWidth;
 

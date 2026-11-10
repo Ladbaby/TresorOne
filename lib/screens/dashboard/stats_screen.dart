@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme.dart';
 import '../../models/usage_stats.dart';
-import '../../utils/stats_bucket.dart';
 import '../../providers/stats_provider.dart';
 import '../../utils/number_format.dart';
 import '../../widgets/empty_state.dart';
@@ -50,13 +49,6 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
   LeaderboardSort _modelsSort = LeaderboardSort.totalTokens;
   LeaderboardSort _providersSort = LeaderboardSort.totalTokens;
 
-  /// Last width reported by the Token Usage plot, and the granularity it was
-  /// bucketed at. Re-fetching on every pixel of a window resize would hammer the
-  /// daemon, so the request is only re-issued when the width crosses into a
-  /// different bucket — the data is identical within one.
-  double? _chartWidth;
-  StatsBucket? _chartBucket;
-
   @override
   void initState() {
     super.initState();
@@ -71,24 +63,17 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
 
   /// The Token Usage plot reported the width it has to fill.
   ///
-  /// Re-fetch only when that width changes the answer to "which granularity?"
-  /// — dragging a window edge would otherwise re-request the same buckets
-  /// dozens of times, since every intermediate width resolves to the same
-  /// granularity.
+  /// The provider owns the width from here on, so every later refresh — the
+  /// 60-second poll, the app-bar button, a reconnect — asks the daemon for the
+  /// same granularity instead of falling back to its per-preset default. That
+  /// fallback is what used to make the same range flip between hourly and daily
+  /// bars from one refresh to the next.
   void _onChartWidth(double width) {
-    if (_chartWidth != null && (width - _chartWidth!).abs() < 1.0) return;
-    _chartWidth = width;
-
-    final notifier = ref.read(statsProvider.notifier);
-    final bucket = bucketForRange(days: notifier.windowDays, width: width);
-    if (bucket == _chartBucket) return;
-    _chartBucket = bucket;
-
-    // The first report arrives during layout; kicking off a fetch from there
-    // would rebuild mid-frame.
+    // The report arrives during layout; writing provider state from there would
+    // rebuild mid-frame.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      notifier.refresh(chartWidth: width);
+      ref.read(statsProvider.notifier).setChartWidth(width);
     });
   }
 
@@ -132,14 +117,9 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
             onPreset: (preset) {
               setState(() {
                 _rangeDraft = preset;
-                // A new range means a new bar count, so the remembered
-                // granularity no longer describes what is on screen.
-                _chartBucket = null;
               });
               if (preset != 'custom') {
-                ref
-                    .read(statsProvider.notifier)
-                    .refresh(preset: preset, chartWidth: _chartWidth);
+                ref.read(statsProvider.notifier).refresh(preset: preset);
               }
             },
             onCustomChanged: (from, to) {
@@ -149,14 +129,9 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
               });
             },
             onApplyCustom: () {
-              _chartBucket = null;
               ref
                   .read(statsProvider.notifier)
-                  .refresh(
-                    from: _customFrom,
-                    to: _customTo,
-                    chartWidth: _chartWidth,
-                  );
+                  .refresh(from: _customFrom, to: _customTo);
             },
           ),
           const SizedBox(height: 16),

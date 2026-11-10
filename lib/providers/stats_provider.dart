@@ -29,24 +29,59 @@ class Stats extends _$Stats {
     return const AsyncValue.loading();
   }
 
+  /// Width the Token Usage plot last reported, in logical pixels.
+  ///
+  /// Remembered rather than passed per call: the granularity depends on how
+  /// many bars fit the card, and *every* refresh has to ask for the same one.
+  /// When this was a per-call argument, only the layout path sent it — the 60s
+  /// auto-refresh, the app-bar button and a reconnect all called `refresh()`
+  /// bare, so the daemon fell back to its per-preset default (hour for "today",
+  /// day for everything else) and the bars silently changed granularity between
+  /// refreshes of the same range.
+  double? _chartWidth;
+
+  /// Granularity the series was last fetched (or is being fetched) at.
+  ///
+  /// Kept so a width that resolves to the granularity already requested does
+  /// not trigger another round trip while a window is being dragged. Recorded
+  /// before the request goes out, so a width report arriving mid-flight does
+  /// not queue a duplicate fetch of the same buckets.
+  StatsBucket? _requestedBucket;
+
+  /// Width assumed before the chart has been measured. [bucketForRange] returns
+  /// `day` for a week at this width, which is the same answer the daemon's own
+  /// default gives — so the first frame matches the refinement that follows
+  /// instead of visibly re-bucketing.
+  static const double _unmeasuredChartWidth = 600;
+
+  /// The granularity [width] would be bucketed at for the active range.
+  StatsBucket bucketForWidth([double? width]) => bucketForRange(
+    days: windowDays,
+    width: width ?? _chartWidth ?? _unmeasuredChartWidth,
+  );
+
+  /// The Token Usage plot reported the width it has to fill.
+  ///
+  /// Stores the width and re-fetches only when it changes the answer to "how
+  /// many bars fit?" — dragging a window edge would otherwise re-request the
+  /// same buckets dozens of times.
+  Future<void> setChartWidth(double width) async {
+    if (_chartWidth != null && (width - _chartWidth!).abs() < 1.0) return;
+    _chartWidth = width;
+    if (_requestedBucket == bucketForWidth()) return;
+    await refresh();
+  }
+
   /// Reload stats. Pass [preset] for a named range, or both [from] and [to]
   /// for a custom range. Call with no arguments to reload the currently
   /// active range (defaulting to the last-7-days preset on first load).
   /// Only shows a spinner on the initial load; subsequent refreshes keep the
   /// previous data visible.
   ///
-  /// [chartWidth] is the width the Token Usage plot has to draw in. It decides
-  /// how finely the series is bucketed, because only the client knows it: a
-  /// week of hourly bars is a wall of hairlines on a phone and a year of daily
-  /// ones is worse on a desktop. Omit it and the daemon's per-preset default is
-  /// used, which is what the first frame does before layout has measured
-  /// anything.
-  Future<void> refresh({
-    String? preset,
-    DateTime? from,
-    DateTime? to,
-    double? chartWidth,
-  }) async {
+  /// The series granularity always comes from [bucketForWidth] — the daemon's
+  /// per-preset default is never used, so a refresh is never a chance for the
+  /// chart to change its bucketing on its own.
+  Future<void> refresh({String? preset, DateTime? from, DateTime? to}) async {
     final connection = ref.read(connectionNotifierProvider);
     if (!connection.isConnected) return;
 
@@ -65,6 +100,10 @@ class Stats extends _$Stats {
       state = const AsyncValue.loading();
     }
 
+    // A new range means a different window, so the granularity the last fetch
+    // used no longer describes what is about to be on screen.
+    if (preset != null || (from != null && to != null)) _requestedBucket = null;
+
     final service = StatsService(ref.read(apiClientProvider));
     try {
       // Rolling windows use the daemon's custom dates while retaining their
@@ -81,35 +120,22 @@ class Stats extends _$Stats {
         queryTo = DateTime.utc(now.year, now.month, now.day);
         queryFrom = queryTo.subtract(Duration(days: rollingDays - 1));
       }
+      // Always ask for a granularity. Leaving `bucket` off would hand the
+      // decision back to the daemon, whose per-preset default is a different
+      // answer from the one the chart needs — which is exactly how the same
+      // range came back hourly on one refresh and daily on the next.
+      final bucket = bucketForWidth();
+      _requestedBucket = bucket;
       final stats = await service.fetch(
         range: rollingDays == null ? range : 'custom',
         from: queryFrom,
         to: queryTo,
-        bucket: chartWidth == null
-            ? null
-            : bucketForRange(
-                days: _rangeDays(from: queryFrom, to: queryTo),
-                width: chartWidth,
-              ).wire,
+        bucket: bucket.wire,
       );
       state = AsyncValue.data(stats);
     } catch (e, st) {
       state = AsyncValue.error(e, st);
     }
-  }
-
-  /// Length of the resolved query window, in days.
-  ///
-  /// The preset names alone are not enough: the rolling windows are turned into
-  /// explicit dates before they are sent, and a custom range has no preset at
-  /// all. Falling back to the preset's own length keeps the bucket choice sane
-  /// on the first frame, before any data has arrived.
-  int _rangeDays({DateTime? from, DateTime? to}) {
-    if (from != null && to != null) {
-      final days = to.difference(from).inDays + 1;
-      if (days > 0) return days;
-    }
-    return _presetDays;
   }
 
   /// Length of the currently selected range in days.

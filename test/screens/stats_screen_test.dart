@@ -114,21 +114,20 @@ class FakeStats extends Stats {
   int calls = 0;
 
   /// Every width the screen handed down, in order.
-  final List<double?> widths = [];
+  final List<double> widths = [];
   @override
   AsyncValue<UsageStats> build() => const AsyncData(sample);
   @override
-  Future<void> refresh({
-    String? preset,
-    DateTime? from,
-    DateTime? to,
-    double? chartWidth,
-  }) async {
+  Future<void> refresh({String? preset, DateTime? from, DateTime? to}) async {
     calls++;
-    widths.add(chartWidth);
     if (preset != null) range = preset;
     if (from != null && to != null) range = 'custom';
     state = const AsyncData(sample);
+  }
+
+  @override
+  Future<void> setChartWidth(double width) async {
+    widths.add(width);
   }
 }
 
@@ -169,12 +168,7 @@ class DecodeStats extends FakeStats {
     ),
   );
   @override
-  Future<void> refresh({
-    String? preset,
-    DateTime? from,
-    DateTime? to,
-    double? chartWidth,
-  }) async {}
+  Future<void> refresh({String? preset, DateTime? from, DateTime? to}) async {}
 }
 
 void main() {
@@ -304,11 +298,12 @@ void main() {
     expect(find.byTooltip('1/8\nTotal 0 · In 0 · Out 0'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
-  testWidgets('sparse series do not stretch across the whole card', (
+  testWidgets('sparse series space out instead of stretching into blocks', (
     tester,
   ) async {
     // Eight daily bars on a wide card used to be ~187px each — a row of blocks
-    // rather than a timeline. The plot now caps each bar instead of filling.
+    // rather than a timeline. The bars keep their capped width; the plot still
+    // fills the card, with the surplus handed to the gaps between columns.
     tester.view.physicalSize = const Size(1400, 400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -340,8 +335,8 @@ void main() {
     // The chart reports the width left for bars so the caller can bucket
     // against it: the card's width minus the value axis.
     expect(reported, 1400.0 - 46.0);
-    // ...but draws itself narrower, capped at 48px a bar. The plot column is
-    // stretched to the capped width, so measuring it measures the cap.
+    // ...and the plot spans the card, but each bar is still capped at 48px so
+    // the room shows up as spacing rather than as fat blocks.
     final plot = tester.getSize(
       find
           .descendant(
@@ -350,7 +345,10 @@ void main() {
           )
           .first,
     );
-    expect(plot.width, lessThan(600.0));
+    expect(plot.width, closeTo(1400.0, 1));
+    for (final bar in tester.widgetList<ClipRRect>(find.byType(ClipRRect))) {
+      expect(tester.getSize(find.byWidget(bar)).width, closeTo(48.0, 0.01));
+    }
   });
   testWidgets('dense series fill the available width', (tester) async {
     double? reported;
@@ -805,8 +803,8 @@ void main() {
     // The chart measures itself during layout and reports upwards, so the
     // provider can pick a bucket that suits the window. Without this the app
     // would keep asking the daemon for whatever the preset defaults to.
-    expect(fake.widths.whereType<double>(), isNotEmpty);
-    final measured = fake.widths.whereType<double>().first;
+    expect(fake.widths, isNotEmpty);
+    final measured = fake.widths.first;
     expect(measured, greaterThan(0));
     // A card in a 1200px window is narrower than the window but far from zero.
     expect(measured, lessThanOrEqualTo(1200));

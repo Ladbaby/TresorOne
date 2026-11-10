@@ -108,6 +108,10 @@ class _TokenUsageChartState extends State<TokenUsageChart>
 
   /// Gap between bars, and the same gap between their labels, so every label
   /// stays under the bar it names.
+  ///
+  /// This is the *minimum*: the plot fills its parent, so the leftover space is
+  /// handed to the gaps rather than to the bars, which stay a readable width
+  /// however sparse the series is.
   static const _barGap = 3.0;
 
   /// Width of the value axis, and the gap between it and the plot.
@@ -141,7 +145,13 @@ class _TokenUsageChartState extends State<TokenUsageChart>
     // whenever it is not crowded against the one before, so the end of the
     // range is legible — a lone "1/8" floating far from the right edge makes a
     // 30-day chart look truncated.
-    final every = count <= 8
+    //
+    // Month buckets are the exception: there are at most twelve and "Jan" is
+    // three characters, so thinning them out would drop half the calendar for
+    // no gain. Every month gets its name.
+    final every = bucketSize == 'month'
+        ? 1
+        : count <= 8
         ? 1
         : (count <= 31 ? (count / 6).ceil() : (count / 5).ceil());
     bool showsLabel(int i) =>
@@ -156,96 +166,131 @@ class _TokenUsageChartState extends State<TokenUsageChart>
         // what is left for them: that is what decides how many bars fit.
         final available = math.max(0.0, total - _axisWidth - _axisGap);
         if (available > 0) onPlotWidth?.call(available);
-        // Never stretch the plot past a comfortable bar width: a sparse range
-        // would otherwise draw a handful of enormous blocks across the card,
-        // which reads as a diagram of nothing. The bars keep their natural width
-        // and the plot sits at the start of the space instead.
-        final plotWidth = math.min(available, plotWidthForBars(count));
 
-        return Align(
-          alignment: Alignment.centerLeft,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
-                width: plotWidth + _axisWidth + _axisGap,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        SizedBox(
-                          width: _axisWidth,
-                          height: _plotHeight + _tickGutter * 2,
-                          child: _valueAxis(theme, axis.ticks),
-                        ),
-                        const SizedBox(width: _axisGap),
-                        Expanded(
-                          child: _plotArea(
-                            context,
-                            theme,
-                            axis,
-                            grow,
-                            axis.ticks,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 5),
-                    Padding(
-                      // The date ticks line up with the bars, which start after
-                      // the axis, so they have to be inset by the same amount.
-                      padding: const EdgeInsets.only(
-                        left: _axisWidth + _axisGap,
+        // The plot always fills the card. Bars keep their capped width and the
+        // surplus goes to the gaps, so a sparse series reads as an airy timeline
+        // instead of a handful of blocks stranded at the left edge. Below the
+        // floor the bars shrink instead; there is no space to give away.
+        final geometry = _layoutFor(available, count);
+        final gap = geometry.gap;
+        final plotWidth = available;
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: plotWidth + _axisWidth + _axisGap,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: _axisWidth,
+                        height: _plotHeight + _tickGutter * 2,
+                        child: _valueAxis(theme, axis.ticks),
                       ),
-                      child: Row(
-                        children: [
-                          for (var i = 0; i < count; i++)
-                            Expanded(
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: _barGap / 2,
-                                ),
-                                child: Text(
-                                  showsLabel(i) ? _axisLabel(series[i]) : '',
-                                  maxLines: 1,
-                                  softWrap: false,
-                                  // Allowed to spill rather than ellipsised: a
-                                  // tick that ends in "…" cannot be read, and
-                                  // neighbours are far enough apart by
-                                  // construction for this to stay tidy.
-                                  overflow: TextOverflow.visible,
-                                  textAlign: i == count - 1
-                                      ? TextAlign.right
-                                      : TextAlign.left,
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color: theme.colorScheme.onSurface
-                                        .withValues(alpha: 0.5),
-                                    letterSpacing: 0,
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
+                      const SizedBox(width: _axisGap),
+                      Expanded(
+                        child: _plotArea(
+                          context,
+                          theme,
+                          axis,
+                          grow,
+                          axis.ticks,
+                          geometry,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 5),
+                  Padding(
+                    // The date ticks line up with the bars, which start after
+                    // the axis, so they have to be inset by the same amount.
+                    padding: const EdgeInsets.only(left: _axisWidth + _axisGap),
+                    child: Row(
+                      children: [
+                        for (var i = 0; i < count; i++)
+                          Expanded(
+                            child: Padding(
+                              // Half the gap on each side, so the spacing
+                              // between two labels matches the bars'.
+                              padding: EdgeInsets.symmetric(
+                                horizontal: gap / 2,
+                              ),
+                              child: Text(
+                                showsLabel(i) ? _axisLabel(series[i]) : '',
+                                maxLines: 1,
+                                softWrap: false,
+                                // Allowed to spill rather than ellipsised: a
+                                // tick that ends in "…" cannot be read, and
+                                // neighbours are far enough apart by
+                                // construction for this to stay tidy.
+                                overflow: TextOverflow.visible,
+                                textAlign: i == count - 1
+                                    ? TextAlign.right
+                                    : TextAlign.left,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: theme.colorScheme.onSurface.withValues(
+                                    alpha: 0.5,
                                   ),
+                                  letterSpacing: 0,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
                                 ),
                               ),
                             ),
-                        ],
-                      ),
+                          ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 10),
-              // Outside the sized box: the legend describes the whole chart, so
-              // it should not be squeezed into the width the bars left over.
-              _seriesLegend(theme),
-            ],
-          ),
+            ),
+            const SizedBox(height: 10),
+            // Outside the sized box: the legend describes the whole chart, so
+            // it should not be squeezed into the width the bars left over.
+            _seriesLegend(theme),
+          ],
         );
       },
     );
+  }
+
+  /// The widest a bar is allowed to get.
+  ///
+  /// Past this the surplus becomes spacing rather than a fatter block. A row of
+  /// fat tiles says less than a row of slim ones, so the bar keeps its size and
+  /// the gaps between them absorb the room — which is also what lets a sparse
+  /// series reach the card's right edge without stretching every column.
+  static const _preferredBarWidth = 48.0;
+
+  /// How each of [count] bars shares [available] pixels.
+  ///
+  /// Bars and gaps together always add up to [available], so the plot fills its
+  /// parent at every density. Which of the two absorbs the surplus depends on how
+  /// much room there is:
+  ///
+  ///  * Dense (a cell cannot hold a capped bar plus the floor gap): the gap stays
+  ///    at [_barGap] and the *bars* shrink. This is the original behaviour, kept
+  ///    unchanged so a year of days or a week of hours still packs in.
+  ///  * Spacious: bars sit at [_preferredBarWidth] and the leftover widens the
+  ///    gaps, so a sparse week becomes an evenly-spaced timeline across the card
+  ///    instead of a handful of blocks crowded at the left edge.
+  static ({double barWidth, double gap}) _layoutFor(
+    double available,
+    int count,
+  ) {
+    if (count <= 0) return (barWidth: 0, gap: _barGap);
+    final cell = available / count;
+    final barWidth = math.max(
+      0.0,
+      math.min(_preferredBarWidth, cell - _barGap),
+    );
+    return (barWidth: barWidth, gap: cell - barWidth);
   }
 
   /// The axis labels, one per gridline. The box is taller than the plot by a
@@ -290,6 +335,7 @@ class _TokenUsageChartState extends State<TokenUsageChart>
     _Axis axis,
     double grow,
     List<_AxisTick> ticks,
+    ({double barWidth, double gap}) geometry,
   ) {
     final grid = theme.dividerColor.withValues(alpha: 0.35);
     return SizedBox(
@@ -321,7 +367,7 @@ class _TokenUsageChartState extends State<TokenUsageChart>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 for (final point in series)
-                  Expanded(child: _bar(context, point, axis, grow)),
+                  Expanded(child: _bar(context, point, axis, grow, geometry)),
               ],
             ),
           ),
@@ -377,6 +423,7 @@ class _TokenUsageChartState extends State<TokenUsageChart>
     TimeSeriesPoint point,
     _Axis axis,
     double grow,
+    ({double barWidth, double gap}) geometry,
   ) {
     final accent = Theme.of(context).colorScheme.primary;
 
@@ -409,26 +456,32 @@ class _TokenUsageChartState extends State<TokenUsageChart>
     return Tooltip(
       message: _barTooltip(point),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: _barGap / 2),
+        padding: EdgeInsets.symmetric(horizontal: geometry.gap / 2),
         child: Align(
           alignment: Alignment.bottomCenter,
           child: ClipRRect(
             // Only the top is rounded: the bars stand on the baseline.
             borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // The answer sits on top of the prompt. Output is the full
-                // accent and the prompt a wash of it, so the part the reader is
-                // usually after is the one that carries.
-                if (outputHeight * scale > 0)
-                  Container(height: outputHeight * scale, color: accent),
-                if (inputHeight * scale > 0)
-                  Container(
-                    height: inputHeight * scale,
-                    color: accent.withValues(alpha: 0.38),
-                  ),
-              ],
+            child: SizedBox(
+              // The cell is `bar + gap` wide. Pin the bar to its computed width
+              // so the surplus shows up as spacing between columns instead of
+              // widening the block, which would read as a tile.
+              width: geometry.barWidth,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // The answer sits on top of the prompt. Output is the full
+                  // accent and the prompt a wash of it, so the part the reader
+                  // is usually after is the one that carries.
+                  if (outputHeight * scale > 0)
+                    Container(height: outputHeight * scale, color: accent),
+                  if (inputHeight * scale > 0)
+                    Container(
+                      height: inputHeight * scale,
+                      color: accent.withValues(alpha: 0.38),
+                    ),
+                ],
+              ),
             ),
           ),
         ),
@@ -450,18 +503,40 @@ class _TokenUsageChartState extends State<TokenUsageChart>
         : '${_bucketLabel(point.bucket)}\n$breakdown';
   }
 
-  /// The tick under a bar. Short by design: an hour bucket needs only its hour
-  /// and a day only its date, because the axis is read as a sequence rather
-  /// than as a table of values.
+  /// The tick under a bar. Short by design: an hour bucket needs only its hour,
+  /// a day only its date, and a month only its name, because the axis is read as
+  /// a sequence rather than as a table of values.
   String _axisLabel(TimeSeriesPoint point) {
     final parsed = DateTime.tryParse(point.bucket);
     if (parsed == null) return point.bucket;
+    if (bucketSize == 'month') return _monthLabel(parsed.month);
+    // A month bucket is a plain first-of-month date, so it is only a "month" as
+    // far as the series says it is; the ISO hour form is the other way round.
     if (bucketSize == 'hour' || point.bucket.contains('T')) {
       final local = parsed.toLocal();
       return '${local.hour.toString().padLeft(2, '0')}:00';
     }
     return '${parsed.month}/${parsed.day}';
   }
+
+  /// "Jan" … "Dec". A year of buckets is twelve columns, and a bare "1/1" row
+  /// reads as a month/day sequence rather than as the calendar it is.
+  static String _monthLabel(int month) => _monthNames[(month - 1).clamp(0, 11)];
+
+  static const _monthNames = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
 
   Widget _buildHeatmap(BuildContext context) {
     final from = DateTime.tryParse(range.from);
@@ -633,6 +708,10 @@ class _TokenUsageChartState extends State<TokenUsageChart>
   String _bucketLabel(String bucket) {
     final parsed = DateTime.tryParse(bucket);
     if (parsed == null) return bucket;
+    // The axis can drop the year because it is one calendar; a tooltip is read
+    // on its own, so a month bucket names it.
+    if (bucketSize == 'month')
+      return '${_monthLabel(parsed.month)} ${parsed.year}';
     if (bucketSize == 'hour' || bucket.contains('T')) {
       // Hour buckets arrive as UTC ("...T15:00:00Z") but the axis is a clock the
       // user reads, so convert to local time the same way the log viewer does.
