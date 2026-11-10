@@ -810,7 +810,7 @@ class _AnnouncedNamesEditorState extends ConsumerState<_AnnouncedNamesEditor> {
                     const SizedBox(width: 6),
                     Tooltip(
                       message:
-                          'The regex pattern will not appear in LLM Apps\' "Fetch Available Models" results (i.e., /v1/models results). Instead, you can specify concrete model IDs here that will appear in available models. (e.g., regex pattern "claude-sonnet.*" is not discoverable, but its announced names "claude-sonnet-4-6" and "claude-sonnet-5" are discoverable.)  Each name must match the regex pattern above, and must not collide with existing downstream model IDs or other aliases.',
+                          'The regex pattern will not appear in LLM Apps\' "Fetch Available Models" results (i.e., /v1/models results). Instead, you can specify concrete model IDs here that will appear in available models. (e.g., regex pattern "claude-sonnet.*" is not discoverable, but its announced names "claude-sonnet-4-6" and "claude-sonnet-5" are discoverable.)  Each name must match the regex pattern above, and must not collide with existing provider model IDs or other aliases.',
                       preferBelow: false,
                       waitDuration: const Duration(milliseconds: 300),
                       child: Icon(

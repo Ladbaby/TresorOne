@@ -43,7 +43,7 @@ class _AliasListScreenState extends ConsumerState<AliasListScreen> {
               message:
                   "Change the actual model in use for client apps. e.g., "
                   "In order to let Claude Code (the client app) use "
-                  "Deepseek V4 Flash (the downstream provider's model), "
+                  "Deepseek V4 Flash (the provider's model), "
                   "create a new alias group named 'claude.*', enable "
                   "regex pattern such that it matches 'claude-opus', "
                   "'claude-sonnet', and 'claude-haiku', then add "

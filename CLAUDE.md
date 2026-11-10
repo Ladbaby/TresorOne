@@ -4,7 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-TresorOne is a cross-platform Flutter desktop client (Windows, macOS, Linux, iOS, Android) for remotely managing the **Tresor LLM gateway**, a single-binary Go daemon. The app provides CRUD interfaces for downstreams (LLM provider endpoints), aliases (model routing rules), rules (request transformation pipelines), plugins (middleware catalog), settings, and real-time logs.
+TresorOne is a cross-platform Flutter desktop client (Windows, macOS, Linux, iOS, Android) for remotely managing the **Tresor LLM gateway**, a single-binary Go daemon. The app provides CRUD interfaces for providers (LLM provider endpoints), aliases (model routing rules), rules (request transformation pipelines), plugins (middleware catalog), settings, and real-time logs.
+
+> **Naming:** the UI calls these **providers**, but the daemon's wire-level concept is still `downstream` — the REST paths (`/api/downstreams`), JSON fields (`downstream_id`, `match_downstreams`), config keys, and the `Downstream` Dart model all keep that spelling. Rename user-facing copy freely; never rename the wire names.
 
 **Two operation modes:**
 - **Remote**: Connect to any Tresor daemon by host:port + admin password (JWT auth)
@@ -116,14 +118,16 @@ lib/
 - **SseClient**: Parses Server-Sent Events for real-time log streaming. Exponential backoff reconnection (1s–30s). Note: uses polling via `http` package since it doesn't support streaming responses natively.
 - **LocalModeService**: Platform detection, binary download from GitHub Releases, YAML config generation, daemon process lifecycle (start/stop with graceful shutdown via SIGTERM), health monitoring.
 
-### Downstream editor layout
+### Provider editor layout
+
+The UI and file names disagree here on purpose: users see and manage **providers**, while the classes, files and REST paths keep the daemon's `downstream` spelling. Classes below are the real identifiers.
 
 - `DownstreamScreen` (master pane on the left, detail pane on the right) uses `LayoutBuilder` to pick between two layouts at 720 logical px:
   - **Wide** (≥ 720): side-by-side master/detail, both always visible.
   - **Phone** (< 720): list-only pane; tapping a row pushes a route that hosts `DownstreamDetail` so the visual contract is identical between platforms.
 - `DownstreamDetail` renders API FORMATS, masked API KEY, API HOST, and a `Wrap` of `ModelChip`s. Each chip is a `flutter_slidable` so users can swipe-to-delete a model without opening the form.
-- `DownstreamFormScreen` is a `SegmentedButton`-driven tabbed form with three sections — General, Models, API — mirroring the Cherry Studio downstream editor. The save/cancel row lives outside the scrollable so it's always reachable.
-- After every CRUD operation that introduces new model IDs (alias create/update, downstream create/update), the providers `kick off` an icon index refresh so newly-referenced models get their icons on the next render.
+- `DownstreamFormScreen` is a `SegmentedButton`-driven tabbed form with three sections — General, Models, API — mirroring the Cherry Studio provider editor. The save/cancel row lives outside the scrollable so it's always reachable.
+- After every CRUD operation that introduces new model IDs (alias create/update, provider create/update), the providers `kick off` an icon index refresh so newly-referenced models get their icons on the next render.
 
 ## Test structure
 

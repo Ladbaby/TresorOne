@@ -143,7 +143,7 @@ class _MetaPanel extends StatelessWidget {
       ('Status', data.status?.toString() ?? ''),
       ('Model', data.model ?? ''),
       ('Resolved', data.resolvedModel ?? ''),
-      ('Downstream', data.downstreamName ?? data.downstreamId ?? ''),
+      ('Provider', data.downstreamName ?? data.downstreamId ?? ''),
       ('Client IP', data.clientIp ?? ''),
       ('Captured at', data.timestamp),
     ];
