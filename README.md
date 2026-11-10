@@ -52,7 +52,7 @@ Think of it as the **admin app** for Tresor, but one that runs natively on your 
 
 ## ✨ Features
 
-- 📡 **Downstreams** — Add, edit, and remove LLM provider endpoints (API key, host, formats, supported models). Master-detail layout with swipe-to-delete model chips.
+- 📡 **Providers** — Add, edit, and remove LLM provider endpoints (API key, host, formats, supported models). Master-detail layout with swipe-to-delete model chips.
 - 🏷️ **Aliases** — Create model routing rules that map one model name to any backend model. Hot-switch between providers without restarting apps.
 - 🔧 **Rules** — Configure request transformation pipelines with plugin chains (header injection, format conversion, image fixing).
 - 🔌 **Plugins** — Browse the built-in middleware catalog (14+ plugins covering all common format combinations).
