@@ -11,7 +11,7 @@ void main() {
         const MaterialApp(
           home: Scaffold(
             body: EmptyState(
-              title: 'No downstreams yet',
+              title: 'No providers yet',
               message: 'Create one to get started',
               icon: Icons.add_circle_outline,
             ),
@@ -19,7 +19,7 @@ void main() {
         ),
       );
 
-      expect(find.text('No downstreams yet'), findsOneWidget);
+      expect(find.text('No providers yet'), findsOneWidget);
       expect(find.text('Create one to get started'), findsOneWidget);
       expect(find.byIcon(Icons.add_circle_outline), findsOneWidget);
     });

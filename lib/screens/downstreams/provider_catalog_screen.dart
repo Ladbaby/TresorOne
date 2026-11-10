@@ -10,7 +10,7 @@ import '../../widgets/error_snackbar.dart';
 import '../../widgets/model_icon.dart';
 
 /// Provider catalog: browse installable provider profiles and install one.
-/// Once installed it is an ordinary downstream, edited from the Downstreams tab.
+/// Once installed it is an ordinary downstream, edited from the Providers tab.
 ///
 /// Mirrors the daemon web UI's provider catalog popup: the list is fetched when
 /// the screen opens, entries are sectioned by who operates the endpoint, and a
@@ -74,7 +74,7 @@ class _ProviderCatalogScreenState extends ConsumerState<ProviderCatalogScreen> {
                     title: 'Provider catalog not available',
                     message:
                         'This daemon build does not serve provider profiles. '
-                        'Add a provider from the Downstreams tab instead.',
+                        'Add a provider from the Providers tab instead.',
                     icon: Icons.info_outline,
                   );
                 }
@@ -227,7 +227,7 @@ class _ProviderCatalogScreenState extends ConsumerState<ProviderCatalogScreen> {
           );
       if (!mounted) return;
       // Skipped plugin bindings are the one thing worth saying out loud; the
-      // provider itself is now visible in the Downstreams list.
+      // provider itself is now visible in the Providers list.
       if (result.conflicts.isNotEmpty) {
         _notify(
           '${entry.name} was added, but some parts were skipped: '

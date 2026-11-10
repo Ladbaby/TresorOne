@@ -275,7 +275,7 @@ void main() {
       final field = tester.widget<TextField>(find.byType(TextField));
       expect(
         field.decoration?.hintText,
-        'Filter logs (model, path, downstream, status, error)...',
+        'Filter logs (model, path, provider, status, error)...',
       );
       // The Clear affordance only appears once a query is typed.
       expect(find.widgetWithText(TextButton, 'Clear'), findsNothing);

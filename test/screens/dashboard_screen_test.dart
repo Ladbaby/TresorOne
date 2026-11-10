@@ -74,6 +74,24 @@ class _BannerProbe extends ConsumerWidget {
 }
 
 void main() {
+  group('tab labels', () {
+    test('the provider tab is labelled "Providers", not "Downstreams"', () {
+      // The daemon still calls this concept a "downstream" on the wire
+      // (/api/downstreams, match_downstreams), but the app's UI calls the thing
+      // a user manages a *provider* — which is also what the Dashboard's
+      // "Top Providers" section and the empty states already say. Renaming the
+      // tab aligned it with that; this pins it so it cannot drift back.
+      expect(DashboardTab.downstreams.label, 'Providers');
+    });
+
+    test('every tab label is unique', () {
+      // Two tabs sharing a label would make the persisted Default Tab
+      // preference ambiguous and the settings dropdown misleading.
+      final labels = DashboardTab.values.map((t) => t.label).toList();
+      expect(labels.toSet(), hasLength(labels.length));
+    });
+  });
+
   for (final supported in [false, true]) {
     for (final width in [400.0, 700.0, 1000.0]) {
       testWidgets(

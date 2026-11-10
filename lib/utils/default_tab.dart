@@ -13,12 +13,26 @@ const String defaultTabKey = 'default_tab';
 /// Label (as stored in prefs) → route path. Order does not matter.
 const Map<String, String> defaultTabPaths = <String, String>{
   'Dashboard': '/dashboard',
-  'Downstreams': '/downstreams',
+  'Providers': '/downstreams',
   'Aliases': '/aliases',
   'Rules': '/rules',
   'Logs': '/logs',
   'Settings': '/settings',
 };
+
+/// Labels that used to be written to prefs and have since been renamed.
+///
+/// The Providers tab was called "Downstreams" before the rename, and existing
+/// installs still have that string in [defaultTabKey]. Mapping it forward keeps
+/// their landing tab working; without this they would silently fall back to
+/// [defaultTabPath] — and the Settings dropdown would be handed a value that is
+/// no longer one of its items, which asserts.
+const Map<String, String> _legacyTabLabels = <String, String>{
+  'Downstreams': 'Providers',
+};
+
+/// Rewrites a stored label to its current spelling.
+String canonicalTabLabel(String label) => _legacyTabLabels[label] ?? label;
 
 /// Path to land on when no (or an unknown) default-tab label is stored.
 const String defaultTabPath = '/dashboard';
@@ -27,7 +41,7 @@ const String defaultTabPath = '/dashboard';
 /// [defaultTabPath].
 String defaultTabPathForLabel(String? label) {
   if (label == null) return defaultTabPath;
-  return defaultTabPaths[label] ?? defaultTabPath;
+  return defaultTabPaths[canonicalTabLabel(label)] ?? defaultTabPath;
 }
 
 /// Synchronous mirror of the stored preference, seeded before `runApp`.

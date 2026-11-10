@@ -25,7 +25,7 @@ import '../../widgets/collapsible_section.dart';
 import '../../widgets/model_icon.dart';
 import '../../widgets/oauth_recipe_editor.dart';
 
-/// Right pane of the master-detail Downstreams screen (and the only
+/// Right pane of the master-detail Providers screen (and the only
 /// screen on phone widths when a provider is selected). Every field is
 /// inline-editable: toggling an API format chip, revealing/editing the
 /// API key, editing the base URL, and adding/removing models all commit
@@ -339,7 +339,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
       error: (e, _) => Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: Text('Failed to load downstream: $e'),
+          child: Text('Failed to load provider: $e'),
         ),
       ),
       data: (list) {
@@ -1724,7 +1724,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     final confirmed = await showConfirmDialog(
       context: context,
       title: 'Remove model',
-      message: 'Remove "$modelId" from this downstream on the server?',
+      message: 'Remove "$modelId" from this provider on the server?',
       confirmText: 'Remove',
       destructive: true,
     );
@@ -1795,7 +1795,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
   Future<void> _handleDelete(Downstream ds) async {
     final confirmed = await showConfirmDialog(
       context: context,
-      title: 'Delete Downstream',
+      title: 'Delete Provider',
       message:
           'Are you sure you want to delete "${ds.name}"? This action cannot be undone.',
       confirmText: 'Delete',

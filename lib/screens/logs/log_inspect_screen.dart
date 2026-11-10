@@ -1381,10 +1381,10 @@ class _RawTab extends StatelessWidget {
           const SizedBox(height: 16),
           _BodySection(
             // For an integration the stored body is the client-facing
-            // projection, not the downstream's own response.
+            // projection, not the provider's own response.
             title: data.isIntegration
                 ? 'Raw client response'
-                : 'Raw downstream response (before plugins)',
+                : 'Raw provider response (before plugins)',
             body: data.response,
           ),
           const SizedBox(height: 16),

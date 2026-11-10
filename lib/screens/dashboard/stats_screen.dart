@@ -803,7 +803,7 @@ class _SummaryCards extends StatelessWidget {
     ];
 
     // Responsive grid: uniform card size, columns adapt to available width
-    // (same approach as the Downstreams model-chip grid).
+    // (same approach as the Providers model-chip grid).
     return LayoutBuilder(
       builder: (context, constraints) {
         const minCardWidth = 260.0;

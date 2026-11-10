@@ -70,7 +70,7 @@ class _DownstreamScreenState extends ConsumerState<DownstreamScreen> {
       appBar: AppBar(
         title: Row(
           children: [
-            const Text('Downstreams'),
+            const Text('Providers'),
             const SizedBox(width: 8),
             HelpIcon(
               message:
@@ -91,7 +91,7 @@ class _DownstreamScreenState extends ConsumerState<DownstreamScreen> {
       body: downstreamsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => EmptyState(
-          title: 'Error loading downstreams',
+          title: 'Error loading providers',
           message: error.toString(),
           icon: Icons.error_outline,
         ),

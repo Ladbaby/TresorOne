@@ -410,11 +410,11 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
             ),
             const SizedBox(height: 32),
 
-            // --- Match Downstream Format ---
+            // --- Match Provider Format ---
             SectionHeader(
-              title: 'Match Downstream Format',
+              title: 'Match Provider Format',
               tooltip:
-                  'Only apply when the target downstream speaks this '
+                  'Only apply when the target provider speaks this '
                   'format. Leave empty to match any.',
             ),
             const SizedBox(height: 8),
@@ -433,12 +433,12 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
             ),
             const SizedBox(height: 32),
 
-            // --- Match Downstreams ---
+            // --- Match Providers ---
             SectionHeader(
-              title: 'Match Downstreams',
+              title: 'Match Providers',
               tooltip:
                   'Limit this rule to specific providers. Leave empty '
-                  'to match any downstream.',
+                  'to match any provider.',
             ),
             const SizedBox(height: 8),
             _MultiSelectChips(
@@ -789,7 +789,7 @@ String _serializePipelineConfig(List<PipelineStep> steps) =>
 
 /// Multi-select chips widget. When [iconBuilder] is provided, each
 /// chip uses the returned widget as its avatar — used by the
-/// "Match Downstreams" picker so each downstream renders a vendor
+/// "Match Providers" picker so each provider renders a vendor
 /// `ModelIcon` next to its name (mirrors `_FormatChips` and the new
 /// `_PatternModelChips` style introduced alongside the
 /// `pattern_models` rename).

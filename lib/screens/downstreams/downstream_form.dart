@@ -123,7 +123,7 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(isNew ? 'New Downstream' : 'Edit Downstream'),
+        title: Text(isNew ? 'New Provider' : 'Edit Provider'),
         actions: [
           if (!_isLoading)
             TextButton(
@@ -342,7 +342,7 @@ class _DownstreamFormScreenState extends ConsumerState<DownstreamFormScreen> {
       children: [
         SectionHeader(
           title: 'Output Model IDs',
-          subtitle: 'Models exposed by this downstream',
+          subtitle: 'Models exposed by this provider',
           tooltip:
               "Models client apps can access from this provider. Add IDs "
               "manually via 'Add Model' or pull the supported list via "

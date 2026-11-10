@@ -347,11 +347,11 @@ void main() {
         message,
         contains(
           'active non-regex exact alias first, then a directly registered '
-          'downstream model, then a regex alias or its announced name',
+          'provider model, then a regex alias or its announced name',
         ),
       );
       expect(message, contains('even when its group is ordered earlier'));
-      expect(message, contains('Disabled downstreams are unavailable'));
+      expect(message, contains('Disabled providers are unavailable'));
       expect(message, contains('the daemon owns routing resolution'));
       tester.state<TooltipState>(help).ensureTooltipVisible();
       await tester.pumpAndSettle();

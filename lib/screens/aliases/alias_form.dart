@@ -38,9 +38,9 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
   static const _inputModelHelp =
       'Model name requested by client apps. Resolution '
       'checks an active non-regex exact alias first, then a directly registered '
-      'downstream model, then a regex alias or its announced name. A broad '
-      'catch-all regex does not override an exact downstream model, even when '
-      'its group is ordered earlier. Disabled downstreams are unavailable; '
+      'provider model, then a regex alias or its announced name. A broad '
+      'catch-all regex does not override an exact provider model, even when '
+      'its group is ordered earlier. Disabled providers are unavailable; '
       'the daemon owns routing resolution.';
 
   final _formKey = GlobalKey<FormState>();
@@ -110,15 +110,15 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
       body: downstreamsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => EmptyState(
-          title: 'Error loading downstreams',
+          title: 'Error loading providers',
           message: '$e',
           icon: Icons.error_outline,
         ),
         data: (downstreams) {
           if (downstreams.isEmpty) {
             return const EmptyState(
-              title: 'No downstreams configured',
-              message: 'Create a downstream first before adding aliases.',
+              title: 'No providers configured',
+              message: 'Create a provider first before adding aliases.',
               icon: Icons.cloud_outlined,
             );
           }
@@ -179,12 +179,12 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                     const SizedBox(height: 24),
                   ],
 
-                  // Downstream dropdown
-                  SectionHeader(title: 'Downstream'),
+                  // Provider dropdown
+                  SectionHeader(title: 'Provider'),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
                     initialValue: _selectedDownstreamId,
-                    hint: const Text('Select a downstream'),
+                    hint: const Text('Select a provider'),
                     isDense: true,
                     items: downstreams.map((d) {
                       final isCurrent = d.id == _selectedDownstreamId;
@@ -216,7 +216,7 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                     ),
                     validator: (v) {
                       if (v == null || v.isEmpty) {
-                        return 'Please select a downstream';
+                        return 'Please select a provider';
                       }
                       final current = ref.read(downstreamsProvider).value;
                       if (current == null ||
@@ -234,11 +234,11 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                   // configured (rare; the user can still type one).
                   SectionHeader(
                     title: 'Output Model ID',
-                    subtitle: 'The model ID used when calling this downstream',
+                    subtitle: 'The model ID used when calling this provider',
                     tooltip:
                         "Model(s) you actually want to use, from the "
-                        "downstream provider. Tresor will route "
-                        "requests to the selected downstream model "
+                        "provider. Tresor will route "
+                        "requests to the selected provider model "
                         "instead.",
                   ),
                   const SizedBox(height: 8),

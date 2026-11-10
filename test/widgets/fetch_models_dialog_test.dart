@@ -62,7 +62,7 @@ void main() {
     await tester.pumpAndSettle();
     final add = find.byWidgetPredicate(
       (widget) =>
-          widget is IconButton && widget.tooltip == 'Add to this downstream',
+          widget is IconButton && widget.tooltip == 'Add to this provider',
     );
     expect(add, findsOneWidget);
     expect(tester.widget<IconButton>(add).onPressed, isNull);
@@ -167,7 +167,7 @@ void main() {
                   .byWidgetPredicate(
                     (widget) =>
                         widget is IconButton &&
-                        widget.tooltip == 'Add to this downstream',
+                        widget.tooltip == 'Add to this provider',
                   )
                   .last,
             )
@@ -199,7 +199,7 @@ void main() {
           find.byWidgetPredicate(
             (widget) =>
                 widget is IconButton &&
-                widget.tooltip == 'Add to this downstream',
+                widget.tooltip == 'Add to this provider',
           ),
         )) {
           expect(button.onPressed, isNull);

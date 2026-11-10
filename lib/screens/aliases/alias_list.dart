@@ -71,7 +71,7 @@ class _AliasListScreenState extends ConsumerState<AliasListScreen> {
             return const EmptyState(
               title: 'No aliases yet',
               message:
-                  'Create your first alias group to map input models to downstream providers.',
+                  'Create your first alias group to map input models to providers.',
               icon: Icons.label_outline,
             );
           }

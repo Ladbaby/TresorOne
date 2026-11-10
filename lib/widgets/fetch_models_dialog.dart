@@ -462,7 +462,7 @@ class _AddButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final accent = context.accent;
     return IconButton(
-      tooltip: 'Add to this downstream',
+      tooltip: 'Add to this provider',
       onPressed: onPressed,
       icon: Container(
         width: 32,

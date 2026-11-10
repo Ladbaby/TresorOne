@@ -174,7 +174,7 @@ class _RulesBody extends ConsumerWidget {
             DataColumn(label: Text('Name')),
             DataColumn(label: Text('Path')),
             DataColumn(label: Text('Model')),
-            DataColumn(label: Text('Downstreams')),
+            DataColumn(label: Text('Providers')),
             DataColumn(label: Text('Enabled')),
             DataColumn(label: Text('Actions')),
           ],
@@ -451,7 +451,7 @@ class _RuleCard extends StatelessWidget {
                   ],
                 ),
 
-              // Downstreams
+              // Providers
               Row(
                 children: [
                   Icon(
@@ -463,7 +463,7 @@ class _RuleCard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       rule.matchDownstreams.isEmpty
-                          ? 'All downstreams'
+                          ? 'All providers'
                           : rule.matchDownstreams
                                 .map((id) => idToName[id] ?? id)
                                 .join(', '),

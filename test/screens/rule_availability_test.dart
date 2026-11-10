@@ -169,7 +169,7 @@ void main() {
             (widget) =>
                 widget is Tooltip &&
                 widget.message ==
-                    'Limit this rule to specific providers. Leave empty to match any downstream.',
+                    'Limit this rule to specific providers. Leave empty to match any provider.',
           ),
           findsOneWidget,
         );

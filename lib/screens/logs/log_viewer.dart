@@ -248,7 +248,7 @@ class _LogFilterBar extends StatelessWidget {
               controller: controller,
               decoration: const InputDecoration(
                 hintText:
-                    'Filter logs (model, path, downstream, status, error)...',
+                    'Filter logs (model, path, provider, status, error)...',
                 prefixIcon: Icon(Icons.search, size: 20),
                 border: OutlineInputBorder(),
                 isDense: true,

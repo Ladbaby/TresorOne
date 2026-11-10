@@ -29,7 +29,7 @@ import '../widgets/remote_connect_dialog.dart';
 /// Navigation tab for the dashboard shell.
 enum DashboardTab {
   dashboard('Dashboard', Icons.dashboard_outlined),
-  downstreams('Downstreams', Icons.swap_horiz_outlined),
+  downstreams('Providers', Icons.swap_horiz_outlined),
   aliases('Aliases', Icons.label_outline),
   rules('Rules', Icons.tune_outlined),
   settings('Settings', Icons.settings_outlined),

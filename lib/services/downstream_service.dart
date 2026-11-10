@@ -145,7 +145,7 @@ class DownstreamService {
   Future<Downstream> create(Downstream downstream) async {
     if (!downstream.isEnabled) {
       throw ArgumentError(
-        'Downstreams are created enabled. Create first, then disable the '
+        'Providers are created enabled. Create first, then disable the '
         'saved provider using the availability toggle.',
       );
     }
