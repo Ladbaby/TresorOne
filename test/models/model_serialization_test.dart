@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tresor_one/models/alias_group_ensure.dart';
 import 'package:tresor_one/models/downstream.dart';
 import 'package:tresor_one/models/alias.dart';
 import 'package:tresor_one/models/rule.dart';
@@ -1045,5 +1046,40 @@ void main() {
     });
     expect(junk.managedBy, isEmpty);
     expect(junk.isManaged, isFalse);
+  });
+
+  group('EnsureAliasGroupResult defensive parsing', () {
+    test('missing optional fields fall back to empty values', () {
+      final result = EnsureAliasGroupResult.fromJson({'status': 'single'});
+
+      expect(result.status, 'single');
+      expect(result.group, '');
+      expect(result.activeOptionId, isNull);
+      expect(result.addedDownstreamIds, isEmpty);
+      expect(result.didCreate, isFalse);
+      expect(result.didExtend, isFalse);
+    });
+
+    test('a non-string entry in the added list is dropped, not fatal', () {
+      final result = EnsureAliasGroupResult.fromJson({
+        'status': 'extended',
+        'group': 'gpt-x',
+        'added_downstream_ids': ['ds-2', 7, null, '', 'ds-3'],
+      });
+
+      expect(result.addedDownstreamIds, ['ds-2', '', 'ds-3']);
+      expect(result.didExtend, isTrue);
+    });
+
+    test('an unknown status is preserved verbatim', () {
+      final result = EnsureAliasGroupResult.fromJson({
+        'status': 'healed-in-some-future-daemon',
+        'group': 'gpt-x',
+      });
+
+      expect(result.status, 'healed-in-some-future-daemon');
+      expect(result.didCreate, isFalse);
+      expect(result.didExtend, isFalse);
+    });
   });
 }

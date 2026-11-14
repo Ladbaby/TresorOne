@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../models/alias_group_ensure.dart';
 import '../models/downstream.dart';
 import '../models/downstream_oauth.dart';
 import '../services/downstream_service.dart';
@@ -379,6 +380,84 @@ class Downstreams extends _$Downstreams {
   /// Append a model ID to a saved downstream without opening the form.
   /// Mirrors [DownstreamService.addModelId].
   Future<void> addModelId(String id, String modelId) async {
+    final sessionGeneration = _trackModelAddSession();
+    final connection = ref.read(connectionNotifierProvider);
+    if (!connection.isConnected) {
+      throw StateError('Connect to a daemon before adding models.');
+    }
+    final client = ref.read(apiClientProvider);
+    final service = DownstreamService(client);
+    void checkSession() {
+      _checkModelAddSession(
+        connection: connection,
+        sessionGeneration: sessionGeneration,
+        action: 'model addition',
+      );
+    }
+
+    try {
+      await service.addModelId(id, modelId);
+    } catch (_) {
+      checkSession();
+      rethrow;
+    }
+    checkSession();
+    _kickIconRefresh();
+    await _refresh(validateSession: checkSession);
+  }
+
+  /// Make routing explicit for a model ID that several providers list.
+  /// Mirrors [DownstreamService.ensureModelAliasGroup].
+  ///
+  /// Kept separate from [addModelId] on purpose: the caller decides *whether*
+  /// to ask the user first, so the transport path stays free of UI policy.
+  Future<EnsureAliasGroupResult> ensureModelAliasGroup(
+    String id,
+    String modelId,
+  ) async {
+    final sessionGeneration = _trackModelAddSession();
+    final connection = ref.read(connectionNotifierProvider);
+    if (!connection.isConnected) {
+      throw StateError('Connect to a daemon before updating alias groups.');
+    }
+    void checkSession() {
+      _checkModelAddSession(
+        connection: connection,
+        sessionGeneration: sessionGeneration,
+        action: 'alias group update',
+      );
+    }
+
+    final EnsureAliasGroupResult result;
+    try {
+      result = await DownstreamService(
+        ref.read(apiClientProvider),
+      ).ensureModelAliasGroup(id, modelId);
+    } catch (_) {
+      checkSession();
+      rethrow;
+    }
+    checkSession();
+
+    if (result.didCreate || result.didExtend) {
+      // The Aliases tab renders the group we just changed, so refresh it
+      // without letting a background failure poison that tab's state.
+      try {
+        await ref.read(aliasesProvider.notifier).refreshSilently();
+      } catch (_) {
+        // Best effort: the group is already correct on the daemon.
+      }
+      checkSession();
+      // A new alias group introduces the model's group-level icon, so the
+      // slug catalog needs a nudge just like a plain model add.
+      _kickIconRefresh();
+    }
+    return result;
+  }
+
+  /// Lazily installs the disposal + connection-change listeners that guard
+  /// model mutations, returning the generation this call belongs to.
+  int _trackModelAddSession() {
     if (_modelAddDisposed) {
       throw StateError(
         'Model-add provider is disposed; reconnect before adding models.',
@@ -396,39 +475,30 @@ class Downstreams extends _$Downstreams {
         }
       });
     }
-    final sessionGeneration = _modelAddSessionGeneration;
-    final connection = ref.read(connectionNotifierProvider);
-    if (!connection.isConnected) {
-      throw StateError('Connect to a daemon before adding models.');
-    }
-    final client = ref.read(apiClientProvider);
-    final service = DownstreamService(client);
-    void checkSession() {
-      if (_modelAddDisposed) {
-        throw StateError(
-          'Model-add provider was disposed during model addition; check the original daemon before retrying.',
-        );
-      }
-      final current = ref.read(connectionNotifierProvider);
-      if (_modelAddSessionGeneration != sessionGeneration ||
-          !current.isConnected ||
-          !identical(current.config, connection.config) ||
-          current.token != connection.token) {
-        throw StateError(
-          'Connection changed during model addition; check the original daemon before retrying.',
-        );
-      }
-    }
+    return _modelAddSessionGeneration;
+  }
 
-    try {
-      await service.addModelId(id, modelId);
-    } catch (_) {
-      checkSession();
-      rethrow;
+  /// Aborts a model mutation that outlived the daemon session it started on,
+  /// so a late response is never published under a replacement session.
+  void _checkModelAddSession({
+    required ConnectionState connection,
+    required int sessionGeneration,
+    required String action,
+  }) {
+    if (_modelAddDisposed) {
+      throw StateError(
+        'Model-add provider was disposed during $action; check the original daemon before retrying.',
+      );
     }
-    checkSession();
-    _kickIconRefresh();
-    await _refresh(validateSession: checkSession);
+    final current = ref.read(connectionNotifierProvider);
+    if (_modelAddSessionGeneration != sessionGeneration ||
+        !current.isConnected ||
+        !identical(current.config, connection.config) ||
+        current.token != connection.token) {
+      throw StateError(
+        'Connection changed during $action; check the original daemon before retrying.',
+      );
+    }
   }
 
   /// Best-effort icon index refresh when downstreams change. Just like

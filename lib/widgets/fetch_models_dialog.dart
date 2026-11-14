@@ -5,6 +5,7 @@ import '../core/theme.dart';
 import '../models/downstream.dart';
 import '../providers/downstream_provider.dart';
 import '../providers/connection_provider.dart' as connection;
+import 'alias_group_nudge.dart';
 import 'model_icon.dart';
 
 /// Modal picker that mirrors the Go reference's "Fetch Models from
@@ -105,6 +106,14 @@ class _FetchModelsDialogState extends ConsumerState<FetchModelsDialog> {
         _added.add(modelId);
         _busy.remove(modelId);
       });
+      // Last, and inside this try: the add already succeeded, so the nudge
+      // must never undo the "Added" state. It never throws.
+      await maybeOfferModelAliasGroup(
+        context: context,
+        ref: ref,
+        downstreamId: widget.downstream.id,
+        modelId: modelId,
+      );
     } catch (e) {
       if (!mounted || !_canAdd) return;
       setState(() {

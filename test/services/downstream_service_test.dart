@@ -796,6 +796,159 @@ void main() {
     });
   });
 
+  group('DownstreamService.ensureModelAliasGroup', () {
+    test('POSTs model_id to the alias-group sub-resource', () async {
+      late Uri url;
+      late Map<String, dynamic> body;
+      when(
+        () => mockClient.post(
+          any(),
+          headers: any(named: 'headers'),
+          body: any(named: 'body'),
+        ),
+      ).thenAnswer((invocation) async {
+        url = invocation.positionalArguments.first as Uri;
+        body =
+            jsonDecode(invocation.namedArguments[#body] as String)
+                as Map<String, dynamic>;
+        return http.Response('{"status":"covered","group":"gpt-x"}', 200);
+      });
+
+      await service.ensureModelAliasGroup('ds-1', 'gpt-x');
+
+      expect(
+        url.toString(),
+        'http://127.0.0.1:11510/api/downstreams/ds-1/models/alias-group',
+      );
+      expect(body, {'model_id': 'gpt-x'});
+    });
+
+    test('parses created with the active option', () async {
+      when(
+        () => mockClient.post(
+          any(),
+          headers: any(named: 'headers'),
+          body: any(named: 'body'),
+        ),
+      ).thenAnswer(
+        (_) async => http.Response(
+          '{"status":"created","group":"gpt-x","active_option_id":"alias-7"}',
+          200,
+        ),
+      );
+
+      final result = await service.ensureModelAliasGroup('ds-1', 'gpt-x');
+
+      expect(result.didCreate, isTrue);
+      expect(result.didExtend, isFalse);
+      expect(result.group, 'gpt-x');
+      expect(result.activeOptionId, 'alias-7');
+      expect(result.addedDownstreamIds, isEmpty);
+    });
+
+    test('parses extended with the appended providers', () async {
+      when(
+        () => mockClient.post(
+          any(),
+          headers: any(named: 'headers'),
+          body: any(named: 'body'),
+        ),
+      ).thenAnswer(
+        (_) async => http.Response(
+          '{"status":"extended","group":"gpt-x","added_downstream_ids":["ds-2","ds-3"]}',
+          200,
+        ),
+      );
+
+      final result = await service.ensureModelAliasGroup('ds-1', 'gpt-x');
+
+      expect(result.didExtend, isTrue);
+      expect(result.didCreate, isFalse);
+      expect(result.addedDownstreamIds, ['ds-2', 'ds-3']);
+      expect(result.activeOptionId, isNull);
+    });
+
+    test('treats every no-op status as neither created nor extended', () async {
+      for (final status in ['covered', 'single', 'no-enabled']) {
+        when(
+          () => mockClient.post(
+            any(),
+            headers: any(named: 'headers'),
+            body: any(named: 'body'),
+          ),
+        ).thenAnswer(
+          (_) async =>
+              http.Response('{"status":"$status","group":"gpt-x"}', 200),
+        );
+
+        final result = await service.ensureModelAliasGroup('ds-1', 'gpt-x');
+        expect(result.didCreate, isFalse, reason: status);
+        expect(result.didExtend, isFalse, reason: status);
+      }
+    });
+
+    test('passes an unknown status through without throwing', () async {
+      when(
+        () => mockClient.post(
+          any(),
+          headers: any(named: 'headers'),
+          body: any(named: 'body'),
+        ),
+      ).thenAnswer(
+        (_) async =>
+            http.Response('{"status":"future-status","group":"gpt-x"}', 200),
+      );
+
+      final result = await service.ensureModelAliasGroup('ds-1', 'gpt-x');
+
+      expect(result.status, 'future-status');
+      expect(result.didCreate, isFalse);
+      expect(result.didExtend, isFalse);
+    });
+
+    test('surfaces the daemon error text on a rejected request', () async {
+      when(
+        () => mockClient.post(
+          any(),
+          headers: any(named: 'headers'),
+          body: any(named: 'body'),
+        ),
+      ).thenAnswer(
+        (_) async => http.Response(
+          '{"error":"provider ds-1 does not list model gpt-x"}',
+          400,
+        ),
+      );
+
+      await expectLater(
+        service.ensureModelAliasGroup('ds-1', 'gpt-x'),
+        throwsA(
+          predicate(
+            (e) => e.toString().contains('does not list model'),
+            'carries the daemon message',
+          ),
+        ),
+      );
+    });
+
+    test('throws when the provider is unknown', () async {
+      when(
+        () => mockClient.post(
+          any(),
+          headers: any(named: 'headers'),
+          body: any(named: 'body'),
+        ),
+      ).thenAnswer(
+        (_) async => http.Response('{"error":"downstream not found"}', 404),
+      );
+
+      await expectLater(
+        service.ensureModelAliasGroup('missing', 'gpt-x'),
+        throwsA(anything),
+      );
+    });
+  });
+
   group('DownstreamService.format_urls wire-through', () {
     // The per-format URL map (PER-FORMAT URLS feature in Tresor) must
     // travel in both directions: sent on create/update, parsed on

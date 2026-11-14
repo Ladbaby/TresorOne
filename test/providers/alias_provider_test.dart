@@ -585,4 +585,128 @@ void main() {
       },
     );
   });
+
+  group('Aliases.refreshSilently', () {
+    late MockHttpClient mockClient;
+    late ProviderContainer container;
+
+    setUpAll(() {
+      registerFallbackValue(Uri.parse('http://127.0.0.1:11510/test'));
+      registerFallbackValue(<String, String>{});
+    });
+
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+      mockClient = MockHttpClient();
+      final apiClient = ApiClient(
+        client: mockClient,
+        baseUrl: 'http://127.0.0.1:11510',
+      );
+      container = ProviderContainer(
+        overrides: [
+          apiClientProvider.overrideWithValue(apiClient),
+          connection.connectionNotifierProvider.overrideWith(_Connected.new),
+          downstreamsProvider.overrideWith(_Targets.new),
+          aliasesProvider.overrideWith(_CachedAliases.new),
+        ],
+      );
+    });
+
+    tearDown(() {
+      SharedPreferences.resetStatic();
+      container.dispose();
+    });
+
+    void respondWith(http.Response response) {
+      when(
+        () => mockClient.get(any(), headers: any(named: 'headers')),
+      ).thenAnswer((_) async => response);
+    }
+
+    test('publishes fresh groups and returns them', () async {
+      respondWith(
+        http.Response(
+          jsonEncode([
+            {'input_model_id': 'gpt-x', 'route_mode': 'default', 'options': []},
+          ]),
+          200,
+        ),
+      );
+
+      final groups = await container
+          .read(aliasesProvider.notifier)
+          .refreshSilently();
+
+      expect(groups?.single.inputModelId, 'gpt-x');
+      // Promoting the cache matters: the Aliases tab is rebuilt from it.
+      expect(
+        container.read(aliasesProvider).value?.single.inputModelId,
+        'gpt-x',
+      );
+    });
+
+    test('a failure leaves the cache untouched and reports null', () async {
+      final notifier = container.read(aliasesProvider.notifier);
+      notifier.state = const AsyncData([
+        AliasGroup(inputModelId: 'kept', options: []),
+      ]);
+      final before = container.read(aliasesProvider);
+      respondWith(http.Response('{"error":"boom"}', 500));
+
+      final groups = await notifier.refreshSilently();
+
+      expect(groups, isNull);
+      // The contrast with refresh(): a background failure must not replace a
+      // rendered grid with an error view.
+      expect(identical(container.read(aliasesProvider), before), isTrue);
+    });
+
+    test('a disconnected session neither fetches nor reports', () async {
+      (container.read(connection.connectionNotifierProvider.notifier)
+              as _Connected)
+          .disconnectForTest();
+
+      final groups = await container
+          .read(aliasesProvider.notifier)
+          .refreshSilently();
+
+      expect(groups, isNull);
+      verifyNever(() => mockClient.get(any(), headers: any(named: 'headers')));
+    });
+
+    test('a response that crosses a reconnect is discarded', () async {
+      final notifier = container.read(aliasesProvider.notifier);
+      notifier.state = const AsyncData([
+        AliasGroup(inputModelId: 'old-session', options: []),
+      ]);
+      final before = container.read(aliasesProvider);
+      final gate = Completer<void>();
+      when(
+        () => mockClient.get(any(), headers: any(named: 'headers')),
+      ).thenAnswer((_) async {
+        await gate.future;
+        return http.Response(
+          jsonEncode([
+            {'input_model_id': 'other-daemon', 'options': []},
+          ]),
+          200,
+        );
+      });
+
+      final pending = notifier.refreshSilently();
+      (container.read(connection.connectionNotifierProvider.notifier)
+              as _Connected)
+          .replaceForTest(
+            const connection.ConnectionState(
+              config: ConnectionConfig(host: '10.0.0.9', port: 11510),
+              isConnected: true,
+              token: 'other',
+            ),
+          );
+      gate.complete();
+
+      expect(await pending, isNull);
+      expect(identical(container.read(aliasesProvider), before), isTrue);
+    });
+  });
 }

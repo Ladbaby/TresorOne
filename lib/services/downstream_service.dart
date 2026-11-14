@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../core/constants.dart';
 import '../core/http_client.dart';
+import '../models/alias_group_ensure.dart';
 import '../models/downstream.dart';
 import '../models/downstream_oauth.dart';
 import '../core/extra_headers.dart';
@@ -371,6 +372,30 @@ class DownstreamService {
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
       return Downstream.fromJson(json);
+    }
+    throw ApiClient.parseError(response, prefix: 'Downstream');
+  }
+
+  /// Ensure an alias group named after [modelId] covers every provider that
+  /// lists it. Mirrors `POST /api/downstreams/{id}/models/alias-group` in the
+  /// Tresor Go backend.
+  ///
+  /// The call is idempotent: an existing group that already covers the model
+  /// reports `covered` and changes nothing. A group is created (with the
+  /// provider that answers today left active) or extended (missing providers
+  /// appended as inactive options) only when several providers claim the
+  /// model — see [EnsureAliasGroupResult].
+  Future<EnsureAliasGroupResult> ensureModelAliasGroup(
+    String id,
+    String modelId,
+  ) async {
+    final response = await _client.post(
+      '${Constants.apiDownstreams}/${Uri.encodeComponent(id)}/models/alias-group',
+      body: {'model_id': modelId},
+    );
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      return EnsureAliasGroupResult.fromJson(json);
     }
     throw ApiClient.parseError(response, prefix: 'Downstream');
   }

@@ -4,10 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:tresor_one/models/alias.dart';
+import 'package:tresor_one/models/alias_group_ensure.dart';
 import 'package:tresor_one/models/downstream.dart';
 import 'package:tresor_one/models/daemon_version.dart';
 import 'package:tresor_one/models/connection_config.dart';
 import 'package:tresor_one/providers/connection_provider.dart' as connection;
+import 'package:tresor_one/providers/alias_provider.dart';
 import 'package:tresor_one/providers/downstream_provider.dart';
 import 'package:tresor_one/widgets/fetch_models_dialog.dart';
 
@@ -35,6 +38,49 @@ Widget _host({required Widget child, required Downstream seed}) {
     ],
     child: MaterialApp(home: Scaffold(body: child)),
   );
+}
+
+/// Seeded catalogue for the nudge tests. Unlike [_StubDownstreamsNotifier]
+/// this takes its rows through `build()`, because Riverpod 3 constructs a
+/// notifier inside the override closure and a constructor that assigns
+/// `state` runs before the element exists.
+class _SeededDownstreams extends Downstreams {
+  _SeededDownstreams(this.seed);
+
+  final List<Downstream> seed;
+
+  @override
+  AsyncValue<List<Downstream>> build() => AsyncData(seed);
+
+  @override
+  Future<void> addModelId(String id, String modelId) async {
+    state = AsyncData([
+      for (final d in state.valueOrNull ?? const <Downstream>[])
+        if (d.id == id)
+          d.copyWith(outputModelIds: [...d.outputModelIds, modelId])
+        else
+          d,
+    ]);
+  }
+
+  @override
+  Future<EnsureAliasGroupResult> ensureModelAliasGroup(
+    String id,
+    String modelId,
+  ) async => const EnsureAliasGroupResult(status: 'covered');
+}
+
+/// Serves a fixed group list so the nudge can be exercised without a daemon.
+class _FakeAliases extends Aliases {
+  final List<AliasGroup> groups;
+
+  _FakeAliases(this.groups);
+
+  @override
+  AsyncValue<List<AliasGroup>> build() => AsyncData(groups);
+
+  @override
+  Future<List<AliasGroup>?> refreshSilently() async => groups;
 }
 
 void main() {
@@ -520,6 +566,86 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Fetch Models from Provider'), findsNothing);
   });
+
+  testWidgets('a shared model offers an alias group inside the popup', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          connection.connectionNotifierProvider.overrideWith(_Connected.new),
+          downstreamsProvider.overrideWith(
+            () => _SeededDownstreams([
+              _downstream(id: 'ds-1', name: 'Mine'),
+              _downstream(
+                id: 'ds-2',
+                name: 'OpenAI',
+                outputModelIds: const ['shared'],
+              ),
+            ]),
+          ),
+          aliasesProvider.overrideWith(() => _FakeAliases(const [])),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: FetchModelsDialog(
+              downstream: _downstream(id: 'ds-1', name: 'Mine'),
+              modelIds: const ['shared'],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Add to this provider'));
+    await tester.pumpAndSettle();
+
+    // The row is Added before the prompt, so declining a nudge can never
+    // un-set an add that already landed on the daemon.
+    expect(find.text('Added'), findsOneWidget);
+    expect(find.text('Create alias group?'), findsOneWidget);
+    expect(
+      find.textContaining('"shared" is also provided by "OpenAI"'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Fetch Models from Provider'), findsOneWidget);
+    expect(find.text('Added'), findsOneWidget);
+  });
+
+  testWidgets('a unique model adds silently, with no prompt', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          connection.connectionNotifierProvider.overrideWith(_Connected.new),
+          downstreamsProvider.overrideWith(
+            () => _SeededDownstreams([_downstream(id: 'ds-1', name: 'Mine')]),
+          ),
+          aliasesProvider.overrideWith(() => _FakeAliases(const [])),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: FetchModelsDialog(
+              downstream: _downstream(id: 'ds-1', name: 'Mine'),
+              modelIds: const ['only-here'],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Add to this provider'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Added'), findsOneWidget);
+    expect(find.text('Create alias group?'), findsNothing);
+    expect(find.text('Add to alias group?'), findsNothing);
+  });
 }
 
 /// Minimal stub of [Downstreams] that lets us satisfy the provider
@@ -557,6 +683,14 @@ class _RetryDownstreams extends Downstreams {
     if (failFirst && calls.length == 1) throw Exception('permission denied');
     await retry.future;
   }
+
+  /// Seam: rows now offer an alias-group nudge after a successful add.
+  /// Reporting `covered` keeps these fakes deterministic and silent.
+  @override
+  Future<EnsureAliasGroupResult> ensureModelAliasGroup(
+    String id,
+    String modelId,
+  ) async => const EnsureAliasGroupResult(status: 'covered');
 }
 
 class _StubDownstreamsNotifier extends Downstreams {
@@ -581,4 +715,12 @@ class _StubDownstreamsNotifier extends Downstreams {
     ];
     state = AsyncValue.data(next);
   }
+
+  /// Seam: rows now offer an alias-group nudge after a successful add.
+  /// Reporting `covered` keeps these fakes deterministic and silent.
+  @override
+  Future<EnsureAliasGroupResult> ensureModelAliasGroup(
+    String id,
+    String modelId,
+  ) async => const EnsureAliasGroupResult(status: 'covered');
 }

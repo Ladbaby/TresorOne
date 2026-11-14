@@ -8,11 +8,14 @@ import 'package:tresor_one/services/downstream_service.dart';
 import 'package:tresor_one/widgets/extra_headers_editor.dart';
 import 'package:tresor_one/widgets/oauth_recipe_dialog.dart';
 import 'package:tresor_one/widgets/downstream_oauth_status.dart';
+import 'package:tresor_one/models/alias.dart';
+import 'package:tresor_one/models/alias_group_ensure.dart';
 import 'package:tresor_one/models/downstream.dart';
 import 'package:tresor_one/models/downstream_oauth.dart';
 import 'package:tresor_one/models/daemon_version.dart';
 import 'package:tresor_one/models/connection_config.dart';
 import 'package:tresor_one/providers/connection_provider.dart' as connection;
+import 'package:tresor_one/providers/alias_provider.dart';
 import 'package:tresor_one/providers/downstream_provider.dart';
 import 'package:tresor_one/screens/downstreams/downstream_detail.dart';
 import 'package:tresor_one/screens/downstreams/downstream_list.dart';
@@ -130,8 +133,52 @@ class _Downstreams extends Downstreams {
     saves.add(key);
   }
 
+  /// Model IDs this pane added, in order.
+  final addedModels = <String>[];
+  final ensureCalls = <String>[];
+
+  /// Rows to expose beyond [downstream] so claimant lookups can be exercised.
+  List<Downstream> extraProviders = const [];
+
   @override
-  AsyncValue<List<Downstream>> build() => AsyncData([downstream]);
+  Future<void> addModelId(String id, String modelId) async {
+    addedModels.add(modelId);
+    state = AsyncData([
+      for (final d in [downstream, ...extraProviders])
+        if (d.id == id)
+          d.copyWith(outputModelIds: [...d.outputModelIds, modelId])
+        else
+          d,
+    ]);
+  }
+
+  /// Seam: the pane now offers an alias-group nudge after a successful add.
+  /// `covered` keeps every unrelated test prompt-free and network-free.
+  @override
+  Future<EnsureAliasGroupResult> ensureModelAliasGroup(
+    String id,
+    String modelId,
+  ) async {
+    ensureCalls.add('$id/$modelId');
+    return const EnsureAliasGroupResult(status: 'covered');
+  }
+
+  @override
+  AsyncValue<List<Downstream>> build() =>
+      AsyncData([downstream, ...extraProviders]);
+}
+
+/// Serves a fixed group list so the nudge can be exercised without a daemon.
+class _FakeAliases extends Aliases {
+  final List<AliasGroup> groups;
+
+  _FakeAliases(this.groups);
+
+  @override
+  AsyncValue<List<AliasGroup>> build() => AsyncData(groups);
+
+  @override
+  Future<List<AliasGroup>?> refreshSilently() async => groups;
 }
 
 class _CapabilityConnection extends connection.ConnectionNotifier {
@@ -168,6 +215,108 @@ Future<void> expandOAuthAdvanced(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('adding a shared model offers to create an alias group', (
+    tester,
+  ) async {
+    final ds = Downstream(
+      id: 'ds',
+      name: 'Mine',
+      baseUrl: 'https://provider.test',
+      outputModelIds: const ['solo'],
+      createdAt: DateTime(2026),
+    );
+    final notifier = _Downstreams(ds);
+    notifier.extraProviders = [
+      Downstream(
+        id: 'other',
+        name: 'OpenAI',
+        baseUrl: 'https://openai.test',
+        outputModelIds: const ['shared'],
+        createdAt: DateTime(2026),
+      ),
+    ];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          downstreamsProvider.overrideWith(() => notifier),
+          connection.connectionNotifierProvider.overrideWith(_Connected.new),
+          aliasesProvider.overrideWith(() => _FakeAliases(const [])),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(body: DownstreamDetail(downstreamId: 'ds')),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Add Model'));
+    await tester.tap(find.text('Add Model'));
+    await tester.pumpAndSettle();
+    final field = find.widgetWithText(
+      TextField,
+      'Add model ID (e.g. gpt-4, claude-3-opus)',
+    );
+    await tester.ensureVisible(field);
+    await tester.enterText(field, 'shared');
+    await tester.pumpAndSettle();
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+
+    expect(notifier.addedModels, ['shared']);
+    expect(find.text('Create alias group?'), findsOneWidget);
+    expect(
+      find.textContaining('"shared" is also provided by "OpenAI"'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(notifier.ensureCalls, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('adding a unique model raises no alias prompt', (tester) async {
+    final ds = Downstream(
+      id: 'ds',
+      name: 'Mine',
+      baseUrl: 'https://provider.test',
+      outputModelIds: const ['solo'],
+      createdAt: DateTime(2026),
+    );
+    final notifier = _Downstreams(ds);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          downstreamsProvider.overrideWith(() => notifier),
+          connection.connectionNotifierProvider.overrideWith(_Connected.new),
+          aliasesProvider.overrideWith(() => _FakeAliases(const [])),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(body: DownstreamDetail(downstreamId: 'ds')),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Add Model'));
+    await tester.tap(find.text('Add Model'));
+    await tester.pumpAndSettle();
+    final field = find.widgetWithText(
+      TextField,
+      'Add model ID (e.g. gpt-4, claude-3-opus)',
+    );
+    await tester.ensureVisible(field);
+    await tester.enterText(field, 'brand-new');
+    await tester.pumpAndSettle();
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+
+    expect(notifier.addedModels, ['brand-new']);
+    expect(find.text('Create alias group?'), findsNothing);
+    expect(find.text('Add to alias group?'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('API key switches directly to inline OAuth without popup', (
     tester,
   ) async {

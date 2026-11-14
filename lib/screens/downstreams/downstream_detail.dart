@@ -16,6 +16,7 @@ import '../../providers/downstream_provider.dart';
 import '../../services/downstream_service.dart';
 import '../../utils/haptic_feedback.dart';
 import '../../widgets/api_format_icons.dart';
+import '../../widgets/alias_group_nudge.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/error_snackbar.dart';
 import '../../widgets/downstream_oauth_status.dart';
@@ -1817,8 +1818,10 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     final id = _addModelController.text.trim();
     if (id.isEmpty) return;
     setState(() => _isAddingModel = true);
+    var added = false;
     try {
       await ref.read(downstreamsProvider.notifier).addModelId(ds.id, id);
+      added = true;
       if (!mounted) return;
       _addModelController.clear();
       // Collapse the input row after a successful add so the user is
@@ -1832,6 +1835,15 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     } finally {
       if (mounted) setState(() => _isAddingModel = false);
     }
+    // After the add is committed: offer to disambiguate the model if another
+    // provider already lists it. Mirrors the Go reference's placement.
+    if (!added || !mounted) return;
+    await maybeOfferModelAliasGroup(
+      context: context,
+      ref: ref,
+      downstreamId: ds.id,
+      modelId: id,
+    );
   }
 
   Future<void> _removeModel(Downstream ds, String modelId) async {

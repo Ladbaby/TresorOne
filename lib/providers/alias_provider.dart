@@ -87,6 +87,47 @@ class Aliases extends _$Aliases {
     }
   }
 
+  /// Best-effort refresh for flows the user did not start on the Aliases tab.
+  ///
+  /// [refresh] reports failures through `state`, which would replace a
+  /// perfectly good grid with an error view because a background check failed.
+  /// This variant never transitions to loading or error: on success it swaps
+  /// in the fresh groups and returns them, otherwise it leaves the cache
+  /// untouched and returns `null` so the caller can decide to skip its work.
+  ///
+  /// Returns `null` for the wrong session too: a disconnection or reconnect
+  /// means the cached groups belong to a daemon we can no longer describe.
+  Future<List<AliasGroup>?> refreshSilently() async {
+    if (_disposed) return null;
+    if (!_disposalTracked) {
+      _disposalTracked = true;
+      ref.onDispose(() => _disposed = true);
+    }
+    final connection = ref.read(connectionNotifierProvider);
+    if (!connection.isConnected) return null;
+
+    try {
+      final groups = await AliasService(
+        ref.read(apiClientProvider),
+      ).listGroups();
+      if (_disposed) return null;
+      final current = ref.read(connectionNotifierProvider);
+      // The fetch may have crossed a reconnect; publishing the old daemon's
+      // groups into the new session would misdescribe routing.
+      if (!current.isConnected ||
+          !identical(current.config, connection.config) ||
+          current.token != connection.token) {
+        return null;
+      }
+      state = AsyncValue.data(groups);
+      return groups;
+    } catch (_) {
+      // Deliberately swallowed: this is a background convenience, and the
+      // caller has no user-facing action to offer for it.
+      return null;
+    }
+  }
+
   /// Activate an alias (hot-switch).
   Future<void> activate(String id) async {
     if (_disposed) return;
