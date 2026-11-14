@@ -41,10 +41,6 @@ class Constants {
   static const String apiVersion = '/api/version';
   static const String apiStats = '/api/stats';
 
-  /// Fetch model IDs from a provider using raw credentials.
-  /// Used by the new-downstream form before the downstream is saved.
-  static const String apiFetchModels = '/api/fetch-models';
-
   /// Public icon fetch endpoint. No auth required: the daemon looks up
   /// the model name, returns an SVG, and falls back to a generic glyph
   /// when nothing matches. See `internal/api/icons.go` in Tresor.

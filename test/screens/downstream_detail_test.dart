@@ -15,7 +15,6 @@ import 'package:tresor_one/models/connection_config.dart';
 import 'package:tresor_one/providers/connection_provider.dart' as connection;
 import 'package:tresor_one/providers/downstream_provider.dart';
 import 'package:tresor_one/screens/downstreams/downstream_detail.dart';
-import 'package:tresor_one/screens/downstreams/downstream_form.dart';
 import 'package:tresor_one/screens/downstreams/downstream_list.dart';
 
 class _Downstreams extends Downstreams {
@@ -66,6 +65,34 @@ class _Downstreams extends Downstreams {
   }
 
   final headerSaves = <Map<String, Object?>?>[];
+
+  /// Unmasked key the fake daemon hands back for `?reveal=1`.
+  String? revealedApiKey;
+
+  @override
+  Future<String?> revealApiKey(String id) async => revealedApiKey;
+
+  /// Every partial PUT the pane issued, in order. Mirrors
+  /// [Downstreams.patch]'s "write then re-read" contract by applying the
+  /// fields to the cached row.
+  final patches = <Map<String, dynamic>>[];
+  bool failPatch = false;
+
+  @override
+  Future<void> patch(String id, Map<String, dynamic> fields) async {
+    if (failPatch) throw Exception('patch rejected');
+    patches.add(Map<String, dynamic>.of(fields));
+    final current = state.valueOrNull?.single ?? downstream;
+    state = AsyncData([
+      current.copyWith(
+        name: fields['name'] as String?,
+        baseUrl: fields['base_url'] as String?,
+        formatUrls: fields['format_urls'] == null
+            ? null
+            : Map<String, String>.from(fields['format_urls'] as Map),
+      ),
+    ]);
+  }
 
   @override
   Future<void> saveHeaders(String id, Map<String, Object?>? headers) async {
@@ -226,54 +253,6 @@ void main() {
     expect(find.textContaining('absolute HTTP'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
-  testWidgets(
-    'unsaved OAuth defers discovery without losing static key draft',
-    (tester) async {
-      await tester.pumpWidget(
-        const ProviderScope(child: MaterialApp(home: DownstreamFormScreen())),
-      );
-      final key = find.widgetWithText(TextFormField, 'API Key');
-      await tester.ensureVisible(key);
-      await tester.enterText(key, 'typed-static-key');
-      final setup = find.widgetWithText(
-        SwitchListTile,
-        'Set up OAuth after saving',
-      );
-      await tester.ensureVisible(setup);
-      await tester.tap(setup);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Models').first);
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<OutlinedButton>(
-              find.widgetWithText(OutlinedButton, 'Fetch Models'),
-            )
-            .onPressed,
-        isNull,
-      );
-      await tester.tap(find.text('General').first);
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(setup);
-      await tester.tap(setup);
-      await tester.pumpAndSettle();
-      expect(
-        tester.widget<TextFormField>(key).controller!.text,
-        'typed-static-key',
-      );
-      await tester.tap(find.text('Models').first);
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<OutlinedButton>(
-              find.widgetWithText(OutlinedButton, 'Fetch Models'),
-            )
-            .onPressed,
-        isNotNull,
-      );
-    },
-  );
-
   test(
     'example OAuth recipes use final wire values without example secrets',
     () {
@@ -846,45 +825,6 @@ void main() {
       await tester.pumpAndSettle(const Duration(milliseconds: 500));
       expect(notifier.pathSaves.last, {'openai_responses': '/responses'});
       expect(tester.takeException(), isNull);
-    },
-  );
-
-  testWidgets(
-    'saved OAuth form fetches without a static key and surfaces login errors',
-    (tester) async {
-      await tester.binding.setSurfaceSize(const Size(1000, 1000));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      final ds = Downstream(
-        id: 'oauth-provider',
-        name: 'OAuth Provider',
-        baseUrl: 'https://test',
-        auth: DownstreamAuth.fromJson({'type': 'oauth', 'flow': 'device'}),
-        createdAt: DateTime(2026),
-      );
-      final notifier = _Downstreams(ds);
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [downstreamsProvider.overrideWith(() => notifier)],
-          child: MaterialApp(home: DownstreamFormScreen(existing: ds)),
-        ),
-      );
-      expect(find.text('OAuth authentication'), findsOneWidget);
-      expect(find.widgetWithText(TextFormField, 'API Key'), findsNothing);
-      await tester.tap(find.text('Models'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Fetch Models'));
-      await tester.pump();
-      expect(notifier.discoveryCalls, ['oauth-provider']);
-      notifier.discoveryGate.completeError(
-        Exception('OAuth login required: reconnect provider'),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        find.textContaining('OAuth login required: reconnect provider'),
-        findsOneWidget,
-      );
-      expect(find.text('Enter an API key first'), findsNothing);
-      expect(notifier.saves, isEmpty);
     },
   );
 
@@ -2102,6 +2042,239 @@ void main() {
       await openAdvancedRequest(tester);
       // Same stored value, different row: the draft must still be loaded.
       expect(find.text('Edit 1 custom header'), findsOneWidget);
+    });
+  });
+
+  group('inline edits commit on blur and Enter', () {
+    Future<_Downstreams> pumpDetail(
+      WidgetTester tester, {
+      String baseUrl = 'https://example.test',
+      List<String> apiFormats = const [],
+      Map<String, String> formatUrls = const {},
+      String? apiKey = 'saved-key',
+    }) async {
+      tester.view.physicalSize = const Size(1000, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final notifier = _Downstreams(
+        Downstream(
+          id: 'ds',
+          name: 'Provider',
+          baseUrl: baseUrl,
+          apiKey: apiKey,
+          apiFormats: apiFormats,
+          formatUrls: formatUrls,
+          createdAt: DateTime(2026),
+        ),
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            downstreamsProvider.overrideWith(() => notifier),
+            connection.connectionNotifierProvider.overrideWith(_Connected.new),
+          ],
+          child: const MaterialApp(
+            home: Scaffold(body: DownstreamDetail(downstreamId: 'ds')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return notifier;
+    }
+
+    const hostKey = ValueKey('downstream-host-field');
+    const apiKeyKey = ValueKey('downstream-api-key-field');
+
+    Future<void> blur(WidgetTester tester) async {
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('API HOST saves when focus leaves the field', (tester) async {
+      final notifier = await pumpDetail(tester);
+      await tester.enterText(find.byKey(hostKey), 'https://new.example.test');
+      await tester.pump();
+      await blur(tester);
+      expect(notifier.patches, [
+        {'base_url': 'https://new.example.test'},
+      ]);
+      expect(find.text('Base URL updated'), findsOneWidget);
+    });
+
+    testWidgets('API HOST saves once on Enter and not again on blur', (
+      tester,
+    ) async {
+      final notifier = await pumpDetail(tester);
+      await tester.enterText(find.byKey(hostKey), 'https://new.example.test');
+      await tester.pump();
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      await blur(tester);
+      expect(notifier.patches.length, 1);
+      expect(notifier.patches.single['base_url'], 'https://new.example.test');
+    });
+
+    testWidgets('an invalid API HOST is rejected without a request', (
+      tester,
+    ) async {
+      final notifier = await pumpDetail(tester);
+      await tester.enterText(find.byKey(hostKey), 'not-a-url');
+      await tester.pump();
+      await blur(tester);
+      expect(notifier.patches, isEmpty);
+      expect(find.textContaining('Must be a valid URL'), findsOneWidget);
+    });
+
+    testWidgets('a provider refresh mid-typing does not wipe the API HOST', (
+      tester,
+    ) async {
+      final notifier = await pumpDetail(tester);
+      await tester.enterText(find.byKey(hostKey), 'https://typing.example');
+      await tester.pump();
+      // Simulates the dashboard's 60s auto-refresh (and every CRUD refresh).
+      notifier.catalogForTest(AsyncData([notifier.downstream]));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextFormField>(find.byKey(hostKey)).controller!.text,
+        'https://typing.example',
+      );
+      await blur(tester);
+      expect(notifier.patches.single['base_url'], 'https://typing.example');
+    });
+
+    testWidgets('API KEY saves when focus leaves the field', (tester) async {
+      final notifier = await pumpDetail(tester);
+      await tester.enterText(find.byKey(apiKeyKey), 'typed-key');
+      await tester.pump();
+      await blur(tester);
+      expect(notifier.saves, ['typed-key']);
+      expect(find.text('API key saved'), findsOneWidget);
+    });
+
+    testWidgets('API KEY saves once on Enter and not again on blur', (
+      tester,
+    ) async {
+      final notifier = await pumpDetail(tester);
+      await tester.enterText(find.byKey(apiKeyKey), 'typed-key');
+      await tester.pump();
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      await blur(tester);
+      expect(notifier.saves, ['typed-key']);
+    });
+
+    testWidgets('a provider refresh mid-typing does not wipe the API KEY', (
+      tester,
+    ) async {
+      final notifier = await pumpDetail(tester);
+      await tester.enterText(find.byKey(apiKeyKey), 'typed-key');
+      await tester.pump();
+      notifier.catalogForTest(AsyncData([notifier.downstream]));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextFormField>(find.byKey(apiKeyKey)).controller!.text,
+        'typed-key',
+      );
+      await blur(tester);
+      expect(notifier.saves, ['typed-key']);
+    });
+
+    testWidgets('blurring right after reveal does not re-save the key', (
+      tester,
+    ) async {
+      final notifier = await pumpDetail(tester);
+      notifier.revealedApiKey = 'saved-key';
+      await tester.ensureVisible(find.byTooltip('Reveal saved key'));
+      await tester.tap(find.byTooltip('Reveal saved key'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextFormField>(find.byKey(apiKeyKey)).controller!.text,
+        'saved-key',
+      );
+      // Focusing and leaving the revealed value must not echo it back.
+      await tester.tap(find.byKey(apiKeyKey));
+      await tester.pump();
+      await blur(tester);
+      expect(notifier.saves, isEmpty);
+    });
+
+    testWidgets('per-format URL override saves on blur', (tester) async {
+      final notifier = await pumpDetail(tester, apiFormats: ['openai']);
+      await tester.ensureVisible(find.text('ADVANCED REQUEST'));
+      await tester.tap(find.text('ADVANCED REQUEST'));
+      await tester.pumpAndSettle();
+      final field = find.byKey(const ValueKey('downstream-format-url-openai'));
+      await tester.ensureVisible(field);
+      await tester.enterText(field, 'https://openai.example');
+      await tester.pump();
+      await blur(tester);
+      expect(notifier.patches.single, {
+        'format_urls': {'openai': 'https://openai.example'},
+      });
+    });
+
+    testWidgets('renaming commits once on Enter', (tester) async {
+      final notifier = await pumpDetail(tester);
+      final nameField = find.widgetWithText(TextFormField, 'Provider');
+      await tester.enterText(nameField, 'Renamed');
+      await tester.pump();
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(notifier.patches, [
+        {'name': 'Renamed'},
+      ]);
+    });
+
+    testWidgets('switching rows drops an in-progress edit', (tester) async {
+      tester.view.physicalSize = const Size(1000, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final first = Downstream(
+        id: 'a',
+        name: 'A',
+        baseUrl: 'https://a.test',
+        createdAt: DateTime(2026),
+      );
+      final second = first.copyWith(
+        id: 'b',
+        name: 'B',
+        baseUrl: 'https://b.test',
+      );
+      final notifier = _Downstreams(first);
+      final selected = ValueNotifier('a');
+      addTearDown(selected.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            downstreamsProvider.overrideWith(() => notifier),
+            connection.connectionNotifierProvider.overrideWith(_Connected.new),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: ValueListenableBuilder<String>(
+                valueListenable: selected,
+                builder: (context, id, _) => DownstreamDetail(downstreamId: id),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      notifier.catalogForTest(AsyncData([first, second]));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byKey(hostKey), 'https://typed.test');
+      await tester.pump();
+      selected.value = 'b';
+      await tester.pumpAndSettle();
+      // The half-typed host of row "a" must not be written onto row "b".
+      expect(notifier.patches, isEmpty);
+      expect(
+        tester.widget<TextFormField>(find.byKey(hostKey)).controller!.text,
+        'https://b.test',
+      );
     });
   });
 }

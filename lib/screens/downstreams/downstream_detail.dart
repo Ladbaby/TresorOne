@@ -49,10 +49,23 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
   late final TextEditingController _apiKeyController;
   late final TextEditingController _addModelController;
 
-  /// Commits the name when focus leaves it. Without this the only commit paths
-  /// were Enter and `onEditingComplete`, so typing a new name and clicking
+  /// Commits a field when focus leaves it. Without these the only commit paths
+  /// were Enter and `onEditingComplete`, so typing a value and clicking
   /// elsewhere silently lost the edit.
   late final FocusNode _nameFocus;
+  late final FocusNode _hostFocus;
+  late final FocusNode _apiKeyFocus;
+
+  /// Last value each inline editor committed, keyed by a stable tag. Enter
+  /// fires `onEditingComplete` and `onSubmitted` in the same frame, and the
+  /// focus-loss listener fires right after, so without this latch one edit
+  /// becomes several PUTs.
+  final Map<String, String> _lastCommit = {};
+
+  /// Row id owning the currently focused inline editor, if any. Selection can
+  /// change while a field is focused; a pending edit must then be dropped
+  /// rather than written onto the newly selected provider.
+  String? _focusedRowId;
 
   // ---- Transient UI state --------------------------------------------
   bool _isApiKeyRevealed = false;
@@ -74,6 +87,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
   /// of `_apiKeyController`. The Tresor web UI calls this same map
   /// "format_urls" and autosaves on blur (full-map replacement).
   final Map<String, TextEditingController> _formatUrlControllers = {};
+  final Map<String, FocusNode> _formatUrlFocusNodes = {};
   final _pathControllers = <String, TextEditingController>{};
   final _dirtyPaths = <String>{};
   final _pathTimers = <String, Timer>{};
@@ -99,24 +113,84 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     _baseUrlController = TextEditingController();
     _apiKeyController = TextEditingController();
     _addModelController = TextEditingController();
-    _nameFocus = FocusNode()
-      ..addListener(() {
-        if (_nameFocus.hasFocus) return;
-        final list = ref.read(downstreamsProvider).valueOrNull ?? const [];
-        for (final d in list) {
-          if (d.id == widget.downstreamId) {
-            _commitName(d, _nameController.text);
-            return;
-          }
-        }
-      });
+    _nameFocus = _focusThatCommits(
+      (ds) => _commitName(ds, _nameController.text),
+    );
+    _hostFocus = _focusThatCommits(
+      (ds) => _commitHost(ds, _baseUrlController.text),
+    );
+    _apiKeyFocus = _focusThatCommits(_commitApiKey);
     _syncControllersFromCurrent();
+  }
+
+  /// Builds a [FocusNode] that runs [commit] against the *latest* cached row
+  /// whenever the field loses focus. Re-reading the provider list here (rather
+  /// than closing over the `ds` from `build`) keeps a stale snapshot from
+  /// deciding whether an edit is a no-op.
+  ///
+  /// A focus loss is only a commit when the row it belongs to is still the one
+  /// on screen. Selecting another provider moves focus away asynchronously, and
+  /// the text in the field at that moment belongs to the row being left.
+  FocusNode _focusThatCommits(void Function(Downstream) commit) {
+    final node = FocusNode();
+    node.addListener(() {
+      if (node.hasFocus) {
+        _focusedRowId = widget.downstreamId;
+        return;
+      }
+      final committedFor = _focusedRowId;
+      _focusedRowId = null;
+      if (committedFor != null && committedFor != widget.downstreamId) return;
+      final ds = _currentDownstream(
+        ref.read(downstreamsProvider).valueOrNull ?? const [],
+      );
+      if (ds != null) commit(ds);
+    });
+    return node;
+  }
+
+  /// Drops focus from every inline editor without committing; callers switch
+  /// rows first so the focus listener sees a neighbour id and stays quiet.
+  void _dropInlineFocus() {
+    final focus = FocusManager.instance.primaryFocus;
+    if (focus != null && _ownsInlineFocus(focus)) focus.unfocus();
+  }
+
+  bool _ownsInlineFocus(FocusNode focus) =>
+      identical(focus, _nameFocus) ||
+      identical(focus, _hostFocus) ||
+      identical(focus, _apiKeyFocus) ||
+      _formatUrlFocusNodes.values.any((node) => identical(node, focus));
+
+  /// True while [node] holds focus for the row currently on screen. Focus that
+  /// belongs to the provider we just navigated away from does not protect the
+  /// controller text — that text is no longer being edited here.
+  bool _isEditingCurrentRow(FocusNode node) =>
+      node.hasFocus &&
+      (_focusedRowId ?? widget.downstreamId) == widget.downstreamId;
+
+  /// Claims the inline editor identified by [tag] for [value], returning false
+  /// when that exact value is already being committed. Enter delivers
+  /// `onEditingComplete` and `onSubmitted` in the same frame and the
+  /// focus-loss listener follows immediately, so one edit would otherwise
+  /// become several PUTs. Callers release the claim in a `finally`.
+  bool _beginCommit(String tag, String value) {
+    if (_lastCommit[tag] == value) return false;
+    _lastCommit[tag] = value;
+    return true;
   }
 
   @override
   void didUpdateWidget(covariant DownstreamDetail oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.downstreamId != widget.downstreamId) {
+      // Any pending edit belongs to the row we are leaving; dropping focus
+      // without committing keeps it from landing on the new selection.
+      _dropInlineFocus();
+      _isApiKeyRevealed = false;
+      _revealedApiKey = null;
+      _apiKeyJustRevealed = false;
+      _apiKeyController.clear();
       _oauthDraft = null;
       _advancedOpen = false;
       _disposeHeaderDrafts();
@@ -142,9 +216,14 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
   void dispose() {
     _nameController.dispose();
     _nameFocus.dispose();
+    _hostFocus.dispose();
+    _apiKeyFocus.dispose();
     _baseUrlController.dispose();
     _apiKeyController.dispose();
     _addModelController.dispose();
+    for (final node in _formatUrlFocusNodes.values) {
+      node.dispose();
+    }
     for (final c in _formatUrlControllers.values) {
       c.dispose();
     }
@@ -179,16 +258,22 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     }
     if (ds == null) return;
 
-    if (_nameController.text != ds.name) {
+    // A field the user is currently editing owns its text: a background
+    // refresh (the dashboard re-fetches every 60s, and every CRUD in this pane
+    // refreshes too) must not overwrite what they typed. Losing focus commits
+    // the edit, so skipping the sync while focused never strands a stale value.
+    if (!_isEditingCurrentRow(_nameFocus) && _nameController.text != ds.name) {
       _nameController.text = ds.name;
     }
-    if (_baseUrlController.text != ds.baseUrl) {
+    if (!_isEditingCurrentRow(_hostFocus) &&
+        _baseUrlController.text != ds.baseUrl) {
       _baseUrlController.text = ds.baseUrl;
     }
     // The api key controller is only populated when the user reveals it
     // or types into it. The masked sentinel "***" never belongs here.
     final key = ds.apiKey ?? '';
-    if (!_isApiKeyRevealed &&
+    if (!_isEditingCurrentRow(_apiKeyFocus) &&
+        !_isApiKeyRevealed &&
         key.isNotEmpty &&
         key != Constants.maskedApiKey &&
         _revealedApiKey == null) {
@@ -224,7 +309,8 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
         _formatUrlControllers[entry.key] = TextEditingController(
           text: entry.value,
         );
-      } else if (existing.text != entry.value) {
+      } else if (!_isEditingCurrentRow(_formatUrlFocusNodes[entry.key]!) &&
+          existing.text != entry.value) {
         existing.text = entry.value;
       }
     }
@@ -955,6 +1041,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
   Future<void> _commitName(Downstream ds, String value) async {
     final trimmed = value.trim();
     if (trimmed.isEmpty || trimmed == ds.name) return;
+    if (!_beginCommit('name', trimmed)) return;
     try {
       await ref.read(downstreamsProvider.notifier).patch(ds.id, {
         'name': trimmed,
@@ -974,6 +1061,8 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
           backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );
+    } finally {
+      _lastCommit.remove('name');
     }
   }
 
@@ -1066,7 +1155,9 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
         children: [
           Expanded(
             child: TextFormField(
+              key: const ValueKey('downstream-api-key-field'),
               controller: _apiKeyController,
+              focusNode: _apiKeyFocus,
               readOnly: !canEdit,
               obscureText: !_isApiKeyRevealed,
               autocorrect: false,
@@ -1223,6 +1314,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     if (typed.isEmpty) return;
     // No change vs. what we revealed last? Nothing to commit.
     if (_isApiKeyRevealed && typed == _revealedApiKey) return;
+    if (!_beginCommit('api-key', typed)) return;
     try {
       await ref
           .read(downstreamsProvider.notifier)
@@ -1240,6 +1332,8 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     } catch (e) {
       if (!mounted) return;
       _showSnack('Save failed: $e', error: true);
+    } finally {
+      _lastCommit.remove('api-key');
     }
   }
 
@@ -1260,7 +1354,9 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
           const SizedBox(width: 8),
           Expanded(
             child: TextFormField(
+              key: const ValueKey('downstream-host-field'),
               controller: _baseUrlController,
+              focusNode: _hostFocus,
               keyboardType: TextInputType.url,
               autocorrect: false,
               enableSuggestions: false,
@@ -1312,6 +1408,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
       );
       return;
     }
+    if (!_beginCommit('host', trimmed)) return;
     try {
       await ref.read(downstreamsProvider.notifier).patch(ds.id, {
         'base_url': trimmed,
@@ -1321,6 +1418,8 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     } catch (e) {
       if (!mounted) return;
       _showSnack('Save failed: $e', error: true);
+    } finally {
+      _lastCommit.remove('host');
     }
   }
 
@@ -1410,6 +1509,16 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
       option.id,
       () => TextEditingController(text: ds.formatUrls[option.id] ?? ''),
     );
+    // Same lazy lifecycle as [controller]: created the first time the format
+    // renders, disposed only with the pane. The listener re-reads the latest
+    // row, so only `option.id` and `controller` (both stable) are captured.
+    final focusNode = _formatUrlFocusNodes.putIfAbsent(
+      option.id,
+      () => _focusThatCommits(
+        (latest) =>
+            _commitFormatUrl(latest, option.id, controller, controller.text),
+      ),
+    );
     return Container(
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
@@ -1434,7 +1543,9 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
           const SizedBox(width: 8),
           Expanded(
             child: TextFormField(
+              key: ValueKey('downstream-format-url-${option.id}'),
               controller: controller,
+              focusNode: focusNode,
               keyboardType: TextInputType.url,
               autocorrect: false,
               enableSuggestions: false,
@@ -1504,6 +1615,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
       next[formatId] = trimmed;
     }
     if (_formatUrlsEq(next, ds.formatUrls)) return;
+    if (!_beginCommit('url:$formatId', trimmed)) return;
     try {
       await ref.read(downstreamsProvider.notifier).patch(ds.id, {
         'format_urls': next,
@@ -1513,6 +1625,8 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     } catch (e) {
       if (!mounted) return;
       _showSnack('Save failed: $e', error: true);
+    } finally {
+      _lastCommit.remove('url:$formatId');
     }
   }
 

@@ -232,88 +232,58 @@ void main() {
     await tester.pump();
   });
 
-  test(
-    'resource get update delete encode IDs without altering update fields',
-    () async {
-      const id = 'team/provider ?#%模型';
-      final ds = Downstream(
-        id: id,
-        name: 'Provider',
-        baseUrl: 'https://test',
-        auth: DownstreamAuth.fromJson({'type': 'oauth', 'flow': 'device'}),
-        apiFormats: const ['openai_responses'],
-        outputModelIds: const ['model'],
-        formatPaths: const {'openai_responses': '/responses'},
-        createdAt: testDate,
+  test('resource get and delete encode IDs without altering fields', () async {
+    const id = 'team/provider ?#%模型';
+    final ds = Downstream(
+      id: id,
+      name: 'Provider',
+      baseUrl: 'https://test',
+      auth: DownstreamAuth.fromJson({'type': 'oauth', 'flow': 'device'}),
+      apiFormats: const ['openai_responses'],
+      outputModelIds: const ['model'],
+      formatPaths: const {'openai_responses': '/responses'},
+      createdAt: testDate,
+    );
+    final response = jsonEncode(ds.toJson());
+    when(
+      () => mockClient.get(any(), headers: any(named: 'headers')),
+    ).thenAnswer(
+      (_) async => http.Response(
+        response,
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      ),
+    );
+    when(
+      () => mockClient.delete(any(), headers: any(named: 'headers')),
+    ).thenAnswer((_) async => http.Response('', 204));
+    expect(await service.get(id), ds);
+    await service.delete(id);
+    final getUri =
+        verify(
+              () =>
+                  mockClient.get(captureAny(), headers: any(named: 'headers')),
+            ).captured.single
+            as Uri;
+    final deleteUri =
+        verify(
+              () => mockClient.delete(
+                captureAny(),
+                headers: any(named: 'headers'),
+              ),
+            ).captured.single
+            as Uri;
+    for (final uri in [getUri, deleteUri]) {
+      expect(
+        uri.toString(),
+        'http://127.0.0.1:11510/api/downstreams/${Uri.encodeComponent(id)}',
       );
-      final response = jsonEncode(ds.toJson());
-      when(
-        () => mockClient.get(any(), headers: any(named: 'headers')),
-      ).thenAnswer(
-        (_) async => http.Response(
-          response,
-          200,
-          headers: {'content-type': 'application/json; charset=utf-8'},
-        ),
-      );
-      when(
-        () => mockClient.put(
-          any(),
-          headers: any(named: 'headers'),
-          body: any(named: 'body'),
-        ),
-      ).thenAnswer(
-        (_) async => http.Response(
-          response,
-          200,
-          headers: {'content-type': 'application/json; charset=utf-8'},
-        ),
-      );
-      when(
-        () => mockClient.delete(any(), headers: any(named: 'headers')),
-      ).thenAnswer((_) async => http.Response('', 204));
-      expect(await service.get(id), ds);
-      expect(await service.update(ds), ds);
-      await service.delete(id);
-      final getUri =
-          verify(
-                () => mockClient.get(
-                  captureAny(),
-                  headers: any(named: 'headers'),
-                ),
-              ).captured.single
-              as Uri;
-      final update = verify(
-        () => mockClient.put(
-          captureAny(),
-          headers: any(named: 'headers'),
-          body: captureAny(named: 'body'),
-        ),
-      ).captured;
-      final deleteUri =
-          verify(
-                () => mockClient.delete(
-                  captureAny(),
-                  headers: any(named: 'headers'),
-                ),
-              ).captured.single
-              as Uri;
-      for (final uri in [getUri, update[0] as Uri, deleteUri]) {
-        expect(
-          uri.toString(),
-          'http://127.0.0.1:11510/api/downstreams/${Uri.encodeComponent(id)}',
-        );
-        expect(uri.pathSegments, ['api', 'downstreams', id]);
-        expect(uri.query, isEmpty);
-        expect(uri.fragment, isEmpty);
-      }
-      expect(jsonDecode(update[1] as String), {
-        'name': 'Provider',
-        'base_url': 'https://test',
-      });
-      verifyNoMoreInteractions(mockClient);
-    },
-  );
+      expect(uri.pathSegments, ['api', 'downstreams', id]);
+      expect(uri.query, isEmpty);
+      expect(uri.fragment, isEmpty);
+    }
+    verifyNoMoreInteractions(mockClient);
+  });
 
   test('key reveal encodes ID and retains only the fixed reveal query', () async {
     const id = 'team/provider ?reveal=0#%模型';
@@ -408,46 +378,6 @@ void main() {
     },
   );
 
-  test(
-    'raw discovery snapshots formats before async HTTP preparation',
-    () async {
-      final formats = ['openai_responses', 'anthropic'];
-      when(
-        () => mockClient.post(
-          any(),
-          headers: any(named: 'headers'),
-          body: any(named: 'body'),
-        ),
-      ).thenAnswer((_) async => http.Response('{"model_ids":[]}', 200));
-      final pending = service.fetchModelsForNew(
-        baseUrl: 'https://typed-host',
-        apiKey: 'typed-key',
-        formats: formats,
-      );
-      // ApiClient awaits header preparation before encoding the body.
-      formats
-        ..clear()
-        ..add('gemini');
-      expect(await pending, isEmpty);
-      final body =
-          verify(
-                () => mockClient.post(
-                  Uri.parse('http://127.0.0.1:11510/api/fetch-models'),
-                  headers: any(named: 'headers'),
-                  body: captureAny(named: 'body'),
-                ),
-              ).captured.single
-              as String;
-      expect(jsonDecode(body), {
-        'base_url': 'https://typed-host',
-        'api_key': 'typed-key',
-        'formats': ['openai_responses', 'anthropic'],
-      });
-      expect(formats, ['gemini']);
-      verifyNoMoreInteractions(mockClient);
-    },
-  );
-
   test('model mutations encode both IDs and keep add payload scoped', () async {
     const id = 'team/provider ?#%';
     const modelId = 'vendor/model ?#%';
@@ -495,65 +425,9 @@ void main() {
     verifyNoMoreInteractions(mockClient);
   });
 
-  test(
-    'raw discovery rejects non-string IDs before returning a catalog',
-    () async {
-      var body = '';
-      when(
-        () => mockClient.post(
-          any(),
-          headers: any(named: 'headers'),
-          body: any(named: 'body'),
-        ),
-      ).thenAnswer(
-        (_) async => http.Response(
-          body,
-          200,
-          headers: {'content-type': 'application/json; charset=utf-8'},
-        ),
-      );
-      for (final invalid in [
-        null,
-        42,
-        true,
-        <String, dynamic>{},
-        <dynamic>[],
-      ]) {
-        body = jsonEncode({
-          'model_ids': ['valid', invalid],
-        });
-        // Awaiting the service itself must fail, not later list iteration in UI.
-        await expectLater(
-          service.fetchModelsForNew(baseUrl: 'https://test', apiKey: 'key'),
-          throwsA(
-            isA<FormatException>().having(
-              (error) => error.message,
-              'message',
-              contains('must contain strings'),
-            ),
-          ),
-        );
-      }
-      body = '{"model_ids":["valid","雪/model"]}';
-      final ids = await service.fetchModelsForNew(
-        baseUrl: 'https://test',
-        apiKey: 'key',
-      );
-      expect(ids.toList(), ['valid', '雪/model']);
-      verify(
-        () => mockClient.post(
-          any(),
-          headers: any(named: 'headers'),
-          body: any(named: 'body'),
-        ),
-      ).called(6);
-      verifyNoMoreInteractions(mockClient);
-    },
-  );
-
-  for (final saved in [true, false]) {
+  {
     test(
-      'discovery rejects malformed catalogs but accepts empty lists (saved=$saved)',
+      'discovery rejects malformed catalogs but accepts empty lists',
       () async {
         var body = '{}';
         when(
@@ -563,9 +437,7 @@ void main() {
             body: any(named: 'body'),
           ),
         ).thenAnswer((_) async => http.Response(body, 200));
-        Future<List<String>> discover() => saved
-            ? service.fetchModels('ds-1')
-            : service.fetchModelsForNew(baseUrl: 'https://test', apiKey: 'key');
+        Future<List<String>> discover() => service.fetchModels('ds-1');
         for (final invalid in [
           '{}',
           '{"model_ids":null}',
@@ -625,10 +497,8 @@ void main() {
     },
   );
 
-  for (final saved in [true, false]) {
-    testWidgets('discovery timeout is bounded and isolated (saved=$saved)', (
-      tester,
-    ) async {
+  {
+    testWidgets('discovery timeout is bounded and isolated', (tester) async {
       apiClient.setTimeout(const Duration(seconds: 1));
       final response = Completer<http.Response>();
       when(
@@ -640,9 +510,7 @@ void main() {
       ).thenAnswer((_) => response.future);
       var completed = false;
       Object? failure;
-      final pending = (saved
-          ? service.fetchModels('ds-1')
-          : service.fetchModelsForNew(baseUrl: 'https://test', apiKey: 'key'));
+      final pending = service.fetchModels('ds-1');
       pending.then<void>(
         (_) => completed = true,
         onError: (Object error) {
@@ -985,71 +853,6 @@ void main() {
       );
     });
 
-    test('update omits read-back format_urls without edit baseline', () async {
-      String? capturedBody;
-      when(
-        () => mockClient.put(
-          any(),
-          headers: any(named: 'headers'),
-          body: any(named: 'body'),
-        ),
-      ).thenAnswer((invocation) async {
-        capturedBody = invocation.namedArguments[#body] as String?;
-        return http.Response(
-          '{"id":"ds-1","name":"DeepSeek","base_url":"https://api.deepseek.com","api_key":"***","api_formats":["anthropic"],"output_model_ids":[],"format_urls":{"anthropic":"https://api.deepseek.com/anthropic"},"created_at":"2026-01-01T00:00:00Z"}',
-          200,
-        );
-      });
-
-      final ds = Downstream(
-        id: 'ds-1',
-        name: 'DeepSeek',
-        baseUrl: 'https://api.deepseek.com',
-        apiFormats: ['anthropic'],
-        outputModelIds: const [],
-        formatUrls: const {'anthropic': 'https://api.deepseek.com/anthropic'},
-        createdAt: testDate,
-      );
-      await service.update(ds);
-
-      expect(capturedBody, isNotNull);
-      final decoded = jsonDecode(capturedBody!) as Map<String, dynamic>;
-      expect(decoded.containsKey('format_urls'), isFalse);
-    });
-
-    test('update omits empty format_urls without explicit edits', () async {
-      // Empty read-back collections are not an explicit clear request.
-      String? capturedBody;
-      when(
-        () => mockClient.put(
-          any(),
-          headers: any(named: 'headers'),
-          body: any(named: 'body'),
-        ),
-      ).thenAnswer((invocation) async {
-        capturedBody = invocation.namedArguments[#body] as String?;
-        return http.Response(
-          '{"id":"ds-1","name":"x","base_url":"https://x","api_key":"***","api_formats":[],"output_model_ids":[],"created_at":"2026-01-01T00:00:00Z"}',
-          200,
-        );
-      });
-
-      final ds = Downstream(
-        id: 'ds-1',
-        name: 'x',
-        baseUrl: 'https://x',
-        apiFormats: const [],
-        outputModelIds: const [],
-        formatUrls: const {},
-        createdAt: testDate,
-      );
-      await service.update(ds);
-
-      expect(capturedBody, isNotNull);
-      final decoded = jsonDecode(capturedBody!) as Map<String, dynamic>;
-      expect(decoded.containsKey('format_urls'), isFalse);
-    });
-
     test('list parses format_urls from each downstream row', () async {
       when(
         () => mockClient.get(any(), headers: any(named: 'headers')),
@@ -1093,106 +896,6 @@ void main() {
       expect(d.id, '');
       expect(d.name, '');
       expect(d.baseUrl, '');
-    });
-  });
-
-  group('DownstreamService.fetchModelsForNew', () {
-    for (final formats in <List<String>>[
-      [],
-      ['openai_responses', 'anthropic'],
-    ]) {
-      test('keeps raw key discovery contract for formats $formats', () async {
-        when(
-          () => mockClient.post(
-            any(),
-            headers: any(named: 'headers'),
-            body: any(named: 'body'),
-          ),
-        ).thenAnswer(
-          (_) async =>
-              http.Response('{"model_ids":["model-a","model-b"]}', 200),
-        );
-
-        final ids = await service.fetchModelsForNew(
-          baseUrl: 'https://provider.example',
-          apiKey: 'draft-key',
-          formats: formats,
-        );
-        expect(ids, ['model-a', 'model-b']);
-        final body =
-            verify(
-                  () => mockClient.post(
-                    Uri.parse('http://127.0.0.1:11510/api/fetch-models'),
-                    headers: any(named: 'headers'),
-                    body: captureAny(named: 'body'),
-                  ),
-                ).captured.single
-                as String;
-        expect(jsonDecode(body), {
-          'base_url': 'https://provider.example',
-          'api_key': 'draft-key',
-          if (formats.isNotEmpty) 'formats': formats,
-        });
-        // One discovery POST only: no creation or model persistence.
-        verifyNoMoreInteractions(mockClient);
-      });
-    }
-
-    test(
-      'allows an explicitly empty key for unauthenticated providers',
-      () async {
-        when(
-          () => mockClient.post(
-            any(),
-            headers: any(named: 'headers'),
-            body: any(named: 'body'),
-          ),
-        ).thenAnswer((_) async => http.Response('{"model_ids":[]}', 200));
-        expect(
-          await service.fetchModelsForNew(
-            baseUrl: 'http://localhost:11434',
-            apiKey: '',
-          ),
-          isEmpty,
-        );
-        final body =
-            verify(
-                  () => mockClient.post(
-                    any(),
-                    headers: any(named: 'headers'),
-                    body: captureAny(named: 'body'),
-                  ),
-                ).captured.single
-                as String;
-        expect(jsonDecode(body), {
-          'base_url': 'http://localhost:11434',
-          'api_key': '',
-        });
-      },
-    );
-
-    test('surfaces provider discovery errors', () async {
-      when(
-        () => mockClient.post(
-          any(),
-          headers: any(named: 'headers'),
-          body: any(named: 'body'),
-        ),
-      ).thenAnswer(
-        (_) async =>
-            http.Response('{"error":"upstream rejected credentials"}', 502),
-      );
-      await expectLater(
-        service.fetchModelsForNew(
-          baseUrl: 'https://provider.example',
-          apiKey: 'draft-key',
-        ),
-        throwsA(
-          predicate<Exception>(
-            (e) => e.toString().contains('upstream rejected credentials'),
-          ),
-        ),
-      );
     });
   });
 
@@ -1299,50 +1002,6 @@ void main() {
               )
               as Map<String, dynamic>;
       expect(body.containsKey('plugins'), isFalse);
-    });
-
-    test('update omits plugins, including on the reconcile path', () async {
-      // A baseline that differs from the draft forces the fresh-GET reconcile
-      // branch, which builds the widest possible payload.
-      final baseline = bound.copyWith(
-        apiFormats: const ['openai', 'anthropic'],
-        outputModelIds: const [],
-      );
-      when(
-        () => mockClient.get(any(), headers: any(named: 'headers')),
-      ).thenAnswer(
-        (_) async => http.Response(
-          jsonEncode({
-            ...bound.toJson(),
-            'api_formats': ['openai', 'anthropic'],
-            'output_model_ids': <String>[],
-          }),
-          200,
-        ),
-      );
-      when(
-        () => mockClient.put(
-          any(),
-          headers: any(named: 'headers'),
-          body: any(named: 'body'),
-        ),
-      ).thenAnswer((_) async => http.Response(jsonEncode(bound.toJson()), 200));
-      await service.update(bound, baseline: baseline);
-      final body =
-          jsonDecode(
-                verify(
-                      () => mockClient.put(
-                        any(),
-                        headers: any(named: 'headers'),
-                        body: captureAny(named: 'body'),
-                      ),
-                    ).captured.single
-                    as String,
-              )
-              as Map<String, dynamic>;
-      expect(body.containsKey('plugins'), isFalse);
-      // The reconcile branch really ran, so this was the wide payload.
-      expect(body.containsKey('api_formats'), isTrue);
     });
   });
 

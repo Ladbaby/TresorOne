@@ -321,7 +321,6 @@ icon_cache_dir: ${jsonEncode('${temp.path}/icon-cache')}
           final saved = await downstreams.get(created.id);
           expect(saved.auth!.type, 'api_key');
           expect(saved.toJson().containsKey('api_key'), isFalse);
-          await downstreams.update(saved.copyWith(name: 'Renamed'));
           expect((await downstreams.get(created.id)).apiKey, saved.apiKey);
           await downstreams.saveApiKey(created.id, '');
           expect((await downstreams.get(created.id)).apiKey ?? '', isEmpty);

@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'core/theme.dart';
-import 'models/downstream.dart';
 import 'models/rule.dart';
 import 'providers/connection_provider.dart';
 import 'providers/local_mode_provider.dart';
@@ -16,7 +15,6 @@ import 'screens/aliases/alias_list.dart';
 import 'screens/connect_screen.dart';
 import 'screens/dashboard/stats_screen.dart';
 import 'screens/dashboard_screen.dart';
-import 'screens/downstreams/downstream_form.dart';
 import 'screens/downstreams/downstream_list.dart';
 import 'screens/logs/log_inspect_screen.dart';
 import 'screens/logs/log_viewer.dart';
@@ -177,35 +175,6 @@ final GoRouter appRouter = GoRouter(
               path: '/downstreams',
               pageBuilder: (context, state) =>
                   _fadeTabPage(context, state, const DownstreamListScreen()),
-              routes: [
-                GoRoute(
-                  path: 'new',
-                  pageBuilder: (context, state) => _slideSubRoutePage(
-                    context,
-                    state,
-                    const DownstreamFormScreen(),
-                  ),
-                ),
-                GoRoute(
-                  path: ':id',
-                  pageBuilder: (context, state) => _slideSubRoutePage(
-                    context,
-                    state,
-                    DownstreamFormScreen(
-                      existing:
-                          state.extra as Downstream? ??
-                          Downstream(
-                            id: state.pathParameters['id']!,
-                            name: '',
-                            baseUrl: '',
-                            apiFormats: const [],
-                            outputModelIds: const [],
-                            createdAt: DateTime.now(),
-                          ),
-                    ),
-                  ),
-                ),
-              ],
             ),
           ],
         ),
