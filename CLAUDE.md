@@ -125,8 +125,7 @@ The UI and file names disagree here on purpose: users see and manage **providers
 - `DownstreamScreen` (master pane on the left, detail pane on the right) uses `LayoutBuilder` to pick between two layouts at 720 logical px:
   - **Wide** (≥ 720): side-by-side master/detail, both always visible.
   - **Phone** (< 720): list-only pane; tapping a row pushes a route that hosts `DownstreamDetail` so the visual contract is identical between platforms.
-- `DownstreamDetail` renders API FORMATS, masked API KEY, API HOST, and a `Wrap` of `ModelChip`s. Each chip is a `flutter_slidable` so users can swipe-to-delete a model without opening the form.
-- `DownstreamFormScreen` is a `SegmentedButton`-driven tabbed form with three sections — General, Models, API — mirroring the Cherry Studio provider editor. The save/cancel row lives outside the scrollable so it's always reachable.
+- `DownstreamDetail` renders API FORMATS, masked API KEY, API HOST, and a `Wrap` of `ModelChip`s. Each chip is a `flutter_slidable` so users can swipe-to-delete a model without opening a form.
 - After every CRUD operation that introduces new model IDs (alias create/update, provider create/update), the providers `kick off` an icon index refresh so newly-referenced models get their icons on the next render.
 
 ## Test structure
