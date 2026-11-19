@@ -160,10 +160,20 @@ static gboolean my_application_local_command_line(GApplication* application,
 // Implements GApplication::startup.
 static void my_application_startup(GApplication* application) {
   // Set default window icon from the bundled data directory.
+  // Resolved relative to the executable, not the current working directory:
+  // the bundle keeps `data/` next to the binary, so launching from any other
+  // directory (e.g. the project root) used to fail with "Failed to load app
+  // icon" because g_get_current_dir() pointed somewhere without `data/`.
+  g_autofree gchar* exe_path = g_file_read_link("/proc/self/exe", nullptr);
+  g_autofree gchar* icon_path = exe_path != nullptr
+                                    ? g_build_filename(g_path_get_dirname(exe_path),
+                                                       "data", "app_icon_256.png",
+                                                       nullptr)
+                                    : g_build_filename(g_get_current_dir(),
+                                                       "data", "app_icon_256.png",
+                                                       nullptr);
   g_autoptr(GError) icon_error = nullptr;
-  gtk_window_set_default_icon_from_file(
-      g_strdup_printf("%s/data/app_icon_256.png", g_get_current_dir()),
-      &icon_error);
+  gtk_window_set_default_icon_from_file(icon_path, &icon_error);
   if (icon_error != nullptr) {
     g_warning("Failed to load app icon: %s", icon_error->message);
   }

@@ -86,7 +86,21 @@ class _SystemTrayWidgetState extends ConsumerState<SystemTrayWidget>
           : 'assets/images/logo_small_TresorOne.png';
 
       await trayManager.setIcon(iconPath);
-      await trayManager.setToolTip('TresorOne');
+
+      // tray_manager's Linux plugin implements only `destroy`, `setIcon`,
+      // `setTitle`, and `setContextMenu`; every other method returns
+      // not_implemented, which surfaces here as MissingPluginException.
+      // setToolTip is implemented on Windows and macOS but NOT Linux, so
+      // calling it there used to abort _initTray() before setContextMenu()
+      // ran — leaving _trayReady false and the tray with no menu at all.
+      if (Platform.isWindows || Platform.isMacOS) {
+        try {
+          await trayManager.setToolTip('TresorOne');
+        } catch (e) {
+          // A missing tooltip must never prevent the menu from being set.
+          debugPrint('[SystemTray] setToolTip failed: $e');
+        }
+      }
 
       await trayManager.setContextMenu(
         Menu(
