@@ -25,6 +25,13 @@ class _Aliases extends Aliases {
   AliasRouteMode? savedMode;
   List<String>? savedOrder;
   bool reject = false;
+  final created = <Alias>[];
+  @override
+  Future<Alias?> create(Alias alias) async {
+    created.add(alias);
+    return alias.copyWith(id: 'new-${created.length}');
+  }
+
   @override
   Future<void> updateGroup(
     String inputModelId, {
@@ -538,4 +545,114 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('new group can be created as a regex pattern', (tester) async {
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final aliases = _Aliases();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          downstreamsProvider.overrideWith(
+            () => _Downstreams([
+              Downstream(
+                id: 'ds',
+                name: 'Provider',
+                baseUrl: 'https://test',
+                outputModelIds: const ['m1'],
+                createdAt: DateTime(2026),
+              ),
+            ]),
+          ),
+          aliasesProvider.overrideWith(() => aliases),
+        ],
+        child: const MaterialApp(home: AliasFormScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Input Model ID'),
+      'claude-opus.*',
+    );
+    await tester.tap(find.text('Regex Pattern'));
+    await tester.pumpAndSettle();
+    final dropdown = tester.widget<DropdownButton<String>>(
+      find.byType(DropdownButton<String>),
+    );
+    dropdown.onChanged!('ds');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('m1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Create'));
+    await tester.pumpAndSettle();
+
+    expect(aliases.created.single.isRegex, isTrue);
+    expect(aliases.created.single.inputModelId, 'claude-opus.*');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('an invalid regex pattern is rejected before saving', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          downstreamsProvider.overrideWith(
+            () => _Downstreams([
+              Downstream(
+                id: 'ds',
+                name: 'Provider',
+                baseUrl: 'https://test',
+                createdAt: DateTime(2026),
+              ),
+            ]),
+          ),
+          aliasesProvider.overrideWith(_Aliases.new),
+        ],
+        child: const MaterialApp(home: AliasFormScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Regex Pattern'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Input Model ID'),
+      'claude-(',
+    );
+    final field = find.widgetWithText(TextFormField, 'Input Model ID');
+    expect(tester.state<FormFieldState<String>>(field).validate(), isFalse);
+    await tester.pump();
+    expect(find.text('Invalid regular expression'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('add-to-group mode offers no regex toggle', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          downstreamsProvider.overrideWith(
+            () => _Downstreams([
+              Downstream(
+                id: 'ds',
+                name: 'Provider',
+                baseUrl: 'https://test',
+                createdAt: DateTime(2026),
+              ),
+            ]),
+          ),
+          aliasesProvider.overrideWith(_Aliases.new),
+        ],
+        child: const MaterialApp(
+          home: AliasFormScreen(prefilledInputModelId: 'existing'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // The group's regex flag is owned by the daemon and inherited.
+    expect(find.text('Regex Pattern'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }

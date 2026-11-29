@@ -49,6 +49,11 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
   bool _isLoading = false;
   String? _selectedDownstreamId;
 
+  /// Treat the input model ID as a regular expression. Only offered when
+  /// creating a brand-new group: an existing group's regex flag is owned by
+  /// the daemon and inherited by every option added to it.
+  bool _isRegex = false;
+
   /// Selected output model IDs. Supports multi-select so a single
   /// group can fan out to several downstream models in one shot (the
   /// daemon still stores one alias per `output_model_id`, so on save
@@ -163,18 +168,41 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                     const SizedBox(height: 8),
                     TextFormField(
                       controller: _inputModelController,
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         labelText: 'Input Model ID',
-                        prefixIcon: Icon(Icons.input),
-                        border: OutlineInputBorder(),
-                        hintText: 'e.g. gpt-4, claude-sonnet-4-20250514',
+                        prefixIcon: const Icon(Icons.input),
+                        border: const OutlineInputBorder(),
+                        hintText: _isRegex
+                            ? 'e.g. claude-opus.*, gpt-.*'
+                            : 'e.g. gpt-4, claude-sonnet-4-20250514',
                       ),
                       validator: (v) {
                         if (v == null || v.trim().isEmpty) {
                           return 'Input model ID is required';
                         }
+                        if (_isRegex) {
+                          try {
+                            RegExp(v.trim());
+                          } on FormatException {
+                            return 'Invalid regular expression';
+                          }
+                        }
                         return null;
                       },
+                    ),
+                    const SizedBox(height: 8),
+                    // Regex toggle — mirrors the daemon web UI's "Regex
+                    // Pattern" checkbox. New groups only; the daemon inherits
+                    // the flag for options added to an existing group.
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Regex Pattern'),
+                      subtitle: const Text(
+                        'Treat the input model ID as a regular expression '
+                        'that matches whole model families (RE2 syntax).',
+                      ),
+                      value: _isRegex,
+                      onChanged: (v) => setState(() => _isRegex = v),
                     ),
                     const SizedBox(height: 24),
                   ],
@@ -349,7 +377,9 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
           downstreamName: null,
           outputModelId: outputModelIds[i],
           isActive: i == 0, // hint, but server may ignore — see activate below
-          isRegex: false,
+          // Existing groups inherit their flag daemon-side; the toggle only
+          // applies to a brand-new group.
+          isRegex: !isAddToGroup && _isRegex,
           groupOrder: baseGroupOrder + 1 + i,
           createdAt: DateTime.now(),
         );
