@@ -1,134 +1,93 @@
 <div align="center">
 
+<img src="assets/images/logo_TresorOne.png" height="140">
+
 # TresorOne
 
-> **Native Desktop Client for the Tresor LLM Gateway**
+**Every model. Every app. One tap away.**
 
-**Two modes, One app, Full Control**
-
-<img src="assets\images\logo_TresorOne.png" height=200>
+Your personal LLM gateway with a native app on every device.
 
 [![Flutter](https://img.shields.io/badge/Flutter-3.45-blue)](https://flutter.dev/)
 [![Dart](https://img.shields.io/badge/Dart-3.12-0175C2)](https://dart.dev/)
+[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20iOS%20%7C%20Android-9abede)](https://github.com/Ladbaby/TresorOne/releases/latest)
 [![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
+[![Docs](https://img.shields.io/badge/docs-TresorOne-71bedf)](https://ladbaby.github.io/TresorOne-docs/)
+
+<img src="assets/images/token_flow.svg" alt="Token flow: apps → TresorOne → providers → models" width="860">
+
+*Your apps keep their model names. You pick what actually answers — and change it any time.*
 
 </div>
 
-
 ---
 
+## What it does
 
-## 🤔 What Is This?
+TresorOne sits between your apps (Claude Code, Codex, OpenCode, …) and your LLM providers. Set each app up once, then switch models, watch traffic, and check balances from your desktop or phone.
 
-TresorOne is a native desktop client for [Tresor](https://github.com/Ladbaby/Tresor) — the single-binary LLM gateway that lets you switch model providers for any app without reconfiguring them.
+### Run it your way
 
-Think of it as the **admin app** for Tresor, but one that runs natively on your desktop instead of in a browser.
+<div align="center"><img src="assets/images/connection_modes.svg" alt="Local mode: a gateway on your computer. Remote mode: one gateway on a server, shared by every device." width="900"></div>
 
-```
-┌──────────────┐     ┌──────────────┐     ┌──────────────┐
-│   Your App   │────>│    Tresor    │────>│  LLM Provider│
-│              │     │    (gateway) │     │  (OpenAI,    │
-│              │<────│              │<────│  Anthropic..)│
-└──────────────┘     └──────────────┘     └──────────────┘
-                         │
-                         ├── TresorOne (this project)
-                         └── Embedded Web UI
-```
+- 🚀 **Local** — one click sets up a gateway on your computer.
+- 🌐 **Remote** — connect to a gateway on a server; desktop and phone share it.
 
+### One alias, many backends
 
----
+<div align="center"><img src="assets/images/alias_routing.svg" alt="Default: tap to choose. Load Balance: each chat sticks to one card. Fallback: try cards in order." width="900"></div>
 
+- ⚡ **Hot-switch models** — your apps keep asking for `claude-sonnet`; you pick what answers. Three ways to route: **Default**, **Load Balance**, **Fallback**.
 
-## ⚡ Two Operation Modes
+### Rewrite traffic live
 
-| Mode | What It Does |
-|------|-------------|
-| **Local** | 📥 Download the Tresor binary from GitHub Releases, auto-generate config, and spawn the daemon as a child process — all from within the app. No terminal needed. |
-| **Remote** | ☁️ Connect to any Tresor daemon running elsewhere on your network. Enter endpoint URL + admin password. Previously connected remotes are remembered for one-click reconnect. |
+<div align="center"><img src="assets/images/plugins_pipeline.svg" alt="The remove_thinking plugin deletes thinking blocks from a response while it streams." width="900"></div>
 
+- 🧩 **Plugins** — small add-ons that change requests and responses as they pass through. Install from a file or a link; no restart.
 
----
+### See everything
 
+<div align="center"><img src="assets/images/inspect_log.svg" alt="Inspect Log: request details, the parsed conversation, and the raw request and response." width="900"></div>
 
-## ✨ Features
+- 🔍 **Inspector** — open any request and read the full conversation, tool calls, and the raw data before plugins touched it.
+- 📊 **Dashboard** — token flow, usage charts, and top models over any date range.
+- 💰 **Balances** — see each provider's remaining balance right in the list.
+- 🛒 **Providers** — fetch providers from officially maintained list, or add your custom provider; sign in to ChatGPT / Grok with your subscription.
+- 🎨 **Themes** — light, dark, pure black; accent colors and text size.
 
-- 📡 **Providers** — Add, edit, and remove LLM provider endpoints (API key, host, formats, supported models). Master-detail layout with swipe-to-delete model chips.
-- 🏷️ **Aliases** — Create model routing rules that map one model name to any backend model. Hot-switch between providers without restarting apps.
-- 🔧 **Rules** — Configure request transformation pipelines with plugin chains (header injection, format conversion, image fixing).
-- 🔌 **Plugins** — Browse the built-in middleware catalog (14+ plugins covering all common format combinations).
-- 📋 **Logs** — Real-time log stream via Server-Sent Events with auto-reconnection. Click any entry to inspect raw request/response payloads.
-- ⚙️ **Settings** — Manage proxy mode, log level, admin password, proxy authentication keys, and payload capture.
-- 🖥️ **System Tray** — Minimize to tray instead of closing. Right-click for Show/Exit menu. Auto-cleans up local daemon on exit.
-- 🎨 **Customizable Theme** — Light / dark / system theme with a palette of accent colors.
-- 📐 **Responsive Layout** — Desktop sidebar, tablet collapsible sidebar, and mobile bottom navigation.
-- 🎯 **Model Icons** — CDN-backed vendor icons with offline SVG fallback. Automatically refreshes when you add new models.
+## Get it
 
+Download the build for your platform from the [**latest release**](https://github.com/Ladbaby/TresorOne/releases/latest), then follow the [installation guide](https://ladbaby.github.io/TresorOne-docs/docs/user/getting-started/installation).
 
----
-
-
-## 🚀 Installation
+📚 **Full documentation:** [ladbaby.github.io/TresorOne-docs](https://ladbaby.github.io/TresorOne-docs/) — provider guides, LLM-app setup, and a tour of every screen.
 
 > Warning: the program is heavily vibe-coded, but the author has tried the best to follow software engineering practices to ensure its quality. Use with caution.
 
-Download from the [Latest Release](https://github.com/Ladbaby/TresorOne/releases/latest). 
-
 ## Development
 
-### Prerequisites
-
-- [Flutter SDK 3.45+](https://docs.flutter.dev/get-started) (or Dart 3.12+)
-
-### Build & Run
+Requires [Flutter SDK 3.45+](https://docs.flutter.dev/get-started) (Dart 3.12+).
 
 ```bash
-# Clone the repo
 git clone https://github.com/Ladbaby/TresorOne.git
 cd TresorOne
-
-# Get dependencies
 flutter pub get
-
-# Run the debug build on your platform
-flutter run -d windows --debug
-flutter run -d macos --debug
-flutter run -d linux --debug
+flutter run -d windows        # or macos / linux
 ```
-
-### Build Release Binaries
-
-```bash
-flutter build windows --release   # → build/windows/x64/runner/Release/
-flutter build macos --release     # → build/macos/Build/Products/Release/
-flutter build linux --release     # → build/linux/x64/release/bundle/
-```
-
-### Development Workflow
 
 | Task | Command |
 |------|---------|
 | Format | `dart format .` |
 | Lint | `dart analyze --fatal-warnings` |
-| Run all tests | `flutter test test/` |
-| Run a single test | `flutter test test/path/to/test.dart` |
-| Real daemon contract tests | `TRESOR_TEST_BINARY=/path/to/tresor flutter test test/services/real_daemon_routing_test.dart` |
+| Tests | `flutter test test/` |
+| Codegen | `dart run build_runner build` |
+| Real-daemon contract tests | `TRESOR_TEST_BINARY=/path/to/tresor flutter test test/services/real_daemon_routing_test.dart` |
+| Release build | `flutter build windows --release` (or `macos` / `linux` / `apk`) |
 
+Architecture and conventions: see [CLAUDE.md](CLAUDE.md).
 
----
+## Acknowledgement
 
-
-## 📚 Documentation
-
-- [Tresor Docs](https://ladbaby.github.io/Tresor-docs/) — Full Tresor gateway documentation
-- [Tresor README](https://github.com/Ladbaby/Tresor) — Gateway install, configure, and run
-
-
----
-
-
-## 📜 Acknowledgement
-
-- [Tresor](https://github.com/Ladbaby/Tresor): The LLM gateway this client manages.
-- [Cherry Studio](https://github.com/CherryHQ/cherry-studio): UI design reference for downstream editor.
-- [LobeHub](https://github.com/lobehub/lobehub): Icons for models and providers.
-- [PiliPlus](https://github.com/p1lynx/PiliPlus): Color picker reference for accent picker.
+- [Tresor](https://github.com/Ladbaby/Tresor) — the gateway engine inside TresorOne.
+- [Cherry Studio](https://github.com/CherryHQ/cherry-studio) — UI design reference for the provider editor.
+- [LobeHub](https://github.com/lobehub/lobehub) — icons for models and providers.
+- [PiliPlus](https://github.com/p1lynx/PiliPlus) — color picker reference for the accent picker.

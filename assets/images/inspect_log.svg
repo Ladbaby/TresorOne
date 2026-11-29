@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 640" font-family="-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <title>Inspect log view</title>
+  <desc>The Inspect Log screen: request metadata, Parsed and Raw tabs, reconstructed conversation with thinking/tool blocks, available tools, and the untouched wire payloads before plugins.</desc>
+
+  <!-- window -->
+  <rect x="10" y="10" width="1220" height="620" rx="18" fill="#fbfdfe" stroke="#6fa8d4" stroke-opacity="0.35"/>
+  <!-- app bar -->
+  <path d="M10,28 a18,18 0 0118,-18 H1212 a18,18 0 0118,18 V62 H10 Z" fill="#eef5fa"/>
+  <text x="34" y="42" font-size="17" fill="#5a6b7a">←</text>
+  <text x="62" y="42" font-size="15" font-weight="800" fill="#16202a">Inspect Log #4821</text>
+  <g transform="translate(1170,26)" stroke="#5a6b7a" stroke-width="1.6" fill="none" stroke-linecap="round">
+    <path d="M14 8a7 7 0 11-2-5M14 1v5h-5"/>
+  </g>
+  <!-- tabs -->
+  <g font-size="13" font-weight="700">
+    <text x="62" y="88" fill="#1b7da7">Parsed</text>
+    <rect x="56" y="96" width="58" height="3" rx="1.5" fill="#1b7da7"/>
+    <text x="146" y="88" fill="#7a8894">Raw</text>
+  </g>
+  <line x1="10" y1="100" x2="1230" y2="100" stroke="#6fa8d4" stroke-opacity="0.25"/>
+
+  <!-- metadata card -->
+  <rect x="30" y="116" width="1180" height="96" rx="12" fill="#ffffff" stroke="#6fa8d4" stroke-opacity="0.3"/>
+  <text x="48" y="140" font-size="12" font-weight="800" fill="#5a6b7a">REQUEST METADATA</text>
+  <g font-size="12">
+    <rect x="48" y="152" width="52" height="22" rx="11" fill="#e3f1fa"/>
+    <text x="60" y="167" font-weight="800" fill="#1b7da7">POST</text>
+    <text x="112" y="167" fill="#16202a" font-family="Consolas, monospace">/v1/messages</text>
+    <rect x="238" y="152" width="46" height="22" rx="11" fill="#d7ecdf"/>
+    <text x="250" y="167" font-weight="800" fill="#2e7d4f">200</text>
+    <text x="304" y="167" fill="#5a6b7a">Client IP</text>
+    <text x="368" y="167" fill="#16202a" font-family="Consolas, monospace">127.0.0.1</text>
+    <text x="480" y="167" fill="#5a6b7a">Captured at</text>
+    <text x="562" y="167" fill="#16202a" font-family="Consolas, monospace">14:32:07.412</text>
+    <text x="700" y="167" fill="#5a6b7a">Duration</text>
+    <text x="762" y="167" fill="#16202a" font-family="Consolas, monospace">3.2 s</text>
+  </g>
+  <g font-size="12">
+    <text x="48" y="196" fill="#5a6b7a">Model</text>
+    <text x="94" y="196" fill="#16202a" font-family="Consolas, monospace">claude-sonnet</text>
+    <text x="212" y="196" fill="#1b7da7">→</text>
+    <text x="232" y="196" fill="#5a6b7a">Resolved</text>
+    <g transform="translate(296,183) scale(0.6667)"><path d="M23.748 4.482c-.254-.124-.364.113-.512.234-.051.039-.094.09-.137.136-.372.397-.806.657-1.373.626-.829-.046-1.537.214-2.163.848-.133-.782-.575-1.248-1.247-1.548-.352-.156-.708-.311-.955-.65-.172-.241-.219-.51-.305-.774-.055-.16-.11-.323-.293-.35-.2-.031-.278.136-.356.276-.313.572-.434 1.202-.422 1.84.027 1.436.633 2.58 1.838 3.393.137.093.172.187.129.323-.082.28-.18.552-.266.833-.055.179-.137.217-.329.14a5.526 5.526 0 01-1.736-1.18c-.857-.828-1.631-1.742-2.597-2.458a11.365 11.365 0 00-.689-.471c-.985-.957.13-1.743.388-1.836.27-.098.093-.432-.779-.428-.872.004-1.67.295-2.687.684a3.055 3.055 0 01-.465.137 9.597 9.597 0 00-2.883-.102c-1.885.21-3.39 1.102-4.497 2.623C.082 8.606-.231 10.684.152 12.85c.403 2.284 1.569 4.175 3.36 5.653 1.858 1.533 3.997 2.284 6.438 2.14 1.482-.085 3.133-.284 4.994-1.86.47.234.962.327 1.78.397.63.059 1.236-.03 1.705-.128.735-.156.684-.837.419-.961-2.155-1.004-1.682-.595-2.113-.926 1.096-1.296 2.746-2.642 3.392-7.003.05-.347.007-.565 0-.845-.004-.17.035-.237.23-.256a4.173 4.173 0 001.545-.475c1.396-.763 1.96-2.015 2.093-3.517.02-.23-.004-.467-.247-.588zM11.581 18c-2.089-1.642-3.102-2.183-3.52-2.16-.392.024-.321.471-.235.763.09.288.207.486.371.739.114.167.192.416-.113.603-.673.416-1.842-.14-1.897-.167-1.361-.802-2.5-1.86-3.301-3.307-.774-1.393-1.224-2.887-1.298-4.482-.02-.386.093-.522.477-.592a4.696 4.696 0 011.529-.039c2.132.312 3.946 1.265 5.468 2.774.868.86 1.525 1.887 2.202 2.891.72 1.066 1.494 2.082 2.48 2.914.348.292.625.514.891.677-.802.09-2.14.11-3.054-.614zm1-6.44a.306.306 0 01.415-.287.302.302 0 01.2.288.306.306 0 01-.31.307.303.303 0 01-.304-.308zm3.11 1.596c-.2.081-.399.151-.59.16a1.245 1.245 0 01-.798-.254c-.274-.23-.47-.358-.552-.758a1.73 1.73 0 01.016-.588c.07-.327-.008-.537-.239-.727-.187-.156-.426-.199-.688-.199a.559.559 0 01-.254-.078c-.11-.054-.2-.19-.114-.358.028-.054.16-.186.192-.21.356-.202.767-.136 1.146.016.352.144.618.408 1.001.782.391.451.462.576.685.914.176.265.336.537.445.848.067.195-.019.354-.25.452z" fill="#4D6BFE"></path></g>
+    <text x="318" y="196" fill="#16202a" font-family="Consolas, monospace">deepseek-flash</text>
+    <text x="446" y="196" fill="#5a6b7a">Provider</text>
+    <text x="506" y="196" fill="#16202a">DeepSeek</text>
+    <text x="600" y="196" fill="#5a6b7a">Tokens</text>
+    <text x="652" y="196" fill="#16202a" font-family="Consolas, monospace">1,204 in · 386 out</text>
+    <rect x="820" y="182" width="150" height="22" rx="11" fill="#eef5fa" stroke="#1b7da7" stroke-opacity="0.35"/>
+    <text x="832" y="197" font-size="11" font-weight="700" fill="#1b7da7">Anthropic → OpenAI</text>
+  </g>
+
+  <!-- LEFT column: request parsed -->
+  <rect x="30" y="228" width="580" height="330" rx="12" fill="#ffffff" stroke="#6fa8d4" stroke-opacity="0.3"/>
+  <text x="48" y="254" font-size="13" font-weight="800" fill="#16202a">Request (parsed)</text>
+  <rect x="440" y="238" width="152" height="22" rx="11" fill="#f4f7fa"/>
+  <text x="452" y="253" font-size="10.5" fill="#5a6b7a">☐ Render as Markdown</text>
+
+  <!-- tools disclosure (comes before the messages) -->
+  <rect x="48" y="270" width="544" height="34" rx="8" fill="#ffffff" stroke="#6fa8d4" stroke-opacity="0.3"/>
+  <text x="62" y="292" font-size="12" font-weight="700" fill="#16202a">▸ Available Tools (3)</text>
+
+  <!-- system block -->
+  <rect x="48" y="314" width="544" height="52" rx="8" fill="#f4f7fa"/>
+  <text x="62" y="334" font-size="10.5" font-weight="800" fill="#7a8894">SYSTEM</text>
+  <text x="62" y="352" font-size="11.5" fill="#16202a" font-family="Consolas, monospace">You are a concise coding assistant…</text>
+
+  <!-- user block -->
+  <rect x="48" y="376" width="544" height="52" rx="8" fill="#eef5fa"/>
+  <text x="62" y="396" font-size="10.5" font-weight="800" fill="#1b7da7">USER</text>
+  <text x="62" y="414" font-size="11.5" fill="#16202a" font-family="Consolas, monospace">Refactor the retry loop in client.dart</text>
+
+  <!-- assistant turn with tool call -->
+  <rect x="48" y="438" width="544" height="102" rx="8" fill="#f4faf6"/>
+  <text x="62" y="458" font-size="10.5" font-weight="800" fill="#2e7d4f">ASSISTANT</text>
+  <text x="62" y="476" font-size="11.5" fill="#16202a" font-family="Consolas, monospace">I'll read the file first.</text>
+  <rect x="62" y="486" width="516" height="42" rx="6" fill="#ffffff" stroke="#3f8b5f" stroke-opacity="0.4"/>
+  <text x="76" y="503" font-size="10.5" font-weight="800" fill="#2e7d4f">TOOL CALL: read_file</text>
+  <text x="76" y="520" font-size="10.5" fill="#5a6b7a" font-family="Consolas, monospace">{"path": "lib/core/http_client.dart"}</text>
+
+  <!-- RIGHT column: response parsed -->
+  <rect x="630" y="228" width="580" height="330" rx="12" fill="#ffffff" stroke="#6fa8d4" stroke-opacity="0.3"/>
+  <text x="648" y="254" font-size="13" font-weight="800" fill="#16202a">Response (parsed)</text>
+  <rect x="1050" y="238" width="142" height="22" rx="11" fill="#f4f7fa"/>
+  <text x="1062" y="253" font-size="10.5" fill="#5a6b7a">SSE · 41 events</text>
+
+  <!-- thinking block (collapsible) -->
+  <rect x="648" y="270" width="544" height="44" rx="8" fill="#f6f2fa" stroke="#8e6bbf" stroke-opacity="0.35"/>
+  <text x="662" y="288" font-size="10.5" font-weight="800" fill="#7c5aa8">▸ THINKING</text>
+  <text x="662" y="305" font-size="10.5" fill="#7a8894">tap to expand</text>
+
+  <!-- tool result -->
+  <rect x="648" y="324" width="544" height="58" rx="8" fill="#ffffff" stroke="#6fa8d4" stroke-opacity="0.3"/>
+  <text x="662" y="344" font-size="10.5" font-weight="800" fill="#5a6b7a">TOOL RESULT</text>
+  <text x="662" y="362" font-size="10.5" fill="#16202a" font-family="Consolas, monospace">Future&lt;Response&gt; _send(Request req) { … }</text>
+  <text x="662" y="376" font-size="10.5" fill="#7a8894" font-family="Consolas, monospace">… 214 lines</text>
+
+  <!-- text answer -->
+  <rect x="648" y="392" width="544" height="86" rx="8" fill="#eef5fa"/>
+  <text x="662" y="412" font-size="10.5" font-weight="800" fill="#1b7da7">TEXT</text>
+  <text x="662" y="430" font-size="11.5" fill="#16202a" font-family="Consolas, monospace">The loop retries on 401 only. I suggest an</text>
+  <text x="662" y="447" font-size="11.5" fill="#16202a" font-family="Consolas, monospace">exponential backoff for 5xx as well…</text>
+  <text x="662" y="468" font-size="10.5" fill="#7a8894">Page 1 of 2 · ‹ › · Copy full text</text>
+
+  <!-- usage strip -->
+  <rect x="648" y="488" width="544" height="52" rx="8" fill="#f4faf6"/>
+  <text x="662" y="508" font-size="10.5" font-weight="800" fill="#2e7d4f">USAGE</text>
+  <text x="662" y="526" font-size="11" fill="#16202a" font-family="Consolas, monospace">input 1,204 · output 386 · cache read 980</text>
+
+  <!-- raw tab hint -->
+  <rect x="30" y="574" width="1180" height="42" rx="10" fill="#f4f7fa" stroke="#7a8894" stroke-opacity="0.3"/>
+  <text x="48" y="600" font-size="12" fill="#5a6b7a"><tspan font-weight="800" fill="#16202a">Raw tab</tspan> — the exact request and response as they went over the network, before any plugin changed them.</text>
+</svg>
