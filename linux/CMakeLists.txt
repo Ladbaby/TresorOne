@@ -74,6 +74,19 @@ set_target_properties(${BINARY_NAME}
 # them to the application.
 include(flutter/generated_plugins.cmake)
 
+# Third-party plugins inherit -Werror from apply_standard_settings above, but
+# newer toolchains/headers emit deprecation warnings in vendored plugin code
+# (e.g. tray_manager's app_indicator_new, nlohmann json in
+# flutter_secure_storage_linux). Downgrade those specific warnings for plugin
+# targets only; the app runner keeps strict -Werror.
+foreach(plugin ${FLUTTER_PLUGIN_LIST})
+  if(TARGET ${plugin}_plugin)
+    target_compile_options(${plugin}_plugin PRIVATE
+      -Wno-error=deprecated-declarations
+      -Wno-error=deprecated-literal-operator)
+  endif()
+endforeach(plugin)
+
 
 # === Installation ===
 # By default, "installing" just makes a relocatable bundle in the build
