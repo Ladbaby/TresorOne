@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:json_annotation/json_annotation.dart';
 
+import 'quota.dart';
+
 part 'downstream.g.dart';
 
 /// Immutable authentication wire object. Unknown OAuth recipe fields survive
@@ -170,6 +172,22 @@ class Downstream {
   @JsonKey(includeFromJson: false, includeToJson: false)
   final String? icon;
 
+  /// The provider's account-management URL ("console"), taken from the recipe
+  /// it was installed from: where a user tops up or rotates a key. Read-back
+  /// only — the daemon owns it and a profile update follows the recipe, so it
+  /// is not part of a CRUD payload. Null for a provider that declares none,
+  /// which must show no link rather than a dead one.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  final String? console;
+
+  /// Declares how to read this provider's remaining allowance. Read-back only
+  /// here: writes go through an explicit `{'quota': …}` patch, because the
+  /// daemon treats a non-nil declaration as replace-wholesale and `{}` as
+  /// clear. Null means the provider reports no allowance and the UI shows
+  /// nothing about it.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  final QuotaCfg? quota;
+
   @JsonKey(name: 'created_at')
   final DateTime createdAt;
 
@@ -186,6 +204,8 @@ class Downstream {
     this.formatPaths = const {},
     this.plugins = const [],
     this.icon,
+    this.console,
+    this.quota,
     required this.createdAt,
   }) : auth = auth ?? (apiKey == null ? null : DownstreamAuth.apiKey(apiKey));
 
@@ -256,6 +276,14 @@ class Downstream {
     final icon = iconRaw is String && iconRaw.trim().isNotEmpty
         ? iconRaw.trim()
         : null;
+    // Pre-quota daemons omit both keys (Go `omitempty`). A malformed quota
+    // block degrades to "no declaration" rather than making the row
+    // unreadable — an unreadable allowance must look like an absent one.
+    final consoleRaw = json['console'];
+    final console = consoleRaw is String && consoleRaw.trim().isNotEmpty
+        ? consoleRaw.trim()
+        : null;
+    final quota = QuotaCfg.fromJsonNullable(json['quota']);
     return Downstream(
       id: (json['id'] as String?) ?? '',
       name: (json['name'] as String?) ?? '',
@@ -268,6 +296,8 @@ class Downstream {
       formatPaths: formatPaths,
       plugins: plugins,
       icon: icon,
+      console: console,
+      quota: quota,
       createdAt: createdAt,
     );
   }
@@ -323,6 +353,8 @@ class Downstream {
         jsonEncode(other.outputModelIds) == jsonEncode(outputModelIds) &&
         other.createdAt == createdAt &&
         other.icon == icon &&
+        other.console == console &&
+        other.quota == quota &&
         _mapEq(other.formatUrls, formatUrls) &&
         _mapEq(other.formatPaths, formatPaths) &&
         _listEq(other.plugins, plugins);
@@ -350,6 +382,8 @@ class Downstream {
     ),
     Object.hashAll(plugins),
     icon,
+    console,
+    quota,
   );
 
   Downstream copyWith({
@@ -366,6 +400,8 @@ class Downstream {
     Map<String, String>? formatPaths,
     List<DownstreamPlugin>? plugins,
     String? icon,
+    String? console,
+    QuotaCfg? quota,
     DateTime? createdAt,
   }) {
     return Downstream(
@@ -384,6 +420,8 @@ class Downstream {
       formatPaths: formatPaths ?? this.formatPaths,
       plugins: plugins ?? this.plugins,
       icon: icon ?? this.icon,
+      console: console ?? this.console,
+      quota: quota ?? this.quota,
       createdAt: createdAt ?? this.createdAt,
     );
   }

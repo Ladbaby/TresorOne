@@ -11,6 +11,7 @@ import '../providers/alias_provider.dart';
 import '../providers/downstream_provider.dart';
 import '../providers/plugin_package_provider.dart';
 import '../providers/plugin_provider.dart';
+import '../providers/quota_provider.dart';
 import '../providers/rule_provider.dart';
 import '../providers/stats_provider.dart';
 import '../providers/window_visible_provider.dart';
@@ -53,25 +54,30 @@ const List<DashboardTab> _mobilePrimaryTabs = [
 
 /// Main dashboard shell widget with responsive navigation.
 ///
-/// Plain StatefulWidget (NOT ConsumerWidget) — only handles layout switching
-/// via LayoutBuilder. GlobalKey on each layout preserves State across rebuilds
-/// so the navigationShell's Navigators are never destroyed.
-class DashboardScreen extends StatefulWidget {
+/// ConsumerStatefulWidget only to watch the allowance-poll trigger for the
+/// selected tab; layout switching still goes through LayoutBuilder. GlobalKey
+/// on each layout preserves State across rebuilds so the navigationShell's
+/// Navigators are never destroyed.
+class DashboardScreen extends ConsumerStatefulWidget {
   final StatefulNavigationShell? navigationShell;
 
   const DashboardScreen({required this.navigationShell, super.key});
 
   @override
-  State<DashboardScreen> createState() => _DashboardScreenState();
+  ConsumerState<DashboardScreen> createState() => _DashboardScreenState();
 }
 
-class _DashboardScreenState extends State<DashboardScreen> {
+class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   @override
   Widget build(BuildContext context) {
+    final tab = widget.navigationShell == null
+        ? null
+        : DashboardTab.values[widget.navigationShell!.currentIndex];
+    // Allowance readings refresh only while the provider list is on screen.
+    // Entering the tab reads now; the interval is only the keep-fresh nudge.
+    ref.watch(quotaPollingProvider(tab?.name));
     return DashboardAutoRefresh(
-      tab: widget.navigationShell == null
-          ? null
-          : DashboardTab.values[widget.navigationShell!.currentIndex],
+      tab: tab,
       child: LayoutBuilder(
         builder: (context, constraints) {
           if (constraints.maxWidth > 800) {

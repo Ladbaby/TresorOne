@@ -41,6 +41,10 @@ class Constants {
   static const String apiVersion = '/api/version';
   static const String apiStats = '/api/stats';
 
+  /// Provider allowance readings. GET serves what is cached; POST re-reads
+  /// every enabled provider first (what opening the provider list asks for).
+  static const String apiQuotas = '/api/quotas';
+
   /// Public icon fetch endpoint. No auth required: the daemon looks up
   /// the model name, returns an SVG, and falls back to a generic glyph
   /// when nothing matches. See `internal/api/icons.go` in Tresor.
@@ -67,6 +71,14 @@ class Constants {
 
   /// How often the Dashboard stats auto-refresh.
   static const Duration statsAutoRefreshInterval = Duration(seconds: 60);
+
+  /// Keep-fresh nudge for allowance readings while the provider list is on
+  /// screen. The daemon does the poll-side work; this only re-serves its cache.
+  static const Duration quotaRefreshInterval = Duration(minutes: 5);
+
+  /// A quota read talks to the vendor through the daemon, so it gets the same
+  /// generous budget as model discovery rather than the default API timeout.
+  static const Duration quotaReadTimeout = Duration(seconds: 60);
 
   /// Startup connection verification timeout
   static const Duration startupVerifyTimeout = Duration(seconds: 3);

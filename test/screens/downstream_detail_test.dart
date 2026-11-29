@@ -17,6 +17,8 @@ import 'package:tresor_one/models/connection_config.dart';
 import 'package:tresor_one/providers/connection_provider.dart' as connection;
 import 'package:tresor_one/providers/alias_provider.dart';
 import 'package:tresor_one/providers/downstream_provider.dart';
+import 'package:tresor_one/providers/quota_provider.dart';
+import 'package:tresor_one/models/quota.dart';
 import 'package:tresor_one/screens/downstreams/downstream_detail.dart';
 import 'package:tresor_one/screens/downstreams/downstream_list.dart';
 
@@ -2426,4 +2428,71 @@ void main() {
       );
     });
   });
+
+  group('allowance reads follow credential changes', () {
+    testWidgets('saving an API key re-reads that provider immediately', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1000, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final notifier = _Downstreams(
+        Downstream(
+          id: 'ds',
+          name: 'Provider',
+          baseUrl: 'https://example.test',
+          apiKey: 'saved-key',
+          createdAt: DateTime(2026),
+        ),
+      );
+      final quotas = _QuotaSpy();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            downstreamsProvider.overrideWith(() => notifier),
+            connection.connectionNotifierProvider.overrideWith(_Connected.new),
+            quotasProvider.overrideWith(() => quotas),
+          ],
+          child: const MaterialApp(
+            home: Scaffold(body: DownstreamDetail(downstreamId: 'ds')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey('downstream-api-key-field')),
+        'rotated-key',
+      );
+      await tester.pump();
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+
+      expect(notifier.saves, ['rotated-key']);
+      // The per-provider read is deliberate: a read-all could skip this
+      // provider while it sits in the daemon's failed-read retry hold.
+      expect(quotas.refreshOneCalls, ['ds']);
+      expect(quotas.readNowCalls, 0);
+    });
+  });
+}
+
+/// Records the pane's allowance-read calls without touching a daemon.
+class _QuotaSpy extends Quotas {
+  final refreshOneCalls = <String>[];
+  int readNowCalls = 0;
+
+  @override
+  Map<String, QuotaReading> build() => const {};
+
+  @override
+  Future<void> load({bool readNow = false}) async {
+    if (readNow) readNowCalls++;
+  }
+
+  @override
+  Future<void> refreshOne(String downstreamId) async {
+    refreshOneCalls.add(downstreamId);
+  }
 }

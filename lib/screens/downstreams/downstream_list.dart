@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/theme.dart';
 import '../../models/downstream.dart';
 import '../../providers/downstream_provider.dart';
+import '../../providers/quota_provider.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/error_snackbar.dart';
 import '../../widgets/help_icon.dart';
@@ -83,7 +84,12 @@ class _DownstreamScreenState extends ConsumerState<DownstreamScreen> {
           IconButton(
             icon: const Icon(Icons.refresh),
             tooltip: 'Refresh',
-            onPressed: () => ref.read(downstreamsProvider.notifier).refresh(),
+            onPressed: () {
+              ref.read(downstreamsProvider.notifier).refresh();
+              // Readings ride along with the list so a chip appears with the
+              // row it belongs to rather than a moment later.
+              ref.read(quotasProvider.notifier).load();
+            },
           ),
           const SizedBox(width: 4),
         ],
@@ -444,7 +450,7 @@ class _ProviderListPane extends StatelessWidget {
 }
 
 /// Single search-result / list row: leading icon, name, ON/OFF indicator.
-class _ProviderRow extends StatelessWidget {
+class _ProviderRow extends ConsumerWidget {
   final Downstream downstream;
   final bool selected;
   final VoidCallback onTap;
@@ -456,8 +462,15 @@ class _ProviderRow extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    // Only a balance gets a chip. A provider that reports windows but no
+    // balance has no single figure to show at a glance, and inventing one
+    // from "42% used" would be misleading next to an actual currency amount.
+    final reading = ref.watch(
+      quotasProvider.select((readings) => readings[downstream.id]),
+    );
+    final balanceText = reading?.balance?.text ?? '';
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Material(
@@ -493,6 +506,14 @@ class _ProviderRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
+                if (balanceText.isNotEmpty) ...[
+                  _BalancePill(
+                    text: balanceText,
+                    stale: reading?.stale ?? false,
+                    theme: theme,
+                  ),
+                  const SizedBox(width: 6),
+                ],
                 Tooltip(
                   message: downstream.isEnabled
                       ? 'Provider enabled'
@@ -501,6 +522,44 @@ class _ProviderRow extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Compact balance chip for the provider list. The figure is server-rendered;
+/// a stale reading is dimmed rather than hidden — it is still shown, and a
+/// refresh is on its way.
+class _BalancePill extends StatelessWidget {
+  final String text;
+  final bool stale;
+  final ThemeData theme;
+
+  const _BalancePill({
+    required this.text,
+    required this.stale,
+    required this.theme,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final color = context.accent;
+    return Opacity(
+      opacity: stale ? 0.55 : 1,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(
+          text,
+          style: TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w600,
+            color: color,
           ),
         ),
       ),

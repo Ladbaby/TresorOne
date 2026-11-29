@@ -80,6 +80,10 @@ class ProviderCatalogEntry {
   /// Consent must be asked before installing.
   final bool needsPlugins;
 
+  /// The recipe declares how to read the provider's remaining allowance, so
+  /// the list can say "shows a balance" without downloading every recipe.
+  final bool hasQuota;
+
   /// Who operates the endpoint, mirrored from the recipe so the catalog can be
   /// grouped without downloading it.
   final ProviderCategory category;
@@ -107,6 +111,7 @@ class ProviderCatalogEntry {
     this.features = const [],
     this.minVersion,
     this.needsPlugins = false,
+    this.hasQuota = false,
     this.category = ProviderCategory.other,
     this.regions = const [],
     this.available = true,
@@ -150,6 +155,7 @@ class ProviderCatalogEntry {
       },
       minVersion: json['min_version'] as String?,
       needsPlugins: json['needs_plugins'] == true,
+      hasQuota: json['has_quota'] == true,
       category: ProviderCategory.fromApi(json['category']),
       regions: switch (json['regions']) {
         final List<dynamic> value => [

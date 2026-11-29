@@ -25,6 +25,8 @@ import '../../widgets/help_icon.dart';
 import '../../widgets/collapsible_section.dart';
 import '../../widgets/model_icon.dart';
 import '../../widgets/oauth_recipe_editor.dart';
+import '../../widgets/quota_widgets.dart';
+import '../../providers/quota_provider.dart';
 
 /// Right pane of the master-detail Providers screen (and the only
 /// screen on phone widths when a provider is selected). Every field is
@@ -496,6 +498,9 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
               ),
             ),
           const SizedBox(height: 24),
+          // Allowance (or just the Console link) when the provider reports
+          // one; nothing at all otherwise — no placeholder, no divider.
+          QuotaSection(downstream: ds),
           _SectionLabel(
             label: 'API FORMATS',
             tooltip:
@@ -609,6 +614,11 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
               // block — API key and OAuth paths alike.
               const SizedBox(height: 20),
               _buildHeadersSection(ds, theme, authSession.isConnected),
+              // Editing the allowance declaration is an advanced concern, so
+              // it sits with the other wire-shaping knobs — always present
+              // but collapsed with the block.
+              const SizedBox(height: 20),
+              QuotaEndpointEditor(downstream: ds),
             ],
           ),
           const SizedBox(height: 20),
@@ -1330,6 +1340,14 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
         _apiKeyController.clear();
       });
       _showSnack('API key saved');
+      // A new key points at an account the previous reading knows nothing
+      // about, and the save just dropped that reading daemon-side. Read this
+      // provider back now so the allowance matches the key instead of
+      // sitting blank until the next background poll. The per-provider read
+      // is deliberate: a provider that failed recently sits in the daemon's
+      // retry hold, which a read-all would skip. Silent on failure: the
+      // provider may legitimately report nothing, rendered as silence.
+      await ref.read(quotasProvider.notifier).refreshOne(ds.id);
     } catch (e) {
       if (!mounted) return;
       _showSnack('Save failed: $e', error: true);
