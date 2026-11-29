@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
+import 'package:flutter_math_fork/flutter_math.dart' as math;
 import 'package:markdown/markdown.dart' as md;
 
 import 'inspect_image.dart';
@@ -138,8 +139,29 @@ class _InspectMarkdownState extends State<InspectMarkdown> {
               : const Color(0xFFF6F8FA),
           borderColor: scheme.outlineVariant,
         ),
+        'inline-math': _InspectMathBuilder(
+          textStyle: body.copyWith(color: scheme.onSurface),
+          displayMode: false,
+        ),
+        'block-math': _InspectMathBuilder(
+          textStyle: body.copyWith(color: scheme.onSurface),
+          displayMode: true,
+        ),
       },
-      inlineSyntaxes: [_InspectInlineCodeSyntax()],
+      inlineSyntaxes: [
+        _InspectInlineCodeSyntax(),
+        // Math runs before emphasis so `*`, `_`, and `\` inside TeX survive
+        // as formula source instead of being eaten by Markdown formatting.
+        _InspectInlineMathSyntax(r'\$\$(?!\s)((?:.|\n)+?)(?<!\s)\$\$'),
+        _InspectInlineMathSyntax(
+          r'(?<!\\)\$(?!\$)(?!\s)((?:[^$\n\\]|\\.)+?)(?<!\s)(?<!\\)\$(?!\$)',
+        ),
+        _InspectInlineMathSyntax(r'\\\((.+?)\\\)'),
+      ],
+      blockSyntaxes: [
+        _InspectBlockMathSyntax(RegExp(r'^\s*\$\$'), RegExp(r'\$\$\s*$')),
+        _InspectBlockMathSyntax(RegExp(r'^\s*\\\['), RegExp(r'\\\]\s*$')),
+      ],
       // Images written as markdown (`![](data:image/...)`) go through the same
       // bounded thumbnail path as structured image blocks, so an inline capture
       // can't blow up the modal at its decoded size.
@@ -306,6 +328,9 @@ List<_MarkdownPage> _partitionMarkdown(String source) {
   }
 
   var offset = 0;
+  var mathFence = '';
+  final mathStartDollar = RegExp(r'^\s*\$\$');
+  final mathStartBracket = RegExp(r'^\s*\\\[');
   while (offset < source.length) {
     final newline = source.indexOf('\n', offset);
     final end = newline < 0 ? source.length : newline + 1;
@@ -321,7 +346,30 @@ List<_MarkdownPage> _partitionMarkdown(String source) {
         fence = '';
       }
     }
-    if (fence.isEmpty && line.trim().isEmpty && end - start >= target) {
+    // Display-math blocks (`$$ ... $$`, `\[ ... \]`) must survive pagination
+    // intact for the same reason code fences do. Skip them while inside a
+    // code fence, where delimiters are literal text.
+    if (fence.isEmpty) {
+      if (mathFence.isEmpty) {
+        if (mathStartDollar.hasMatch(line)) {
+          mathFence = r'$$';
+          if (RegExp(
+            r'\$\$',
+          ).hasMatch(line.substring(line.indexOf(r'$$') + 2))) {
+            mathFence = '';
+          }
+        } else if (mathStartBracket.hasMatch(line)) {
+          mathFence = r'\]';
+          if (line.contains(r'\]')) mathFence = '';
+        }
+      } else if (line.contains(mathFence)) {
+        mathFence = '';
+      }
+    }
+    if (fence.isEmpty &&
+        mathFence.isEmpty &&
+        line.trim().isEmpty &&
+        end - start >= target) {
       emit(end);
     }
     offset = end;
@@ -401,4 +449,118 @@ class _InspectCodeBlockHighlighter extends SyntaxHighlighter {
 
   @override
   TextSpan format(String source) => TextSpan(text: source, style: style);
+}
+
+/// Captures inline LaTeX math (`$...$`, `$$...$$` mid-paragraph, `\(...\)`)
+/// as an opaque element so Markdown emphasis cannot mangle the TeX source.
+/// Code spans win first: the inline-code syntax runs earlier in the parser.
+class _InspectInlineMathSyntax extends md.InlineSyntax {
+  _InspectInlineMathSyntax(super.pattern);
+
+  @override
+  bool onMatch(md.InlineParser parser, Match match) {
+    // `$$` that stayed inline (e.g. glued to surrounding prose) still renders
+    // in display style, matching KaTeX's treatment of `$$` anywhere.
+    parser.addNode(
+      md.Element.text(
+        'inline-math',
+        match[1]!,
+      )..attributes['display'] = match[0]!.startsWith(r'$$') ? 'true' : 'false',
+    );
+    return true;
+  }
+}
+
+/// Captures display math blocks fenced by `$$ ... $$` or `\[ ... \]`,
+/// including multi-line bodies. The raw TeX is kept verbatim — no inline
+/// Markdown parsing happens inside.
+class _InspectBlockMathSyntax extends md.BlockSyntax {
+  @override
+  final RegExp pattern;
+  final RegExp _endPattern;
+
+  _InspectBlockMathSyntax(this.pattern, this._endPattern);
+
+  @override
+  md.Node? parse(md.BlockParser parser) {
+    final lines = <String>[];
+    // The opening line may already carry the closing delimiter (`$$x^2$$`),
+    // in which case only that line belongs to the block.
+    final first = parser.current.content;
+    lines.add(first);
+    parser.advance();
+    final openerLength = pattern.firstMatch(first)!.end;
+    if (!_endPattern.hasMatch(first.substring(openerLength))) {
+      // Consume lines until the closing delimiter. An unterminated block runs
+      // to the end of the source, mirroring an unclosed code fence.
+      while (!parser.isDone) {
+        final content = parser.current.content;
+        lines.add(content);
+        parser.advance();
+        if (_endPattern.hasMatch(content)) break;
+      }
+    }
+    var tex = lines.join('\n').trim();
+    if (tex.startsWith(r'$$')) {
+      tex = tex.substring(2);
+      if (tex.endsWith(r'$$')) tex = tex.substring(0, tex.length - 2);
+    } else if (tex.startsWith(r'\[')) {
+      tex = tex.substring(2);
+      if (tex.endsWith(r'\]')) tex = tex.substring(0, tex.length - 2);
+    }
+    return md.Element.text('block-math', tex.trim());
+  }
+}
+
+/// Renders captured TeX with flutter_math_fork. Inline math flows inside the
+/// paragraph via a [WidgetSpan]; display math is centered on its own line and
+/// scrolls horizontally when wider than the pane. Invalid TeX falls back to
+/// the literal source rather than a red error box, since log bodies routinely
+/// contain `$` amounts and other near-math text.
+class _InspectMathBuilder extends MarkdownElementBuilder {
+  final TextStyle textStyle;
+  final bool displayMode;
+
+  _InspectMathBuilder({required this.textStyle, required this.displayMode});
+
+  @override
+  bool isBlockElement() => displayMode;
+
+  @override
+  Widget visitElementAfterWithContext(
+    BuildContext context,
+    md.Element element,
+    TextStyle? preferredStyle,
+    TextStyle? parentStyle,
+  ) {
+    final tex = element.textContent;
+    final display = displayMode || element.attributes['display'] == 'true';
+    final fallback = Text(
+      tex,
+      style: textStyle.copyWith(fontFamily: 'monospace'),
+    );
+    final formula = math.Math.tex(
+      tex,
+      key: ValueKey('inspect-math:$tex'),
+      mathStyle: display ? math.MathStyle.display : math.MathStyle.text,
+      textStyle: textStyle,
+      onErrorFallback: (_) => fallback,
+    );
+    if (!displayMode) {
+      return Text.rich(
+        WidgetSpan(alignment: PlaceholderAlignment.middle, child: formula),
+      );
+    }
+    return Container(
+      key: ValueKey('inspect-block-math:$tex'),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      clipBehavior: Clip.hardEdge,
+      decoration: const BoxDecoration(),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: formula,
+      ),
+    );
+  }
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_math_fork/flutter_math.dart' as math;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tresor_one/widgets/inspect_markdown.dart';
 
@@ -137,5 +138,118 @@ flutter run -d windows
     await tester.pumpWidget(buildSubject('First line\nSecond line'));
 
     expect(find.text('First line\nSecond line'), findsOneWidget);
+  });
+
+  testWidgets('renders inline \$...\$ math', (tester) async {
+    await tester.pumpWidget(
+      buildSubject(r'The identity $e^{i\pi} + 1 = 0$ is famous.'),
+    );
+
+    final formula = tester.widget<math.Math>(find.byType(math.Math));
+    expect(formula.key, const ValueKey(r'inspect-math:e^{i\pi} + 1 = 0'));
+    expect(formula.mathStyle, math.MathStyle.text);
+    expect(find.textContaining('The identity'), findsOneWidget);
+  });
+
+  testWidgets(r'renders inline \(...\) math', (tester) async {
+    await tester.pumpWidget(buildSubject(r'Solve \(x^2 = 4\) for x.'));
+
+    final formula = tester.widget<math.Math>(find.byType(math.Math));
+    expect(formula.key, const ValueKey('inspect-math:x^2 = 4'));
+  });
+
+  testWidgets('renders multi-line \$\$ display math as a block', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      buildSubject('''
+Before.
+
+\$\$
+\\frac{a}{b} = \\sqrt{c}
+\$\$
+
+After.
+'''),
+    );
+
+    final formula = tester.widget<math.Math>(find.byType(math.Math));
+    expect(formula.key, const ValueKey(r'inspect-math:\frac{a}{b} = \sqrt{c}'));
+    expect(formula.mathStyle, math.MathStyle.display);
+    expect(
+      find.byKey(const ValueKey(r'inspect-block-math:\frac{a}{b} = \sqrt{c}')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets(r'renders \[...\] display math', (tester) async {
+    await tester.pumpWidget(
+      buildSubject('''
+\\[
+\\int_0^1 x\\,dx
+\\]
+'''),
+    );
+
+    final formula = tester.widget<math.Math>(find.byType(math.Math));
+    expect(formula.key, const ValueKey(r'inspect-math:\int_0^1 x\,dx'));
+    expect(formula.mathStyle, math.MathStyle.display);
+  });
+
+  testWidgets('leaves currency amounts and lone dollars alone', (tester) async {
+    await tester.pumpWidget(buildSubject('It costs \$5 and then \$10 total.'));
+
+    expect(find.byType(math.Math), findsNothing);
+    expect(find.textContaining('\$5'), findsOneWidget);
+  });
+
+  testWidgets('does not render math inside code', (tester) async {
+    await tester.pumpWidget(
+      buildSubject(
+        'Use `\$x^2\$` literally.\n\n```\n\$\$y = mx + b\$\$\n```\n',
+      ),
+    );
+
+    expect(find.byType(math.Math), findsNothing);
+    expect(find.text(r'$x^2$'), findsOneWidget);
+  });
+
+  testWidgets('falls back to literal source for invalid TeX', (tester) async {
+    await tester.pumpWidget(buildSubject(r'Broken $\frac{1$ math.'));
+
+    expect(find.byType(math.Math), findsOneWidget);
+    expect(find.text(r'\frac{1'), findsOneWidget);
+  });
+
+  testWidgets('keeps display math together across page boundaries', (
+    tester,
+  ) async {
+    final source =
+        '${'paragraph\n\n' * 4000}\$\$\nx^2 + y^2 = z^2\n\$\$\n\n${'tail\n\n' * 1000}';
+    await tester.pumpWidget(buildSubject(source));
+    expect(
+      find.byKey(const ValueKey('inspect-markdown-page-indicator')),
+      findsOneWidget,
+    );
+
+    // Page through until the math block appears; it must render as one
+    // complete formula rather than being split into broken fragments.
+    var found = false;
+    for (var i = 0; i < 20 && !found; i++) {
+      if (find
+          .byKey(const ValueKey('inspect-block-math:x^2 + y^2 = z^2'))
+          .evaluate()
+          .isNotEmpty) {
+        final formula = tester.widget<math.Math>(find.byType(math.Math));
+        expect(formula.key, const ValueKey('inspect-math:x^2 + y^2 = z^2'));
+        found = true;
+        break;
+      }
+      final next = find.byKey(const ValueKey('inspect-markdown-next'));
+      if (tester.widget<IconButton>(next).onPressed == null) break;
+      await tester.tap(next);
+      await tester.pumpAndSettle();
+    }
+    expect(found, isTrue);
   });
 }
