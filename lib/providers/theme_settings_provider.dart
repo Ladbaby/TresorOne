@@ -71,7 +71,7 @@ class ThemeSettingsNotifier extends Notifier<ThemeProps> {
       themeMode: mode,
       primaryColor: seed,
       primaryColors: savedColors,
-      schemeVariant: 'vibrant',
+      schemeVariant: 'tonal_spot',
       pureBlack: false,
       textScaleFactor: 1.0,
     );

@@ -18,6 +18,7 @@ import '../../widgets/error_snackbar.dart';
 import '../../widgets/help_icon.dart';
 import '../../widgets/model_icon.dart';
 import '../../widgets/status_badge.dart';
+import '../../core/fonts.dart';
 
 /// Phase 4 — Rules screen.
 ///
@@ -208,7 +209,8 @@ class _RulesBody extends ConsumerWidget {
                         child: Text(
                           rule.patternPath,
                           style: theme.textTheme.bodyMedium?.copyWith(
-                            fontFamily: 'Consolas',
+                            fontFamily: monoFontFamily,
+                            fontFamilyFallback: kMonoFontFamilyFallback,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -407,7 +409,8 @@ class _RuleCard extends StatelessWidget {
                     child: Text(
                       rule.patternPath,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        fontFamily: 'Consolas',
+                        fontFamily: monoFontFamily,
+                        fontFamilyFallback: kMonoFontFamilyFallback,
                         color: theme.colorScheme.onSurface.withValues(
                           alpha: 0.7,
                         ),
@@ -631,7 +634,8 @@ class _PatternModelPill extends StatelessWidget {
             child: Text(
               modelId,
               style: theme.textTheme.bodySmall?.copyWith(
-                fontFamily: 'Consolas',
+                fontFamily: monoFontFamily,
+                fontFamilyFallback: kMonoFontFamilyFallback,
                 fontWeight: FontWeight.w600,
               ),
               overflow: TextOverflow.ellipsis,

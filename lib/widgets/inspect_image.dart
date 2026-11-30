@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/l10n.dart';
 import '../utils/encoded_image_size.dart';
+import '../core/fonts.dart';
 
 /// Renders one image reference from a captured payload.
 ///
@@ -147,7 +148,8 @@ class _InspectImageState extends State<InspectImage> {
       return SelectableText(
         url,
         style: theme.textTheme.bodySmall?.copyWith(
-          fontFamily: 'monospace',
+          fontFamily: monoFontFamily,
+          fontFamilyFallback: kMonoFontFamilyFallback,
           color: theme.colorScheme.primary,
         ),
       );

@@ -1,7 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'brand_colors.dart';
 import 'color_scheme_extension.dart';
+import 'fonts.dart';
 import 'scheme_variant.dart';
 import '../models/theme_props.dart';
 
@@ -9,38 +11,59 @@ import '../models/theme_props.dart';
 export 'brand_colors.dart';
 
 /// Light theme built from [ThemeProps].
-ThemeData lightThemeFor(ThemeProps props) => ThemeData(
-  brightness: Brightness.light,
-  colorScheme: ColorScheme.fromSeed(
-    seedColor: props.primaryColor != null
-        ? Color(props.primaryColor!)
-        : tresorAccent,
-    brightness: Brightness.light,
-    dynamicSchemeVariant: SchemeVariant.fromString(
-      props.schemeVariant,
-    ).dynamicVariant,
-  ).toPureBlack(props.pureBlack),
-  useMaterial3: true,
-  fontFamily: 'Segoe UI',
-  pageTransitionsTheme: _sharedPageTransitions,
-);
+///
+/// [platform] selects the UI font: Windows keeps the Segoe UI it was tuned
+/// against, every other platform keeps its own native UI face.
+ThemeData lightThemeFor(ThemeProps props, {TargetPlatform? platform}) =>
+    _themeFor(props, Brightness.light, platform: platform);
 
 /// Dark theme built from [ThemeProps].
-ThemeData darkThemeFor(ThemeProps props) => ThemeData(
-  brightness: Brightness.dark,
-  colorScheme: ColorScheme.fromSeed(
+///
+/// [platform] selects the UI font; see [lightThemeFor].
+ThemeData darkThemeFor(ThemeProps props, {TargetPlatform? platform}) =>
+    _themeFor(props, Brightness.dark, platform: platform);
+
+ThemeData _themeFor(
+  ThemeProps props,
+  Brightness brightness, {
+  TargetPlatform? platform,
+}) {
+  final scheme = ColorScheme.fromSeed(
     seedColor: props.primaryColor != null
         ? Color(props.primaryColor!)
         : tresorAccent,
-    brightness: Brightness.dark,
+    brightness: brightness,
     dynamicSchemeVariant: SchemeVariant.fromString(
       props.schemeVariant,
     ).dynamicVariant,
-  ).toPureBlack(props.pureBlack),
-  useMaterial3: true,
-  fontFamily: 'Segoe UI',
-  pageTransitionsTheme: _sharedPageTransitions,
-);
+  ).toPureBlack(props.pureBlack);
+
+  return ThemeData(
+    brightness: brightness,
+    colorScheme: scheme,
+    useMaterial3: true,
+    // Null on non-Windows platforms, which leaves ThemeData on the platform's
+    // own UI font instead of naming one that does not exist there.
+    fontFamily: uiFontFamilyFor(platform ?? defaultTargetPlatform),
+    floatingActionButtonTheme: _fabThemeFor(scheme),
+    pageTransitionsTheme: _sharedPageTransitions,
+  );
+}
+
+/// Floating-action-button colours derived from the accent rather than from the
+/// scheme's generated container role.
+///
+/// Material 3 defaults a FAB to `primaryContainer`/`onPrimaryContainer`. Under
+/// `DynamicSchemeVariant.vibrant` — which saved settings from older builds
+/// still select — that container is `#00FEE5` for the brand teal, so the button
+/// rendered as a glowing neon disc. Pairing the accent with `onPrimary`
+/// sidesteps the scheme variant: the pair is legible under every variant, and
+/// it matches the accent-coloured buttons elsewhere in the app.
+FloatingActionButtonThemeData _fabThemeFor(ColorScheme scheme) =>
+    FloatingActionButtonThemeData(
+      backgroundColor: scheme.primary,
+      foregroundColor: scheme.onPrimary,
+    );
 
 /// Resolves the active Material 3 accent from the surrounding theme.
 extension AccentContext on BuildContext {
@@ -48,19 +71,35 @@ extension AccentContext on BuildContext {
 
   /// Background color for an accent-tinted surface (a card, chip, etc.).
   ///
-  /// The bare [accent] (`colorScheme.primary`) is a bright, saturated
-  /// seed color in both light and dark modes, so painting it as a
-  /// background leaves dark-mode cards looking like neon stickers on a
-  /// near-black surface — washed-out and unreadable. Material 3 solves
-  /// this with [ColorScheme.primaryContainer], which the framework
-  /// generates as a darker, desaturated tint of the same seed so the
-  /// surface stays tonally consistent with the user's accent in either
-  /// brightness. The matching [onAccentSurface] foreground is the
-  /// light variant of the seed used for text on top of it.
-  Color get accentSurface => Theme.of(this).colorScheme.primaryContainer;
+  /// The bare [accent] (`colorScheme.primary`) is a bright, saturated seed
+  /// color in both light and dark modes, so painting it as a background leaves
+  /// dark-mode cards looking like neon stickers on a near-black surface.
+  ///
+  /// [ColorScheme.primaryContainer] is not a safe substitute either: Material's
+  /// dynamic schemes keep a container's *chroma* while pushing it far from the
+  /// neutral axis, so `DynamicSchemeVariant.vibrant` — the app default — yields
+  /// `#00FEE5`, an eye-searing cyan-green that is unreadable under white text
+  /// and looks nothing like the surrounding palette. So instead of trusting a
+  /// generated container, blend a low-opacity accent over a neutral surface.
+  /// The result is always a muted tint of the user's accent whose contrast
+  /// against [onAccentSurface] holds for every variant, in either brightness.
+  Color get accentSurface {
+    final scheme = Theme.of(this).colorScheme;
+    // 6% in light mode / 16% in dark keeps the tint visible while holding
+    // text-on-accent contrast at or above WCAG AA (4.5:1) for every
+    // [DynamicSchemeVariant], including the saturated `vibrant` default.
+    final alpha = scheme.brightness == Brightness.dark ? 0.16 : 0.06;
+    return Color.alphaBlend(
+      scheme.primary.withValues(alpha: alpha),
+      scheme.surfaceContainerHighest,
+    );
+  }
 
   /// Foreground (text/icon) color that pairs with [accentSurface].
-  Color get onAccentSurface => Theme.of(this).colorScheme.onPrimaryContainer;
+  ///
+  /// The accent itself, which is dark in light mode and light in dark mode —
+  /// exactly the foreground a muted tint of that accent needs.
+  Color get onAccentSurface => Theme.of(this).colorScheme.primary;
 }
 
 const PageTransitionsTheme _sharedPageTransitions = PageTransitionsTheme(

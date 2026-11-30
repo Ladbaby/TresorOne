@@ -21,7 +21,12 @@ class ThemeProps {
   final List<int> primaryColors;
 
   /// Material 3 dynamic scheme variant name
-  /// (e.g., `'vibrant'`, `'neutral'`, `'tonal_spot'`).
+  /// (e.g., `'tonal_spot'`, `'neutral'`, `'vibrant'`).
+  ///
+  /// `tonal_spot` is the Material 3 default and keeps container roles
+  /// desaturated; `vibrant` pushes them far off the neutral axis, which is how
+  /// the seed teal turned into a neon `#00FEE5` surface.
+  @JsonKey(defaultValue: 'tonal_spot')
   final String schemeVariant;
 
   /// OLED-optimized pure black dark theme.
@@ -34,17 +39,17 @@ class ThemeProps {
     this.themeMode = ThemeMode.system,
     this.primaryColor,
     this.primaryColors = const [],
-    this.schemeVariant = 'vibrant',
+    this.schemeVariant = 'tonal_spot',
     this.pureBlack = false,
     this.textScaleFactor = 1.0,
   });
 
-  /// Default instance — brand teal seed, vibrant scheme, system theme.
+  /// Default instance — brand teal seed, tonal-spot scheme, system theme.
   factory ThemeProps.defaults() {
     return const ThemeProps(
       themeMode: ThemeMode.system,
       primaryColors: [0xFF00897B],
-      schemeVariant: 'vibrant',
+      schemeVariant: 'tonal_spot',
       pureBlack: false,
       textScaleFactor: 1.0,
     );

@@ -6,6 +6,7 @@ import '../l10n/l10n.dart';
 import '../models/downstream.dart';
 import '../services/downstream_service.dart';
 import 'oauth_recipe_dialog.dart';
+import '../core/fonts.dart';
 
 /// Inline daemon recipe editor. Writes complete validated drafts on blur.
 class OAuthRecipeEditor extends StatefulWidget {
@@ -322,7 +323,8 @@ class _EditorState extends State<OAuthRecipeEditor> {
         hintText: hint,
         hintStyle: TextStyle(
           color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.4),
-          fontFamily: 'Consolas',
+          fontFamily: monoFontFamily,
+          fontFamilyFallback: kMonoFontFamilyFallback,
         ),
         filled: true,
         fillColor: Theme.of(
@@ -381,9 +383,7 @@ class _EditorState extends State<OAuthRecipeEditor> {
       obscureText: password,
       onChanged: (_) => changed(),
       onSubmitted: (_) => save(),
-      style: Theme.of(
-        context,
-      ).textTheme.bodyMedium?.copyWith(fontFamily: 'Consolas'),
+      style: monoStyle(Theme.of(context).textTheme.bodyMedium),
       decoration: decoration(
         context,
         hint: name == 'scopes' ? context.l10n.oauthScopesHint : null,
@@ -442,9 +442,7 @@ class _EditorState extends State<OAuthRecipeEditor> {
                     enabled: widget.enabled && !busy,
                     onChanged: (_) => changed(),
                     onSubmitted: (_) => save(),
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodyMedium?.copyWith(fontFamily: 'Consolas'),
+                    style: monoStyle(Theme.of(context).textTheme.bodyMedium),
                     decoration: decoration(
                       context,
                       hint: context.l10n.headerName,
@@ -463,9 +461,7 @@ class _EditorState extends State<OAuthRecipeEditor> {
                     enabled: widget.enabled && !busy,
                     onChanged: (_) => changed(),
                     onSubmitted: (_) => save(),
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodyMedium?.copyWith(fontFamily: 'Consolas'),
+                    style: monoStyle(Theme.of(context).textTheme.bodyMedium),
                     decoration: decoration(
                       context,
                       hint: context.l10n.headerValue,
@@ -626,9 +622,7 @@ class _EditorState extends State<OAuthRecipeEditor> {
                   revalidateHosts();
                 },
                 onSubmitted: (_) => save(),
-                style: Theme.of(
-                  context,
-                ).textTheme.bodyMedium?.copyWith(fontFamily: 'Consolas'),
+                style: monoStyle(Theme.of(context).textTheme.bodyMedium),
                 decoration: decoration(
                   context,
                   hint: l10n.oauthAllowedHostsHint,
@@ -649,9 +643,7 @@ class _EditorState extends State<OAuthRecipeEditor> {
                 l10n.oauthProviderDialect,
                 Text(
                   name,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyMedium?.copyWith(fontFamily: 'Consolas'),
+                  style: monoStyle(Theme.of(context).textTheme.bodyMedium),
                 ),
               ),
             if (wire case final name? when name.isNotEmpty)

@@ -12,6 +12,7 @@ import '../../utils/haptic_feedback.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/model_icon.dart';
 import '../../widgets/section_header.dart';
+import '../../core/fonts.dart';
 
 /// Phase 3 — Alias Create screen.
 ///
@@ -506,8 +507,11 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                         vertical: 10,
                       ),
                       decoration: BoxDecoration(
+                        // Muted accent tint, not the raw seed color: painting
+                        // `context.accent` here produced a saturated block that
+                        // white text could not sit on comfortably.
                         color: isSelected
-                            ? context.accent
+                            ? context.accentSurface
                             : theme.colorScheme.surfaceContainerHighest
                                   .withValues(alpha: 0.3),
                         borderRadius: BorderRadius.circular(8),
@@ -534,10 +538,11 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                                 child: Text(
                                   id,
                                   style: theme.textTheme.titleSmall?.copyWith(
-                                    fontFamily: 'Consolas',
+                                    fontFamily: monoFontFamily,
+                                    fontFamilyFallback: kMonoFontFamilyFallback,
                                     fontWeight: FontWeight.w700,
                                     color: isSelected
-                                        ? Colors.white
+                                        ? context.onAccentSurface
                                         : theme.colorScheme.onSurface,
                                   ),
                                   maxLines: 1,
@@ -569,7 +574,9 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                                   downstream.name,
                                   style: theme.textTheme.bodySmall?.copyWith(
                                     color: isSelected
-                                        ? Colors.white.withValues(alpha: 0.85)
+                                        ? context.onAccentSurface.withValues(
+                                            alpha: 0.8,
+                                          )
                                         : theme.colorScheme.onSurface
                                               .withValues(alpha: 0.65),
                                   ),
@@ -590,7 +597,7 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                                     : Icons.check_box_outline_blank,
                                 size: 14,
                                 color: isSelected
-                                    ? Colors.white
+                                    ? context.onAccentSurface
                                     : theme.colorScheme.onSurface.withValues(
                                         alpha: 0.45,
                                       ),
@@ -602,7 +609,9 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                                     : context.l10n.aliasCardTapToSelect,
                                 style: theme.textTheme.labelSmall?.copyWith(
                                   color: isSelected
-                                      ? Colors.white.withValues(alpha: 0.85)
+                                      ? context.onAccentSurface.withValues(
+                                          alpha: 0.8,
+                                        )
                                       : theme.colorScheme.onSurface.withValues(
                                           alpha: 0.55,
                                         ),

@@ -38,6 +38,10 @@ class ChoiceMenu<T> extends StatelessWidget {
 
   final double minWidth;
 
+  /// Tightens the trigger's horizontal padding and chevron spacing so it fits
+  /// a phone-width row next to other controls without wrapping.
+  final bool dense;
+
   /// Caps the trigger so a long value cannot push a neighbouring control out of
   /// its row. Only bites when [labelWidth] is null.
   final double maxWidth;
@@ -53,6 +57,7 @@ class ChoiceMenu<T> extends StatelessWidget {
     this.semanticsLabel,
     this.labelWidth,
     this.minWidth = 148,
+    this.dense = false,
     this.maxWidth = double.infinity,
     this.menuItemMinWidth = 168,
     this.menuMinWidth = 0,
@@ -127,8 +132,8 @@ class ChoiceMenu<T> extends StatelessWidget {
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(8),
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            minimumSize: const Size(0, 36),
+            padding: EdgeInsets.symmetric(horizontal: dense ? 8 : 12),
+            minimumSize: Size(0, dense ? 32 : 36),
           ),
           child: Semantics(
             label: semanticsLabel,
@@ -145,7 +150,13 @@ class ChoiceMenu<T> extends StatelessWidget {
                     ),
                   )
                 else
+                  // A loose fit keeps the trigger as wide as its label. Flexible
+                  // (rather than plain Text) so a long label can still ellipsis
+                  // inside the surrounding constraints instead of overflowing,
+                  // but it must not be the default `FlexFit.tight` sibling that
+                  // eats the whole row.
                   Flexible(
+                    fit: FlexFit.loose,
                     child: Text(
                       label,
                       maxLines: 1,
@@ -154,7 +165,7 @@ class ChoiceMenu<T> extends StatelessWidget {
                   ),
                 Icon(
                   Icons.keyboard_arrow_down,
-                  size: 18,
+                  size: dense ? 16 : 18,
                   color: colors.onSurfaceVariant,
                 ),
               ],

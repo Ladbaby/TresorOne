@@ -6,6 +6,7 @@ import 'package:markdown/markdown.dart' as md;
 
 import '../l10n/l10n.dart';
 import 'inspect_image.dart';
+import '../core/fonts.dart';
 
 /// Markdown presentation used for free-text bodies in the log inspector.
 ///
@@ -112,7 +113,8 @@ class _InspectMarkdownState extends State<InspectMarkdown> {
       softLineBreak: true,
       syntaxHighlighter: _InspectCodeBlockHighlighter(
         body.copyWith(
-          fontFamily: 'monospace',
+          fontFamily: monoFontFamily,
+          fontFamilyFallback: kMonoFontFamilyFallback,
           fontSize: (body.fontSize ?? 14) * 0.9,
           color: scheme.onSurface,
         ),
@@ -120,7 +122,8 @@ class _InspectMarkdownState extends State<InspectMarkdown> {
       builders: {
         'pre': _InspectCodeBlockBuilder(
           textStyle: body.copyWith(
-            fontFamily: 'monospace',
+            fontFamily: monoFontFamily,
+            fontFamilyFallback: kMonoFontFamilyFallback,
             fontSize: (body.fontSize ?? 14) * 0.9,
             color: scheme.onSurface,
           ),
@@ -131,7 +134,8 @@ class _InspectMarkdownState extends State<InspectMarkdown> {
         ),
         'inline-code': _InspectInlineCodeBuilder(
           textStyle: body.copyWith(
-            fontFamily: 'monospace',
+            fontFamily: monoFontFamily,
+            fontFamilyFallback: kMonoFontFamilyFallback,
             fontSize: (body.fontSize ?? 14) * 0.9,
             color: scheme.onSurface,
           ),
@@ -193,7 +197,8 @@ class _InspectMarkdownState extends State<InspectMarkdown> {
         blockSpacing: 8,
         listIndent: 22,
         code: body.copyWith(
-          fontFamily: 'monospace',
+          fontFamily: monoFontFamily,
+          fontFamilyFallback: kMonoFontFamilyFallback,
           fontSize: (body.fontSize ?? 14) * 0.9,
           color: scheme.onSurface,
           backgroundColor: scheme.surfaceContainerHighest,
@@ -536,10 +541,7 @@ class _InspectMathBuilder extends MarkdownElementBuilder {
   ) {
     final tex = element.textContent;
     final display = displayMode || element.attributes['display'] == 'true';
-    final fallback = Text(
-      tex,
-      style: textStyle.copyWith(fontFamily: 'monospace'),
-    );
+    final fallback = Text(tex, style: monoStyle(textStyle));
     final formula = math.Math.tex(
       tex,
       key: ValueKey('inspect-math:$tex'),

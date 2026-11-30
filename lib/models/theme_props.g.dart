@@ -16,7 +16,7 @@ ThemeProps _$ThemePropsFromJson(Map<String, dynamic> json) => ThemeProps(
           ?.map((e) => (e as num).toInt())
           .toList() ??
       const [],
-  schemeVariant: json['schemeVariant'] as String? ?? 'vibrant',
+  schemeVariant: json['schemeVariant'] as String? ?? 'tonal_spot',
   pureBlack: json['pureBlack'] as bool? ?? false,
   textScaleFactor: (json['textScaleFactor'] as num?)?.toDouble() ?? 1.0,
 );

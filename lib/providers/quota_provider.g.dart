@@ -6,7 +6,7 @@ part of 'quota_provider.dart';
 // RiverpodGenerator
 // **************************************************************************
 
-String _$quotasHash() => r'ee5853c4e1820e1c9c697ac85396a4bf07918309';
+String _$quotasHash() => r'12e6554817aedcb2d148fa9df628fe49f5ea3958';
 
 /// Provider allowance readings, keyed by downstream id.
 ///
@@ -34,7 +34,7 @@ final quotasProvider =
     );
 
 typedef _$Quotas = Notifier<Map<String, QuotaReading>>;
-String _$quotaPollingHash() => r'214737688ee7c1d1e8838f6f0bc9232f874603ef';
+String _$quotaPollingHash() => r'20c77ca3fae781e0da775cd6d4898314a02a066e';
 
 /// Copied from Dart SDK
 class _SystemHash {

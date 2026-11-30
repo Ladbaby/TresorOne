@@ -16,6 +16,7 @@ import '../../utils/decode_format.dart';
 import '../../widgets/custom_window_title_bar.dart';
 import '../../widgets/inspect_image.dart';
 import '../../widgets/inspect_markdown.dart';
+import '../../core/fonts.dart';
 
 /// Modal screen that shows the captured pre-plugin request/response
 /// bodies for a single log entry. Mirrors the upstream web admin's
@@ -190,7 +191,8 @@ class _MetaPanel extends StatelessWidget {
                           child: SelectableText(
                             r.$2,
                             style: theme.textTheme.bodyMedium?.copyWith(
-                              fontFamily: 'monospace',
+                              fontFamily: monoFontFamily,
+                              fontFamilyFallback: kMonoFontFamilyFallback,
                             ),
                           ),
                         ),
@@ -394,7 +396,8 @@ class _ParsedSectionState extends State<_ParsedSection> {
             child: Text(
               body.contentType!,
               style: theme.textTheme.labelSmall?.copyWith(
-                fontFamily: 'monospace',
+                fontFamily: monoFontFamily,
+                fontFamilyFallback: kMonoFontFamilyFallback,
                 color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
               ),
             ),
@@ -808,11 +811,14 @@ class _IncompleteNotice extends StatelessWidget {
 class _TextBlockView extends StatelessWidget {
   final String text;
   final bool markdown;
-  final String? fontFamily;
+
+  /// Base style for the body text. Callers pass [monoStyle] when the payload
+  /// should keep its column alignment; omitting it keeps the default UI face.
+  final TextStyle? baseStyle;
   const _TextBlockView({
     required this.text,
     required this.markdown,
-    this.fontFamily,
+    this.baseStyle,
   });
 
   @override
@@ -824,17 +830,10 @@ class _TextBlockView extends StatelessWidget {
     if (text.length > 24000) {
       return _PagedInspectText(
         text: text,
-        style: theme.textTheme.bodyMedium?.copyWith(
-          fontFamily: fontFamily ?? 'monospace',
-        ),
+        style: baseStyle ?? theme.textTheme.bodyMedium,
       );
     }
-    return SelectableText(
-      text,
-      style: theme.textTheme.bodyMedium?.copyWith(
-        fontFamily: fontFamily ?? 'monospace',
-      ),
-    );
+    return SelectableText(text, style: baseStyle ?? theme.textTheme.bodyMedium);
   }
 }
 
@@ -996,7 +995,8 @@ class _ToolUseBlockView extends StatelessWidget {
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: accent,
                 fontWeight: FontWeight.bold,
-                fontFamily: 'Consolas',
+                fontFamily: monoFontFamily,
+                fontFamilyFallback: kMonoFontFamilyFallback,
               ),
             ),
           ),
@@ -1005,7 +1005,8 @@ class _ToolUseBlockView extends StatelessWidget {
             child: SelectableText(
               pretty,
               style: theme.textTheme.bodyMedium?.copyWith(
-                fontFamily: 'Consolas',
+                fontFamily: monoFontFamily,
+                fontFamilyFallback: kMonoFontFamilyFallback,
               ),
             ),
           ),
@@ -1075,7 +1076,8 @@ class _ToolResultBlockView extends StatelessWidget {
                   style: theme.textTheme.labelMedium?.copyWith(
                     color: accent,
                     fontWeight: FontWeight.bold,
-                    fontFamily: 'Consolas',
+                    fontFamily: monoFontFamily,
+                    fontFamilyFallback: kMonoFontFamilyFallback,
                   ),
                 ),
                 if (toolUseId.isNotEmpty) ...[
@@ -1084,7 +1086,8 @@ class _ToolResultBlockView extends StatelessWidget {
                     toolUseId,
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                      fontFamily: 'monospace',
+                      fontFamily: monoFontFamily,
+                      fontFamilyFallback: kMonoFontFamilyFallback,
                     ),
                   ),
                 ],
@@ -1114,7 +1117,7 @@ class _ToolResultBlockView extends StatelessWidget {
       return _TextBlockView(
         text: content as String,
         markdown: markdown,
-        fontFamily: 'Consolas',
+        baseStyle: monoStyle(Theme.of(context).textTheme.bodyMedium),
       );
     }
     if (content is List) {
@@ -1123,7 +1126,11 @@ class _ToolResultBlockView extends StatelessWidget {
         if (c == null) continue;
         if (c is String) {
           widgets.add(
-            _TextBlockView(text: c, markdown: markdown, fontFamily: 'Consolas'),
+            _TextBlockView(
+              text: c,
+              markdown: markdown,
+              baseStyle: monoStyle(Theme.of(context).textTheme.bodyMedium),
+            ),
           );
         } else if (c is Map) {
           if (c['type'] == 'text' || c['text'] != null) {
@@ -1131,7 +1138,7 @@ class _ToolResultBlockView extends StatelessWidget {
               _TextBlockView(
                 text: (c['text'] as String?) ?? '',
                 markdown: markdown,
-                fontFamily: 'Consolas',
+                baseStyle: monoStyle(Theme.of(context).textTheme.bodyMedium),
               ),
             );
           } else if (looksLikeImagePart(c)) {
@@ -1312,7 +1319,8 @@ class _UsageFooter extends StatelessWidget {
           ],
         ),
         style: theme.textTheme.bodySmall?.copyWith(
-          fontFamily: 'monospace',
+          fontFamily: monoFontFamily,
+          fontFamilyFallback: kMonoFontFamilyFallback,
           color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
         ),
       ),
@@ -1357,7 +1365,8 @@ class _JsonSection extends StatelessWidget {
             child: SelectableText(
               pretty,
               style: theme.textTheme.bodySmall?.copyWith(
-                fontFamily: 'monospace',
+                fontFamily: monoFontFamily,
+                fontFamilyFallback: kMonoFontFamilyFallback,
               ),
             ),
           ),
@@ -1458,7 +1467,8 @@ class _BodySection extends StatelessWidget {
                     child: Text(
                       contentType,
                       style: theme.textTheme.labelSmall?.copyWith(
-                        fontFamily: 'monospace',
+                        fontFamily: monoFontFamily,
+                        fontFamilyFallback: kMonoFontFamilyFallback,
                         color: theme.colorScheme.onSurface.withValues(
                           alpha: 0.7,
                         ),
@@ -1675,7 +1685,8 @@ class _ToolCardState extends State<_ToolCard> {
                           ? context.l10n.logInspectUnnamedTool
                           : widget.tool.name,
                       style: theme.textTheme.titleSmall?.copyWith(
-                        fontFamily: 'monospace',
+                        fontFamily: monoFontFamily,
+                        fontFamilyFallback: kMonoFontFamilyFallback,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -1735,7 +1746,8 @@ class _ToolCardState extends State<_ToolCard> {
                           '  ',
                         ).convert(widget.tool.schema),
                         style: theme.textTheme.bodySmall?.copyWith(
-                          fontFamily: 'monospace',
+                          fontFamily: monoFontFamily,
+                          fontFamilyFallback: kMonoFontFamilyFallback,
                         ),
                       ),
                     ),
@@ -1993,7 +2005,8 @@ class _MetaRow extends StatelessWidget {
             child: SelectableText(
               text,
               style: theme.textTheme.bodySmall?.copyWith(
-                fontFamily: 'monospace',
+                fontFamily: monoFontFamily,
+                fontFamilyFallback: kMonoFontFamilyFallback,
               ),
             ),
           ),
@@ -2034,7 +2047,8 @@ class _IntegrationErrorCard extends StatelessWidget {
               child: SelectableText(
                 event.error ?? context.l10n.logInspectNoErrorDetail,
                 style: theme.textTheme.bodySmall?.copyWith(
-                  fontFamily: 'monospace',
+                  fontFamily: monoFontFamily,
+                  fontFamilyFallback: kMonoFontFamilyFallback,
                 ),
               ),
             ),
@@ -2221,7 +2235,8 @@ class _IntegrationToolResults extends StatelessWidget {
               Text(
                 event.toolName!,
                 style: theme.textTheme.labelSmall?.copyWith(
-                  fontFamily: 'monospace',
+                  fontFamily: monoFontFamily,
+                  fontFamilyFallback: kMonoFontFamilyFallback,
                   color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
                 ),
               ),
@@ -2230,7 +2245,8 @@ class _IntegrationToolResults extends StatelessWidget {
                   ? context.l10n.logInspectEmptyResult
                   : event.body!,
               style: theme.textTheme.bodySmall?.copyWith(
-                fontFamily: 'monospace',
+                fontFamily: monoFontFamily,
+                fontFamilyFallback: kMonoFontFamilyFallback,
               ),
             ),
           ],

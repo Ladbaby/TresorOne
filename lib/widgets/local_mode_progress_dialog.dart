@@ -6,6 +6,7 @@ import '../../core/theme.dart';
 import '../../l10n/app_localizations.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/local_mode_provider.dart';
+import '../core/fonts.dart';
 
 /// Progress dialog shown when switching to local mode.
 /// Handles binary download and daemon startup states.
@@ -153,7 +154,8 @@ class LocalModeProgressDialog extends ConsumerWidget {
                     child: Text(
                       context.l10n.localModeProcessOutput(state.processOutput!),
                       style: theme.textTheme.bodySmall?.copyWith(
-                        fontFamily: 'monospace',
+                        fontFamily: monoFontFamily,
+                        fontFamilyFallback: kMonoFontFamilyFallback,
                         fontSize: 11,
                       ),
                       maxLines: 5,

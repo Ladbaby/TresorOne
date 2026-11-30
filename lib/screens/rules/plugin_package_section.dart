@@ -15,6 +15,7 @@ import '../../providers/plugin_package_provider.dart';
 import '../../providers/plugin_provider.dart';
 import '../../services/plugin_package_service.dart';
 import '../../widgets/confirm_dialog.dart';
+import '../../core/fonts.dart';
 
 /// Injectable picker boundary; no filesystem path is sent to the daemon.
 final pluginBundlePickerProvider = Provider<Future<String?> Function()>(
@@ -478,7 +479,8 @@ class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
                     hintText: 'https://example.com/plugin.bundle.json',
                   ),
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    fontFamily: 'Consolas',
+                    fontFamily: monoFontFamily,
+                    fontFamilyFallback: kMonoFontFamilyFallback,
                   ),
                 ),
               ),

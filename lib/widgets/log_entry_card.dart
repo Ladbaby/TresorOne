@@ -9,6 +9,7 @@ import '../providers/config_provider.dart';
 import 'http_status_badge.dart';
 import 'log_level_badge.dart';
 import 'method_badge.dart';
+import '../core/fonts.dart';
 
 /// A single log entry rendered as a free-form card. Header: timestamp,
 /// level badge, method, path, status, duration. Body: input → resolved model,
@@ -86,7 +87,8 @@ class LogEntryCard extends ConsumerWidget {
                           Text(
                             LogEntryFormat.time(entry.timestamp),
                             style: Theme.of(c).textTheme.bodySmall?.copyWith(
-                              fontFamily: 'monospace',
+                              fontFamily: monoFontFamily,
+                              fontFamilyFallback: kMonoFontFamilyFallback,
                               color: muted,
                             ),
                           ),
@@ -120,7 +122,8 @@ class LogEntryCard extends ConsumerWidget {
               Text(
                 LogEntryFormat.time(entry.timestamp),
                 style: Theme.of(c).textTheme.bodySmall?.copyWith(
-                  fontFamily: 'monospace',
+                  fontFamily: monoFontFamily,
+                  fontFamilyFallback: kMonoFontFamilyFallback,
                   color: muted,
                 ),
               ),
@@ -143,7 +146,8 @@ class LogEntryCard extends ConsumerWidget {
               Text(
                 LogEntryFormat.duration(entry.duration),
                 style: Theme.of(c).textTheme.bodySmall?.copyWith(
-                  fontFamily: 'monospace',
+                  fontFamily: monoFontFamily,
+                  fontFamilyFallback: kMonoFontFamilyFallback,
                   color: entry.duration > 1.0 ? Colors.orange : null,
                 ),
               ),
@@ -161,17 +165,13 @@ class LogEntryCard extends ConsumerWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              '◆ ',
-              style: Theme.of(
-                c,
-              ).textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
-            ),
+            Text('◆ ', style: monoStyle(Theme.of(c).textTheme.bodySmall)),
             Expanded(
               child: Text(
                 entry.message ?? '',
                 style: Theme.of(c).textTheme.bodySmall?.copyWith(
-                  fontFamily: 'monospace',
+                  fontFamily: monoFontFamily,
+                  fontFamilyFallback: kMonoFontFamilyFallback,
                   fontStyle: FontStyle.italic,
                   color: muted,
                 ),
@@ -202,12 +202,7 @@ class LogEntryCard extends ConsumerWidget {
     final l10n = context.l10n;
     final chips = <Widget>[];
     if (entry.model.isNotEmpty) {
-      chips.add(
-        Text(
-          entry.model,
-          style: theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
-        ),
-      );
+      chips.add(Text(entry.model, style: monoStyle(theme.textTheme.bodySmall)));
     }
     if (entry.resolvedModel != null && entry.resolvedModel != entry.model) {
       chips.add(
@@ -222,7 +217,8 @@ class LogEntryCard extends ConsumerWidget {
         Text(
           entry.resolvedModel!,
           style: theme.textTheme.bodySmall?.copyWith(
-            fontFamily: 'monospace',
+            fontFamily: monoFontFamily,
+            fontFamilyFallback: kMonoFontFamilyFallback,
             color: const Color(0xFF2da44e),
           ),
         ),
@@ -252,7 +248,8 @@ class LogEntryCard extends ConsumerWidget {
             group,
             style: theme.textTheme.bodySmall?.copyWith(
               color: context.accent,
-              fontFamily: 'monospace',
+              fontFamily: monoFontFamily,
+              fontFamilyFallback: kMonoFontFamilyFallback,
             ),
           ),
         ),
@@ -300,7 +297,8 @@ class LogEntryCard extends ConsumerWidget {
               label,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: context.accent,
-                fontFamily: 'monospace',
+                fontFamily: monoFontFamily,
+                fontFamilyFallback: kMonoFontFamilyFallback,
               ),
             ),
           ),

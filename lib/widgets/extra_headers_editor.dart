@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../core/extra_headers.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/l10n.dart';
+import '../core/fonts.dart';
 
 export '../core/extra_headers.dart';
 
@@ -189,7 +190,8 @@ class _ExtraHeaderRowFieldState extends State<ExtraHeaderRowField> {
                     onChanged: (_) => widget.onChanged(),
                     onSubmitted: (_) => widget.onBlur(),
                     style: theme.textTheme.bodyMedium?.copyWith(
-                      fontFamily: 'Consolas',
+                      fontFamily: monoFontFamily,
+                      fontFamilyFallback: kMonoFontFamilyFallback,
                     ),
                     decoration: decorationBuilder(
                       context,
@@ -260,7 +262,8 @@ class _ExtraHeaderRowFieldState extends State<ExtraHeaderRowField> {
               onChanged: (_) => widget.onChanged(),
               onSubmitted: (_) => widget.onBlur(),
               style: theme.textTheme.bodyMedium?.copyWith(
-                fontFamily: 'Consolas',
+                fontFamily: monoFontFamily,
+                fontFamilyFallback: kMonoFontFamilyFallback,
               ),
               decoration: decorationBuilder(
                 context,

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
+import '../core/fonts.dart';
 
 /// Renders and edits one plugin step's `config` from a plugin's
 /// `config_schema` fact map.
@@ -284,7 +285,7 @@ class _ConfigFieldState extends State<_ConfigField> {
             enabled: widget.enabled,
             maxLines: null,
             keyboardType: TextInputType.multiline,
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+            style: monoStyle(const TextStyle(fontSize: 12)),
             decoration: InputDecoration(
               labelText: widget.label,
               helperText: description.isEmpty
@@ -310,7 +311,7 @@ class _ConfigFieldState extends State<_ConfigField> {
             enabled: widget.enabled,
             maxLines: null,
             keyboardType: TextInputType.multiline,
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+            style: monoStyle(const TextStyle(fontSize: 12)),
             decoration: InputDecoration(
               labelText: widget.label,
               helperText: description.isEmpty

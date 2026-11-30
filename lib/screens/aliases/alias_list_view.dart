@@ -13,6 +13,7 @@ import '../../widgets/choice_menu.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/model_icon.dart';
+import '../../core/fonts.dart';
 
 /// Phase 3 — Aliases List View.
 ///
@@ -250,26 +251,45 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
     );
   }
 
-  Widget _buildRoutingPicker(ThemeData theme) {
+  /// The routing-mode picker, laid out to fit a phone-width header row.
+  ///
+  /// [compact] drops the "Routing" caption: the trigger's semantics label
+  /// already announces what it changes, and on a phone that caption was the
+  /// expensive half of the control — it forced the trigger onto its own line
+  /// and ate width the group name needed.
+  Widget _buildRoutingPicker(ThemeData theme, {required bool compact}) {
     final colors = theme.colorScheme;
     final l10n = context.l10n;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          l10n.aliasRoutingLabel,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: colors.onSurfaceVariant,
+        if (!compact) ...[
+          Text(
+            l10n.aliasRoutingLabel,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
           ),
-        ),
-        const SizedBox(width: 8),
+          const SizedBox(width: 8),
+        ],
         ChoiceMenu<AliasRouteMode>(
           value: widget.group.routeMode,
           enabled: !_saving,
+          dense: compact,
           // A fixed label column keeps the trigger's width steady as the mode
-          // changes, so the row does not shift under the pointer.
-          labelWidth: 104,
-          semanticsLabel: l10n.aliasRoutingModeFor(widget.group.inputModelId),
+          // changes, so the row does not shift under the pointer. It is sized
+          // for the longest label ("Load Balance") and not a pixel more: the
+          // trigger shares its row with the group name and three action
+          // buttons, and an over-wide trigger tipped that row past its bounds
+          // on narrow, long-and-thin devices.
+          // Wide mode holds a fixed label column so the row does not shift as
+          // the mode changes. Compact mode passes null and instead wraps the
+          // control in an [IntrinsicWidth] (see the caller): without a bound,
+          // the label's [Flexible] would take the whole row and the picker
+          // would grow, not shrink.
+          labelWidth: compact ? null : 96,
+          minWidth: compact ? 0 : 116,
+          semanticsLabel: l10n.aliasRoutingLabel,
           options: [
             for (final mode in AliasRouteMode.values)
               ChoiceOption(value: mode, label: _routeModeLabel(l10n, mode)),
@@ -411,7 +431,7 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
 
                     if (!compact) ...[
                       const SizedBox(width: 16),
-                      _buildRoutingPicker(theme),
+                      _buildRoutingPicker(theme, compact: false),
                       const SizedBox(width: 12),
                       ...actions,
                     ],
@@ -427,7 +447,15 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
                             spacing: 8,
                             runSpacing: 8,
                             crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [_buildRoutingPicker(theme), ...actions],
+                            children: [
+                              IntrinsicWidth(
+                                child: _buildRoutingPicker(
+                                  theme,
+                                  compact: true,
+                                ),
+                              ),
+                              ...actions,
+                            ],
                           ),
                         ],
                       )
@@ -586,7 +614,8 @@ class _AliasOptionCard extends ConsumerWidget {
                     child: Text(
                       alias.outputModelId,
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        fontFamily: 'Consolas',
+                        fontFamily: monoFontFamily,
+                        fontFamilyFallback: kMonoFontFamilyFallback,
                         fontWeight: FontWeight.w700,
                         color: textColor,
                       ),
@@ -885,7 +914,7 @@ class _AnnouncedNamesEditorState extends ConsumerState<_AnnouncedNamesEditor> {
                     focusNode: _inputFocusNode,
                     autofocus: true,
                     enabled: !_isSaving,
-                    style: const TextStyle(fontFamily: 'Consolas'),
+                    style: monoStyle(const TextStyle()),
                     decoration: InputDecoration(
                       isDense: true,
                       hintText: l10n.aliasAnnouncedHint,
@@ -960,7 +989,8 @@ class _Chip extends ConsumerWidget {
           Text(
             name,
             style: theme.textTheme.bodySmall?.copyWith(
-              fontFamily: 'Consolas',
+              fontFamily: monoFontFamily,
+              fontFamilyFallback: kMonoFontFamilyFallback,
               fontWeight: FontWeight.w600,
               color: context.onAccentSurface,
             ),

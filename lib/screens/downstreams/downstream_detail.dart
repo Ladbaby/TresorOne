@@ -28,6 +28,7 @@ import '../../widgets/model_icon.dart';
 import '../../widgets/oauth_recipe_editor.dart';
 import '../../widgets/quota_widgets.dart';
 import '../../providers/quota_provider.dart';
+import '../../core/fonts.dart';
 
 /// Right pane of the master-detail Providers screen (and the only
 /// screen on phone widths when a provider is selected). Every field is
@@ -903,11 +904,13 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                           color: theme.colorScheme.onSurface.withValues(
                             alpha: 0.4,
                           ),
-                          fontFamily: 'Consolas',
+                          fontFamily: monoFontFamily,
+                          fontFamilyFallback: kMonoFontFamilyFallback,
                         ),
                       ),
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        fontFamily: 'Consolas',
+                        fontFamily: monoFontFamily,
+                        fontFamilyFallback: kMonoFontFamilyFallback,
                       ),
                     ),
                   ),
@@ -1196,11 +1199,13 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                     : l10n.downstreamApiKeyMissingHint,
                 hintStyle: TextStyle(
                   color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
-                  fontFamily: 'Consolas',
+                  fontFamily: monoFontFamily,
+                  fontFamilyFallback: kMonoFontFamilyFallback,
                 ),
               ),
               style: theme.textTheme.bodyMedium?.copyWith(
-                fontFamily: 'Consolas',
+                fontFamily: monoFontFamily,
+                fontFamilyFallback: kMonoFontFamilyFallback,
               ),
               onChanged: (_) {
                 // Any keystroke means the user is editing — clear the
@@ -1400,7 +1405,8 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                 hintText: l10n.downstreamHostHint,
               ),
               style: theme.textTheme.bodyMedium?.copyWith(
-                fontFamily: 'Consolas',
+                fontFamily: monoFontFamily,
+                fontFamilyFallback: kMonoFontFamilyFallback,
               ),
               onFieldSubmitted: (value) => _commitHost(ds, value),
               onEditingComplete: () => _commitHost(ds, _baseUrlController.text),
@@ -1582,11 +1588,13 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                     : ds.baseUrl,
                 hintStyle: TextStyle(
                   color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
-                  fontFamily: 'Consolas',
+                  fontFamily: monoFontFamily,
+                  fontFamilyFallback: kMonoFontFamilyFallback,
                 ),
               ),
               style: theme.textTheme.bodyMedium?.copyWith(
-                fontFamily: 'Consolas',
+                fontFamily: monoFontFamily,
+                fontFamilyFallback: kMonoFontFamilyFallback,
               ),
               onFieldSubmitted: (v) =>
                   _commitFormatUrl(ds, option.id, controller, v),
@@ -1811,7 +1819,8 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                     ),
                   ),
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    fontFamily: 'Consolas',
+                    fontFamily: monoFontFamily,
+                    fontFamilyFallback: kMonoFontFamilyFallback,
                   ),
                   onSubmitted: (_) => _addModel(ds),
                 ),
@@ -2117,7 +2126,8 @@ class _ModelChip extends ConsumerWidget {
             child: Text(
               modelId,
               style: theme.textTheme.bodyMedium?.copyWith(
-                fontFamily: 'Consolas',
+                fontFamily: monoFontFamily,
+                fontFamilyFallback: kMonoFontFamilyFallback,
               ),
               overflow: TextOverflow.ellipsis,
             ),

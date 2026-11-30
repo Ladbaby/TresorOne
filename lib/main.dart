@@ -145,7 +145,7 @@ Future<ThemeProps> _loadInitialTheme() async {
     themeMode: _parseLegacyMode(legacyMode),
     primaryColor: legacySeed,
     primaryColors: legacySeed != null ? [legacySeed] : const [0xFF00897B],
-    schemeVariant: 'vibrant',
+    schemeVariant: 'tonal_spot',
     pureBlack: false,
     textScaleFactor: 1.0,
   );

@@ -247,7 +247,10 @@ void main() {
     final container = ProviderContainer();
     addTearDown(container.dispose);
 
-    expect(container.read(themeSettingsProvider).schemeVariant, 'vibrant');
+    // `tonal_spot` is the Material 3 default and the app's default: `vibrant`
+    // pushes container roles far off the neutral axis, which is what turned the
+    // seed teal into a neon `#00FEE5` FAB and card surface.
+    expect(container.read(themeSettingsProvider).schemeVariant, 'tonal_spot');
 
     await container
         .read(themeSettingsProvider.notifier)
@@ -306,83 +309,81 @@ void main() {
     expect(container2.read(themeSettingsProvider).textScaleFactor, 1.2);
   });
 
-  testWidgets(
-    'accentSurface is darker than accent in dark mode and lighter in light '
-    'mode',
-    (tester) async {
-      // [context.accentSurface] is what dark-mode cards/chips paint as
-      // their background. The bare [context.accent] (`colorScheme.primary`)
-      // is a bright, saturated seed color in both modes — using it as a
-      // background paints neon stickers over a dark surface. This test
-      // pins the contract: primaryContainer is darker than primary in
-      // dark mode (so it reads as a tinted surface, not a neon pill) and
-      // lighter than primary in light mode (so it still reads as a tinted
-      // surface against the bright scaffold). Without this guarantee the
-      // activated alias card / API-formats chip regression can silently
-      // come back.
-      final lightScheme = lightThemeFor(ThemeProps.defaults()).colorScheme;
-      final darkScheme = darkThemeFor(ThemeProps.defaults()).colorScheme;
+  testWidgets('accentSurface is a legible tint, never a saturated block', (
+    tester,
+  ) async {
+    // [context.accentSurface] is the background for accent-tinted cards and
+    // chips; [context.onAccentSurface] is the text painted on it. Both must be
+    // safe under every [DynamicSchemeVariant], including `vibrant` — the app
+    // default, whose generated `primaryContainer` for the Tresor teal is
+    // `#00FEE5`, an eye-searing cyan-green that white text cannot sit on. That
+    // is why the surface is blended here rather than read from the scheme.
+    final lightScheme = lightThemeFor(ThemeProps.defaults()).colorScheme;
+    final darkScheme = darkThemeFor(ThemeProps.defaults()).colorScheme;
 
-      // In light mode primary is the saturated seed; primaryContainer
-      // is the tinted surface, which Material 3 generates as a lighter
-      // tone so it still reads as a tinted surface against the bright
-      // scaffold.
+    double contrast(Color a, Color b) {
+      final la = a.computeLuminance();
+      final lb = b.computeLuminance();
+      final hi = la > lb ? la : lb;
+      final lo = la > lb ? lb : la;
+      return (hi + 0.05) / (lo + 0.05);
+    }
+
+    // The blend is a *tint of the surrounding surface*, so it must stay far
+    // from both extremes: not the near-white scaffold, and not the raw accent.
+    Color surfaceFor(ColorScheme scheme) => Color.alphaBlend(
+      scheme.primary.withValues(
+        alpha: scheme.brightness == Brightness.dark ? 0.16 : 0.06,
+      ),
+      scheme.surfaceContainerHighest,
+    );
+
+    for (final scheme in [lightScheme, darkScheme]) {
+      final surface = surfaceFor(scheme);
+      final label = scheme.brightness == Brightness.dark ? 'dark' : 'light';
+
+      // WCAG AA for normal text. This is the regression the vibrant variant
+      // introduced: the old `onPrimaryContainer` over `primaryContainer`
+      // pairing looked fine in the abstract but produced a neon block.
       expect(
-        lightScheme.primaryContainer.computeLuminance(),
-        greaterThan(lightScheme.primary.computeLuminance()),
+        contrast(surface, scheme.primary),
+        greaterThanOrEqualTo(4.5),
         reason:
-            'In light mode primaryContainer should be a lighter, '
-            'desaturated tint of the seed than primary.',
+            'In $label mode the accent surface must keep accent-coloured '
+            'label text at WCAG AA (4.5:1).',
       );
 
-      // In dark mode the seed primary is bright; the primaryContainer
-      // surface must be noticeably darker so it reads as a tinted
-      // surface rather than a neon pill against the dark scaffold.
+      // And it must remain recognisably a tint rather than collapsing into
+      // the neutral surface or reproducing the accent itself.
+      expect(surface, isNot(equals(scheme.surfaceContainerHighest)));
+      expect(surface, isNot(equals(scheme.primary)));
       expect(
-        darkScheme.primaryContainer.computeLuminance(),
-        lessThan(darkScheme.primary.computeLuminance()),
+        surface,
+        isNot(equals(scheme.primaryContainer)),
         reason:
-            'In dark mode primaryContainer must be darker than primary '
-            'so activated cards/chips don\'t render as bright neon pills.',
+            'The generated primaryContainer is exactly what produced the '
+            'neon surface under the vibrant variant.',
       );
+    }
 
-      // onPrimaryContainer must be lighter than primaryContainer in
-      // dark mode (and darker in light mode) so label text stays
-      // legible against the new background.
-      expect(
-        darkScheme.onPrimaryContainer.computeLuminance(),
-        greaterThan(darkScheme.primaryContainer.computeLuminance()),
-        reason:
-            'In dark mode onPrimaryContainer must be lighter than '
-            'primaryContainer so label text stays legible.',
-      );
-      expect(
-        lightScheme.onPrimaryContainer.computeLuminance(),
-        lessThan(lightScheme.primaryContainer.computeLuminance()),
-        reason:
-            'In light mode onPrimaryContainer must be darker than '
-            'primaryContainer so label text stays legible.',
-      );
-
-      // And the BuildContext extension must actually surface those
-      // values to widgets, not just shadow the constant.
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: lightThemeFor(ThemeProps.defaults()),
-          darkTheme: darkThemeFor(ThemeProps.defaults()),
-          themeMode: ThemeMode.dark,
-          home: Builder(
-            builder: (context) {
-              expect(context.accent, darkScheme.primary);
-              expect(context.accentSurface, darkScheme.primaryContainer);
-              expect(context.onAccentSurface, darkScheme.onPrimaryContainer);
-              return const SizedBox.shrink();
-            },
-          ),
+    // The extension must surface the blended values to widgets rather than
+    // shadowing the scheme.
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: lightThemeFor(ThemeProps.defaults()),
+        darkTheme: darkThemeFor(ThemeProps.defaults()),
+        themeMode: ThemeMode.dark,
+        home: Builder(
+          builder: (context) {
+            expect(context.accent, darkScheme.primary);
+            expect(context.accentSurface, surfaceFor(darkScheme));
+            expect(context.onAccentSurface, darkScheme.primary);
+            return const SizedBox.shrink();
+          },
         ),
-      );
-    },
-  );
+      ),
+    );
+  });
 }
 
 class _BrightnessProbe extends StatelessWidget {

@@ -24,6 +24,7 @@ import '../../utils/default_tab.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/error_snackbar.dart';
 import '../../widgets/help_icon.dart';
+import '../../core/fonts.dart';
 
 // ============================================================================
 // Theme Page Private Widgets
@@ -366,7 +367,8 @@ class _BindAddressControlState extends ConsumerState<BindAddressControl> {
                     errorText: _error,
                   ),
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    fontFamily: 'Consolas',
+                    fontFamily: monoFontFamily,
+                    fontFamilyFallback: kMonoFontFamilyFallback,
                   ),
                   onSubmitted: (_) => _save(),
                   onEditingComplete: () {

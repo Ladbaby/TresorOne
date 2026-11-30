@@ -10,6 +10,7 @@ import '../providers/api_client_provider.dart';
 import '../providers/downstream_provider.dart';
 import '../providers/quota_provider.dart';
 import '../services/quota_service.dart';
+import '../core/fonts.dart';
 
 /// The allowance section of the provider detail pane, or nothing when there
 /// is nothing to show.
@@ -459,7 +460,8 @@ class _QuotaEndpointEditorState extends ConsumerState<QuotaEndpointEditor> {
                     hintText: '/user/balance',
                   ),
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    fontFamily: 'Consolas',
+                    fontFamily: monoFontFamily,
+                    fontFamilyFallback: kMonoFontFamilyFallback,
                   ),
                   onSubmitted: (_) => _commit(),
                 ),
