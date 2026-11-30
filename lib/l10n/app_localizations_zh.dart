@@ -2099,10 +2099,10 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get settingsAccentAuto => '自动';
+  String get settingsAccentBlue => '蓝色';
 
   @override
-  String get settingsAccentBlue => '蓝色';
+  String get settingsAccentGreen => '绿色';
 
   @override
   String get settingsAddApiKey => '添加 API 密钥';

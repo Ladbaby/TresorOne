@@ -3734,17 +3734,17 @@ abstract class AppLocalizations {
   /// **'{name} updated'**
   String ruleUpdated(String name);
 
-  /// No description provided for @settingsAccentAuto.
-  ///
-  /// In en, this message translates to:
-  /// **'Auto'**
-  String get settingsAccentAuto;
-
   /// No description provided for @settingsAccentBlue.
   ///
   /// In en, this message translates to:
   /// **'Blue'**
   String get settingsAccentBlue;
+
+  /// No description provided for @settingsAccentGreen.
+  ///
+  /// In en, this message translates to:
+  /// **'Green'**
+  String get settingsAccentGreen;
 
   /// No description provided for @settingsAddApiKey.
   ///

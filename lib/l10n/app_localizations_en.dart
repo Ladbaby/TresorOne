@@ -2184,10 +2184,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get settingsAccentAuto => 'Auto';
+  String get settingsAccentBlue => 'Blue';
 
   @override
-  String get settingsAccentBlue => 'Blue';
+  String get settingsAccentGreen => 'Green';
 
   @override
   String get settingsAddApiKey => 'Add API Key';

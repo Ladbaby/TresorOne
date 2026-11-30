@@ -125,19 +125,21 @@ class _ColorSchemeSwatch extends StatelessWidget {
       brightness: Theme.of(context).brightness,
     );
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(
-          width: 72,
-          height: 72,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              InkWell(
-                onTap: onTap,
-                borderRadius: BorderRadius.circular(36),
-                child: ClipOval(
+    // The InkWell wraps the label too: tapping the color name is the obvious
+    // gesture, and it previously did nothing because the label was a sibling.
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: 72,
+            height: 72,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                ClipOval(
                   child: SizedBox(
                     width: 72,
                     height: 72,
@@ -151,19 +153,19 @@ class _ColorSchemeSwatch extends StatelessWidget {
                     ),
                   ),
                 ),
-              ),
-              if (selected) _SelectIcon(),
-            ],
+                if (selected) _SelectIcon(),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          label,
-          style: Theme.of(context).textTheme.bodySmall,
-          overflow: TextOverflow.ellipsis,
-          textAlign: TextAlign.center,
-        ),
-      ],
+          const SizedBox(height: 4),
+          Text(
+            label,
+            style: Theme.of(context).textTheme.bodySmall,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1048,22 +1050,22 @@ class AccentColorControl extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final props = ref.watch(themeSettingsProvider);
-    final currentArgb = props.primaryColor ?? tresorAccent.toARGB32();
+    final currentArgb = props.primaryColor ?? defaultThemeSeed.toARGB32();
     return Wrap(
       alignment: WrapAlignment.start,
       spacing: 16,
       runSpacing: 12,
-      children: accentPresets.map((entry) {
-        final selected = entry.color.toARGB32() == currentArgb;
+      children: accentPresets.map((preset) {
+        final selected = preset.color.toARGB32() == currentArgb;
         return _AccentSwatch(
-          color: entry.color,
-          label: entry.label,
+          color: preset.color,
+          label: accentLabelOf(context.l10n, preset),
           selected: selected,
           onTap: () async {
             if (selected) return;
             await ref
                 .read(themeSettingsProvider.notifier)
-                .setPrimaryColor(entry.color.toARGB32());
+                .setPrimaryColor(preset.color.toARGB32());
           },
         );
       }).toList(),
@@ -1501,7 +1503,7 @@ class ThemePage extends SettingsSubPage {
   Widget buildContent(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final props = ref.watch(themeSettingsProvider);
-    final currentArgb = props.primaryColor ?? tresorAccent.toARGB32();
+    final currentArgb = props.primaryColor ?? defaultThemeSeed.toARGB32();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1560,19 +1562,19 @@ class ThemePage extends SettingsSubPage {
                 spacing: 16,
                 runSpacing: 16,
                 alignment: WrapAlignment.start,
-                children: accentPresets.map((entry) {
-                  final selected = entry.color.toARGB32() == currentArgb;
+                children: accentPresets.map((preset) {
+                  final selected = preset.color.toARGB32() == currentArgb;
                   return SizedBox(
                     width: itemWidth,
                     child: _ColorSchemeSwatch(
-                      seedColor: entry.color,
-                      label: entry.label,
+                      seedColor: preset.color,
+                      label: accentLabelOf(l10n, preset),
                       selected: selected,
                       onTap: () async {
                         if (selected) return;
                         await ref
                             .read(themeSettingsProvider.notifier)
-                            .setPrimaryColor(entry.color.toARGB32());
+                            .setPrimaryColor(preset.color.toARGB32());
                       },
                     ),
                   );

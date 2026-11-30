@@ -44,11 +44,11 @@ class ThemeProps {
     this.textScaleFactor = 1.0,
   });
 
-  /// Default instance — brand teal seed, tonal-spot scheme, system theme.
+  /// Default instance — blue seed, tonal-spot scheme, system theme.
   factory ThemeProps.defaults() {
     return const ThemeProps(
       themeMode: ThemeMode.system,
-      primaryColors: [0xFF00897B],
+      primaryColors: [0xFF1E88E5],
       schemeVariant: 'tonal_spot',
       pureBlack: false,
       textScaleFactor: 1.0,

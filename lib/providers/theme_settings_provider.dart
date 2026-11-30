@@ -65,7 +65,9 @@ class ThemeSettingsNotifier extends Notifier<ThemeProps> {
 
     final mode = _parseThemeMode(legacyMode);
     final seed = legacySeed;
-    final savedColors = seed != null ? [seed] : <int>[tresorAccent.toARGB32()];
+    final savedColors = seed != null
+        ? [seed]
+        : <int>[defaultThemeSeed.toARGB32()];
 
     state = ThemeProps(
       themeMode: mode,

@@ -1404,8 +1404,8 @@
       }
     }
   },
-  "settingsAccentAuto": "Auto",
   "settingsAccentBlue": "Blue",
+  "settingsAccentGreen": "Green",
   "settingsAddApiKey": "Add API Key",
   "settingsAdminPasswordTitle": "Admin Password",
   "settingsApiKeyHint": "API key",

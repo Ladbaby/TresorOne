@@ -31,7 +31,7 @@ ThemeData _themeFor(
   final scheme = ColorScheme.fromSeed(
     seedColor: props.primaryColor != null
         ? Color(props.primaryColor!)
-        : tresorAccent,
+        : defaultThemeSeed,
     brightness: brightness,
     dynamicSchemeVariant: SchemeVariant.fromString(
       props.schemeVariant,
