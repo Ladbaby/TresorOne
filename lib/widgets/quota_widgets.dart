@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/theme.dart';
+import '../l10n/l10n.dart';
 import '../models/downstream.dart';
 import '../models/quota.dart';
 import '../providers/api_client_provider.dart';
@@ -33,14 +34,14 @@ class QuotaSection extends ConsumerWidget {
       // card is implied.
       if (console == null || console.isEmpty) return const SizedBox.shrink();
       return _AllowanceFrame(
-        label: 'ACCOUNT',
+        label: context.l10n.quotaSectionAccount,
         consoleUrl: console,
         children: const [],
       );
     }
     final balance = reading.balance;
     return _AllowanceFrame(
-      label: 'ALLOWANCE',
+      label: context.l10n.quotaSectionAllowance,
       consoleUrl: console,
       children: [
         if (balance != null && balance.text.isNotEmpty)
@@ -126,7 +127,7 @@ class _ConsoleLink extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              'Console',
+              context.l10n.quotaConsoleLink,
               style: Theme.of(context).textTheme.labelMedium?.copyWith(
                 color: context.accent,
                 fontWeight: FontWeight.w600,
@@ -312,7 +313,7 @@ class _QuotaEndpointEditorState extends ConsumerState<QuotaEndpointEditor> {
       } catch (_) {
         if (!mounted) return;
         setState(() {
-          _note = 'Could not clear the endpoint. Check the connection.';
+          _note = context.l10n.quotaClearFailed;
           _noteIsWarning = true;
         });
       }
@@ -340,8 +341,7 @@ class _QuotaEndpointEditorState extends ConsumerState<QuotaEndpointEditor> {
       if (!mounted) return;
       setState(() {
         _reading = false;
-        _note =
-            'No balance found there. Check the endpoint, or leave it empty.';
+        _note = context.l10n.quotaNoBalanceThere;
         _noteIsWarning = true;
       });
       return;
@@ -370,8 +370,8 @@ class _QuotaEndpointEditorState extends ConsumerState<QuotaEndpointEditor> {
       _endpointForCandidates = url;
       _candidates = result.candidates;
       _note = result.candidates.isEmpty
-          ? 'No balance found at that endpoint.'
-          : 'Which of these is the balance?';
+          ? context.l10n.quotaNoBalanceEndpoint
+          : context.l10n.quotaWhichIsBalance;
       _noteIsWarning = result.candidates.isEmpty;
     });
   }
@@ -395,7 +395,7 @@ class _QuotaEndpointEditorState extends ConsumerState<QuotaEndpointEditor> {
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _note = 'Could not save the choice. Check the connection.';
+        _note = context.l10n.quotaSaveChoiceFailed;
         _noteIsWarning = true;
       });
       return;
@@ -417,7 +417,7 @@ class _QuotaEndpointEditorState extends ConsumerState<QuotaEndpointEditor> {
         Row(
           children: [
             Text(
-              'BALANCE ENDPOINT',
+              context.l10n.quotaBalanceEndpoint,
               style: theme.textTheme.labelSmall?.copyWith(
                 fontWeight: FontWeight.w700,
                 letterSpacing: 1.0,
@@ -512,9 +512,7 @@ class _EndpointHelp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Tooltip(
-      message:
-          "The URL that reports this provider's remaining balance, "
-          'e.g. /user/balance.',
+      message: context.l10n.quotaEndpointHelp,
       child: Icon(
         Icons.help_outline,
         size: 14,

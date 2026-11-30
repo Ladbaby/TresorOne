@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme.dart';
+import '../../l10n/app_localizations.dart';
+import '../../l10n/l10n.dart';
 import '../../models/alias.dart';
 import '../../models/downstream.dart';
 import '../../models/plugin.dart';
@@ -28,8 +30,10 @@ int _comparePatternModels(String a, String b) {
 }
 
 /// Display-only availability marker; rule payloads continue to use IDs.
-String ruleDownstreamLabel(Downstream downstream) =>
-    '${downstream.name}${downstream.isEnabled ? '' : ' (disabled)'}';
+String ruleDownstreamLabel(Downstream downstream, AppLocalizations l10n) =>
+    downstream.isEnabled
+    ? downstream.name
+    : l10n.downstreamDisabledName(downstream.name);
 
 // Native conversion is handled by the daemon, not user pipeline steps.
 const _internalConverterIds = {
@@ -205,11 +209,15 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
     final aliasGroups = ref.watch(aliasesProvider).asData?.value;
 
     return Scaffold(
-      appBar: AppBar(title: Text(isNew ? 'New Rule' : 'Edit Rule')),
+      appBar: AppBar(
+        title: Text(
+          isNew ? context.l10n.ruleNewTitle : context.l10n.ruleEditTitle,
+        ),
+      ),
       body: formDataAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, st) => EmptyState(
-          title: 'Error loading data',
+          title: context.l10n.ruleFormErrorLoading,
           message: '$e',
           icon: Icons.error_outline,
         ),
@@ -242,7 +250,8 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
               downstream.id: (icon: downstream.icon, name: downstream.name),
           };
           _downstreamIdToName = {
-            for (final d in downstreams) d.id: ruleDownstreamLabel(d),
+            for (final d in downstreams)
+              d.id: ruleDownstreamLabel(d, context.l10n),
           };
 
           // Mirror Tresor's rule suggestions: a model remains available if
@@ -302,6 +311,7 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
     List<Plugin> allPlugins,
     Set<String> managedIds,
   ) {
+    final l10n = context.l10n;
     return Form(
       key: formKey,
       child: SingleChildScrollView(
@@ -310,25 +320,25 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // --- Basic Configuration ---
-            SectionHeader(title: 'Basic Configuration'),
+            SectionHeader(title: l10n.ruleBasicConfiguration),
             const SizedBox(height: 16),
 
             // Name
             TextFormField(
               controller: _nameController,
-              decoration: const InputDecoration(
-                labelText: 'Name',
-                border: OutlineInputBorder(),
-                prefixIcon: Icon(Icons.title),
-                hintText: 'My routing rule',
+              decoration: InputDecoration(
+                labelText: l10n.ruleNameLabel,
+                border: const OutlineInputBorder(),
+                prefixIcon: const Icon(Icons.title),
+                hintText: l10n.ruleNameHint,
               ),
               textCapitalization: TextCapitalization.words,
               validator: (v) {
                 if (v == null || v.trim().isEmpty) {
-                  return 'Name is required';
+                  return l10n.ruleNameRequired;
                 }
                 if (v.trim().length < 2) {
-                  return 'Name must be at least 2 characters';
+                  return l10n.ruleNameTooShort;
                 }
                 return null;
               },
@@ -339,23 +349,19 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
             TextFormField(
               controller: _pathController,
               decoration: InputDecoration(
-                labelText: 'Pattern Path',
+                labelText: l10n.rulePatternPathLabel,
                 border: const OutlineInputBorder(),
                 prefixIcon: const Icon(Icons.route),
                 hintText: '/chat/*',
-                helperText: 'Use * as wildcard (e.g. /chat/*)',
+                helperText: l10n.rulePatternPathHelper,
                 suffixIcon: Padding(
                   padding: const EdgeInsets.only(right: 8),
-                  child: HelpIcon(
-                    message:
-                        'URL path that must match (e.g., '
-                        '/v1/chat/completions). Use * to match all paths.',
-                  ),
+                  child: HelpIcon(message: l10n.rulePatternPathHelp),
                 ),
               ),
               validator: (v) {
                 if (v == null || v.trim().isEmpty) {
-                  return 'Pattern path is required';
+                  return l10n.rulePatternPathRequired;
                 }
                 return null;
               },
@@ -364,10 +370,8 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
 
             // Pattern Models
             SectionHeader(
-              title: 'Pattern Models',
-              tooltip:
-                  'Limit this rule to specific models. Leave empty '
-                  'to match any model.',
+              title: l10n.rulePatternModelsTitle,
+              tooltip: l10n.rulePatternModelsTooltip,
             ),
             const SizedBox(height: 8),
             _PatternModelChips(
@@ -389,10 +393,8 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
 
             // --- Match Format ---
             SectionHeader(
-              title: 'Match Input Format',
-              tooltip:
-                  'Only apply when the incoming client request uses '
-                  'this format. Leave empty to match any.',
+              title: l10n.ruleMatchInputFormat,
+              tooltip: l10n.ruleMatchInputFormatTooltip,
             ),
             const SizedBox(height: 8),
             _FormatChips(
@@ -412,10 +414,8 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
 
             // --- Match Provider Format ---
             SectionHeader(
-              title: 'Match Provider Format',
-              tooltip:
-                  'Only apply when the target provider speaks this '
-                  'format. Leave empty to match any.',
+              title: l10n.ruleMatchProviderFormat,
+              tooltip: l10n.ruleMatchProviderFormatTooltip,
             ),
             const SizedBox(height: 8),
             _FormatChips(
@@ -435,17 +435,15 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
 
             // --- Match Providers ---
             SectionHeader(
-              title: 'Match Providers',
-              tooltip:
-                  'Limit this rule to specific providers. Leave empty '
-                  'to match any provider.',
+              title: l10n.ruleMatchProviders,
+              tooltip: l10n.ruleMatchProvidersTooltip,
             ),
             const SizedBox(height: 8),
             _MultiSelectChips(
               options: downstreamNames,
               selected: _selectedDownstreams,
               labelBuilder: (id) =>
-                  _downstreamIdToName![id] ?? 'Unavailable downstream',
+                  _downstreamIdToName![id] ?? l10n.ruleUnavailableDownstream,
               iconBuilder: (id) => ModelIcon.forDeclared(
                 icon: downstreamIcons[id]?.icon,
                 fallbackName: downstreamIcons[id]?.name ?? id,
@@ -465,19 +463,12 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
 
             // --- Pipeline Configuration ---
             SectionHeader(
-              title: 'Pipeline Configuration',
-              tooltip:
-                  'Ordered list of plugins that transform the '
-                  'request/response. Order matters.',
+              title: l10n.rulePipelineConfiguration,
+              tooltip: l10n.rulePipelineConfigurationTooltip,
             ),
             if (widget.existing?.ignoredPipelineSteps.isNotEmpty ?? false)
-              const Text(
-                'Legacy converter steps are excluded below. Saving removes them; other steps keep their order.',
-              ),
-            if (_invalidPipeline)
-              const Text(
-                'Stored pipeline could not be read. Metadata-only edits preserve it; changing it requires confirmation to replace it.',
-              ),
+              Text(l10n.ruleLegacyStepsNotice),
+            if (_invalidPipeline) Text(l10n.ruleInvalidPipelineNotice),
             const SizedBox(height: 12),
             _PipelineConfigEditor(
               steps: _steps,
@@ -502,7 +493,7 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
                 Expanded(
                   child: OutlinedButton(
                     onPressed: _isLoading ? null : () => context.pop(),
-                    child: const Text('Cancel'),
+                    child: Text(l10n.actionCancel),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -521,7 +512,7 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
                               color: Colors.white,
                             ),
                           )
-                        : Text(isNew ? 'Create' : 'Save'),
+                        : Text(isNew ? l10n.actionCreate : l10n.actionSave),
                   ),
                 ),
               ],
@@ -534,6 +525,7 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
+    final l10n = context.l10n;
 
     final pipelineConfig = _serializePipelineConfig(_steps);
     final includePipeline =
@@ -570,31 +562,25 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
                 !plugins.any((p) => p.id == s.pluginId)),
       );
       if (blockers.isNotEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Select an available plugin for every new or changed step, or remove it before saving.',
-            ),
-          ),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(l10n.ruleSelectAvailablePlugin)));
         return;
       }
       if (_invalidPipeline) {
         final confirmed = await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
-            title: const Text('Replace unreadable pipeline?'),
-            content: const Text(
-              'The stored pipeline could not be read. Saving replaces it with the steps shown here. Cancel to keep the stored pipeline.',
-            ),
+            title: Text(l10n.ruleReplacePipelineTitle),
+            content: Text(l10n.ruleReplacePipelineMessage),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context, false),
-                child: const Text('Cancel'),
+                child: Text(l10n.actionCancel),
               ),
               FilledButton(
                 onPressed: () => Navigator.pop(context, true),
-                child: const Text('Replace pipeline'),
+                child: Text(l10n.ruleReplacePipelineAction),
               ),
             ],
           ),
@@ -634,8 +620,8 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
           SnackBar(
             content: Text(
               widget.existing == null
-                  ? '${rule.name} created'
-                  : '${rule.name} updated',
+                  ? l10n.ruleCreated(rule.name)
+                  : l10n.ruleUpdated(rule.name),
             ),
             backgroundColor: context.accent,
           ),
@@ -646,7 +632,7 @@ class _RuleFormScreenState extends ConsumerState<RuleFormScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Save failed: $e'),
+            content: Text(l10n.ruleSaveFailed('$e')),
             backgroundColor: Theme.of(context).colorScheme.error,
           ),
         );
@@ -812,7 +798,7 @@ class _MultiSelectChips extends StatelessWidget {
   Widget build(BuildContext context) {
     if (options.isEmpty) {
       return Text(
-        'No options available',
+        context.l10n.ruleNoOptionsAvailable,
         style: Theme.of(
           context,
         ).textTheme.bodySmall?.copyWith(color: Colors.grey),
@@ -873,7 +859,7 @@ class _FormatChips extends StatelessWidget {
   Widget build(BuildContext context) {
     if (options.isEmpty) {
       return Text(
-        'No options available',
+        context.l10n.ruleNoOptionsAvailable,
         style: Theme.of(
           context,
         ).textTheme.bodySmall?.copyWith(color: Colors.grey),
@@ -947,7 +933,7 @@ class _PatternModelChips extends StatelessWidget {
 
     if (all.isEmpty) {
       return Text(
-        'No known models available.',
+        context.l10n.ruleNoKnownModels,
         style: Theme.of(
           context,
         ).textTheme.bodySmall?.copyWith(color: Colors.grey),
@@ -1045,7 +1031,7 @@ class _PipelineConfigEditorState extends State<_PipelineConfigEditor> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'No pipeline steps configured',
+                  context.l10n.ruleNoPipelineSteps,
                   style: Theme.of(
                     context,
                   ).textTheme.bodyMedium?.copyWith(color: Colors.grey),
@@ -1055,12 +1041,10 @@ class _PipelineConfigEditorState extends State<_PipelineConfigEditor> {
             ),
           ),
           if (widget.plugins.isEmpty)
-            const Text(
-              'No selectable plugins available. An empty pipeline is valid.',
-            ),
+            Text(context.l10n.ruleNoSelectablePlugins),
           FilledButton.tonalIcon(
             icon: const Icon(Icons.add_circle_outline),
-            label: const Text('Add Step'),
+            label: Text(context.l10n.ruleAddStep),
             onPressed: widget.plugins.isEmpty ? null : widget.onAddStep,
           ),
         ],
@@ -1091,7 +1075,7 @@ class _PipelineConfigEditorState extends State<_PipelineConfigEditor> {
         // Add step button
         FilledButton.tonalIcon(
           icon: const Icon(Icons.add_circle_outline),
-          label: const Text('Add Step'),
+          label: Text(context.l10n.ruleAddStep),
           onPressed: widget.plugins.isEmpty ? null : widget.onAddStep,
           style: FilledButton.styleFrom(
             backgroundColor: context.accent.withValues(alpha: 0.12),
@@ -1167,13 +1151,11 @@ class _PipelineStepCardState extends ConsumerState<_PipelineStepCard> {
     super.dispose();
   }
 
-  String _availabilityMessage() {
+  String _availabilityMessage(AppLocalizations l10n) {
     final inventory = ref.watch(pluginPackagesProvider);
     final versions = inventory.packages
         .where((p) => p.id == _pluginId)
         .toList();
-    const action =
-        ' Remove or replace this step; metadata-only edits preserve its ID.';
     if (inventory.capability == PackageCapability.supported &&
         versions.isNotEmpty) {
       // A step whose plugin became provider-managed is not "unavailable": the
@@ -1181,17 +1163,18 @@ class _PipelineStepCardState extends ConsumerState<_PipelineStepCard> {
       final managed = versions.where((p) => p.isManaged).toList();
       if (managed.isNotEmpty) {
         final owners = managed.first.managedBy.join(', ');
-        return 'Provided by $owners. Its package is managed by that provider '
-            'profile, not by Rules. Remove or replace this step.';
+        return l10n.ruleStepProvidedBy(owners);
       }
       final active = versions.where((p) => p.active).toList();
-      if (active.isEmpty) return 'Installed package is disabled.$action';
+      if (active.isEmpty) return l10n.ruleStepPackageDisabled;
       final package = active.first;
       if (!package.compatible || !package.executable) {
-        return '${package.diagnostic ?? 'Enabled package is incompatible or cannot execute.'}$action';
+        return l10n.ruleStepPackageUnusable(
+          package.diagnostic ?? l10n.ruleStepPackageIncompatible,
+        );
       }
     }
-    return 'Plugin unavailable: it may be disabled, deleted, or incompatible.$action';
+    return l10n.ruleStepPluginUnavailable;
   }
 
   /// The selected plugin's declared config schema, or null when the step
@@ -1214,6 +1197,7 @@ class _PipelineStepCardState extends ConsumerState<_PipelineStepCard> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     // Managed packages are absent from the selectable list on purpose, so they
     // must not be reported as missing: the package is installed, the provider
     // just owns it.
@@ -1228,7 +1212,7 @@ class _PipelineStepCardState extends ConsumerState<_PipelineStepCard> {
           value: _pluginId,
           enabled: false,
           child: Text(
-            '$_pluginId (unavailable)',
+            l10n.ruleStepUnavailableOption('$_pluginId'),
             overflow: TextOverflow.ellipsis,
           ),
         ),
@@ -1237,7 +1221,7 @@ class _PipelineStepCardState extends ConsumerState<_PipelineStepCard> {
           value: _pluginId,
           enabled: false,
           child: Text(
-            '$_pluginId (managed by a provider)',
+            l10n.ruleStepManagedOption('$_pluginId'),
             overflow: TextOverflow.ellipsis,
           ),
         ),
@@ -1285,7 +1269,7 @@ class _PipelineStepCardState extends ConsumerState<_PipelineStepCard> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Step ${widget.index + 1}',
+                  l10n.ruleStepLabel(widget.index + 1),
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
                     fontWeight: FontWeight.w600,
                     color: context.accent,
@@ -1296,7 +1280,7 @@ class _PipelineStepCardState extends ConsumerState<_PipelineStepCard> {
                 IconButton(
                   icon: const Icon(Icons.close, size: 20),
                   onPressed: widget.onRemove,
-                  tooltip: 'Remove step',
+                  tooltip: l10n.ruleRemoveStep,
                   visualDensity: VisualDensity.compact,
                 ),
             ],
@@ -1306,7 +1290,7 @@ class _PipelineStepCardState extends ConsumerState<_PipelineStepCard> {
           // Plugin dropdown
           DropdownButtonFormField<String>(
             initialValue: _pluginId,
-            hint: const Text('Select a plugin'),
+            hint: Text(l10n.ruleSelectPlugin),
             isDense: true,
             isExpanded: true,
             key: ValueKey('$_pluginId-$unavailable'),
@@ -1326,26 +1310,21 @@ class _PipelineStepCardState extends ConsumerState<_PipelineStepCard> {
           if (unavailable || managed)
             Text(
               _internalConverterIds.contains(_pluginId)
-                  ? 'Internal converter: format conversion is automatic. Remove this step to change the pipeline.'
-                  : _availabilityMessage(),
+                  ? l10n.ruleInternalConverter
+                  : _availabilityMessage(l10n),
             ),
           if (_configSchema case final schema?) ...[
             const SizedBox(height: 12),
             Row(
               children: [
                 Text(
-                  'Configuration',
+                  l10n.ruleConfiguration,
                   style: Theme.of(
                     context,
                   ).textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(width: 4),
-                const HelpIcon(
-                  message:
-                      'Values are validated by the daemon against the '
-                      "plugin's declared schema. Secrets are stored as plain "
-                      'text in the daemon database and config file.',
-                ),
+                HelpIcon(message: l10n.ruleConfigurationHelp),
               ],
             ),
             const SizedBox(height: 8),

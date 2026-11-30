@@ -6,6 +6,8 @@ import '../../core/constants.dart';
 import '../../providers/connection_provider.dart';
 import '../../core/brand_colors.dart';
 import '../../core/theme.dart' show AccentContext;
+import '../../l10n/app_localizations.dart';
+import '../../l10n/l10n.dart';
 
 /// About screen showing app version, build info, and links to Tresor.
 class AboutScreen extends ConsumerWidget {
@@ -14,11 +16,12 @@ class AboutScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final connection = ref.watch(connectionNotifierProvider);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('About'),
+        title: Text(l10n.navAbout),
         automaticallyImplyLeading: true,
       ),
       body: Center(
@@ -45,7 +48,7 @@ class AboutScreen extends ConsumerWidget {
 
               // App title — follows the user's chosen accent.
               Text(
-                'TresorOne',
+                l10n.appTitle,
                 style: theme.textTheme.headlineSmall?.copyWith(
                   color: context.accent,
                   fontWeight: FontWeight.bold,
@@ -55,7 +58,12 @@ class AboutScreen extends ConsumerWidget {
 
               // Version — set via --dart-define=APP_VERSION=... at build time.
               Text(
-                'Version ${const String.fromEnvironment('APP_VERSION', defaultValue: '0.4.5')}',
+                l10n.aboutVersion(
+                  const String.fromEnvironment(
+                    'APP_VERSION',
+                    defaultValue: '0.4.5',
+                  ),
+                ),
                 style: theme.textTheme.bodyLarge?.copyWith(
                   color: theme.colorScheme.onSurface.withOpacity(0.6),
                 ),
@@ -64,7 +72,7 @@ class AboutScreen extends ConsumerWidget {
 
               // Tagline
               Text(
-                'Cross-platform client for Tresor LLM gateway',
+                l10n.aboutTagline,
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.onSurface.withOpacity(0.5),
                 ),
@@ -81,24 +89,34 @@ class AboutScreen extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Connected Daemon',
+                        l10n.aboutConnectedDaemon,
                         style: theme.textTheme.titleSmall,
                       ),
                       const SizedBox(height: 12),
                       if (!connection.isConnected)
-                        const Text('No daemon connected')
+                        Text(l10n.aboutNoDaemonConnected)
                       else ...[
-                        _infoRow('Endpoint', connection.config.baseUrl, theme),
-                        const SizedBox(height: 8),
                         _infoRow(
-                          'Daemon version',
-                          _reportedValue(connection.daemonVersion.version),
+                          l10n.aboutEndpointLabel,
+                          connection.config.baseUrl,
                           theme,
                         ),
                         const SizedBox(height: 8),
                         _infoRow(
-                          'Daemon build time',
-                          _reportedValue(connection.daemonVersion.buildTime),
+                          l10n.aboutDaemonVersionLabel,
+                          _reportedValue(
+                            connection.daemonVersion.version,
+                            l10n,
+                          ),
+                          theme,
+                        ),
+                        const SizedBox(height: 8),
+                        _infoRow(
+                          l10n.aboutDaemonBuildTimeLabel,
+                          _reportedValue(
+                            connection.daemonVersion.buildTime,
+                            l10n,
+                          ),
                           theme,
                         ),
                         // Dialects are display-only: a provider whose dialect
@@ -110,7 +128,7 @@ class AboutScreen extends ConsumerWidget {
                             .isNotEmpty) ...[
                           const SizedBox(height: 8),
                           _infoRow(
-                            'Provider dialects',
+                            l10n.aboutProviderDialectsLabel,
                             connection.daemonVersion.wireAdapters.join(', '),
                             theme,
                           ),
@@ -130,17 +148,25 @@ class AboutScreen extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Build Information',
+                        l10n.aboutBuildInformation,
                         style: theme.textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.bold,
                         ),
                       ),
                       const SizedBox(height: 12),
-                      _infoRow('SDK', 'Dart 3.12 / Flutter 3.27', theme),
+                      _infoRow(
+                        l10n.aboutSdkLabel,
+                        'Dart 3.12 / Flutter 3.27',
+                        theme,
+                      ),
                       const SizedBox(height: 8),
-                      _infoRow('State Management', 'Riverpod 2.5', theme),
+                      _infoRow(
+                        l10n.aboutStateManagementLabel,
+                        'Riverpod 2.5',
+                        theme,
+                      ),
                       const SizedBox(height: 8),
-                      _infoRow('Routing', 'go_router 14.2', theme),
+                      _infoRow(l10n.aboutRoutingLabel, 'go_router 14.2', theme),
                       const SizedBox(height: 8),
                       _infoRow('Material Design', '3', theme),
                     ],
@@ -157,7 +183,7 @@ class AboutScreen extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Links',
+                        l10n.aboutLinks,
                         style: theme.textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.bold,
                         ),
@@ -165,13 +191,13 @@ class AboutScreen extends ConsumerWidget {
                       const SizedBox(height: 12),
                       _linkRow(
                         context,
-                        'Tresor on GitHub',
+                        l10n.aboutTresorGithub,
                         Constants.githubReleases,
                       ),
                       const SizedBox(height: 8),
                       _linkRow(
                         context,
-                        'TresorOne on GitHub',
+                        l10n.aboutTresorOneGithub,
                         'https://github.com/Ladbaby/TresorOne',
                       ),
                     ],
@@ -182,7 +208,7 @@ class AboutScreen extends ConsumerWidget {
 
               // License
               Text(
-                'Built with Flutter. TresorOne is licensed under MIT.',
+                l10n.aboutLicenseNotice,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurface.withOpacity(0.4),
                 ),
@@ -195,8 +221,10 @@ class AboutScreen extends ConsumerWidget {
     );
   }
 
-  String _reportedValue(String? value) =>
-      value == null || value.trim().isEmpty ? 'Unknown / unavailable' : value;
+  String _reportedValue(String? value, AppLocalizations l10n) =>
+      value == null || value.trim().isEmpty
+      ? l10n.aboutUnknownUnavailable
+      : value;
 
   Widget _infoRow(String label, String value, ThemeData theme) {
     return Row(

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/theme.dart';
+import '../l10n/l10n.dart';
 import '../models/log_entry.dart';
 import '../providers/config_provider.dart';
 import 'http_status_badge.dart';
@@ -61,10 +62,7 @@ class LogEntryCard extends ConsumerWidget {
     if (!clickable) return inner;
     return InkWell(
       onTap: () => context.push('/logs/inspect/${entry.id}'),
-      child: Tooltip(
-        message: 'Click to inspect raw request and response',
-        child: inner,
-      ),
+      child: Tooltip(message: context.l10n.logInspectHint, child: inner),
     );
   }
 
@@ -201,6 +199,7 @@ class LogEntryCard extends ConsumerWidget {
     ThemeData theme,
     WidgetRef ref,
   ) {
+    final l10n = context.l10n;
     final chips = <Widget>[];
     if (entry.model.isNotEmpty) {
       chips.add(
@@ -268,7 +267,7 @@ class LogEntryCard extends ConsumerWidget {
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 360),
           child: Text(
-            'ERR: $failure',
+            l10n.logEntryErrorChip(failure),
             style: theme.textTheme.bodySmall?.copyWith(color: Colors.red),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
@@ -286,14 +285,11 @@ class LogEntryCard extends ConsumerWidget {
       // of a misleading "0%".
       final rate = entry.usage?.cacheHitRate();
       final label = rate != null
-          ? 'cache ${(rate * 100).round()}%'
-          : 'cache N/A';
+          ? l10n.logEntryCacheHit((rate * 100).round())
+          : l10n.logEntryCacheUnavailable;
       chips.add(
         Tooltip(
-          message:
-              'Cache hit rate from the downstream\'s usage block. '
-              'Anthropic uses cache_read_input_tokens over the total '
-              'prompt; OpenAI/Gemini uses cached_tokens over input_tokens.',
+          message: l10n.logEntryCacheTooltip,
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
             decoration: BoxDecoration(

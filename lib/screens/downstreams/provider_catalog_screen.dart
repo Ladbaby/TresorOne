@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/provider_profile.dart';
+import '../../l10n/app_localizations.dart';
+import '../../l10n/l10n.dart';
 import '../../providers/connection_provider.dart';
 import '../../providers/provider_catalog_provider.dart';
 import '../../widgets/choice_menu.dart';
@@ -53,6 +55,7 @@ class _ProviderCatalogScreenState extends ConsumerState<ProviderCatalogScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final state = ref.watch(providerCatalogProvider);
     final connected = ref.watch(
       connectionNotifierProvider.select((c) => c.isConnected),
@@ -60,21 +63,19 @@ class _ProviderCatalogScreenState extends ConsumerState<ProviderCatalogScreen> {
     final entries = state.catalog.entries.where(_matches).toList();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Provider catalog')),
+      appBar: AppBar(title: Text(l10n.catalogTitle)),
       body: !connected
-          ? const EmptyState(
-              title: 'Not connected',
-              message: 'Connect to a daemon to browse provider profiles.',
+          ? EmptyState(
+              title: l10n.catalogNotConnected,
+              message: l10n.catalogNotConnectedMessage,
               icon: Icons.cloud_off_outlined,
             )
           : Builder(
               builder: (context) {
                 if (state.capability == ProviderCapability.unavailable) {
-                  return const EmptyState(
-                    title: 'Provider catalog not available',
-                    message:
-                        'This daemon build does not serve provider profiles. '
-                        'Add a provider from the Providers tab instead.',
+                  return EmptyState(
+                    title: l10n.catalogUnavailable,
+                    message: l10n.catalogUnavailableMessage,
                     icon: Icons.info_outline,
                   );
                 }
@@ -98,8 +99,7 @@ class _ProviderCatalogScreenState extends ConsumerState<ProviderCatalogScreen> {
                         error:
                             state.message ??
                             state.catalog.error ??
-                            'The provider index is empty. Pull down to read it '
-                                'again.',
+                            l10n.catalogIndexEmpty,
                         busy: state.busy,
                         onRefresh: () =>
                             ref.read(providerCatalogProvider.notifier).load(),
@@ -122,11 +122,11 @@ class _ProviderCatalogScreenState extends ConsumerState<ProviderCatalogScreen> {
                       // nothing — otherwise there would be no way to widen it.
                       TextField(
                         controller: _search,
-                        decoration: const InputDecoration(
-                          prefixIcon: Icon(Icons.search),
-                          hintText: 'Search providers',
+                        decoration: InputDecoration(
+                          prefixIcon: const Icon(Icons.search),
+                          hintText: l10n.catalogSearchHint,
                           isDense: true,
-                          border: OutlineInputBorder(),
+                          border: const OutlineInputBorder(),
                         ),
                         onChanged: (value) =>
                             setState(() => _query = value.trim().toLowerCase()),
@@ -134,10 +134,10 @@ class _ProviderCatalogScreenState extends ConsumerState<ProviderCatalogScreen> {
                       const SizedBox(height: 16),
                       if (entries.isEmpty)
                         _EmptyCatalog(
-                          error: 'No provider matches “$_query”.',
+                          error: l10n.catalogNoMatch(_query),
                           busy: state.busy,
                           onRefresh: _clearSearch,
-                          refreshLabel: 'Clear search',
+                          refreshLabel: l10n.catalogClearSearch,
                         )
                       // Sectioned by who operates the endpoint, in a fixed
                       // order, and only the sections that still have matches —
@@ -188,26 +188,22 @@ class _ProviderCatalogScreenState extends ConsumerState<ProviderCatalogScreen> {
   /// before the call. Declining is not an error: the daemon still installs the
   /// provider and reports the skipped bindings in `conflicts`.
   Future<void> _install(ProviderCatalogEntry entry) async {
+    final l10n = context.l10n;
     var allowPlugins = false;
     if (entry.needsPlugins) {
       final consent = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('Install plugin code?'),
-          content: Text(
-            '${entry.name} includes plugins — executable code that runs inside '
-            'your daemon to shape requests. Install them?\n\n'
-            'If you decline, the provider is still created but its plugin '
-            'bindings are skipped and reported afterwards.',
-          ),
+          title: Text(l10n.catalogInstallPluginsTitle),
+          content: Text(l10n.catalogInstallPluginsMessage(entry.name)),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: const Text('Install without plugins'),
+              child: Text(l10n.catalogInstallWithoutPlugins),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('Install with plugins'),
+              child: Text(l10n.catalogInstallWithPlugins),
             ),
           ],
         ),
@@ -230,14 +226,18 @@ class _ProviderCatalogScreenState extends ConsumerState<ProviderCatalogScreen> {
       // provider itself is now visible in the Providers list.
       if (result.conflicts.isNotEmpty) {
         _notify(
-          '${entry.name} was added, but some parts were skipped: '
-          '${result.conflicts.join('; ')}',
+          context.l10n.catalogInstalledWithSkips(
+            entry.name,
+            result.conflicts.join('; '),
+          ),
           error: true,
         );
       }
       Navigator.of(context).pop(result.downstreamId);
     } catch (error) {
-      if (mounted) _notify('Install failed: $error', error: true);
+      if (mounted) {
+        _notify(context.l10n.catalogInstallFailed('$error'), error: true);
+      }
     }
   }
 
@@ -268,6 +268,15 @@ List<_CatalogGroup> _sections(List<ProviderCatalogEntry> entries) => [
         ],
       ),
 ];
+
+/// Localized heading for a category. The enum's English label stays stable
+/// data; only this display mapping is translated.
+String _categoryLabel(AppLocalizations l10n, ProviderCategory category) =>
+    switch (category) {
+      ProviderCategory.official => l10n.catalogCategoryOfficial,
+      ProviderCategory.selfHosted => l10n.catalogCategorySelfHosted,
+      ProviderCategory.other => l10n.catalogCategoryOthers,
+    };
 
 /// One category: its heading with how many entries it holds, then its rows.
 ///
@@ -312,7 +321,7 @@ class _CatalogSection extends StatelessWidget {
               child: Row(
                 children: [
                   Text(
-                    category.label.toUpperCase(),
+                    _categoryLabel(context.l10n, category).toUpperCase(),
                     style: theme.textTheme.labelMedium?.copyWith(
                       color: theme.colorScheme.primary,
                       fontWeight: FontWeight.bold,
@@ -424,7 +433,7 @@ class _CatalogRow extends StatelessWidget {
                 ],
                 FilledButton.tonal(
                   onPressed: installable ? onInstall : null,
-                  child: const Text('Install'),
+                  child: Text(context.l10n.catalogInstall),
                 ),
               ],
             ),
@@ -479,7 +488,7 @@ class _RegionPicker extends StatelessWidget {
     return ChoiceMenu<String>(
       value: selected,
       enabled: enabled,
-      semanticsLabel: 'Endpoint for ${entry.name}',
+      semanticsLabel: context.l10n.catalogEndpointFor(entry.name),
       minWidth: 120,
       maxWidth: maxWidth,
       options: [
@@ -497,24 +506,28 @@ class _EmptyCatalog extends StatelessWidget {
   final String error;
   final bool busy;
   final VoidCallback onRefresh;
-  final String refreshLabel;
+  final String? refreshLabel;
 
   const _EmptyCatalog({
     required this.error,
     required this.busy,
     required this.onRefresh,
-    this.refreshLabel = 'Try again',
+    this.refreshLabel,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('No providers to show', style: theme.textTheme.titleMedium),
+          Text(
+            l10n.catalogNoProvidersToShow,
+            style: theme.textTheme.titleMedium,
+          ),
           const SizedBox(height: 4),
           // Verbatim: a cooldown or a failed download is already a sentence.
           Text(error, style: theme.textTheme.bodySmall),
@@ -522,7 +535,7 @@ class _EmptyCatalog extends StatelessWidget {
           OutlinedButton.icon(
             onPressed: busy ? null : onRefresh,
             icon: const Icon(Icons.refresh, size: 18),
-            label: Text(refreshLabel),
+            label: Text(refreshLabel ?? l10n.widgetTryAgain),
           ),
         ],
       ),

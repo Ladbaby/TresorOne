@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import 'collapsible_section.dart';
+import '../l10n/app_localizations.dart';
+import '../l10n/l10n.dart';
 import '../models/downstream.dart';
 import '../services/downstream_service.dart';
 import 'oauth_recipe_dialog.dart';
@@ -44,6 +46,26 @@ class _EditorState extends State<OAuthRecipeEditor> {
     'refresh_skew_secs': 'Refresh skew (seconds)',
     'default_token_lifetime_secs': 'Default token lifetime (seconds)',
   };
+
+  /// Localized display label for a recipe field. The English map above stays
+  /// as the stable reference; only this mapping is translated.
+  static String fieldLabel(AppLocalizations l10n, String field) =>
+      switch (field) {
+        'discovery_url' => l10n.oauthFieldDiscoveryUrl,
+        'authorization_url' => l10n.oauthFieldAuthorizationUrl,
+        'token_url' => l10n.oauthFieldTokenUrl,
+        'device_auth_url' => l10n.oauthFieldDeviceAuthUrl,
+        'device_token_url' => l10n.oauthFieldDeviceTokenUrl,
+        'device_verify_url' => l10n.oauthFieldVerifyUrl,
+        'device_redirect_uri' => l10n.oauthFieldDeviceRedirectUri,
+        'client_id' => l10n.oauthFieldClientId,
+        'scopes' => l10n.oauthFieldScopes,
+        'redirect_port' => l10n.oauthFieldRedirectPort,
+        'redirect_path' => l10n.oauthFieldRedirectPath,
+        'refresh_skew_secs' => l10n.oauthFieldRefreshSkew,
+        'default_token_lifetime_secs' => l10n.oauthFieldDefaultLifetime,
+        _ => labels[field] ?? field,
+      };
   final fields = <String, TextEditingController>{};
   final nodes = <String, FocusNode>{};
   final maps = <String, List<(TextEditingController, TextEditingController)>>{};
@@ -58,6 +80,15 @@ class _EditorState extends State<OAuthRecipeEditor> {
     'require_refresh_token': 'Require a refresh token',
     'refresh_on_unknown_expiry': 'Refresh when expiry is unknown',
     'persist_discovered_endpoints': 'Remember discovered endpoints',
+  };
+
+  /// Localized display label for a policy toggle (see [fieldLabel]).
+  static String policyLabel(AppLocalizations l10n, String key) => switch (key) {
+    'request_nonce' => l10n.oauthPolicyNonce,
+    'require_refresh_token' => l10n.oauthPolicyRequireRefresh,
+    'refresh_on_unknown_expiry' => l10n.oauthPolicyRefreshUnknown,
+    'persist_discovered_endpoints' => l10n.oauthPolicyPersistEndpoints,
+    _ => policyFields[key] ?? key,
   };
 
   /// One host per line, as the daemon's `allowed_endpoint_hosts[]`.
@@ -81,7 +112,10 @@ class _EditorState extends State<OAuthRecipeEditor> {
   void revalidateHosts() {
     final lines = hostLines();
     setState(() {
-      hostsError = validateAllowedEndpointHosts(lines.isEmpty ? null : lines);
+      hostsError = validateAllowedEndpointHosts(
+        lines.isEmpty ? null : lines,
+        l10n: context.l10n,
+      );
     });
   }
 
@@ -161,6 +195,7 @@ class _EditorState extends State<OAuthRecipeEditor> {
       pending = true;
       return;
     }
+    final l10n = context.l10n;
     final draft = Map<String, dynamic>.from(baseline)..remove('client_secret');
     draft['flow'] = flow;
     for (final entry in fields.entries) {
@@ -175,7 +210,9 @@ class _EditorState extends State<OAuthRecipeEditor> {
         final n = int.tryParse(text);
         if (n == null || n < 0) {
           setState(
-            () => error = '${labels[entry.key]} must be a nonnegative integer',
+            () => error = l10n.oauthFieldNonnegativeInteger(
+              fieldLabel(l10n, entry.key),
+            ),
           );
           return;
         }
@@ -189,11 +226,11 @@ class _EditorState extends State<OAuthRecipeEditor> {
       for (final row in entry.value) {
         final key = row.$1.text.trim();
         if (key.isEmpty) {
-          setState(() => error = 'Enter a name or remove the empty row.');
+          setState(() => error = l10n.oauthEnterNameOrRemove);
           return;
         }
         if (map.containsKey(key)) {
-          setState(() => error = 'Duplicate name: $key');
+          setState(() => error = l10n.oauthDuplicateName(key));
           return;
         }
         map[key] = row.$2.text;
@@ -232,13 +269,13 @@ class _EditorState extends State<OAuthRecipeEditor> {
     } else {
       draft['allowed_endpoint_hosts'] = allowed;
     }
-    final validation = validateOAuthRecipe(draft);
+    final validation = validateOAuthRecipe(draft, l10n: l10n);
     if (validation != null) {
       setState(() => error = validation);
       return;
     }
     if (intent == 'change' && (secret.text.isEmpty || secret.text == '***')) {
-      setState(() => error = 'Enter a new client secret.');
+      setState(() => error = l10n.oauthEnterNewSecret);
       return;
     }
     setState(() {
@@ -266,7 +303,7 @@ class _EditorState extends State<OAuthRecipeEditor> {
     } catch (e) {
       if (mounted) {
         dirty = true;
-        setState(() => error = 'Recipe not saved: $e');
+        setState(() => error = l10n.oauthRecipeNotSaved('$e'));
       }
     } finally {
       if (mounted) {
@@ -349,7 +386,7 @@ class _EditorState extends State<OAuthRecipeEditor> {
       ).textTheme.bodyMedium?.copyWith(fontFamily: 'Consolas'),
       decoration: decoration(
         context,
-        hint: name == 'scopes' ? 'space-separated, optional' : null,
+        hint: name == 'scopes' ? context.l10n.oauthScopesHint : null,
       ),
     );
   }
@@ -378,13 +415,13 @@ class _EditorState extends State<OAuthRecipeEditor> {
                     ));
                     changed();
                   }),
-            child: const Text('+ Add'),
+            child: Text(context.l10n.widgetAddInline),
           ),
         ],
       ),
       if (maps[name]!.isEmpty)
         Text(
-          'None',
+          context.l10n.widgetNone,
           style: TextStyle(
             fontStyle: FontStyle.italic,
             color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -408,7 +445,10 @@ class _EditorState extends State<OAuthRecipeEditor> {
                     style: Theme.of(
                       context,
                     ).textTheme.bodyMedium?.copyWith(fontFamily: 'Consolas'),
-                    decoration: decoration(context, hint: 'Name'),
+                    decoration: decoration(
+                      context,
+                      hint: context.l10n.headerName,
+                    ),
                   ),
                 ),
               ),
@@ -426,12 +466,15 @@ class _EditorState extends State<OAuthRecipeEditor> {
                     style: Theme.of(
                       context,
                     ).textTheme.bodyMedium?.copyWith(fontFamily: 'Consolas'),
-                    decoration: decoration(context, hint: 'Value'),
+                    decoration: decoration(
+                      context,
+                      hint: context.l10n.headerValue,
+                    ),
                   ),
                 ),
               ),
               IconButton(
-                tooltip: 'Remove $label entry',
+                tooltip: context.l10n.oauthRemoveEntry(label),
                 onPressed: busy || !widget.enabled
                     ? null
                     : () => setState(() {
@@ -449,185 +492,189 @@ class _EditorState extends State<OAuthRecipeEditor> {
   );
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      CollapsibleSection(
-        label: 'ADVANCED OAUTH',
-        open: oauthAdvancedOpen,
-        onToggle: () => setState(() => oauthAdvancedOpen = !oauthAdvancedOpen),
-        children: [
-          row(
-            'Flow',
-            DropdownButtonFormField<String>(
-              initialValue: flow,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                fontSize: 13,
-                fontWeight: FontWeight.w400,
-              ),
-              isExpanded: true,
-              decoration: decoration(context),
-              items: const [
-                DropdownMenuItem(
-                  value: 'auth_code',
-                  child: Text('Auth Code + PKCE'),
-                ),
-                DropdownMenuItem(
-                  value: 'device',
-                  child: Text('Device Code (RFC 8628)'),
-                ),
-              ],
-              onChanged: busy || !widget.enabled
-                  ? null
-                  : (v) => setState(() {
-                      flow = v!;
-                      changed();
-                    }),
-            ),
-          ),
-          for (final name
-              in flow == 'device'
-                  ? [
-                      'device_auth_url',
-                      'device_token_url',
-                      'device_verify_url',
-                      'device_redirect_uri',
-                      'token_url',
-                    ]
-                  : ['discovery_url', 'authorization_url', 'token_url'])
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        CollapsibleSection(
+          label: l10n.oauthSectionAdvanced,
+          open: oauthAdvancedOpen,
+          onToggle: () =>
+              setState(() => oauthAdvancedOpen = !oauthAdvancedOpen),
+          children: [
             row(
-              name == 'token_url' && flow == 'device'
-                  ? 'Token URL (code exchange)'
-                  : labels[name]!,
-              input(name),
-            ),
-          row('Client ID', input('client_id')),
-          if (flow == 'auth_code') ...[
-            row(
-              'Client Secret',
+              l10n.oauthFlowLabel,
               DropdownButtonFormField<String>(
-                key: ValueKey(intent),
-                initialValue: intent,
+                initialValue: flow,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w400,
+                ),
                 isExpanded: true,
                 decoration: decoration(context),
-                items: const [
+                items: [
                   DropdownMenuItem(
-                    value: 'preserve',
-                    child: Text('Preserve stored secret'),
+                    value: 'auth_code',
+                    child: Text(l10n.oauthFlowAuthCode),
                   ),
                   DropdownMenuItem(
-                    value: 'change',
-                    child: Text('Change secret'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'clear',
-                    child: Text('Public client / clear'),
+                    value: 'device',
+                    child: Text(l10n.oauthFlowDevice),
                   ),
                 ],
                 onChanged: busy || !widget.enabled
                     ? null
-                    : (v) {
-                        setState(() {
-                          intent = v!;
-                          changed();
-                        });
-                        if (v != 'change') save();
-                      },
+                    : (v) => setState(() {
+                        flow = v!;
+                        changed();
+                      }),
               ),
             ),
-            if (intent == 'change')
-              row('New secret', input('client_secret', password: true)),
-          ],
-          row('Scopes', input('scopes')),
-          // Refresh policy and endpoint restriction travel with the rest of the
-          // recipe setup, so this block is the single advanced section.
-          for (final entry in policyFields.entries)
+            for (final name
+                in flow == 'device'
+                    ? [
+                        'device_auth_url',
+                        'device_token_url',
+                        'device_verify_url',
+                        'device_redirect_uri',
+                        'token_url',
+                      ]
+                    : ['discovery_url', 'authorization_url', 'token_url'])
+              row(
+                name == 'token_url' && flow == 'device'
+                    ? l10n.oauthTokenUrlCodeExchange
+                    : fieldLabel(l10n, name),
+                input(name),
+              ),
+            row(l10n.oauthFieldClientId, input('client_id')),
+            if (flow == 'auth_code') ...[
+              row(
+                l10n.oauthClientSecretLabel,
+                DropdownButtonFormField<String>(
+                  key: ValueKey(intent),
+                  initialValue: intent,
+                  isExpanded: true,
+                  decoration: decoration(context),
+                  items: [
+                    DropdownMenuItem(
+                      value: 'preserve',
+                      child: Text(l10n.oauthSecretPreserve),
+                    ),
+                    DropdownMenuItem(
+                      value: 'change',
+                      child: Text(l10n.oauthSecretChange),
+                    ),
+                    DropdownMenuItem(
+                      value: 'clear',
+                      child: Text(l10n.oauthSecretPublicClear),
+                    ),
+                  ],
+                  onChanged: busy || !widget.enabled
+                      ? null
+                      : (v) {
+                          setState(() {
+                            intent = v!;
+                            changed();
+                          });
+                          if (v != 'change') save();
+                        },
+                ),
+              ),
+              if (intent == 'change')
+                row(
+                  l10n.oauthNewSecret,
+                  input('client_secret', password: true),
+                ),
+            ],
+            row(l10n.oauthScopesLabel, input('scopes')),
+            // Refresh policy and endpoint restriction travel with the rest of the
+            // recipe setup, so this block is the single advanced section.
+            for (final entry in policyFields.entries)
+              row(
+                policyLabel(l10n, entry.key),
+                Switch(
+                  key: ValueKey('oauth-policy-${entry.key}'),
+                  value: policy[entry.key] ?? false,
+                  onChanged: busy || !widget.enabled
+                      ? null
+                      : (value) {
+                          setState(() {
+                            policy[entry.key] = value;
+                            changed();
+                          });
+                          Future.microtask(save);
+                        },
+                ),
+              ),
+            row(l10n.oauthFieldRefreshSkew, input('refresh_skew_secs')),
             row(
-              entry.value,
-              Switch(
-                key: ValueKey('oauth-policy-${entry.key}'),
-                value: policy[entry.key] ?? false,
-                onChanged: busy || !widget.enabled
-                    ? null
-                    : (value) {
-                        setState(() {
-                          policy[entry.key] = value;
-                          changed();
-                        });
-                        Future.microtask(save);
-                      },
-              ),
+              l10n.oauthFieldDefaultLifetime,
+              input('default_token_lifetime_secs'),
             ),
-          row('Refresh skew (seconds)', input('refresh_skew_secs')),
-          row(
-            'Default token lifetime (seconds)',
-            input('default_token_lifetime_secs'),
-          ),
-          row(
-            'Allowed endpoint hosts',
-            TextField(
-              key: const ValueKey('oauth-allowed-hosts'),
-              controller: hosts,
-              focusNode: hostsNode,
-              enabled: widget.enabled && !busy,
-              maxLines: 3,
-              minLines: 1,
-              onChanged: (_) {
-                changed();
-                revalidateHosts();
-              },
-              onSubmitted: (_) => save(),
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(fontFamily: 'Consolas'),
-              decoration: decoration(
-                context,
-                hint: 'one host per line, *.example.com allowed',
-              ).copyWith(errorText: hostsError),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(
-              'Leave empty to allow any host. An OAuth endpoint outside this list '
-              'is rejected when the recipe is saved.',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-          if (wire case final name? when name.isNotEmpty)
             row(
-              'Provider dialect',
-              Text(
-                name,
+              l10n.oauthAllowedHostsLabel,
+              TextField(
+                key: const ValueKey('oauth-allowed-hosts'),
+                controller: hosts,
+                focusNode: hostsNode,
+                enabled: widget.enabled && !busy,
+                maxLines: 3,
+                minLines: 1,
+                onChanged: (_) {
+                  changed();
+                  revalidateHosts();
+                },
+                onSubmitted: (_) => save(),
                 style: Theme.of(
                   context,
                 ).textTheme.bodyMedium?.copyWith(fontFamily: 'Consolas'),
+                decoration: decoration(
+                  context,
+                  hint: l10n.oauthAllowedHostsHint,
+                ).copyWith(errorText: hostsError),
               ),
             ),
-          if (wire case final name? when name.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Text(
-                'This provider is served by the "$name" dialect from its plugin '
-                'package. It is set by the provider profile and cannot be edited '
-                'here.',
+                l10n.oauthAllowedHostsHelp,
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
             ),
-        ],
-      ),
-      if (flow == 'auth_code')
-        mapBlock('extra_authorize_params', 'Extra Authorize Params'),
-      if (busy) const LinearProgressIndicator(),
-      if (error != null)
-        Text(
-          error!,
-          style: TextStyle(color: Theme.of(context).colorScheme.error),
+            if (wire case final name? when name.isNotEmpty)
+              row(
+                l10n.oauthProviderDialect,
+                Text(
+                  name,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyMedium?.copyWith(fontFamily: 'Consolas'),
+                ),
+              ),
+            if (wire case final name? when name.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  l10n.oauthProviderDialectHelp(name),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+          ],
         ),
-    ],
-  );
+        if (flow == 'auth_code')
+          mapBlock('extra_authorize_params', l10n.oauthExtraAuthorizeParams),
+        if (busy) const LinearProgressIndicator(),
+        if (error != null)
+          Text(
+            error!,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+      ],
+    );
+  }
 }

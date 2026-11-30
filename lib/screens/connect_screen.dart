@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../core/secure_storage.dart';
 import '../core/theme.dart';
+import '../l10n/l10n.dart';
 import '../models/remote_config.dart';
 import '../providers/connection_provider.dart';
 import '../providers/local_mode_provider.dart';
@@ -136,7 +137,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'TresorOne',
+                          context.l10n.appTitle,
                           style: theme.textTheme.displaySmall?.copyWith(
                             color: context.accent,
                             fontWeight: FontWeight.bold,
@@ -144,7 +145,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
                           textAlign: TextAlign.center,
                         ),
                         Text(
-                          'LLM Gateway Admin',
+                          context.l10n.connectLlmGatewayAdmin,
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: theme.colorScheme.onSurface.withValues(
                               alpha: 0.6,
@@ -184,8 +185,10 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
                                       const SizedBox(width: 12),
                                       Text(
                                         connState.isReconnecting
-                                            ? 'Reconnecting…'
-                                            : 'Resuming last connection…',
+                                            ? context.l10n.dashReconnecting
+                                            : context
+                                                  .l10n
+                                                  .connectResumingLastConnection,
                                         style: Theme.of(context)
                                             .textTheme
                                             .bodyMedium
@@ -266,13 +269,13 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
             ButtonSegment(
               enabled: _supportsLocalMode,
               value: 'default',
-              label: Text('Default'),
-              icon: Icon(Icons.home_outlined),
+              label: Text(context.l10n.connectModeDefault),
+              icon: const Icon(Icons.home_outlined),
             ),
             ButtonSegment(
               value: 'advanced',
-              label: Text('Advanced'),
-              icon: Icon(Icons.settings_outlined),
+              label: Text(context.l10n.connectModeAdvanced),
+              icon: const Icon(Icons.settings_outlined),
             ),
           ],
           selected: {_selectedMode},
@@ -299,7 +302,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
             Icon(Icons.download_rounded, size: 48, color: context.accent),
             const SizedBox(height: 12),
             Text(
-              'Local Mode',
+              context.l10n.connectLocalMode,
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.bold,
                 color: context.accent,
@@ -307,8 +310,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Download and run Tresor locally with automatic setup. '
-              'No configuration required.',
+              context.l10n.connectLocalModeDescription,
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
               ),
@@ -371,16 +373,16 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
                   ? Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        SizedBox(
+                        const SizedBox(
                           width: 18,
                           height: 18,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         ),
                         const SizedBox(width: 8),
-                        const Text('Setting up…'),
+                        Text(context.l10n.connectSettingUp),
                       ],
                     )
-                  : const Text('Start Local Mode'),
+                  : Text(context.l10n.connectStartLocalMode),
             ),
           ],
         ),
@@ -400,7 +402,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
             Icon(Icons.cloud_outlined, size: 48, color: context.accent),
             const SizedBox(height: 12),
             Text(
-              'Remote Connection',
+              context.l10n.connectRemoteConnection,
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.bold,
                 color: context.accent,
@@ -409,7 +411,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Connect to a Tresor daemon running on another machine.',
+              context.l10n.connectRemoteConnectionDescription,
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
               ),
@@ -436,11 +438,11 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
             // Endpoint field
             TextFormField(
               controller: _endpointController,
-              decoration: const InputDecoration(
-                labelText: 'Endpoint',
-                hintText: 'http://127.0.0.1:11510',
-                border: OutlineInputBorder(),
-                prefixIcon: Icon(Icons.language_outlined),
+              decoration: InputDecoration(
+                labelText: context.l10n.connectEndpointLabel,
+                hintText: context.l10n.connectEndpointHint,
+                border: const OutlineInputBorder(),
+                prefixIcon: const Icon(Icons.language_outlined),
               ),
               keyboardType: TextInputType.url,
               onFieldSubmitted: (_) async {
@@ -448,21 +450,21 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
               },
               validator: (v) {
                 if (v == null || v.trim().isEmpty) {
-                  return 'Endpoint is required';
+                  return context.l10n.connectEndpointRequired;
                 }
                 // Must start with http:// or https://
                 if (!v.trim().startsWith('http://') &&
                     !v.trim().startsWith('https://')) {
-                  return 'Endpoint must start with http:// or https://';
+                  return context.l10n.connectEndpointMustStartHttp;
                 }
                 // Validate it's a valid URI
                 try {
                   final uri = Uri.parse(v.trim());
                   if (uri.host.isEmpty) {
-                    return 'Endpoint must include a host';
+                    return context.l10n.connectEndpointMustIncludeHost;
                   }
                 } on FormatException {
-                  return 'Enter a valid URL';
+                  return context.l10n.connectEndpointInvalidUrl;
                 }
                 return null;
               },
@@ -507,19 +509,19 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
                       await _connectRemote();
                     },
               child: _isLoading
-                  ? const Row(
+                  ? Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        SizedBox(
+                        const SizedBox(
                           width: 18,
                           height: 18,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         ),
-                        SizedBox(width: 8),
-                        Text('Connecting…'),
+                        const SizedBox(width: 8),
+                        Text(context.l10n.connectConnecting),
                       ],
                     )
-                  : const Text('Connect'),
+                  : Text(context.l10n.connectConnect),
             ),
           ],
         ),
@@ -569,13 +571,18 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
 
   /// Connect to a remote Tresor daemon from the form fields.
   Future<void> _connectRemote() async {
+    // Resolve strings up front: `_errorMessage` is set after awaits, where
+    // reading `context` would be unsafe (use_build_context_synchronously).
+    final l10n = context.l10n;
+    final invalidEndpoint = l10n.connectInvalidEndpoint;
+    final connectionFailed = l10n.connectConnectionFailed;
     final endpointText = _endpointController.text.trim();
     // Validate
     if (endpointText.isEmpty ||
         (!endpointText.startsWith('http://') &&
             !endpointText.startsWith('https://'))) {
       setState(() {
-        _errorMessage = 'Enter a valid endpoint (e.g. http://host:port)';
+        _errorMessage = invalidEndpoint;
       });
       return;
     }
@@ -601,7 +608,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
       if (mounted && ref.read(connectionNotifierProvider).isConnected) {
         context.go(await resolveDefaultTabPath());
       } else {
-        _errorMessage = 'Connection failed. Please check your credentials.';
+        _errorMessage = connectionFailed;
       }
     } catch (e) {
       setState(() {
@@ -613,6 +620,11 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
 
   /// Quick-connect to a stored remote (fills form and connects).
   Future<void> _connectToRemote(RemoteConfig remote) async {
+    // Resolve strings up front: `_errorMessage` is set after awaits, where
+    // reading `context` would be unsafe (use_build_context_synchronously).
+    final l10n = context.l10n;
+    final passwordUnavailable = l10n.connectSavedPasswordUnavailable;
+    final connectionFailed = l10n.connectConnectionFailed;
     // Fill form fields with endpoint first so the user can see what's about
     // to be connected to (and the password field can be focused for re-entry).
     setState(() {
@@ -636,8 +648,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
       // and prompt for the password.
       setState(() {
         _passwordController.text = '';
-        _errorMessage =
-            'Saved password unavailable. Please re-enter and click Connect.';
+        _errorMessage = passwordUnavailable;
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _passwordFocusNode.requestFocus();
@@ -662,7 +673,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
       if (mounted && ref.read(connectionNotifierProvider).isConnected) {
         context.go(await resolveDefaultTabPath());
       } else {
-        _errorMessage = 'Connection failed. Please check your credentials.';
+        _errorMessage = connectionFailed;
       }
     } catch (e) {
       setState(() {
@@ -742,13 +753,15 @@ class _KnownRemoteTile extends ConsumerWidget {
           size: 20,
           color: theme.colorScheme.error.withValues(alpha: 0.7),
         ),
-        tooltip: 'Remove',
+        tooltip: context.l10n.connectActionRemove,
         onPressed: () async {
           final confirmed = await showConfirmDialog(
             context: context,
-            title: 'Remove Remote',
-            message: 'Remove "${remote.displayName}" from known remotes?',
-            confirmText: 'Remove',
+            title: context.l10n.connectRemoveRemoteTitle,
+            message: context.l10n.connectRemoveRemoteMessage(
+              remote.displayName,
+            ),
+            confirmText: context.l10n.connectActionRemove,
             destructive: true,
           );
           if (confirmed) {
@@ -789,8 +802,8 @@ class _PasswordFieldState extends State<_PasswordField> {
       focusNode: widget.focusNode,
       obscureText: _obscured,
       decoration: InputDecoration(
-        labelText: 'Password',
-        hintText: 'Optional unless required by server',
+        labelText: context.l10n.connectPasswordLabel,
+        hintText: context.l10n.connectPasswordHint,
         border: const OutlineInputBorder(),
         prefixIcon: const Icon(Icons.key_outlined),
         suffixIcon: IconButton(
@@ -800,7 +813,9 @@ class _PasswordFieldState extends State<_PasswordField> {
                 : Icons.visibility_off_outlined,
           ),
           onPressed: () => setState(() => _obscured = !_obscured),
-          tooltip: _obscured ? 'Show password' : 'Hide password',
+          tooltip: _obscured
+              ? context.l10n.connectShowPassword
+              : context.l10n.connectHidePassword,
         ),
       ),
       keyboardType: TextInputType.visiblePassword,

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/theme.dart';
+import '../l10n/app_localizations.dart';
+import '../l10n/l10n.dart';
 import '../models/downstream.dart';
 import '../providers/downstream_provider.dart';
 import '../providers/connection_provider.dart' as connection;
@@ -148,11 +150,9 @@ class _FetchModelsDialogState extends ConsumerState<FetchModelsDialog> {
             ),
             const Divider(height: 1, thickness: 0.5),
             if (!_canAdd)
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Text(
-                  'Connection changed or unavailable. Close this picker and fetch models again. Already-sent additions may still complete on the original daemon.',
-                ),
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(context.l10n.fetchConnectionChanged),
               ),
             Flexible(
               child: ids.isEmpty
@@ -190,7 +190,7 @@ class _FetchModelsDialogState extends ConsumerState<FetchModelsDialog> {
                         vertical: 10,
                       ),
                     ),
-                    child: const Text('Done'),
+                    child: Text(context.l10n.widgetDone),
                   ),
                 ],
               ),
@@ -221,6 +221,7 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 16, 8, 14),
       child: Row(
@@ -246,14 +247,14 @@ class _Header extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'Fetch Models from Provider',
+                  l10n.fetchTitle,
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  _subtitle(),
+                  _subtitle(l10n),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
                   ),
@@ -279,7 +280,7 @@ class _Header extends StatelessWidget {
                   ),
                   const SizedBox(width: 4),
                   Text(
-                    '$newlyAdded added',
+                    l10n.fetchAddedBadge(newlyAdded),
                     style: const TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
@@ -290,7 +291,7 @@ class _Header extends StatelessWidget {
               ),
             ),
           IconButton(
-            tooltip: 'Close',
+            tooltip: l10n.actionClose,
             icon: const Icon(Icons.close, size: 20),
             onPressed: onClose,
             visualDensity: VisualDensity.compact,
@@ -300,15 +301,15 @@ class _Header extends StatelessWidget {
     );
   }
 
-  String _subtitle() {
-    if (total == 0) return 'No models to show';
+  String _subtitle(AppLocalizations l10n) {
+    if (total == 0) return l10n.fetchNoModelsToShow;
     if (newlyAdded > 0) {
-      return '$total found \u00b7 $newlyAdded added this session';
+      return l10n.fetchSubtitleAdded(total, newlyAdded);
     }
     if (alreadyPresent > 0) {
-      return '$total found \u00b7 $alreadyPresent already on this downstream';
+      return l10n.fetchSubtitleAlready(total, alreadyPresent);
     }
-    return '$total found from upstream';
+    return l10n.fetchSubtitleFound(total);
   }
 }
 
@@ -331,7 +332,7 @@ class _EmptyState extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            'No models returned by the provider.',
+            context.l10n.fetchEmptyState,
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
             ),
@@ -394,7 +395,7 @@ class _ModelRow extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(right: 4),
                 child: Tooltip(
-                  message: 'Add failed: $error\nTap + to retry.',
+                  message: context.l10n.fetchAddFailedRetry(error!),
                   child: Icon(
                     Icons.error_outline,
                     size: 18,
@@ -443,12 +444,12 @@ class _AddedPill extends StatelessWidget {
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
-          children: const [
-            Icon(Icons.check_circle, size: 14, color: Color(0xFF1F8B4C)),
-            SizedBox(width: 4),
+          children: [
+            const Icon(Icons.check_circle, size: 14, color: Color(0xFF1F8B4C)),
+            const SizedBox(width: 4),
             Text(
-              'Added',
-              style: TextStyle(
+              context.l10n.fetchAddedPill,
+              style: const TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
                 color: Color(0xFF1F8B4C),
@@ -471,7 +472,7 @@ class _AddButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final accent = context.accent;
     return IconButton(
-      tooltip: 'Add to this provider',
+      tooltip: context.l10n.fetchAddToProvider,
       onPressed: onPressed,
       icon: Container(
         width: 32,

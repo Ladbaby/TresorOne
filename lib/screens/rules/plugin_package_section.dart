@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme.dart';
+import '../../l10n/l10n.dart';
 import '../../models/plugin_package.dart';
 import '../../widgets/collapsible_section.dart';
 import '../../widgets/status_badge.dart';
@@ -21,6 +22,8 @@ final pluginBundlePickerProvider = Provider<Future<String?> Function()>(
     final file = await openFile(
       acceptedTypeGroups: const [
         XTypeGroup(
+          // OS file-picker filter name; the platform dialog has no
+          // MaterialApp context to localize from.
           label: 'Plugin JSON bundle',
           extensions: ['json'],
           mimeTypes: ['application/json'],
@@ -79,6 +82,7 @@ class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
 
   Future<void> _install() async {
     if (_pending) return;
+    final l10n = context.l10n;
     final generation = _generation;
     setState(() {
       _pending = true;
@@ -96,10 +100,10 @@ class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
       if (!mounted || generation != _generation) return;
       final confirmed = await showConfirmDialog(
         context: context,
-        title: 'Install trusted plugin?',
-        message:
-            'Install code only from a source you trust. Installation immediately enables this version, including reinstalling an identical disabled version. Other versions of the same ID are disabled. A digest alone does not prove publisher trust.',
-        confirmText: 'Install and enable',
+        title: l10n.pluginInstallConfirmTitle,
+        message: l10n.pluginInstallConfirmMessage,
+        confirmText: l10n.pluginInstallAndEnable,
+        cancelText: l10n.actionCancel,
         destructive: false,
       );
       if (!confirmed || !mounted || generation != _generation) return;
@@ -115,10 +119,7 @@ class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
       }
     } catch (_) {
       if (mounted && generation == _generation) {
-        setState(
-          () => _error =
-              'Could not read or install the bundle. Check input and refresh package state before retrying.',
-        );
+        setState(() => _error = l10n.pluginInstallFailed);
       }
     } finally {
       if (mounted && generation == _generation) {
@@ -132,16 +133,20 @@ class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
     // already disabled, so this is the guard that keeps a future caller honest:
     // the daemon happily deletes the package and the provider profile breaks.
     if (package.isManaged) return;
+    final l10n = context.l10n;
     final generation = _generation;
     final deleting = enabled == null;
     if (deleting || enabled == false) {
       final confirmed = await showConfirmDialog(
         context: context,
-        title:
-            '${deleting ? 'Delete' : 'Disable'} ${package.id}@${package.version}?',
-        message:
-            'Rule references are not deleted. Pipelines using this plugin may fail on future requests. In-flight requests keep their pinned package snapshot.',
-        confirmText: deleting ? 'Delete' : 'Disable',
+        title: deleting
+            ? l10n.pluginDeleteConfirmTitle('${package.id}@${package.version}')
+            : l10n.pluginDisableConfirmTitle(
+                '${package.id}@${package.version}',
+              ),
+        message: l10n.pluginDisableConfirmMessage,
+        confirmText: deleting ? l10n.actionDelete : l10n.pluginDisable,
+        cancelText: l10n.actionCancel,
       );
       if (!confirmed || !mounted || generation != _generation) return;
     }
@@ -175,13 +180,17 @@ class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
     // table, with the switch and delete controls disabled.
     final managed = state.packages.where((p) => p.isManaged).toList();
     final unmanaged = state.packages.where((p) => !p.isManaged).toList();
+    final l10n = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Plugins', style: Theme.of(context).textTheme.titleLarge),
+        Text(
+          l10n.pluginSectionTitle,
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
         const SizedBox(height: 6),
         Text(
-          'Install only from sources you trust.',
+          l10n.pluginInstallWarning,
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
             color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
@@ -192,16 +201,16 @@ class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
           _installerCard(
             children: [
               SegmentedButton<String>(
-                segments: const [
+                segments: [
                   ButtonSegment(
                     value: 'file',
-                    label: Text('From file'),
-                    icon: Icon(Icons.upload_file),
+                    label: Text(l10n.pluginFromFile),
+                    icon: const Icon(Icons.upload_file),
                   ),
                   ButtonSegment(
                     value: 'url',
-                    label: Text('From URL'),
-                    icon: Icon(Icons.link),
+                    label: Text(l10n.pluginFromUrl),
+                    icon: const Icon(Icons.link),
                   ),
                 ],
                 selected: {_source},
@@ -214,19 +223,17 @@ class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
               ),
               const SizedBox(height: 12),
               if (_source == 'file') ...[
-                const Text(
-                  'Choose a JSON bundle produced by tresor plugin pack. Maximum 8 MiB; not a ZIP or server directory.',
-                ),
+                Text(l10n.pluginBundleHint),
                 OutlinedButton.icon(
                   onPressed: blocked ? null : _install,
                   icon: const Icon(Icons.folder_open),
-                  label: const Text('Choose file'),
+                  label: Text(l10n.pluginChooseFile),
                 ),
               ] else ...[
                 _urlField(blocked),
                 FilledButton(
                   onPressed: blocked ? null : () => _install(),
-                  child: const Text('Install plugin'),
+                  child: Text(l10n.pluginInstall),
                 ),
               ],
               if (_error != null)
@@ -244,9 +251,8 @@ class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
               // why this table is empty without a second contradicting message.
               child: Text(
                 managed.isEmpty
-                    ? 'No plugin installed'
-                    : 'No user-installed plugins. The provider-managed ones are '
-                          'listed below.',
+                    ? l10n.pluginNoneInstalled
+                    : l10n.pluginOnlyManagedInstalled,
               ),
             ),
           if (unmanaged.isNotEmpty) _packageTable(unmanaged, blocked),
@@ -264,7 +270,7 @@ class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
             onPressed: blocked
                 ? null
                 : () => ref.read(pluginPackagesProvider.notifier).refresh(),
-            child: const Text('Retry loading plugins'),
+            child: Text(l10n.pluginRetryLoading),
           ),
       ],
     );
@@ -287,11 +293,11 @@ class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
           ),
           headingRowHeight: 48,
           columnSpacing: 16,
-          columns: const [
-            DataColumn(label: Text('Plugin')),
-            DataColumn(label: Text('Description')),
-            DataColumn(label: Text('Enabled')),
-            DataColumn(label: Text('Actions')),
+          columns: [
+            DataColumn(label: Text(context.l10n.pluginColumnPlugin)),
+            DataColumn(label: Text(context.l10n.pluginColumnDescription)),
+            DataColumn(label: Text(context.l10n.pluginColumnEnabled)),
+            DataColumn(label: Text(context.l10n.ruleColumnActions)),
           ],
           rows: packages
               .map(
@@ -371,14 +377,15 @@ class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
               children: [
                 Tooltip(
                   message: p.isManaged
-                      ? 'Installed by a provider. Removing the provider removes '
-                            'the plugin.'
-                      : 'Delete ${p.id}@${p.version}',
+                      ? context.l10n.pluginManagedTooltip
+                      : context.l10n.pluginDeleteTooltip(
+                          '${p.id}@${p.version}',
+                        ),
                   child: TextButton.icon(
                     onPressed: _inert(p, blocked) ? null : () => _change(p),
                     icon: const Icon(Icons.delete_outlined, size: 18),
                     label: Text(
-                      'Delete',
+                      context.l10n.actionDelete,
                       // An inert row must not paint its label like a live
                       // destructive action; the inner Text style would otherwise
                       // win over the disabled button colour.
@@ -405,7 +412,7 @@ class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
   /// row. `/api/plugins` does not filter these out, so the client has to say why
   /// a package the user never installed has no working controls.
   Widget _managedBy(PluginPackage p) => Text(
-    'via ${p.managedBy.join(', ')}',
+    context.l10n.pluginManagedVia(p.managedBy.join(', ')),
     maxLines: 1,
     overflow: TextOverflow.ellipsis,
     style: Theme.of(context).textTheme.labelSmall?.copyWith(
@@ -418,12 +425,12 @@ class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
   /// "not yours to add to a rule". Mirrors `renderManagedPackages`.
   Widget _managedPluginsBlock(List<PluginPackage> managed, bool blocked) {
     return CollapsibleSection(
-      label: 'Tresor managed plugins (${managed.length})',
+      label: context.l10n.pluginManagedSectionTitle(managed.length),
       open: _managedOpen,
       onToggle: () => setState(() => _managedOpen = !_managedOpen),
       children: [
         Text(
-          'DANGER ZONE: Plugins installed and enabled by a provider.',
+          context.l10n.pluginManagedSectionWarning,
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
             color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
@@ -439,7 +446,10 @@ class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('HTTPS bundle URL', style: theme.textTheme.labelMedium),
+        Text(
+          context.l10n.pluginBundleUrlLabel,
+          style: theme.textTheme.labelMedium,
+        ),
         const SizedBox(height: 8),
         Container(
           decoration: BoxDecoration(
@@ -506,7 +516,7 @@ class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
                     ),
                     const SizedBox(width: 4),
                     Text(
-                      'Install a plugin',
+                      context.l10n.pluginInstallSectionTitle,
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w600,
                         letterSpacing: 0.8,
@@ -557,13 +567,15 @@ class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Text(
-        p.description.isEmpty ? 'No description' : p.description,
+        p.description.isEmpty
+            ? context.l10n.pluginNoDescription
+            : p.description,
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
       ),
       if (!p.compatible || !p.executable)
         Text(
-          p.diagnostic ?? 'Unavailable: this cached version cannot execute.',
+          p.diagnostic ?? context.l10n.pluginCachedUnusable,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
         ),
@@ -581,7 +593,7 @@ class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
     // The daemon explains an inert switch; without the hint a managed row reads
     // as a broken control rather than a deliberate one.
     final switch_ = Semantics(
-      label: 'Enable ${p.id}@${p.version}',
+      label: context.l10n.pluginEnableSemantics('${p.id}@${p.version}'),
       child: Switch(
         value: p.active,
         thumbColor: WidgetStateProperty.resolveWith((states) {
@@ -607,9 +619,7 @@ class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
     );
     if (!p.isManaged) return switch_;
     return Tooltip(
-      message:
-          'Enabled by the provider that installed it. '
-          'Remove the provider to remove the plugin.',
+      message: context.l10n.pluginManagedSwitchTooltip,
       child: switch_,
     );
   }
@@ -618,8 +628,8 @@ class _PluginPackageSectionState extends ConsumerState<PluginPackageSection> {
     // A greyed-out button with no reason reads as a bug, so a managed row
     // explains itself instead of offering a tooltip the daemon would honour.
     tooltip: p.isManaged
-        ? 'Installed by a provider. Removing the provider removes the plugin.'
-        : 'Delete ${p.id}@${p.version}',
+        ? context.l10n.pluginManagedTooltip
+        : context.l10n.pluginDeleteTooltip('${p.id}@${p.version}'),
     onPressed: _inert(p, blocked) ? null : () => _change(p),
     color: Theme.of(context).colorScheme.error,
     icon: const Icon(Icons.delete_outline),

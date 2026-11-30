@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme.dart';
+import '../../l10n/l10n.dart';
 import '../../models/alias.dart';
 import '../../models/downstream.dart';
 import '../../providers/alias_provider.dart';
@@ -35,14 +36,6 @@ class AliasFormScreen extends ConsumerStatefulWidget {
 }
 
 class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
-  static const _inputModelHelp =
-      'Model name requested by client apps. Resolution '
-      'checks an active non-regex exact alias first, then a directly registered '
-      'provider model, then a regex alias or its announced name. A broad '
-      'catch-all regex does not override an exact provider model, even when '
-      'its group is ordered earlier. Disabled providers are unavailable; '
-      'the daemon owns routing resolution.';
-
   final _formKey = GlobalKey<FormState>();
   final _inputModelController = TextEditingController();
 
@@ -107,23 +100,26 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final isAddToGroup = _isAddToGroup;
     final downstreamsAsync = ref.watch(downstreamsProvider);
 
     return Scaffold(
-      appBar: AppBar(title: Text(isAddToGroup ? 'Add to Group' : 'New Alias')),
+      appBar: AppBar(
+        title: Text(isAddToGroup ? l10n.aliasAddToGroup : l10n.aliasNewAlias),
+      ),
       body: downstreamsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => EmptyState(
-          title: 'Error loading providers',
+          title: l10n.downstreamErrorLoading,
           message: '$e',
           icon: Icons.error_outline,
         ),
         data: (downstreams) {
           if (downstreams.isEmpty) {
-            return const EmptyState(
-              title: 'No providers configured',
-              message: 'Create a provider first before adding aliases.',
+            return EmptyState(
+              title: l10n.aliasNoProvidersTitle,
+              message: l10n.aliasNoProvidersMessage,
               icon: Icons.cloud_outlined,
             );
           }
@@ -139,9 +135,9 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                   // from the group); free-form for a brand-new group.
                   if (isAddToGroup) ...[
                     SectionHeader(
-                      title: 'Input Model',
-                      subtitle: 'Pre-filled from the group',
-                      tooltip: _inputModelHelp,
+                      title: l10n.aliasInputModelTitle,
+                      subtitle: l10n.aliasInputModelPrefilled,
+                      tooltip: l10n.aliasInputModelHelp,
                     ),
                     const SizedBox(height: 8),
                     TextFormField(
@@ -161,30 +157,30 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                   ] else ...[
                     // Input Model ID — free-form for a brand-new group.
                     SectionHeader(
-                      title: 'Input Model',
-                      subtitle: 'The model name clients request',
-                      tooltip: _inputModelHelp,
+                      title: l10n.aliasInputModelTitle,
+                      subtitle: l10n.aliasInputModelSubtitle,
+                      tooltip: l10n.aliasInputModelHelp,
                     ),
                     const SizedBox(height: 8),
                     TextFormField(
                       controller: _inputModelController,
                       decoration: InputDecoration(
-                        labelText: 'Input Model ID',
+                        labelText: l10n.aliasInputModelField,
                         prefixIcon: const Icon(Icons.input),
                         border: const OutlineInputBorder(),
                         hintText: _isRegex
-                            ? 'e.g. claude-opus.*, gpt-.*'
-                            : 'e.g. gpt-4, claude-sonnet-4-20250514',
+                            ? l10n.aliasInputHintRegex
+                            : l10n.aliasInputHintPlain,
                       ),
                       validator: (v) {
                         if (v == null || v.trim().isEmpty) {
-                          return 'Input model ID is required';
+                          return l10n.aliasInputRequired;
                         }
                         if (_isRegex) {
                           try {
                             RegExp(v.trim());
                           } on FormatException {
-                            return 'Invalid regular expression';
+                            return l10n.aliasInvalidRegex;
                           }
                         }
                         return null;
@@ -196,11 +192,8 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                     // the flag for options added to an existing group.
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: const Text('Regex Pattern'),
-                      subtitle: const Text(
-                        'Treat the input model ID as a regular expression '
-                        'that matches whole model families (RE2 syntax).',
-                      ),
+                      title: Text(l10n.aliasRegexPattern),
+                      subtitle: Text(l10n.aliasRegexPatternSubtitle),
                       value: _isRegex,
                       onChanged: (v) => setState(() => _isRegex = v),
                     ),
@@ -208,11 +201,11 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                   ],
 
                   // Provider dropdown
-                  SectionHeader(title: 'Provider'),
+                  SectionHeader(title: l10n.aliasProviderSection),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
                     initialValue: _selectedDownstreamId,
-                    hint: const Text('Select a provider'),
+                    hint: Text(l10n.aliasSelectProvider),
                     isDense: true,
                     items: downstreams.map((d) {
                       final isCurrent = d.id == _selectedDownstreamId;
@@ -220,7 +213,9 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                         value: d.id,
                         enabled: d.isEnabled,
                         child: Text(
-                          d.isEnabled ? d.name : '${d.name} (disabled)',
+                          d.isEnabled
+                              ? d.name
+                              : '${d.name}${l10n.aliasDisabledSuffix}',
                           style: TextStyle(
                             fontWeight: isCurrent ? FontWeight.bold : null,
                             color: isCurrent ? context.accent : null,
@@ -244,12 +239,12 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                     ),
                     validator: (v) {
                       if (v == null || v.isEmpty) {
-                        return 'Please select a provider';
+                        return l10n.aliasSelectProviderRequired;
                       }
                       final current = ref.read(downstreamsProvider).value;
                       if (current == null ||
                           !current.any((d) => d.id == v && d.isEnabled)) {
-                        return 'Selected provider is unavailable or disabled';
+                        return l10n.aliasProviderUnavailable;
                       }
                       return null;
                     },
@@ -261,13 +256,9 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                   // text field if the downstream has no output_model_ids
                   // configured (rare; the user can still type one).
                   SectionHeader(
-                    title: 'Output Model ID',
-                    subtitle: 'The model ID used when calling this provider',
-                    tooltip:
-                        "Model(s) you actually want to use, from the "
-                        "provider. Tresor will route "
-                        "requests to the selected provider model "
-                        "instead.",
+                    title: l10n.aliasOutputModelTitle,
+                    subtitle: l10n.aliasOutputModelSubtitle,
+                    tooltip: l10n.aliasOutputModelTooltip,
                   ),
                   const SizedBox(height: 8),
                   _buildOutputModelField(
@@ -284,7 +275,7 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                       Expanded(
                         child: OutlinedButton(
                           onPressed: _isLoading ? null : () => context.pop(),
-                          child: const Text('Cancel'),
+                          child: Text(l10n.actionCancel),
                         ),
                       ),
                       if (_selectedOutputModelIds.isNotEmpty) ...[
@@ -304,7 +295,11 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                                       color: Colors.white,
                                     ),
                                   )
-                                : Text(isAddToGroup ? 'Add' : 'Create'),
+                                : Text(
+                                    isAddToGroup
+                                        ? l10n.widgetAdd
+                                        : l10n.widgetCreate,
+                                  ),
                           ),
                         ),
                       ],
@@ -400,15 +395,14 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
 
       if (!mounted) return;
       feedBack();
+      final l10n = context.l10n;
       final count = outputModelIds.length;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             isAddToGroup
-                ? 'Added $count alias${count == 1 ? '' : 'es'} to '
-                      'group "$inputModelId"'
-                : 'Created $count alias${count == 1 ? '' : 'es'} for '
-                      '"$inputModelId"',
+                ? l10n.aliasAddedToGroup(count, inputModelId)
+                : l10n.aliasCreatedFor(count, inputModelId),
           ),
           backgroundColor: context.accent,
         ),
@@ -418,7 +412,7 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Save failed: $e'),
+            content: Text(context.l10n.aliasSaveFailed('$e')),
             backgroundColor: Theme.of(context).colorScheme.error,
           ),
         );
@@ -603,7 +597,9 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                               ),
                               const SizedBox(width: 4),
                               Text(
-                                isSelected ? 'Selected' : 'Tap to select',
+                                isSelected
+                                    ? context.l10n.aliasCardSelected
+                                    : context.l10n.aliasCardTapToSelect,
                                 style: theme.textTheme.labelSmall?.copyWith(
                                   color: isSelected
                                       ? Colors.white.withValues(alpha: 0.85)
@@ -630,9 +626,11 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
           padding: const EdgeInsets.only(top: 8),
           child: Text(
             _selectedOutputModelIds.isEmpty
-                ? 'Select one or more models above'
-                : '${_selectedOutputModelIds.length} selected: '
-                      '${_selectedOutputModelIds.join(", ")}',
+                ? context.l10n.aliasSelectModelsAbove
+                : context.l10n.aliasSelectedCount(
+                    _selectedOutputModelIds.length,
+                    _selectedOutputModelIds.join(", "),
+                  ),
             style: theme.textTheme.bodySmall?.copyWith(
               color: _selectedOutputModelIds.isEmpty
                   ? theme.colorScheme.error
@@ -646,7 +644,7 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Text(
-              'Already in group (hidden): ${existing.join(", ")}',
+              context.l10n.aliasAlreadyInGroup(existing.join(", ")),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurface.withValues(alpha: 0.45),
               ),
@@ -662,7 +660,7 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
               : _selectedOutputModelIds.first,
           validator: (v) {
             if (_selectedOutputModelIds.isEmpty) {
-              return 'Output model ID is required';
+              return context.l10n.aliasOutputRequired;
             }
             return null;
           },
@@ -719,18 +717,19 @@ class _OutputModelTextFieldState extends State<_OutputModelTextField> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return TextFormField(
       controller: _controller,
       enabled: widget.enabled,
       onChanged: widget.onChanged,
-      decoration: const InputDecoration(
-        prefixIcon: Icon(Icons.model_training_outlined),
-        border: OutlineInputBorder(),
-        hintText: 'e.g. gpt-4o, claude-sonnet-4-20250514',
+      decoration: InputDecoration(
+        prefixIcon: const Icon(Icons.model_training_outlined),
+        border: const OutlineInputBorder(),
+        hintText: l10n.aliasOutputHint,
       ),
       validator: (v) {
         if (v == null || v.trim().isEmpty) {
-          return 'Output model ID is required';
+          return l10n.aliasOutputRequired;
         }
         return null;
       },

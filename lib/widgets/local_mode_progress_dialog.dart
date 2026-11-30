@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme.dart';
+import '../../l10n/app_localizations.dart';
+import '../../l10n/l10n.dart';
 import '../../providers/local_mode_provider.dart';
 
 /// Progress dialog shown when switching to local mode.
@@ -54,7 +56,7 @@ class LocalModeProgressDialog extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                'Local Mode',
+                context.l10n.connectLocalMode,
                 style: theme.textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.bold,
                   color: context.accent,
@@ -64,7 +66,7 @@ class LocalModeProgressDialog extends ConsumerWidget {
 
               if (state.isDownloading) ...[
                 Text(
-                  'Downloading Tresor binary...',
+                  context.l10n.localModeDownloading,
                   style: theme.textTheme.bodyMedium,
                 ),
                 const SizedBox(height: 12),
@@ -87,20 +89,23 @@ class LocalModeProgressDialog extends ConsumerWidget {
                   valueColor: AlwaysStoppedAnimation<Color>(context.accent),
                 ),
                 const SizedBox(height: 16),
-                Text('Starting Tresor...', style: theme.textTheme.bodyMedium),
+                Text(
+                  context.l10n.localModeStarting,
+                  style: theme.textTheme.bodyMedium,
+                ),
                 const SizedBox(height: 8),
                 Text(
-                  'Waiting for daemon to become ready',
+                  context.l10n.localModeWaitingForDaemon,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
                   ),
                 ),
               ] else if (state.isRunning) ...[
                 const SizedBox(height: 16),
-                Icon(Icons.check_circle, size: 48, color: Colors.green),
+                const Icon(Icons.check_circle, size: 48, color: Colors.green),
                 const SizedBox(height: 12),
                 Text(
-                  'Tresor daemon started successfully',
+                  context.l10n.localModeStartedSuccessfully,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     fontWeight: FontWeight.w500,
                   ),
@@ -115,14 +120,14 @@ class LocalModeProgressDialog extends ConsumerWidget {
                     backgroundColor: context.accent,
                     minimumSize: const Size(double.infinity, 44),
                   ),
-                  child: const Text('Continue'),
+                  child: Text(context.l10n.localModeContinue),
                 ),
               ] else if (state.error != null) ...[
                 const SizedBox(height: 16),
                 Icon(Icons.error_outline, size: 48, color: Colors.red),
                 const SizedBox(height: 12),
                 Text(
-                  _errorTitle(state),
+                  _errorTitle(state, context.l10n),
                   style: theme.textTheme.bodyMedium?.copyWith(
                     fontWeight: FontWeight.w500,
                   ),
@@ -146,7 +151,7 @@ class LocalModeProgressDialog extends ConsumerWidget {
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
-                      'Process output:\n${state.processOutput}',
+                      context.l10n.localModeProcessOutput(state.processOutput!),
                       style: theme.textTheme.bodySmall?.copyWith(
                         fontFamily: 'monospace',
                         fontSize: 11,
@@ -165,7 +170,7 @@ class LocalModeProgressDialog extends ConsumerWidget {
                         style: OutlinedButton.styleFrom(
                           minimumSize: const Size(0, 44),
                         ),
-                        child: const Text('Cancel'),
+                        child: Text(context.l10n.actionCancel),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -182,7 +187,7 @@ class LocalModeProgressDialog extends ConsumerWidget {
                           backgroundColor: context.accent,
                           minimumSize: const Size(0, 44),
                         ),
-                        child: const Text('Retry'),
+                        child: Text(context.l10n.actionRetry),
                       ),
                     ),
                   ],
@@ -195,16 +200,17 @@ class LocalModeProgressDialog extends ConsumerWidget {
     );
   }
 
-  /// Returns an appropriate error title based on the error message.
-  static String _errorTitle(LocalModeState state) {
+  /// Returns an appropriate localized error title based on the error message.
+  static String _errorTitle(LocalModeState state, AppLocalizations l10n) {
     if (state.error!.contains('health check timed out'))
-      return 'Daemon failed to start';
-    if (state.error!.contains('Download failed')) return 'Download failed';
+      return l10n.localModeErrorDaemonFailedToStart;
+    if (state.error!.contains('Download failed'))
+      return l10n.localModeErrorDownloadFailed;
     if (state.error!.contains('No available port'))
-      return 'No available port found';
+      return l10n.localModeErrorNoAvailablePort;
     if (state.error!.contains('binary not downloaded'))
-      return 'Binary not found';
-    return 'Failed to start local mode';
+      return l10n.localModeErrorBinaryNotFound;
+    return l10n.localModeErrorFailedToStart;
   }
 
   static void _showDialog(BuildContext context, LocalModeNotifier notifier) {

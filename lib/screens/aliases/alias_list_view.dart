@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme.dart';
+import '../../l10n/app_localizations.dart';
+import '../../l10n/l10n.dart';
 import '../../models/alias.dart';
 import '../../providers/alias_provider.dart';
 import '../../providers/downstream_provider.dart';
@@ -55,10 +57,9 @@ class _AliasListViewState extends ConsumerState<AliasListView> {
   @override
   Widget build(BuildContext context) {
     if (widget.groups.isEmpty) {
-      return const EmptyState(
-        title: 'No aliases yet',
-        message:
-            'Create your first alias group to map input models to providers.',
+      return EmptyState(
+        title: context.l10n.aliasEmptyTitle,
+        message: context.l10n.aliasEmptyMessage,
         icon: Icons.label_outline,
       );
     }
@@ -121,7 +122,9 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
             optionOrder: order,
           );
     } catch (e) {
-      if (mounted) setState(() => _error = 'Could not save routing: $e');
+      if (mounted) {
+        setState(() => _error = context.l10n.aliasSaveRoutingFailed('$e'));
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -210,17 +213,21 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
                   if (!widget.group.supportsActivation)
                     Row(
                       children: [
-                        Text('Priority ${index + 1}'),
+                        Text(context.l10n.aliasPriority(index + 1)),
                         const Spacer(),
                         IconButton(
-                          tooltip: 'Move up ${alias.outputModelId}',
+                          tooltip: context.l10n.aliasMoveUp(
+                            alias.outputModelId,
+                          ),
                           icon: const Icon(Icons.arrow_upward, size: 18),
                           onPressed: _saving || index == 0
                               ? null
                               : () => _move(index, -1),
                         ),
                         IconButton(
-                          tooltip: 'Move down ${alias.outputModelId}',
+                          tooltip: context.l10n.aliasMoveDown(
+                            alias.outputModelId,
+                          ),
                           icon: const Icon(Icons.arrow_downward, size: 18),
                           onPressed: _saving || index == options.length - 1
                               ? null
@@ -245,11 +252,12 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
 
   Widget _buildRoutingPicker(ThemeData theme) {
     final colors = theme.colorScheme;
+    final l10n = context.l10n;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          'Routing',
+          l10n.aliasRoutingLabel,
           style: theme.textTheme.bodySmall?.copyWith(
             color: colors.onSurfaceVariant,
           ),
@@ -261,10 +269,10 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
           // A fixed label column keeps the trigger's width steady as the mode
           // changes, so the row does not shift under the pointer.
           labelWidth: 104,
-          semanticsLabel: 'Routing mode for ${widget.group.inputModelId}',
+          semanticsLabel: l10n.aliasRoutingModeFor(widget.group.inputModelId),
           options: [
             for (final mode in AliasRouteMode.values)
-              ChoiceOption(value: mode, label: mode.label),
+              ChoiceOption(value: mode, label: _routeModeLabel(l10n, mode)),
           ],
           onChanged: (mode) => _save(mode: mode),
         ),
@@ -272,11 +280,21 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
     );
   }
 
+  /// Localized display label for a routing mode. The enum's English label is
+  /// stable data; only this mapping is translated.
+  static String _routeModeLabel(AppLocalizations l10n, AliasRouteMode mode) =>
+      switch (mode) {
+        AliasRouteMode.defaultMode => l10n.aliasRouteModeDefault,
+        AliasRouteMode.loadBalance => l10n.aliasRouteModeLoadBalance,
+        AliasRouteMode.fallback => l10n.aliasRouteModeFallback,
+      };
+
   Widget _buildHeader(ThemeData theme, bool isRegexGroup) {
+    final l10n = context.l10n;
     final actions = <Widget>[
       TextButton.icon(
         icon: const Icon(Icons.add_circle_outline, size: 16),
-        label: const Text('Option'),
+        label: Text(l10n.aliasOptionButton),
         onPressed: () {
           final encoded = Uri.encodeQueryComponent(widget.group.inputModelId);
           context.push('/aliases/new?inputModel=$encoded');
@@ -286,7 +304,7 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
       IconButton(
         icon: const Icon(Icons.delete_outline, size: 18, color: Colors.red),
         onPressed: () => _handleDeleteGroup(context),
-        tooltip: 'Delete group',
+        tooltip: l10n.aliasDeleteGroupTooltip,
       ),
       ReorderableDragStartListener(
         index: widget.index,
@@ -364,9 +382,9 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
                                       ),
                                       borderRadius: BorderRadius.circular(3),
                                     ),
-                                    child: const Text(
-                                      'regex',
-                                      style: TextStyle(
+                                    child: Text(
+                                      l10n.aliasRegexPill,
+                                      style: const TextStyle(
                                         fontSize: 9,
                                         fontWeight: FontWeight.w600,
                                         color: Colors.purple,
@@ -376,7 +394,9 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
                                   const SizedBox(width: 6),
                                 ],
                                 Text(
-                                  '${widget.group.options.length} option${widget.group.options.length == 1 ? '' : 's'}',
+                                  l10n.aliasOptionsCount(
+                                    widget.group.options.length,
+                                  ),
                                   style: theme.textTheme.bodySmall?.copyWith(
                                     color: theme.colorScheme.onSurface
                                         .withValues(alpha: 0.5),
@@ -421,12 +441,12 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
   }
 
   Future<void> _handleDeleteGroup(BuildContext context) async {
+    final l10n = context.l10n;
     final confirmed = await showConfirmDialog(
       context: context,
-      title: 'Delete Group',
-      message:
-          'Delete all aliases for input model "${widget.group.inputModelId}"? This cannot be undone.',
-      confirmText: 'Delete Group',
+      title: l10n.aliasDeleteGroupTitle,
+      message: l10n.aliasDeleteGroupMessage(widget.group.inputModelId),
+      confirmText: l10n.aliasDeleteGroupConfirm,
     );
     if (confirmed) {
       feedBack();
@@ -474,11 +494,14 @@ class _AliasOptionCard extends ConsumerWidget {
   });
 
   Future<void> _handleDelete(BuildContext context, WidgetRef ref) async {
+    final l10n = context.l10n;
     final confirmed = await showConfirmDialog(
       context: context,
-      title: 'Delete Alias',
-      message:
-          'Delete alias "${alias.outputModelId}" for "${alias.inputModelId}"?',
+      title: l10n.aliasDeleteAliasTitle,
+      message: l10n.aliasDeleteAliasMessage(
+        alias.outputModelId,
+        alias.inputModelId,
+      ),
     );
     if (confirmed) {
       feedBack();
@@ -549,8 +572,8 @@ class _AliasOptionCard extends ConsumerWidget {
               if (!available)
                 Text(
                   alias.isActive
-                      ? 'Configured active • target unavailable'
-                      : 'Target unavailable',
+                      ? context.l10n.aliasCardActiveUnavailable
+                      : context.l10n.aliasCardTargetUnavailable,
                   style: theme.textTheme.labelSmall,
                 ),
               // Row 1: model icon + model id + close button
@@ -721,13 +744,14 @@ class _AnnouncedNamesEditorState extends ConsumerState<_AnnouncedNamesEditor> {
   }
 
   Future<void> _commitAdd() async {
+    final l10n = context.l10n;
     final raw = _inputController.text.trim();
     if (raw.isEmpty) {
-      setState(() => _errorText = 'Name must not be empty');
+      setState(() => _errorText = l10n.aliasAnnouncedEmptyError);
       return;
     }
     if (_names.contains(raw)) {
-      setState(() => _errorText = '"$raw" is already in the list');
+      setState(() => _errorText = l10n.aliasAnnouncedDuplicateError(raw));
       return;
     }
     final snapshot = List<String>.from(_names);
@@ -769,7 +793,7 @@ class _AnnouncedNamesEditorState extends ConsumerState<_AnnouncedNamesEditor> {
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Failed to update announced names: $e'),
+          content: Text(context.l10n.aliasAnnouncedUpdateFailed('$e')),
           backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );
@@ -780,6 +804,7 @@ class _AnnouncedNamesEditorState extends ConsumerState<_AnnouncedNamesEditor> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final l10n = context.l10n;
     final hasNames = _names.isNotEmpty;
 
     return Container(
@@ -802,15 +827,14 @@ class _AnnouncedNamesEditorState extends ConsumerState<_AnnouncedNamesEditor> {
                 child: Row(
                   children: [
                     Text(
-                      '(Optional) Announced names',
+                      l10n.aliasAnnouncedLabel,
                       style: theme.textTheme.bodySmall?.copyWith(
                         fontWeight: FontWeight.w400,
                       ),
                     ),
                     const SizedBox(width: 6),
                     Tooltip(
-                      message:
-                          'The regex pattern will not appear in LLM Apps\' "Fetch Available Models" results (i.e., /v1/models results). Instead, you can specify concrete model IDs here that will appear in available models. (e.g., regex pattern "claude-sonnet.*" is not discoverable, but its announced names "claude-sonnet-4-6" and "claude-sonnet-5" are discoverable.)  Each name must match the regex pattern above, and must not collide with existing provider model IDs or other aliases.',
+                      message: l10n.aliasAnnouncedTooltip,
                       preferBelow: false,
                       waitDuration: const Duration(milliseconds: 300),
                       child: Icon(
@@ -829,7 +853,7 @@ class _AnnouncedNamesEditorState extends ConsumerState<_AnnouncedNamesEditor> {
               TextButton.icon(
                 onPressed: (_isSaving || _isAdding) ? null : _startAdding,
                 icon: const Icon(Icons.add, size: 16),
-                label: const Text('Add Name'),
+                label: Text(l10n.aliasAnnouncedAddName),
                 style: TextButton.styleFrom(
                   foregroundColor: context.accent,
                   padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -864,7 +888,7 @@ class _AnnouncedNamesEditorState extends ConsumerState<_AnnouncedNamesEditor> {
                     style: const TextStyle(fontFamily: 'Consolas'),
                     decoration: InputDecoration(
                       isDense: true,
-                      hintText: 'Type an announced name',
+                      hintText: l10n.aliasAnnouncedHint,
                       border: const OutlineInputBorder(),
                       errorText: _errorText,
                       contentPadding: const EdgeInsets.symmetric(
@@ -883,12 +907,12 @@ class _AnnouncedNamesEditorState extends ConsumerState<_AnnouncedNamesEditor> {
                     minimumSize: const Size(0, 36),
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                   ),
-                  child: const Text('Add'),
+                  child: Text(l10n.widgetAdd),
                 ),
                 const SizedBox(width: 4),
                 TextButton(
                   onPressed: _isSaving ? null : _cancelAdding,
-                  child: const Text('Cancel'),
+                  child: Text(l10n.actionCancel),
                 ),
               ],
             ),

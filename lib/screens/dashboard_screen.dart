@@ -7,6 +7,8 @@ import 'package:go_router/go_router.dart';
 
 import '../core/constants.dart';
 import '../core/theme.dart';
+import '../l10n/app_localizations.dart';
+import '../l10n/l10n.dart';
 import '../providers/alias_provider.dart';
 import '../providers/downstream_provider.dart';
 import '../providers/plugin_package_provider.dart';
@@ -28,19 +30,33 @@ import '../widgets/local_mode_progress_dialog.dart';
 import '../widgets/remote_connect_dialog.dart';
 
 /// Navigation tab for the dashboard shell.
+///
+/// [labelOf] resolves the display name through [AppLocalizations] — const
+/// enum fields cannot hold localized strings. English values intentionally
+/// match the existing `nav*` ARB keys, so tests asserting English tab names
+/// keep passing.
 enum DashboardTab {
-  dashboard('Dashboard', Icons.dashboard_outlined),
-  downstreams('Providers', Icons.swap_horiz_outlined),
-  aliases('Aliases', Icons.label_outline),
-  rules('Rules', Icons.tune_outlined),
-  settings('Settings', Icons.settings_outlined),
-  logs('Logs', Icons.list_alt_outlined),
-  about('About', Icons.info_outline);
+  dashboard(Icons.dashboard_outlined),
+  downstreams(Icons.swap_horiz_outlined),
+  aliases(Icons.label_outline),
+  rules(Icons.tune_outlined),
+  settings(Icons.settings_outlined),
+  logs(Icons.list_alt_outlined),
+  about(Icons.info_outline);
 
-  const DashboardTab(this.label, this.icon);
+  const DashboardTab(this.icon);
 
-  final String label;
   final IconData icon;
+
+  String labelOf(AppLocalizations l10n) => switch (this) {
+    DashboardTab.dashboard => l10n.navDashboard,
+    DashboardTab.downstreams => l10n.navProviders,
+    DashboardTab.aliases => l10n.navAliases,
+    DashboardTab.rules => l10n.navRules,
+    DashboardTab.settings => l10n.navSettings,
+    DashboardTab.logs => l10n.navLogs,
+    DashboardTab.about => l10n.navAbout,
+  };
 }
 
 /// Mobile primary tabs shown in bottom nav.
@@ -224,7 +240,7 @@ class _ReconnectBanner extends ConsumerWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              'Connection lost. Tap to reconnect.',
+              context.l10n.dashConnectionLost,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: Theme.of(context).colorScheme.onErrorContainer,
               ),
@@ -254,16 +270,19 @@ class _ReconnectBanner extends ConsumerWidget {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     ),
                     const SizedBox(width: 8),
-                    const Text('Reconnecting…'),
+                    Text(context.l10n.dashReconnecting),
                   ],
                 )
-              : Text('Reconnect', style: TextStyle(color: context.accent)),
+              : Text(
+                  context.l10n.dashReconnect,
+                  style: TextStyle(color: context.accent),
+                ),
         ),
         TextButton(
           onPressed: () =>
               ScaffoldMessenger.of(context).hideCurrentMaterialBanner(),
           child: Text(
-            'Dismiss',
+            context.l10n.actionDismiss,
             style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
           ),
         ),
@@ -298,6 +317,7 @@ Widget _buildSidebar(
   StatefulNavigationShell? navigationShell,
 ) {
   final theme = Theme.of(context);
+  final l10n = context.l10n;
 
   return SizedBox(
     width: 240,
@@ -340,7 +360,7 @@ Widget _buildSidebar(
                           size: 22,
                         ),
                         title: Text(
-                          tab.label,
+                          tab.labelOf(l10n),
                           style: theme.textTheme.bodyMedium?.copyWith(
                             fontWeight: isSelected
                                 ? FontWeight.w600
@@ -390,7 +410,7 @@ Widget _buildModeToggle(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Mode',
+          context.l10n.dashModeLabel,
           style: theme.textTheme.labelSmall?.copyWith(
             color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
           ),
@@ -421,9 +441,9 @@ Widget _buildModeToggle(
                 minimumSize: const Size(80, 32),
               ),
               onPressed: () => _switchToLocal(context, ref, localMode),
-              child: const Text(
-                'Local',
-                style: TextStyle(fontWeight: FontWeight.w500),
+              child: Text(
+                context.l10n.dashModeLocal,
+                style: const TextStyle(fontWeight: FontWeight.w500),
               ),
             ),
             const SizedBox(width: 1),
@@ -449,9 +469,9 @@ Widget _buildModeToggle(
                 minimumSize: const Size(80, 32),
               ),
               onPressed: () => _switchToRemote(context, ref, connection),
-              child: const Text(
-                'Remote',
-                style: TextStyle(fontWeight: FontWeight.w500),
+              child: Text(
+                context.l10n.dashModeRemote,
+                style: const TextStyle(fontWeight: FontWeight.w500),
               ),
             ),
           ],
@@ -484,10 +504,10 @@ Future<void> _switchToRemote(
     if (liveConnection.isConnected) {
       final confirmed = await showConfirmDialog(
         context: stableContext,
-        title: 'Switch Remote Connection',
-        message: 'This will disconnect from the current remote. Are you sure?',
-        confirmText: 'Switch',
-        cancelText: 'Cancel',
+        title: context.l10n.dashSwitchRemoteConnectionTitle,
+        message: context.l10n.dashSwitchRemoteConnectionMessage,
+        confirmText: context.l10n.dashActionSwitch,
+        cancelText: context.l10n.actionCancel,
         destructive: true,
       );
       if (!confirmed) return;
@@ -503,10 +523,10 @@ Future<void> _switchToRemote(
   // Switching from local mode — confirm first
   final confirmed = await showConfirmDialog(
     context: stableContext,
-    title: 'Switch to Remote Mode',
-    message: 'This will stop the local Tresor daemon. Are you sure?',
-    confirmText: 'Switch',
-    cancelText: 'Cancel',
+    title: context.l10n.dashSwitchToRemoteModeTitle,
+    message: context.l10n.dashSwitchToRemoteModeMessage,
+    confirmText: context.l10n.dashActionSwitch,
+    cancelText: context.l10n.actionCancel,
     destructive: true,
   );
   if (!confirmed) return;
@@ -567,11 +587,10 @@ Future<void> _switchToLocal(
   // Switching from remote mode — confirm first
   final confirmed = await showConfirmDialog(
     context: context,
-    title: 'Switch to Local Mode',
-    message:
-        'This will disconnect from the current remote and start a local Tresor daemon. Are you sure?',
-    confirmText: 'Switch',
-    cancelText: 'Cancel',
+    title: context.l10n.dashSwitchToLocalModeTitle,
+    message: context.l10n.dashSwitchToLocalModeMessage,
+    confirmText: context.l10n.dashActionSwitch,
+    cancelText: context.l10n.actionCancel,
     destructive: true,
   );
   if (!confirmed) return;
@@ -606,10 +625,12 @@ Widget _buildMobileModeToggle(
       size: 20,
       color: isLocalMode ? context.accent : null,
     ),
-    tooltip: isLocalMode ? 'Local mode' : 'Remote mode',
+    tooltip: isLocalMode
+        ? context.l10n.dashLocalModeTooltip
+        : context.l10n.dashRemoteModeTooltip,
     itemBuilder: (_) => [
-      const PopupMenuItem(value: 'local', child: Text('Local')),
-      const PopupMenuItem(value: 'remote', child: Text('Remote')),
+      PopupMenuItem(value: 'local', child: Text(context.l10n.dashModeLocal)),
+      PopupMenuItem(value: 'remote', child: Text(context.l10n.dashModeRemote)),
     ],
     onSelected: (value) {
       if (value == 'remote') {
@@ -704,7 +725,7 @@ class _DashboardTabletLayoutState
           onPressed: () => setState(() => _sidebarOpen = !_sidebarOpen),
         ),
         title: Text(
-          activeTab.label,
+          activeTab.labelOf(context.l10n),
           style: theme.textTheme.titleSmall?.copyWith(
             color: context.accent,
             fontWeight: FontWeight.bold,
@@ -783,7 +804,7 @@ class _DashboardMobileLayoutState
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          activeTab.label,
+          activeTab.labelOf(context.l10n),
           style: theme.textTheme.titleSmall?.copyWith(
             color: context.accent,
             fontWeight: FontWeight.bold,
@@ -833,7 +854,7 @@ class _DashboardMobileLayoutState
                     ? context.accent
                     : null,
               ),
-              label: tab.label,
+              label: tab.labelOf(context.l10n),
             );
           }).toList(),
         ),

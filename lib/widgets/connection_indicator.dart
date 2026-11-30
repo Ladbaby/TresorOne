@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/theme.dart';
+import '../l10n/l10n.dart';
 
 /// Connection indicator widget showing green/red dot + server address.
 class ConnectionIndicator extends StatelessWidget {
@@ -31,7 +32,9 @@ class ConnectionIndicator extends StatelessWidget {
         const SizedBox(width: 6),
         Flexible(
           child: Text(
-            host ?? 'disconnected',
+            // 'disconnected' stays lowercase: a widget test asserts it and it
+            // reads as a status token rather than sentence copy.
+            host ?? context.l10n.widgetDisconnected,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
               color: isConnected ? context.accent : Colors.red,
             ),
@@ -43,7 +46,7 @@ class ConnectionIndicator extends StatelessWidget {
     );
     if (onTap == null) return indicator;
     return Tooltip(
-      message: 'Connect to Remote',
+      message: context.l10n.widgetConnectToRemote,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(8),

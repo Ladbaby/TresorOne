@@ -9,6 +9,7 @@ import 'package:flutter_slidable/flutter_slidable.dart';
 
 import '../../core/constants.dart';
 import '../../core/theme.dart';
+import '../../l10n/l10n.dart';
 import '../../models/downstream.dart';
 import '../../widgets/extra_headers_editor.dart';
 import '../../providers/connection_provider.dart';
@@ -322,6 +323,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
   Future<void> _editAuthentication(Downstream ds, String mode) async {
     final original = ref.read(connectionNotifierProvider);
     final id = ds.id;
+    final l10n = context.l10n;
     void checkDraft() {
       final current = ref.read(connectionNotifierProvider);
       if (!mounted ||
@@ -329,9 +331,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
           !current.isConnected ||
           !identical(current.config, original.config) ||
           current.token != original.token) {
-        throw StateError(
-          'Provider or connection changed; reopen authentication settings.',
-        );
+        throw StateError(l10n.downstreamConnectionChangedReopen);
       }
     }
 
@@ -352,28 +352,28 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
         final key = await showDialog<String>(
           context: context,
           builder: (context) => AlertDialog(
-            title: const Text('Switch to API-key authentication?'),
+            title: Text(l10n.downstreamSwitchToApiKeyTitle),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text(
-                  'Saving replaces the OAuth recipe. Leave the key empty only for a public provider. This does not preserve OAuth authentication.',
-                ),
+                Text(l10n.downstreamSwitchToApiKeyMessage),
                 TextField(
                   onChanged: (value) => draftKey = value,
                   obscureText: true,
-                  decoration: const InputDecoration(labelText: 'New API key'),
+                  decoration: InputDecoration(
+                    labelText: l10n.downstreamNewApiKeyLabel,
+                  ),
                 ),
               ],
             ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context),
-                child: const Text('Cancel'),
+                child: Text(l10n.actionCancel),
               ),
               FilledButton(
                 onPressed: () => Navigator.pop(context, draftKey),
-                child: const Text('Save API-key mode'),
+                child: Text(l10n.downstreamSaveApiKeyMode),
               ),
             ],
           ),
@@ -393,7 +393,10 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
         }
       } catch (error) {
         if (mounted) {
-          _showSnack('Authentication not saved: $error', error: true);
+          _showSnack(
+            context.l10n.downstreamAuthNotSaved('$error'),
+            error: true,
+          );
         }
       }
     }
@@ -428,7 +431,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
       error: (e, _) => Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: Text('Failed to load provider: $e'),
+          child: Text(context.l10n.downstreamLoadFailed('$e')),
         ),
       ),
       data: (list) {
@@ -448,7 +451,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
               nav.pop();
             }
           });
-          return const Center(child: Text('Provider not found'));
+          return Center(child: Text(context.l10n.downstreamNotFound));
         }
         // Sync controllers after the latest list value; cheap and
         // idempotent (the methods bail when text matches).
@@ -462,6 +465,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
   }
 
   Widget _buildContent(ThemeData theme, Downstream ds) {
+    final l10n = context.l10n;
     final authSession = ref.watch(connectionNotifierProvider);
     final oauthRecipe =
         _oauthDraft ?? (ds.auth?.isOAuth == true ? ds.auth : null);
@@ -488,11 +492,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                     const SizedBox(width: 12),
-                    const Expanded(
-                      child: Text(
-                        'This provider is disabled and unavailable for gateway routing. ',
-                      ),
-                    ),
+                    Expanded(child: Text(l10n.downstreamDisabledBanner)),
                   ],
                 ),
               ),
@@ -502,17 +502,15 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
           // one; nothing at all otherwise — no placeholder, no divider.
           QuotaSection(downstream: ds),
           _SectionLabel(
-            label: 'API FORMATS',
-            tooltip:
-                "Which protocols this provider accepts (Claude models use 'Anthropic', OpenAI uses 'OpenAI Responses', llama.cpp accepts both 'OpenAI' and 'Anthropic').",
+            label: l10n.downstreamSectionApiFormats,
+            tooltip: l10n.downstreamApiFormatsTooltip,
           ),
           const SizedBox(height: 8),
           _buildFormatChips(ds),
           const SizedBox(height: 20),
-          const _SectionLabel(
-            label: 'AUTHENTICATION',
-            tooltip:
-                'Whether the provider is authenticated using API key or OAuth. e.g., Deepseek is API key, while ChatGPT subscription is OAuth. ',
+          _SectionLabel(
+            label: l10n.downstreamSectionAuthentication,
+            tooltip: l10n.downstreamAuthenticationTooltip,
           ),
           const SizedBox(height: 8),
           Align(
@@ -539,9 +537,15 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                       : null,
                 ),
               ),
-              segments: const [
-                ButtonSegment(value: 'api_key', label: Text('API key')),
-                ButtonSegment(value: 'oauth', label: Text('OAuth')),
+              segments: [
+                ButtonSegment(
+                  value: 'api_key',
+                  label: Text(l10n.downstreamAuthModeApiKey),
+                ),
+                ButtonSegment(
+                  value: 'oauth',
+                  label: Text(l10n.downstreamAuthModeOauth),
+                ),
               ],
               selected: {oauthRecipe != null ? 'oauth' : 'api_key'},
               onSelectionChanged: authSession.isConnected
@@ -560,15 +564,15 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
               // stale copy from its own initState.
               storedHeaders: _storedHeaders(ds),
               onSave: (recipe, secret) async {
-                if (!mounted) throw StateError('Authentication editor closed.');
+                if (!mounted) {
+                  throw StateError(l10n.downstreamEditorClosed);
+                }
                 final session = ref.read(connectionNotifierProvider);
                 if (!session.isConnected ||
                     widget.downstreamId != ds.id ||
                     !identical(session.config, authSession.config) ||
                     session.token != authSession.token) {
-                  throw StateError(
-                    'Provider or connection changed; reopen authentication settings.',
-                  );
+                  throw StateError(l10n.downstreamConnectionChangedReopen);
                 }
                 await ref
                     .read(downstreamsProvider.notifier)
@@ -583,26 +587,23 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                 downstreamId: ds.id,
               ),
           ] else ...[
-            const _SectionLabel(
-              label: 'API KEY',
-              tooltip:
-                  'Authentication credential for this provider. Click the '
-                  'eye to reveal the saved value; type a new value to replace it.',
+            _SectionLabel(
+              label: l10n.downstreamSectionApiKey,
+              tooltip: l10n.downstreamApiKeyTooltip,
             ),
             const SizedBox(height: 8),
             _buildApiKeyField(ds),
           ],
           const SizedBox(height: 20),
           _SectionLabel(
-            label: 'API HOST',
-            tooltip:
-                "Endpoint of the provider's API. Don't need to include '/v1' or '/v1beta' at tail.",
+            label: l10n.downstreamSectionApiHost,
+            tooltip: l10n.downstreamApiHostTooltip,
           ),
           const SizedBox(height: 8),
           _buildHostField(ds),
           const SizedBox(height: 20),
           CollapsibleSection(
-            label: 'ADVANCED REQUEST',
+            label: l10n.downstreamSectionAdvancedRequest,
             open: _advancedOpen,
             onToggle: () => setState(() => _advancedOpen = !_advancedOpen),
             children: [
@@ -637,6 +638,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
   /// the row first: the echoed credential is the daemon's `***` mask, and PUT
   /// restores the real one on sight.
   Widget _buildHeadersSection(Downstream ds, ThemeData theme, bool connected) {
+    final l10n = context.l10n;
     final canEdit = connected && !_savingHeaders;
     // Track which row the drafts belong to, and re-read them whenever the stored
     // block changes underneath a closed editor (another admin, or our own save
@@ -653,12 +655,9 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const _SectionLabel(
-            label: 'CUSTOM HEADERS',
-            tooltip:
-                'Extra HTTP headers sent with every request to this provider. '
-                'Values can be fixed text, a claim copied from the OAuth token, '
-                'or a template over this machine’s platform.',
+          _SectionLabel(
+            label: l10n.downstreamSectionCustomHeaders,
+            tooltip: l10n.downstreamCustomHeadersTooltip,
           ),
           const SizedBox(height: 8),
           OutlinedButton.icon(
@@ -668,9 +667,8 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
             icon: const Icon(Icons.tune, size: 18),
             label: Text(
               _headerDrafts.isEmpty
-                  ? 'Add custom headers'
-                  : 'Edit ${_headerDrafts.length} custom header'
-                        '${_headerDrafts.length == 1 ? '' : 's'}',
+                  ? l10n.downstreamAddCustomHeaders
+                  : l10n.downstreamEditCustomHeaders(_headerDrafts.length),
             ),
           ),
         ],
@@ -681,11 +679,10 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
       children: [
         Row(
           children: [
-            const Expanded(
+            Expanded(
               child: _SectionLabel(
-                label: 'CUSTOM HEADERS',
-                tooltip:
-                    'Extra HTTP headers sent with every request to this provider.',
+                label: l10n.downstreamSectionCustomHeaders,
+                tooltip: l10n.downstreamCustomHeadersTooltipShort,
               ),
             ),
             TextButton(
@@ -695,7 +692,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                       _headersError = null;
                     })
                   : null,
-              child: const Text('+ Add'),
+              child: Text(l10n.widgetAddInline),
             ),
             TextButton(
               onPressed: () => setState(() {
@@ -703,14 +700,14 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                 _headersOpen = false;
                 _headersError = null;
               }),
-              child: const Text('Done'),
+              child: Text(l10n.widgetDone),
             ),
           ],
         ),
         const SizedBox(height: 4),
         if (_headerDrafts.isEmpty)
           Text(
-            'None',
+            l10n.widgetNone,
             style: theme.textTheme.bodySmall?.copyWith(
               fontStyle: FontStyle.italic,
               color: theme.colorScheme.onSurfaceVariant,
@@ -764,7 +761,9 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
           alignment: Alignment.centerRight,
           child: FilledButton(
             onPressed: canEdit ? () => _saveHeaders(ds) : null,
-            child: Text(_savingHeaders ? 'Saving…' : 'Save headers'),
+            child: Text(
+              _savingHeaders ? l10n.widgetSaving : l10n.downstreamSaveHeaders,
+            ),
           ),
         ),
       ],
@@ -799,7 +798,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
   }
 
   Future<void> _saveHeaders(Downstream ds) async {
-    final built = buildExtraHeaders(_headerDrafts);
+    final built = buildExtraHeaders(_headerDrafts, l10n: context.l10n);
     if (built.error != null) {
       setState(() => _headersError = built.error);
       return;
@@ -821,22 +820,22 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
       if (!mounted) return;
       setState(() {
         _savingHeaders = false;
-        _headersError = 'Headers not saved: $error';
+        _headersError = context.l10n.downstreamHeadersNotSaved('$error');
       });
     }
   }
 
   /// Per-format request paths, inside ADVANCED REQUEST.
   Widget _buildFormatPathsSection(ThemeData theme, Downstream ds) {
+    final l10n = context.l10n;
     final formats = {...ds.apiFormats, ...ds.formatPaths.keys};
     final canEdit = ref.watch(connectionNotifierProvider).isConnected;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const _SectionLabel(
-          label: 'PER-FORMAT REQUEST PATHS',
-          tooltip:
-              "Per-format URL + Path will determine the request's destination. Leave blank to use each API format's default path.",
+        _SectionLabel(
+          label: l10n.downstreamSectionPerFormatPaths,
+          tooltip: l10n.downstreamPerFormatPathsTooltip,
         ),
         const SizedBox(height: 8),
         for (final format in formats)
@@ -914,7 +913,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                   ),
                   IconButton(
                     icon: const Icon(Icons.copy, size: 16),
-                    tooltip: 'Copy request path',
+                    tooltip: l10n.downstreamCopyRequestPath,
                     onPressed: (ds.formatPaths[format] ?? '').isEmpty
                         ? null
                         : () async {
@@ -923,10 +922,15 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                               await Clipboard.setData(
                                 ClipboardData(text: path),
                               );
-                              if (mounted) _showSnack('Copied "$path"');
+                              if (mounted) {
+                                _showSnack(l10n.downstreamCopied(path));
+                              }
                             } catch (error) {
                               if (mounted) {
-                                _showSnack('Copy failed: $error', error: true);
+                                _showSnack(
+                                  l10n.downstreamCopyFailed('$error'),
+                                  error: true,
+                                );
                               }
                             }
                           },
@@ -974,7 +978,12 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
             _dirtyPaths.remove(key);
           }
         } catch (error) {
-          if (mounted) _showSnack('Path save failed: $error', error: true);
+          if (mounted) {
+            _showSnack(
+              context.l10n.downstreamPathSaveFailed('$error'),
+              error: true,
+            );
+          }
         }
       });
     });
@@ -987,9 +996,9 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
       await ref.read(downstreamsProvider.notifier).setEnabled(ds.id, enabled);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(ErrorSnackbar(message: 'Toggle failed: $e'));
+        ScaffoldMessenger.of(context).showSnackBar(
+          ErrorSnackbar(message: context.l10n.downstreamToggleFailed('$e')),
+        );
       }
     } finally {
       if (mounted) setState(() => _isTogglingEnabled = false);
@@ -1002,6 +1011,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
       _buildHeaderRow(theme, ds);
 
   Widget _buildHeaderRow(ThemeData theme, Downstream ds) {
+    final l10n = context.l10n;
     final connected = ref.watch(connectionNotifierProvider).isConnected;
     return Row(
       children: [
@@ -1011,11 +1021,11 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
           child: TextFormField(
             controller: _nameController,
             focusNode: _nameFocus,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               border: InputBorder.none,
               isDense: true,
               contentPadding: EdgeInsets.zero,
-              hintText: 'Provider name',
+              hintText: l10n.downstreamNameHint,
             ),
             style: theme.textTheme.headlineSmall?.copyWith(
               fontWeight: FontWeight.w700,
@@ -1027,7 +1037,9 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
           ),
         ),
         Tooltip(
-          message: ds.isEnabled ? 'Disable provider' : 'Enable provider',
+          message: ds.isEnabled
+              ? l10n.downstreamDisableProvider
+              : l10n.downstreamEnableProvider,
           child: Switch(
             value: ds.isEnabled,
             onChanged:
@@ -1039,7 +1051,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
         ),
         IconButton(
           icon: const Icon(Icons.delete_outline, size: 22),
-          tooltip: 'Delete',
+          tooltip: l10n.actionDelete,
           color: theme.colorScheme.error,
           onPressed: connected ? () => _handleDelete(ds) : null,
         ),
@@ -1060,7 +1072,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Renamed to "$trimmed"'),
+          content: Text(context.l10n.downstreamRenamed(trimmed)),
           backgroundColor: context.accent,
         ),
       );
@@ -1068,7 +1080,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         ErrorSnackbar(
-          message: 'Rename failed: $e',
+          message: context.l10n.downstreamRenameFailed('$e'),
           backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );
@@ -1136,7 +1148,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         ErrorSnackbar(
-          message: 'Format change failed: $e',
+          message: context.l10n.downstreamFormatChangeFailed('$e'),
           backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );
@@ -1147,6 +1159,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
 
   Widget _buildApiKeyField(Downstream ds) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final savedKey = ds.apiKey ?? '';
     final connection = ref.watch(connectionNotifierProvider);
     final canEdit = connection.isConnected;
@@ -1177,10 +1190,10 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                 border: InputBorder.none,
                 isDense: true,
                 contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                helperText: canEdit ? null : 'Connect to edit this key.',
+                helperText: canEdit ? null : l10n.downstreamConnectToEditKey,
                 hintText: hasSavedKey
-                    ? '••••••••••••••••••••••••  (saved — type to replace)'
-                    : 'No API key set — type one to add',
+                    ? l10n.downstreamApiKeySavedHint
+                    : l10n.downstreamApiKeyMissingHint,
                 hintStyle: TextStyle(
                   color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
                   fontFamily: 'Consolas',
@@ -1211,12 +1224,14 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                         : Icons.visibility_outlined,
                     size: 18,
                   ),
-            tooltip: _isApiKeyRevealed ? 'Hide key' : 'Reveal saved key',
+            tooltip: _isApiKeyRevealed
+                ? l10n.downstreamHideKey
+                : l10n.downstreamRevealKey,
             onPressed: _isFetchingModels ? null : () => _toggleReveal(ds),
           ),
           IconButton(
             icon: const Icon(Icons.delete_outline, size: 18),
-            tooltip: 'Clear saved key',
+            tooltip: l10n.downstreamClearSavedKey,
             onPressed: canEdit && hasSavedKey ? () => _clearApiKey(ds) : null,
           ),
         ],
@@ -1225,14 +1240,13 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
   }
 
   Future<void> _clearApiKey(Downstream ds) async {
+    final l10n = context.l10n;
     final originalConnection = ref.read(connectionNotifierProvider);
     final confirmed = await showConfirmDialog(
       context: context,
-      title: 'Clear saved API key?',
-      message:
-          'Remove the credential for ${ds.name}? Requests requiring this '
-          'key will fail until you save a replacement.',
-      confirmText: 'Clear key',
+      title: l10n.downstreamClearKeyTitle,
+      message: l10n.downstreamClearKeyMessage(ds.name),
+      confirmText: l10n.downstreamClearKeyConfirm,
     );
     if (!confirmed || !mounted) return;
     final currentConnection = ref.read(connectionNotifierProvider);
@@ -1246,10 +1260,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
         !currentConnection.isConnected ||
         !identical(originalConnection.config, currentConnection.config) ||
         originalConnection.token != currentConnection.token) {
-      _showSnack(
-        'Connection or provider changed; clear cancelled.',
-        error: true,
-      );
+      _showSnack(l10n.downstreamClearCancelled, error: true);
       return;
     }
     try {
@@ -1263,9 +1274,11 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
         _apiKeyJustRevealed = false;
         _apiKeyController.clear();
       });
-      _showSnack('API key cleared');
+      _showSnack(l10n.downstreamApiKeyCleared);
     } catch (e) {
-      if (mounted) _showSnack('Clear failed: $e', error: true);
+      if (mounted) {
+        _showSnack(l10n.downstreamClearFailed('$e'), error: true);
+      }
     }
   }
 
@@ -1283,7 +1296,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     final savedKey = ds.apiKey ?? '';
     if (savedKey.isEmpty) {
       // Truly no key — focus the input so the user can type one.
-      _showSnack('No API key set yet — type one to add');
+      _showSnack(context.l10n.downstreamNoKeyYet);
       return;
     }
     // The server masks real keys with the sentinel "***". Either form
@@ -1296,7 +1309,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
           .revealApiKey(ds.id);
       if (!mounted) return;
       if (real == null || real.isEmpty) {
-        _showSnack('Server returned no key');
+        _showSnack(context.l10n.downstreamServerReturnedNoKey);
         return;
       }
       setState(() {
@@ -1307,7 +1320,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
       });
     } catch (e) {
       if (!mounted) return;
-      _showSnack('Reveal failed: $e', error: true);
+      _showSnack(context.l10n.downstreamRevealFailed('$e'), error: true);
     } finally {
       if (mounted) setState(() => _isFetchingModels = false);
     }
@@ -1339,7 +1352,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
         _apiKeyJustRevealed = false;
         _apiKeyController.clear();
       });
-      _showSnack('API key saved');
+      _showSnack(context.l10n.downstreamApiKeySaved);
       // A new key points at an account the previous reading knows nothing
       // about, and the save just dropped that reading daemon-side. Read this
       // provider back now so the allowance matches the key instead of
@@ -1350,7 +1363,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
       await ref.read(quotasProvider.notifier).refreshOne(ds.id);
     } catch (e) {
       if (!mounted) return;
-      _showSnack('Save failed: $e', error: true);
+      _showSnack(context.l10n.downstreamSaveFailed('$e'), error: true);
     } finally {
       _lastCommit.remove('api-key');
     }
@@ -1360,6 +1373,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
 
   Widget _buildHostField(Downstream ds) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     return Container(
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
@@ -1379,11 +1393,11 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
               keyboardType: TextInputType.url,
               autocorrect: false,
               enableSuggestions: false,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 border: InputBorder.none,
                 isDense: true,
-                contentPadding: EdgeInsets.symmetric(vertical: 12),
-                hintText: 'https://api.example.com',
+                contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                hintText: l10n.downstreamHostHint,
               ),
               style: theme.textTheme.bodyMedium?.copyWith(
                 fontFamily: 'Consolas',
@@ -1394,15 +1408,15 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
           ),
           IconButton(
             icon: const Icon(Icons.copy, size: 16),
-            tooltip: 'Copy URL',
+            tooltip: l10n.downstreamCopyUrl,
             onPressed: () async {
               final url = _baseUrlController.text.trim();
               if (url.isEmpty) return;
               try {
                 await Clipboard.setData(ClipboardData(text: url));
-                _showSnack('Copied "$url"');
+                _showSnack(l10n.downstreamCopied(url));
               } catch (e) {
-                _showSnack('Copy failed: $e', error: true);
+                _showSnack(l10n.downstreamCopyFailed('$e'), error: true);
               }
             },
           ),
@@ -1416,15 +1430,12 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     if (trimmed.isEmpty) {
       // Don't blank the URL silently — restore the cached value.
       setState(() => _baseUrlController.text = ds.baseUrl);
-      _showSnack('Base URL cannot be empty', error: true);
+      _showSnack(context.l10n.downstreamBaseUrlEmpty, error: true);
       return;
     }
     if (trimmed == ds.baseUrl) return;
     if (Uri.tryParse(trimmed)?.hasScheme != true) {
-      _showSnack(
-        'Must be a valid URL (include http:// or https://)',
-        error: true,
-      );
+      _showSnack(context.l10n.downstreamInvalidUrl, error: true);
       return;
     }
     if (!_beginCommit('host', trimmed)) return;
@@ -1433,10 +1444,10 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
         'base_url': trimmed,
       });
       if (!mounted) return;
-      _showSnack('Base URL updated');
+      _showSnack(context.l10n.downstreamBaseUrlUpdated);
     } catch (e) {
       if (!mounted) return;
-      _showSnack('Save failed: $e', error: true);
+      _showSnack(context.l10n.downstreamSaveFailed('$e'), error: true);
     } finally {
       _lastCommit.remove('host');
     }
@@ -1454,17 +1465,14 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
   /// the section still renders — the empty-state message asks the user
   /// to pick a format first when no formats are selected.
   Widget _buildFormatUrlsSection(ThemeData theme, Downstream ds) {
+    final l10n = context.l10n;
     if (ds.apiFormats.isEmpty) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _SectionLabel(
-            label: 'PER-FORMAT URLS',
-            tooltip:
-                "Override the base URL for specific API formats. "
-                "Some providers (e.g. DeepSeek) serve Anthropic requests "
-                "at a sub-path of their base URL. Leave blank to fall back "
-                "to the base URL above.",
+            label: l10n.downstreamSectionPerFormatUrls,
+            tooltip: l10n.downstreamPerFormatUrlsTooltip,
           ),
           const SizedBox(height: 8),
           Container(
@@ -1474,7 +1482,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
               borderRadius: BorderRadius.circular(8),
             ),
             child: Text(
-              'Pick API formats above to configure per-format URLs.',
+              l10n.downstreamPickFormatsFirst,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
               ),
@@ -1497,12 +1505,8 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _SectionLabel(
-          label: 'PER-FORMAT URLS',
-          tooltip:
-              "Override the base URL for specific API formats. "
-              "Some providers (e.g. DeepSeek) serve Anthropic requests "
-              "at a sub-path of their base URL. Leave blank to fall back "
-              "to the base URL above.",
+          label: l10n.downstreamSectionPerFormatUrls,
+          tooltip: l10n.downstreamPerFormatUrlsTooltip,
         ),
         const SizedBox(height: 8),
         for (final option in rendered) ...[
@@ -1524,6 +1528,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     ApiFormatOption option,
     ThemeData theme,
   ) {
+    final l10n = context.l10n;
     final controller = _formatUrlControllers.putIfAbsent(
       option.id,
       () => TextEditingController(text: ds.formatUrls[option.id] ?? ''),
@@ -1573,7 +1578,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                 isDense: true,
                 contentPadding: const EdgeInsets.symmetric(vertical: 12),
                 hintText: ds.baseUrl.isEmpty
-                    ? 'https://api.example.com'
+                    ? l10n.downstreamHostHint
                     : ds.baseUrl,
                 hintStyle: TextStyle(
                   color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
@@ -1591,15 +1596,15 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
           ),
           IconButton(
             icon: const Icon(Icons.copy, size: 16),
-            tooltip: 'Copy URL',
+            tooltip: l10n.downstreamCopyUrl,
             onPressed: () async {
               final url = controller.text.trim();
               if (url.isEmpty) return;
               try {
                 await Clipboard.setData(ClipboardData(text: url));
-                _showSnack('Copied "$url"');
+                _showSnack(l10n.downstreamCopied(url));
               } catch (e) {
-                _showSnack('Copy failed: $e', error: true);
+                _showSnack(l10n.downstreamCopyFailed('$e'), error: true);
               }
             },
           ),
@@ -1621,10 +1626,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
   ) async {
     final trimmed = raw.trim();
     if (trimmed.isNotEmpty && Uri.tryParse(trimmed)?.hasScheme != true) {
-      _showSnack(
-        'Must be a valid URL (include http:// or https://)',
-        error: true,
-      );
+      _showSnack(context.l10n.downstreamInvalidUrl, error: true);
       return;
     }
     final next = Map<String, String>.from(ds.formatUrls);
@@ -1640,10 +1642,14 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
         'format_urls': next,
       });
       if (!mounted) return;
-      _showSnack(trimmed.isEmpty ? 'Override cleared' : 'Override saved');
+      _showSnack(
+        trimmed.isEmpty
+            ? context.l10n.downstreamOverrideCleared
+            : context.l10n.downstreamOverrideSaved,
+      );
     } catch (e) {
       if (!mounted) return;
-      _showSnack('Save failed: $e', error: true);
+      _showSnack(context.l10n.downstreamSaveFailed('$e'), error: true);
     } finally {
       _lastCommit.remove('url:$formatId');
     }
@@ -1666,6 +1672,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
   // ---- MODELS — visible × per chip + add-model input + fetch button --
 
   Widget _buildModelsSection(ThemeData theme, Downstream ds) {
+    final l10n = context.l10n;
     final models = ds.outputModelIds;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1674,7 +1681,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Text(
-              'MODELS (${models.length})',
+              l10n.downstreamModelsCount(models.length),
               style: theme.textTheme.labelSmall?.copyWith(
                 fontWeight: FontWeight.w700,
                 letterSpacing: 1.0,
@@ -1682,11 +1689,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
               ),
             ),
             const SizedBox(width: 8),
-            HelpIcon(
-              message:
-                  'Model IDs client apps can access through this provider. '
-                  'Click "Add Model" or "Fetch Models", or × on a chip to remove it.',
-            ),
+            HelpIcon(message: l10n.downstreamModelsHelp),
             Expanded(
               child: Wrap(
                 alignment: WrapAlignment.end,
@@ -1702,7 +1705,9 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                           )
                         : const Icon(Icons.cloud_download_outlined, size: 14),
                     label: Text(
-                      _isFetchingModels ? 'Fetching…' : 'Fetch Models',
+                      _isFetchingModels
+                          ? l10n.downstreamFetching
+                          : l10n.downstreamFetchModels,
                       style: const TextStyle(fontSize: 12),
                     ),
                     style: OutlinedButton.styleFrom(
@@ -1733,7 +1738,9 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                       size: 14,
                     ),
                     label: Text(
-                      _showAddModelRow ? 'Cancel' : 'Add Model',
+                      _showAddModelRow
+                          ? l10n.actionCancel
+                          : l10n.downstreamAddModel,
                       style: const TextStyle(fontSize: 12),
                     ),
                     style: OutlinedButton.styleFrom(
@@ -1775,7 +1782,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
               borderRadius: BorderRadius.circular(8),
             ),
             child: Text(
-              'No models configured. Click "Add Model" or "Fetch Models".',
+              l10n.downstreamNoModelsConfigured,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
               ),
@@ -1794,11 +1801,11 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                 child: TextField(
                   controller: _addModelController,
                   autofocus: true,
-                  decoration: const InputDecoration(
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    border: const OutlineInputBorder(),
                     isDense: true,
-                    hintText: 'Add model ID (e.g. gpt-4, claude-3-opus)',
-                    contentPadding: EdgeInsets.symmetric(
+                    hintText: l10n.downstreamAddModelHint,
+                    contentPadding: const EdgeInsets.symmetric(
                       horizontal: 12,
                       vertical: 10,
                     ),
@@ -1822,7 +1829,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
                         ),
                       )
                     : const Icon(Icons.add, size: 16),
-                label: const Text('Add'),
+                label: Text(l10n.widgetAdd),
                 style: FilledButton.styleFrom(backgroundColor: context.accent),
               ),
             ],
@@ -1846,10 +1853,10 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
       // returned to the compact view; they can re-open it if they want
       // to add more.
       setState(() => _showAddModelRow = false);
-      _showSnack('Added $id');
+      _showSnack(context.l10n.downstreamModelAdded(id));
     } catch (e) {
       if (!mounted) return;
-      _showSnack('Add failed: $e', error: true);
+      _showSnack(context.l10n.downstreamAddFailed('$e'), error: true);
     } finally {
       if (mounted) setState(() => _isAddingModel = false);
     }
@@ -1865,11 +1872,12 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
   }
 
   Future<void> _removeModel(Downstream ds, String modelId) async {
+    final l10n = context.l10n;
     final confirmed = await showConfirmDialog(
       context: context,
-      title: 'Remove model',
-      message: 'Remove "$modelId" from this provider on the server?',
-      confirmText: 'Remove',
+      title: l10n.downstreamRemoveModelTitle,
+      message: l10n.downstreamRemoveModelMessage(modelId),
+      confirmText: l10n.downstreamRemoveModelConfirm,
       destructive: true,
     );
     if (!confirmed || !mounted) return;
@@ -1879,10 +1887,10 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
           .read(downstreamsProvider.notifier)
           .removeModelId(ds.id, modelId);
       if (!mounted) return;
-      _showSnack('Removed $modelId');
+      _showSnack(l10n.downstreamModelRemoved(modelId));
     } catch (e) {
       if (!mounted) return;
-      _showSnack('Remove failed: $e', error: true);
+      _showSnack(l10n.downstreamRemoveFailed('$e'), error: true);
     }
   }
 
@@ -1928,7 +1936,7 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
       // 1.8s — matches the Tresor Go reference's toast lifetime.
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Fetch failed: $e'),
+          content: Text(context.l10n.downstreamFetchFailed('$e')),
           backgroundColor: Theme.of(context).colorScheme.error,
           duration: const Duration(milliseconds: 1800),
         ),
@@ -1937,13 +1945,13 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
   }
 
   Future<void> _handleDelete(Downstream ds) async {
+    final l10n = context.l10n;
     final confirmed = await showConfirmDialog(
       context: context,
-      title: 'Delete Provider',
-      message:
-          'Are you sure you want to delete "${ds.name}"? This action cannot be undone.',
-      confirmText: 'Delete',
-      cancelText: 'Cancel',
+      title: l10n.downstreamDeleteTitle,
+      message: l10n.downstreamDeleteMessage(ds.name),
+      confirmText: l10n.actionDelete,
+      cancelText: l10n.actionCancel,
       destructive: true,
     );
     if (!confirmed || !mounted) return;
@@ -1952,15 +1960,15 @@ class _DownstreamDetailState extends ConsumerState<DownstreamDetail> {
     try {
       await ref.read(downstreamsProvider.notifier).delete(ds.id);
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('"${ds.name}" deleted')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.downstreamDeleted(ds.name))),
+        );
       }
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         ErrorSnackbar(
-          message: 'Failed to delete: $e',
+          message: l10n.downstreamDeleteFailed('$e'),
           backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );
@@ -2125,7 +2133,7 @@ class _ModelChip extends ConsumerWidget {
               size: 16,
               color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
             ),
-            tooltip: 'Remove model',
+            tooltip: context.l10n.downstreamRemoveModelTitle,
             visualDensity: VisualDensity.compact,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
@@ -2146,7 +2154,7 @@ class _ModelChip extends ConsumerWidget {
             backgroundColor: theme.colorScheme.error,
             foregroundColor: Colors.white,
             icon: Icons.delete_outline,
-            label: 'Remove',
+            label: context.l10n.downstreamRemoveModelConfirm,
           ),
         ],
       ),

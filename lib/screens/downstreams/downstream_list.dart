@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/theme.dart';
+import '../../l10n/l10n.dart';
 import '../../models/downstream.dart';
 import '../../providers/downstream_provider.dart';
 import '../../providers/quota_provider.dart';
@@ -65,25 +66,22 @@ class _DownstreamScreenState extends ConsumerState<DownstreamScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final downstreamsAsync = ref.watch(downstreamsProvider);
 
     return Scaffold(
       appBar: AppBar(
         title: Row(
           children: [
-            const Text('Providers'),
+            Text(l10n.navProviders),
             const SizedBox(width: 8),
-            HelpIcon(
-              message:
-                  'Manage the LLM providers and your API keys here '
-                  '(e.g., OpenAI, Claude, Deepseek).',
-            ),
+            HelpIcon(message: l10n.downstreamListHelp),
           ],
         ),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
-            tooltip: 'Refresh',
+            tooltip: l10n.widgetRefresh,
             onPressed: () {
               ref.read(downstreamsProvider.notifier).refresh();
               // Readings ride along with the list so a chip appears with the
@@ -97,7 +95,7 @@ class _DownstreamScreenState extends ConsumerState<DownstreamScreen> {
       body: downstreamsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => EmptyState(
-          title: 'Error loading providers',
+          title: l10n.downstreamErrorLoading,
           message: error.toString(),
           icon: Icons.error_outline,
         ),
@@ -183,7 +181,7 @@ class _DownstreamScreenState extends ConsumerState<DownstreamScreen> {
     // have to send something valid; the user can edit both inline.
     final placeholder = Downstream(
       id: const Uuid().v4(),
-      name: 'New Provider',
+      name: context.l10n.downstreamNewProviderName,
       baseUrl: 'https://',
       apiFormats: const [],
       outputModelIds: const [],
@@ -211,7 +209,7 @@ class _DownstreamScreenState extends ConsumerState<DownstreamScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         ErrorSnackbar(
-          message: 'Failed to add provider: $e',
+          message: context.l10n.downstreamAddFailed('$e'),
           backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );
@@ -355,13 +353,14 @@ class _ProviderListPane extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Column(
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
           child: TextField(
             decoration: InputDecoration(
-              hintText: 'Search providers…',
+              hintText: l10n.downstreamSearchHint,
               prefixIcon: const Icon(Icons.search, size: 18),
               isDense: true,
               contentPadding: const EdgeInsets.symmetric(
@@ -385,8 +384,8 @@ class _ProviderListPane extends StatelessWidget {
                 padding: const EdgeInsets.all(24),
                 child: Text(
                   allCount == 0
-                      ? 'No providers yet. Click + Add Provider below.'
-                      : 'No providers match "$searchQuery".',
+                      ? l10n.downstreamEmptyNone
+                      : l10n.downstreamEmptyNoMatch(searchQuery),
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
@@ -418,7 +417,7 @@ class _ProviderListPane extends StatelessWidget {
             // the shorter path than filling the form by hand.
             child: OutlinedButton.icon(
               icon: const Icon(Icons.cloud_download_outlined, size: 16),
-              label: const Text('Fetch Providers'),
+              label: Text(l10n.downstreamFetchProviders),
               onPressed: onFetch,
               style: OutlinedButton.styleFrom(
                 foregroundColor: context.accent,
@@ -434,7 +433,7 @@ class _ProviderListPane extends StatelessWidget {
             width: double.infinity,
             child: OutlinedButton.icon(
               icon: const Icon(Icons.add, size: 16),
-              label: const Text('Add Provider'),
+              label: Text(l10n.downstreamAddProvider),
               onPressed: onAdd,
               style: OutlinedButton.styleFrom(
                 foregroundColor: context.accent,
@@ -516,8 +515,8 @@ class _ProviderRow extends ConsumerWidget {
                 ],
                 Tooltip(
                   message: downstream.isEnabled
-                      ? 'Provider enabled'
-                      : 'Provider disabled — select to manage',
+                      ? context.l10n.downstreamRowEnabled
+                      : context.l10n.downstreamRowDisabled,
                   child: _OnChip(active: downstream.isEnabled, theme: theme),
                 ),
               ],
@@ -584,7 +583,7 @@ class _OnChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
-        active ? 'ON' : 'OFF',
+        active ? context.l10n.downstreamChipOn : context.l10n.downstreamChipOff,
         style: TextStyle(
           fontSize: 10,
           fontWeight: FontWeight.w700,
@@ -615,7 +614,7 @@ class _EmptyDetail extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            'Select a provider to view details',
+            context.l10n.downstreamSelectToView,
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
             ),
@@ -636,7 +635,7 @@ class _DetailOnlyRoute extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Provider')),
+      appBar: AppBar(title: Text(context.l10n.downstreamDetailTitle)),
       body: DownstreamDetail(downstreamId: downstreamId),
     );
   }

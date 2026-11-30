@@ -12,6 +12,7 @@ import 'models/theme_props.dart';
 import 'providers/connection_provider.dart';
 import 'providers/haptic_feedback_provider.dart';
 import 'providers/auto_launch_provider.dart';
+import 'providers/locale_settings_provider.dart';
 import 'providers/silent_launch_provider.dart';
 import 'providers/local_mode_provider.dart';
 import 'providers/remote_connection_history_provider.dart';
@@ -84,6 +85,7 @@ void main() async {
   // logic in ThemeSettingsNotifier.loadPersisted for legacy keys.
   final initialTheme = await _loadInitialTheme();
   final initialSilentLaunch = await _loadInitialSilentLaunch();
+  final initialLanguage = await loadInitialAppLanguage();
   // Seeded before runApp: the router's redirect is synchronous and needs the
   // landing tab without awaiting SharedPreferences.
   await seedDefaultTabPath();
@@ -111,6 +113,9 @@ void main() async {
         ),
         silentLaunchProvider.overrideWith(
           () => SilentLaunchNotifier.withInitial(initialSilentLaunch),
+        ),
+        localeSettingsProvider.overrideWith(
+          () => LocaleSettingsNotifier.withInitial(initialLanguage),
         ),
       ],
       child: isDesktop

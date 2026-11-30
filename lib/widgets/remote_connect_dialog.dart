@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/theme.dart';
+import '../l10n/l10n.dart';
 import '../models/remote_config.dart';
 import '../providers/connection_provider.dart';
 import '../providers/remote_connection_history_provider.dart';
@@ -48,7 +49,7 @@ class RemoteConnectDialogState extends ConsumerState<RemoteConnectDialog> {
         children: [
           Icon(Icons.cloud_outlined, size: 22, color: context.accent),
           const SizedBox(width: 8),
-          const Text('Connect to Remote'),
+          Text(context.l10n.widgetConnectToRemote),
         ],
       ),
       content: SizedBox(
@@ -66,7 +67,7 @@ class RemoteConnectDialogState extends ConsumerState<RemoteConnectDialog> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        'Known Remotes',
+                        context.l10n.widgetKnownRemotes,
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: theme.colorScheme.onSurface.withValues(
                             alpha: 0.5,
@@ -99,7 +100,7 @@ class RemoteConnectDialogState extends ConsumerState<RemoteConnectDialog> {
               ),
               // Manual connection form
               Text(
-                'New Connection',
+                context.l10n.widgetNewConnection,
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
                 ),
@@ -107,11 +108,11 @@ class RemoteConnectDialogState extends ConsumerState<RemoteConnectDialog> {
               const SizedBox(height: 4),
               TextFormField(
                 controller: _endpointController,
-                decoration: const InputDecoration(
-                  labelText: 'Endpoint',
-                  hintText: 'http://127.0.0.1:11510',
-                  border: OutlineInputBorder(),
-                  prefixIcon: Icon(Icons.language_outlined),
+                decoration: InputDecoration(
+                  labelText: context.l10n.connectEndpointLabel,
+                  hintText: context.l10n.connectEndpointHint,
+                  border: const OutlineInputBorder(),
+                  prefixIcon: const Icon(Icons.language_outlined),
                   isDense: true,
                 ),
                 keyboardType: TextInputType.url,
@@ -120,11 +121,11 @@ class RemoteConnectDialogState extends ConsumerState<RemoteConnectDialog> {
               const SizedBox(height: 8),
               TextFormField(
                 controller: _passwordController,
-                decoration: const InputDecoration(
-                  labelText: 'Password',
-                  hintText: 'Optional unless required by server',
-                  border: OutlineInputBorder(),
-                  prefixIcon: Icon(Icons.key_outlined),
+                decoration: InputDecoration(
+                  labelText: context.l10n.connectPasswordLabel,
+                  hintText: context.l10n.connectPasswordHint,
+                  border: const OutlineInputBorder(),
+                  prefixIcon: const Icon(Icons.key_outlined),
                   isDense: true,
                 ),
                 onFieldSubmitted: (_) async => await _connectRemote(),
@@ -155,10 +156,10 @@ class RemoteConnectDialogState extends ConsumerState<RemoteConnectDialog> {
                             child: CircularProgressIndicator(strokeWidth: 2),
                           ),
                           const SizedBox(width: 8),
-                          const Text('Connecting…'),
+                          Text(context.l10n.connectConnecting),
                         ],
                       )
-                    : const Text('Connect'),
+                    : Text(context.l10n.connectConnect),
               ),
             ],
           ),
@@ -169,11 +170,11 @@ class RemoteConnectDialogState extends ConsumerState<RemoteConnectDialog> {
           TextButton.icon(
             onPressed: _isLoading ? null : _disconnectToConnectScreen,
             icon: const Icon(Icons.logout),
-            label: const Text('Disconnect'),
+            label: Text(context.l10n.widgetDisconnect),
           ),
         TextButton(
           onPressed: _isLoading ? null : () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(context.l10n.actionCancel),
         ),
       ],
     );
@@ -198,7 +199,7 @@ class RemoteConnectDialogState extends ConsumerState<RemoteConnectDialog> {
         (!endpointText.startsWith('http://') &&
             !endpointText.startsWith('https://'))) {
       setState(() {
-        _errorMessage = 'Enter a valid endpoint (e.g. http://host:port)';
+        _errorMessage = context.l10n.connectInvalidEndpoint;
       });
       return;
     }
@@ -324,7 +325,7 @@ class _RemoteConnectTile extends StatelessWidget {
             IconButton(
               onPressed: onDelete,
               icon: const Icon(Icons.delete_outline),
-              tooltip: 'Remove remote',
+              tooltip: context.l10n.widgetRemoveRemote,
               visualDensity: VisualDensity.compact,
               color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
             ),

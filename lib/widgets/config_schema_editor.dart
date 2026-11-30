@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
+
 /// Renders and edits one plugin step's `config` from a plugin's
 /// `config_schema` fact map.
 ///
@@ -78,8 +80,8 @@ class ConfigSchemaEditor extends StatelessWidget {
             // schema permits them, so they stay visible and editable instead of
             // being dropped on save.
             path: 'additional',
-            label: 'Additional fields',
-            description: 'JSON object. Values are passed through as-is.',
+            label: context.l10n.widgetConfigAdditionalFields,
+            description: context.l10n.widgetConfigAdditionalFieldsHelp,
             property: const {'type': 'object'},
             value: extra,
             required: false,
@@ -190,9 +192,10 @@ class _ConfigFieldState extends State<_ConfigField> {
     final property = widget.property;
     final type = property['type'];
     final enumValues = property['enum'];
+    final l10n = context.l10n;
     final description = (<String?>[
       widget.description,
-      if (widget.required) 'Required.',
+      if (widget.required) l10n.widgetConfigRequired,
     ]).whereType<String>().where((s) => s.isNotEmpty).join(' ');
 
     final Widget field;
@@ -218,9 +221,9 @@ class _ConfigFieldState extends State<_ConfigField> {
         isExpanded: true,
         items: [
           if (!widget.required)
-            const DropdownMenuItem<Object?>(
+            DropdownMenuItem<Object?>(
               value: null,
-              child: Text('(unset)'),
+              child: Text(l10n.widgetConfigUnset),
             ),
           for (final option in allowed)
             DropdownMenuItem<Object?>(
@@ -285,8 +288,8 @@ class _ConfigFieldState extends State<_ConfigField> {
             decoration: InputDecoration(
               labelText: widget.label,
               helperText: description.isEmpty
-                  ? 'JSON array.'
-                  : '$description (JSON array)',
+                  ? l10n.widgetConfigJsonArray
+                  : l10n.widgetConfigJsonArrayWith(description),
               helperMaxLines: 3,
               border: const OutlineInputBorder(),
               isDense: true,
@@ -311,8 +314,8 @@ class _ConfigFieldState extends State<_ConfigField> {
             decoration: InputDecoration(
               labelText: widget.label,
               helperText: description.isEmpty
-                  ? 'JSON object.'
-                  : '$description (JSON object)',
+                  ? l10n.widgetConfigJsonObject
+                  : l10n.widgetConfigJsonObjectWith(description),
               helperMaxLines: 3,
               border: const OutlineInputBorder(),
               isDense: true,
@@ -342,9 +345,9 @@ class _ConfigFieldState extends State<_ConfigField> {
             decoration: InputDecoration(
               labelText: widget.label,
               helperText: description.isEmpty
-                  ? (secret ? 'Stored as plain text.' : null)
+                  ? (secret ? l10n.widgetConfigStoredPlainText : null)
                   : (secret
-                        ? '$description Stored as plain text.'
+                        ? l10n.widgetConfigStoredPlainTextWith(description)
                         : description),
               helperMaxLines: 3,
               border: const OutlineInputBorder(),

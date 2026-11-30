@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/constants.dart';
+import '../../l10n/l10n.dart';
 import '../../providers/config_provider.dart';
 import '../../providers/local_mode_provider.dart';
 import '../../widgets/more_section.dart';
@@ -33,6 +34,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     // Detect mobile layout at the shared dashboard breakpoint.
     final isMobile =
         MediaQuery.sizeOf(context).width < Constants.mobileBreakpoint;
@@ -44,14 +46,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (isMobile) {
       items.add(
         MoreSectionHeader(
-          title: 'More',
-          subtitle: 'Additional pages not shown in the bottom navigation.',
+          title: l10n.settingsMoreTitle,
+          subtitle: l10n.settingsMoreSubtitle,
         ),
       );
       items.add(
         MoreNavigationItem(
-          label: 'Logs',
-          subtitle: 'View real-time request logs',
+          label: l10n.navLogs,
+          subtitle: l10n.settingsMoreLogsSubtitle,
           icon: Icons.list_alt_outlined,
           onTap: () => context.push('/settings/logs'),
         ),
@@ -59,8 +61,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       items.add(const Divider(height: 1));
       items.add(
         MoreNavigationItem(
-          label: 'About',
-          subtitle: 'App version, build info, and links',
+          label: l10n.navAbout,
+          subtitle: l10n.settingsMoreAboutSubtitle,
           icon: Icons.info_outline,
           onTap: () => context.push('/settings/about'),
         ),
@@ -70,16 +72,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     // === Settings section ===
     items.add(
       MoreSectionHeader(
-        title: 'Settings',
-        subtitle: 'Configure TresorOne and the daemon.',
+        title: l10n.navSettings,
+        subtitle: l10n.settingsSectionSubtitle,
       ),
     );
 
     // Merged groups: each opens a sub-page listing its constituent controls.
     items.add(
       SettingsEntry(
-        title: 'Basic Configuration',
-        subtitle: 'Proxy, log level, payload capture, retry',
+        title: l10n.settingsBasicConfigurationTitle,
+        subtitle: l10n.settingsBasicConfigurationSubtitle,
         icon: Icons.settings_input_component,
         onTap: () =>
             context.push<SettingsSubPage>('/settings/basic-configuration'),
@@ -89,8 +91,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
     items.add(
       SettingsEntry(
-        title: 'Authentication',
-        subtitle: 'API keys and admin password',
+        title: l10n.settingsAuthenticationTitle,
+        subtitle: l10n.settingsAuthenticationSubtitle,
         icon: Icons.lock_outline,
         onTap: () => context.push<SettingsSubPage>('/settings/authentication'),
       ),
@@ -99,8 +101,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
     items.add(
       SettingsEntry(
-        title: 'Theme',
-        subtitle: 'Light, Dark, or System',
+        title: l10n.settingsThemeTitle,
+        subtitle: l10n.settingsThemeSubtitle,
         icon: Icons.palette,
         onTap: () => context.push<SettingsSubPage>('/settings/theme'),
       ),
@@ -109,8 +111,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
     items.add(
       SettingsEntry(
-        title: 'Application',
-        subtitle: 'Haptic feedback, auto & silent launch',
+        title: l10n.settingsApplicationTitle,
+        subtitle: l10n.settingsApplicationSubtitle,
         icon: Icons.apps,
         onTap: () => context.push<SettingsSubPage>('/settings/application'),
       ),
@@ -119,8 +121,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       items.add(const Divider(height: 1));
       items.add(
         SettingsEntry(
-          title: 'Tresor Core',
-          subtitle: 'Install, update, and manage the local daemon',
+          title: l10n.settingsTresorCoreTitle,
+          subtitle: l10n.settingsTresorCoreSubtitle,
           icon: Icons.developer_board,
           onTap: () => context.push<SettingsSubPage>('/settings/tresor-core'),
         ),
@@ -128,7 +130,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
+      appBar: AppBar(title: Text(l10n.navSettings)),
       body: ListView.builder(
         itemCount: items.length,
         itemBuilder: (_, index) => items[index],

@@ -4,8 +4,11 @@ import 'package:go_router/go_router.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'core/theme.dart';
+import 'l10n/app_localizations.dart';
+import 'l10n/l10n.dart';
 import 'models/rule.dart';
 import 'providers/connection_provider.dart';
+import 'providers/locale_settings_provider.dart';
 import 'providers/local_mode_provider.dart';
 import 'providers/theme_settings_provider.dart';
 import 'utils/default_tab.dart';
@@ -385,8 +388,8 @@ final GoRouter appRouter = GoRouter(
     ),
   ],
   errorBuilder: (context, state) => Scaffold(
-    appBar: AppBar(title: const Text('Not Found')),
-    body: const Center(child: Text('Page not found')),
+    appBar: AppBar(title: Text(context.l10n.appNotFoundTitle)),
+    body: Center(child: Text(context.l10n.appNotFoundBody)),
   ),
 );
 
@@ -415,11 +418,14 @@ class TresorApp extends StatelessWidget {
     return MaterialApp.router(
       routerConfig: appRouter,
       debugShowCheckedModeBanner: false,
-      title: 'TresorOne',
+      onGenerateTitle: (context) => context.l10n.appTitle,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
       builder: (context, child) {
         return Consumer(
           builder: (context, ref, _) {
             final props = ref.watch(themeSettingsProvider);
+            final language = ref.watch(localeSettingsProvider);
             final isDark = switch (props.themeMode) {
               ThemeMode.dark => true,
               ThemeMode.light => false,
@@ -461,7 +467,16 @@ class TresorApp extends StatelessWidget {
                   ResizeEdge.topLeft,
                   ResizeEdge.topRight,
                 ],
-                child: Theme(data: activeTheme, child: child!),
+                child: Theme(
+                  data: activeTheme,
+                  child: language.locale == null
+                      ? child!
+                      : Localizations.override(
+                          context: context,
+                          locale: language.locale,
+                          child: child,
+                        ),
+                ),
               ),
             );
           },

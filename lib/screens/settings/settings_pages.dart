@@ -6,6 +6,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/accent_palette.dart';
 import '../../core/brand_colors.dart';
+import '../../l10n/app_localizations.dart';
+import '../../l10n/l10n.dart';
 import '../../services/config_service.dart';
 import '../../core/theme.dart';
 import '../../models/runtime_config.dart';
@@ -14,6 +16,7 @@ import '../../providers/connection_provider.dart' hide ConnectionState;
 import '../../providers/haptic_feedback_provider.dart';
 import '../../providers/auto_launch_provider.dart';
 import '../../providers/local_mode_provider.dart';
+import '../../providers/locale_settings_provider.dart';
 import '../../providers/silent_launch_provider.dart';
 import '../../providers/theme_settings_provider.dart';
 import '../../utils/haptic_feedback.dart' show feedBack;
@@ -239,7 +242,7 @@ Future<void> _saveConfigPatch(
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Failed to save setting: $e'),
+        content: Text(context.l10n.settingsSaveFailed(e.toString())),
         backgroundColor: Theme.of(context).colorScheme.error,
       ),
     );
@@ -306,14 +309,11 @@ class _BindAddressControlState extends ConsumerState<BindAddressControl> {
           .patch(RuntimeConfigPatch(bindAddr: value));
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Listening address saved. Restart the remote daemon, then reconnect manually.',
-          ),
-        ),
+        SnackBar(content: Text(context.l10n.settingsBindAddressSaved)),
       );
     } catch (e) {
-      if (mounted) setState(() => _error = 'Failed to save: $e');
+      if (mounted)
+        setState(() => _error = context.l10n.settingsSaveFailed(e.toString()));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -321,26 +321,22 @@ class _BindAddressControlState extends ConsumerState<BindAddressControl> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final connection = ref.watch(connectionNotifierProvider);
     if (connection.config.isLocalMode) {
-      return const Text(
-        'Managed local mode chooses an available loopback port on every launch. '
-        'Listening address editing is disabled because local startup would overwrite it.',
-      );
+      return Text(l10n.settingsBindAddressLocalModeNote);
     }
     if (!connection.isConnected) {
-      return const Text('Connect to a daemon to edit its listening address.');
+      return Text(l10n.settingsBindAddressDisconnected);
     }
     if (widget.config.bindAddr == null) {
-      return const Text(
-        'This daemon does not report a configured listening address. Editing is unavailable.',
-      );
+      return Text(l10n.settingsBindAddressNotReported);
     }
     final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Bind address', style: theme.textTheme.labelMedium),
+        Text(l10n.settingsBindAddressLabel, style: theme.textTheme.labelMedium),
         const SizedBox(height: 8),
         Container(
           decoration: BoxDecoration(
@@ -366,7 +362,7 @@ class _BindAddressControlState extends ConsumerState<BindAddressControl> {
                     border: InputBorder.none,
                     isDense: true,
                     contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                    hintText: '127.0.0.1:11510 or [::1]:11510',
+                    hintText: l10n.settingsBindAddressHint,
                     errorText: _error,
                   ),
                   style: theme.textTheme.bodyMedium?.copyWith(
@@ -399,26 +395,29 @@ class ProxyModeControl extends ConsumerWidget {
 
   static const _options = ['auto', 'env', 'windows', 'none'];
 
-  static const _labels = <String, String>{
-    'auto': 'Auto (default)',
-    'env': 'Environment Variables Only',
-    'windows': 'Windows System Proxy + Env Fallback',
-    'none': 'None (Direct Connection)',
+  static String labelFor(AppLocalizations l10n, String mode) => switch (mode) {
+    'auto' => l10n.settingsProxyModeAuto,
+    'env' => l10n.settingsProxyModeEnv,
+    'windows' => l10n.settingsProxyModeWindows,
+    'none' => l10n.settingsProxyModeNone,
+    _ => mode,
   };
 
-  static const _helpTexts = <String, String>{
-    'auto': 'Auto-detect: Windows system proxy → env vars → direct',
-    'env': 'Use HTTP_PROXY/HTTPS_PROXY environment variables only',
-    'windows': 'Windows system proxy first, then env vars as fallback',
-    'none': 'Connect directly — no proxy used',
+  static String helpFor(AppLocalizations l10n, String mode) => switch (mode) {
+    'auto' => l10n.settingsProxyModeAutoHelp,
+    'env' => l10n.settingsProxyModeEnvHelp,
+    'windows' => l10n.settingsProxyModeWindowsHelp,
+    'none' => l10n.settingsProxyModeNoneHelp,
+    _ => '',
   };
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     return configAsync.when(
       loading: () => const CircularProgressIndicator(),
       error: (e, _) => Text(
-        'Error: $e',
+        l10n.widgetError(e.toString()),
         style: Theme.of(
           context,
         ).textTheme.bodyMedium?.copyWith(color: Colors.red),
@@ -433,14 +432,14 @@ class ProxyModeControl extends ConsumerWidget {
             DropdownButtonHideUnderline(
               child: DropdownButton<String>(
                 value: selected,
-                hint: const Text('Select mode'),
+                hint: Text(l10n.settingsSelectMode),
                 isDense: true,
                 isExpanded: true,
                 items: _options
                     .map(
                       (mode) => DropdownMenuItem(
                         value: mode,
-                        child: Text(_labels[mode] ?? mode),
+                        child: Text(labelFor(l10n, mode)),
                       ),
                     )
                     .toList(),
@@ -455,10 +454,10 @@ class ProxyModeControl extends ConsumerWidget {
                 },
               ),
             ),
-            if (selected != null && _helpTexts[selected] != null) ...[
+            if (selected != null) ...[
               const SizedBox(height: 6),
               Text(
-                _helpTexts[selected]!,
+                helpFor(l10n, selected),
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: Theme.of(
                     context,
@@ -480,19 +479,23 @@ class LogLevelControl extends ConsumerWidget {
   const LogLevelControl({required this.configAsync});
 
   static const _options = ['debug', 'info', 'warn', 'error'];
-  static const _labels = <String, String>{
-    'debug': 'Debug (traffic + system messages)',
-    'info': 'Info (traffic only)',
-    'warn': 'Warn',
-    'error': 'Error only',
-  };
+
+  static String labelFor(AppLocalizations l10n, String level) =>
+      switch (level) {
+        'debug' => l10n.settingsLogLevelDebug,
+        'info' => l10n.settingsLogLevelInfo,
+        'warn' => l10n.settingsLogLevelWarn,
+        'error' => l10n.settingsLogLevelError,
+        _ => level,
+      };
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     return configAsync.when(
       loading: () => const CircularProgressIndicator(),
       error: (e, _) => Text(
-        'Error: $e',
+        l10n.widgetError(e.toString()),
         style: Theme.of(
           context,
         ).textTheme.bodyMedium?.copyWith(color: Colors.red),
@@ -501,14 +504,14 @@ class LogLevelControl extends ConsumerWidget {
         return DropdownButtonHideUnderline(
           child: DropdownButton<String>(
             value: _options.contains(config.logLevel) ? config.logLevel : null,
-            hint: const Text('Select level'),
+            hint: Text(l10n.settingsSelectLevel),
             isDense: true,
             isExpanded: true,
             items: _options
                 .map(
                   (level) => DropdownMenuItem(
                     value: level,
-                    child: Text(_labels[level] ?? level),
+                    child: Text(labelFor(l10n, level)),
                   ),
                 )
                 .toList(),
@@ -536,10 +539,11 @@ class PayloadCaptureControl extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     return configAsync.when(
       loading: () => const CircularProgressIndicator(),
       error: (e, _) => Text(
-        'Error: $e',
+        l10n.widgetError(e.toString()),
         style: Theme.of(
           context,
         ).textTheme.bodyMedium?.copyWith(color: Colors.red),
@@ -548,11 +552,11 @@ class PayloadCaptureControl extends ConsumerWidget {
         final isConnected = ref.watch(connectionNotifierProvider).isConnected;
         return SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Enable payload capture'),
+          title: Text(l10n.settingsPayloadCaptureTitle),
           subtitle: Text(
             config.capturePayloads
-                ? 'Capturing — log rows are clickable for inspection.'
-                : 'Disabled — log rows are not clickable.',
+                ? l10n.settingsPayloadCaptureOn
+                : l10n.settingsPayloadCaptureOff,
           ),
           value: config.capturePayloads,
           onChanged: !isConnected
@@ -587,10 +591,11 @@ class RetryControl extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     return configAsync.when(
       loading: () => const CircularProgressIndicator(),
       error: (e, _) => Text(
-        'Error: $e',
+        l10n.widgetError(e.toString()),
         style: Theme.of(
           context,
         ).textTheme.bodyMedium?.copyWith(color: Colors.red),
@@ -599,7 +604,7 @@ class RetryControl extends ConsumerWidget {
         final isConnected = ref.watch(connectionNotifierProvider).isConnected;
         return SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Retry on empty response'),
+          title: Text(l10n.settingsRetryOnEmptyTitle),
           value: config.retryOnEmpty,
           onChanged: !isConnected
               ? null
@@ -679,9 +684,9 @@ class _ProxyApiKeysControlState extends ConsumerState<ProxyApiKeysControl> {
       if (!mounted) return;
       setState(() => _keys = List.of(cleaned));
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Proxy API keys saved'),
-          duration: Duration(seconds: 2),
+        SnackBar(
+          content: Text(context.l10n.settingsProxyKeysSaved),
+          duration: const Duration(seconds: 2),
         ),
       );
       await ref.read(runtimeConfigNotifierProvider.notifier).refresh();
@@ -689,7 +694,7 @@ class _ProxyApiKeysControlState extends ConsumerState<ProxyApiKeysControl> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Failed to save proxy keys: $e'),
+          content: Text(context.l10n.settingsProxyKeysSaveFailed(e.toString())),
           backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );
@@ -700,6 +705,7 @@ class _ProxyApiKeysControlState extends ConsumerState<ProxyApiKeysControl> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final isConnected = ref.watch(connectionNotifierProvider).isConnected;
 
@@ -709,7 +715,7 @@ class _ProxyApiKeysControlState extends ConsumerState<ProxyApiKeysControl> {
         child: Center(child: CircularProgressIndicator()),
       ),
       error: (e, _) => Text(
-        'Error: $e',
+        l10n.widgetError(e.toString()),
         style: theme.textTheme.bodyMedium?.copyWith(color: Colors.red),
       ),
       data: (config) {
@@ -721,7 +727,7 @@ class _ProxyApiKeysControlState extends ConsumerState<ProxyApiKeysControl> {
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 child: Text(
-                  'No API keys configured — all traffic is allowed.',
+                  l10n.settingsProxyKeysEmpty,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
                     fontStyle: FontStyle.italic,
@@ -740,8 +746,8 @@ class _ProxyApiKeysControlState extends ConsumerState<ProxyApiKeysControl> {
                         child: TextField(
                           controller: controller,
                           enabled: isConnected && !_isSaving,
-                          decoration: const InputDecoration(
-                            hintText: 'API key',
+                          decoration: InputDecoration(
+                            hintText: l10n.settingsApiKeyHint,
                             border: OutlineInputBorder(),
                             isDense: true,
                           ),
@@ -751,7 +757,7 @@ class _ProxyApiKeysControlState extends ConsumerState<ProxyApiKeysControl> {
                       const SizedBox(width: 8),
                       IconButton(
                         icon: const Icon(Icons.close, size: 20),
-                        tooltip: 'Remove key',
+                        tooltip: l10n.settingsRemoveKey,
                         onPressed: (isConnected && !_isSaving)
                             ? () => setState(() {
                                 _keys.removeAt(i);
@@ -776,7 +782,7 @@ class _ProxyApiKeysControlState extends ConsumerState<ProxyApiKeysControl> {
                       ? () => setState(() => _keys.add(''))
                       : null,
                   icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Add API Key'),
+                  label: Text(l10n.settingsAddApiKey),
                 ),
                 const Spacer(),
                 FilledButton(
@@ -793,7 +799,7 @@ class _ProxyApiKeysControlState extends ConsumerState<ProxyApiKeysControl> {
                             color: Colors.white,
                           ),
                         )
-                      : const Text('Save'),
+                      : Text(l10n.actionSave),
                 ),
               ],
             ),
@@ -836,18 +842,18 @@ class _AdminPasswordControlState extends ConsumerState<AdminPasswordControl> {
     if (!clear) {
       if (newPassword.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Password cannot be empty'),
-            duration: Duration(seconds: 2),
+          SnackBar(
+            content: Text(context.l10n.settingsPasswordEmpty),
+            duration: const Duration(seconds: 2),
           ),
         );
         return;
       }
       if (newPassword != _confirmController.text.trim()) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Passwords do not match'),
-            duration: Duration(seconds: 2),
+          SnackBar(
+            content: Text(context.l10n.settingsPasswordMismatch),
+            duration: const Duration(seconds: 2),
           ),
         );
         return;
@@ -872,7 +878,9 @@ class _AdminPasswordControlState extends ConsumerState<AdminPasswordControl> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            clear ? 'Password cleared' : 'Password updated successfully',
+            clear
+                ? context.l10n.settingsPasswordCleared
+                : context.l10n.settingsPasswordUpdated,
           ),
           duration: const Duration(seconds: 3),
         ),
@@ -881,7 +889,9 @@ class _AdminPasswordControlState extends ConsumerState<AdminPasswordControl> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Failed to update password: $e'),
+          content: Text(
+            context.l10n.settingsPasswordUpdateFailed(e.toString()),
+          ),
           backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );
@@ -892,6 +902,7 @@ class _AdminPasswordControlState extends ConsumerState<AdminPasswordControl> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final config = widget.configAsync.value;
     final isPasswordSet = config?.adminPasswordSet ?? false;
     final isConnected = ref.watch(connectionNotifierProvider).isConnected;
@@ -906,8 +917,8 @@ class _AdminPasswordControlState extends ConsumerState<AdminPasswordControl> {
                 controller: _passwordController,
                 obscureText: true,
                 enabled: isConnected && !_isSaving,
-                decoration: const InputDecoration(
-                  hintText: 'New password',
+                decoration: InputDecoration(
+                  hintText: l10n.settingsNewPasswordHint,
                   border: OutlineInputBorder(),
                   isDense: true,
                 ),
@@ -919,8 +930,8 @@ class _AdminPasswordControlState extends ConsumerState<AdminPasswordControl> {
                 controller: _confirmController,
                 obscureText: true,
                 enabled: isConnected && !_isSaving,
-                decoration: const InputDecoration(
-                  hintText: 'Confirm password',
+                decoration: InputDecoration(
+                  hintText: l10n.settingsConfirmPasswordHint,
                   border: OutlineInputBorder(),
                   isDense: true,
                 ),
@@ -939,7 +950,7 @@ class _AdminPasswordControlState extends ConsumerState<AdminPasswordControl> {
                         color: Colors.white,
                       ),
                     )
-                  : const Text('Change'),
+                  : Text(l10n.settingsChangePassword),
             ),
           ],
         ),
@@ -953,9 +964,7 @@ class _AdminPasswordControlState extends ConsumerState<AdminPasswordControl> {
                     ? null
                     : (v) => setState(() => _clearRequested = v ?? false),
               ),
-              const Expanded(
-                child: Text('Clear password (allow login without password)'),
-              ),
+              Expanded(child: Text(l10n.settingsClearPassword)),
             ],
           ),
         ],
@@ -970,14 +979,23 @@ class ThemeControl extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     final currentMode = ref.watch(
       themeSettingsProvider.select((state) => state.themeMode),
     );
 
-    const items = [
-      _ThemeModeOption(ThemeMode.system, Icons.auto_mode, 'Auto'),
-      _ThemeModeOption(ThemeMode.light, Icons.light_mode, 'Light'),
-      _ThemeModeOption(ThemeMode.dark, Icons.dark_mode, 'Dark'),
+    final items = [
+      _ThemeModeOption(
+        ThemeMode.system,
+        Icons.auto_mode,
+        l10n.settingsThemeAuto,
+      ),
+      _ThemeModeOption(
+        ThemeMode.light,
+        Icons.light_mode,
+        l10n.settingsThemeLight,
+      ),
+      _ThemeModeOption(ThemeMode.dark, Icons.dark_mode, l10n.settingsThemeDark),
     ];
 
     return Row(
@@ -1113,6 +1131,52 @@ class _AccentSwatch extends StatelessWidget {
   }
 }
 
+/// Language selector — follow system, English, or Simplified Chinese.
+///
+/// Mirrors [ThemeControl]'s card row so the two preference pickers in the
+/// Application page look alike. The choice is applied by `TresorApp` through a
+/// `Localizations.override`, so tapping a card rebuilds the whole UI at once.
+class LanguageControl extends ConsumerWidget {
+  const LanguageControl();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final selected = ref.watch(localeSettingsProvider);
+
+    final items = [
+      (AppLanguage.system, Icons.auto_mode, l10n.languageSystem),
+      (AppLanguage.english, Icons.language, l10n.languageEnglish),
+      (AppLanguage.chinese, Icons.translate, l10n.languageChinese),
+    ];
+
+    return Wrap(
+      spacing: 16,
+      runSpacing: 12,
+      children: items.map((item) {
+        final (language, icon, label) = item;
+        return _SelectableCard(
+          selected: language == selected,
+          onTap: () {
+            ref.read(localeSettingsProvider.notifier).set(language);
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, color: Theme.of(context).colorScheme.primary),
+                const SizedBox(width: 8),
+                Flexible(child: Text(label)),
+              ],
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
+}
+
 /// Haptic feedback toggle.
 class HapticFeedbackControl extends ConsumerWidget {
   const HapticFeedbackControl();
@@ -1123,7 +1187,7 @@ class HapticFeedbackControl extends ConsumerWidget {
     return SwitchListTile(
       contentPadding: EdgeInsets.zero,
       value: enabled,
-      title: const Text('Enable haptic feedback'),
+      title: Text(context.l10n.settingsHapticFeedbackTitle),
       secondary: const Icon(Icons.vibration_outlined),
       onChanged: (v) async {
         await ref.read(hapticFeedbackProvider.notifier).setEnabled(v);
@@ -1150,8 +1214,8 @@ class AutoLaunchControl extends ConsumerWidget {
     return SwitchListTile(
       contentPadding: EdgeInsets.zero,
       value: enabled,
-      title: const Text('Auto Launch'),
-      subtitle: const Text('Start TresorOne automatically when logging in'),
+      title: Text(context.l10n.settingsAutoLaunchTitle),
+      subtitle: Text(context.l10n.settingsAutoLaunchSubtitle),
       secondary: const Icon(Icons.play_arrow_rounded),
       onChanged: (v) {
         ref.read(autoLaunchProvider.notifier).setEnabled(v);
@@ -1192,8 +1256,8 @@ class _SilentLaunchControlState extends ConsumerState<SilentLaunchControl> {
         SnackBar(
           content: Text(
             value
-                ? 'Silent Launch enabled. The window will hide on next start.'
-                : 'Silent Launch disabled. The window will show on next start.',
+                ? context.l10n.settingsSilentLaunchEnabled
+                : context.l10n.settingsSilentLaunchDisabled,
           ),
           duration: const Duration(seconds: 3),
         ),
@@ -1213,8 +1277,8 @@ class _SilentLaunchControlState extends ConsumerState<SilentLaunchControl> {
     return SwitchListTile(
       contentPadding: EdgeInsets.zero,
       value: enabled,
-      title: const Text('Silent Launch'),
-      subtitle: const Text('Start hidden in the system tray'),
+      title: Text(context.l10n.settingsSilentLaunchTitle),
+      subtitle: Text(context.l10n.settingsSilentLaunchSubtitle),
       secondary: const Icon(Icons.visibility_off),
       onChanged: _isSaving ? null : _onChanged,
     );
@@ -1231,6 +1295,9 @@ class DefaultTabControl extends StatefulWidget {
 
 class _DefaultTabControlState extends State<DefaultTabControl> {
   static const String _prefsKey = defaultTabKey;
+  // Stable English identifiers — persisted to SharedPreferences and mapped to
+  // routes by lib/utils/default_tab.dart. Never localize these values; only
+  // the labels shown to the user are localized.
   static const _tabs = [
     'Dashboard',
     'Providers',
@@ -1239,6 +1306,18 @@ class _DefaultTabControlState extends State<DefaultTabControl> {
     'Logs',
     'Settings',
   ];
+
+  static String localizedLabel(AppLocalizations l10n, String tab) =>
+      switch (tab) {
+        'Dashboard' => l10n.navDashboard,
+        'Providers' => l10n.navProviders,
+        'Aliases' => l10n.navAliases,
+        'Rules' => l10n.navRules,
+        'Logs' => l10n.navLogs,
+        'Settings' => l10n.navSettings,
+        _ => tab,
+      };
+
   String? _currentTab;
 
   @override
@@ -1265,13 +1344,19 @@ class _DefaultTabControlState extends State<DefaultTabControl> {
   @override
   Widget build(BuildContext context) {
     if (_currentTab == null) return const CircularProgressIndicator();
+    final l10n = context.l10n;
     return DropdownButtonHideUnderline(
       child: DropdownButton<String>(
         value: _currentTab,
         isDense: true,
         isExpanded: true,
         items: _tabs
-            .map((tab) => DropdownMenuItem(value: tab, child: Text(tab)))
+            .map(
+              (tab) => DropdownMenuItem(
+                value: tab,
+                child: Text(localizedLabel(l10n, tab)),
+              ),
+            )
             .toList(),
         onChanged: (value) async {
           if (value != null) {
@@ -1285,7 +1370,11 @@ class _DefaultTabControlState extends State<DefaultTabControl> {
             setState(() => _currentTab = value);
             ScaffoldMessenger.of(ctx).showSnackBar(
               SnackBar(
-                content: Text('Default tab set to $value'),
+                content: Text(
+                  ctx.l10n.settingsDefaultTabSet(
+                    localizedLabel(ctx.l10n, value),
+                  ),
+                ),
                 duration: const Duration(seconds: 2),
               ),
             );
@@ -1304,13 +1393,16 @@ class _DefaultTabControlState extends State<DefaultTabControl> {
 abstract class SettingsSubPage extends ConsumerWidget {
   const SettingsSubPage({super.key});
 
-  String get title;
+  String title(AppLocalizations l10n);
   Widget buildContent(BuildContext context, WidgetRef ref);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
-      appBar: AppBar(title: Text(title), automaticallyImplyLeading: true),
+      appBar: AppBar(
+        title: Text(title(context.l10n)),
+        automaticallyImplyLeading: true,
+      ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: buildContent(context, ref),
@@ -1323,7 +1415,7 @@ class ProxyModePage extends SettingsSubPage {
   const ProxyModePage();
 
   @override
-  String get title => 'Outbound Proxy';
+  String title(AppLocalizations l10n) => l10n.settingsOutboundProxyTitle;
 
   @override
   Widget buildContent(BuildContext context, WidgetRef ref) {
@@ -1336,7 +1428,7 @@ class ProxyApiKeysPage extends SettingsSubPage {
   const ProxyApiKeysPage();
 
   @override
-  String get title => 'API Keys';
+  String title(AppLocalizations l10n) => l10n.settingsApiKeysTitle;
 
   @override
   Widget buildContent(BuildContext context, WidgetRef ref) {
@@ -1349,7 +1441,7 @@ class LogLevelPage extends SettingsSubPage {
   const LogLevelPage();
 
   @override
-  String get title => 'Log Level';
+  String title(AppLocalizations l10n) => l10n.settingsLogLevelTitle;
 
   @override
   Widget buildContent(BuildContext context, WidgetRef ref) {
@@ -1362,7 +1454,7 @@ class PayloadCapturePage extends SettingsSubPage {
   const PayloadCapturePage();
 
   @override
-  String get title => 'Payload Capture';
+  String title(AppLocalizations l10n) => l10n.settingsPayloadCaptureTitle;
 
   @override
   Widget buildContent(BuildContext context, WidgetRef ref) {
@@ -1375,7 +1467,7 @@ class RetryPage extends SettingsSubPage {
   const RetryPage();
 
   @override
-  String get title => 'Retry';
+  String title(AppLocalizations l10n) => l10n.settingsRetryTitle;
 
   @override
   Widget buildContent(BuildContext context, WidgetRef ref) {
@@ -1388,7 +1480,7 @@ class AdminPasswordPage extends SettingsSubPage {
   const AdminPasswordPage();
 
   @override
-  String get title => 'Admin Password';
+  String title(AppLocalizations l10n) => l10n.settingsAdminPasswordTitle;
 
   @override
   Widget buildContent(BuildContext context, WidgetRef ref) {
@@ -1401,10 +1493,11 @@ class ThemePage extends SettingsSubPage {
   const ThemePage();
 
   @override
-  String get title => 'Theme';
+  String title(AppLocalizations l10n) => l10n.settingsThemeTitle;
 
   @override
   Widget buildContent(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     final props = ref.watch(themeSettingsProvider);
     final currentArgb = props.primaryColor ?? tresorAccent.toARGB32();
 
@@ -1412,7 +1505,10 @@ class ThemePage extends SettingsSubPage {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // === Theme Mode ===
-        const _SectionHeader(label: 'Theme Mode', icon: Icons.brightness_high),
+        _SectionHeader(
+          label: l10n.settingsThemeModeSection,
+          icon: Icons.brightness_high,
+        ),
         const SizedBox(height: 12),
         const ThemeControl(),
         const SizedBox(height: 16),
@@ -1427,7 +1523,7 @@ class ThemePage extends SettingsSubPage {
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  'Pure Black Mode',
+                  l10n.settingsPureBlackMode,
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
@@ -1446,7 +1542,10 @@ class ThemePage extends SettingsSubPage {
         const SizedBox(height: 16),
 
         // === Theme Color ===
-        const _SectionHeader(label: 'Theme Color', icon: Icons.palette),
+        _SectionHeader(
+          label: l10n.settingsThemeColorSection,
+          icon: Icons.palette,
+        ),
         const SizedBox(height: 12),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -1483,7 +1582,10 @@ class ThemePage extends SettingsSubPage {
         const SizedBox(height: 16),
 
         // === Text Size ===
-        const _SectionHeader(label: 'Text Size', icon: Icons.text_fields),
+        _SectionHeader(
+          label: l10n.settingsTextSizeSection,
+          icon: Icons.text_fields,
+        ),
         const SizedBox(height: 12),
         Row(
           children: [
@@ -1517,7 +1619,7 @@ class HapticFeedbackPage extends SettingsSubPage {
   const HapticFeedbackPage();
 
   @override
-  String get title => 'Haptic Feedback';
+  String title(AppLocalizations l10n) => l10n.settingsHapticFeedbackTitle;
 
   @override
   Widget buildContent(BuildContext context, WidgetRef ref) =>
@@ -1528,7 +1630,7 @@ class DefaultTabPage extends SettingsSubPage {
   const DefaultTabPage();
 
   @override
-  String get title => 'Default Tab';
+  String title(AppLocalizations l10n) => l10n.settingsDefaultTabTitle;
 
   @override
   Widget buildContent(BuildContext context, WidgetRef ref) =>
@@ -1544,40 +1646,50 @@ class BasicConfigurationPage extends SettingsSubPage {
   const BasicConfigurationPage();
 
   @override
-  String get title => 'Basic Configuration';
+  String title(AppLocalizations l10n) => l10n.settingsBasicConfigurationTitle;
 
   @override
   Widget buildContent(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     final configAsync = ref.watch(runtimeConfigNotifierProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const _SectionHeader(label: 'Server', icon: Icons.dns_outlined),
+        _SectionHeader(
+          label: l10n.settingsServerSection,
+          icon: Icons.dns_outlined,
+        ),
         const SizedBox(height: 8),
         BindAddressControl(
           key: ValueKey(ref.watch(connectionNotifierProvider).config.baseUrl),
           config: configAsync.value ?? const RuntimeConfig(proxyMode: 'auto'),
         ),
         const SizedBox(height: 20),
-        const _SectionHeader(
-          label: 'Outbound Proxy',
+        _SectionHeader(
+          label: l10n.settingsOutboundProxyTitle,
           icon: Icons.network_check,
         ),
         const SizedBox(height: 8),
         ProxyModeControl(configAsync: configAsync),
         const SizedBox(height: 20),
 
-        const _SectionHeader(label: 'Log Level', icon: Icons.info_outline),
+        _SectionHeader(
+          label: l10n.settingsLogLevelTitle,
+          icon: Icons.info_outline,
+        ),
         const SizedBox(height: 8),
         LogLevelControl(configAsync: configAsync),
         const SizedBox(height: 20),
 
-        const _SectionHeader(label: 'Payload Capture', icon: Icons.download),
+        _SectionHeader(
+          label: l10n.settingsPayloadCaptureTitle,
+          icon: Icons.download,
+        ),
         const SizedBox(height: 8),
         PayloadCaptureControl(configAsync: configAsync),
         const SizedBox(height: 20),
 
-        const _SectionHeader(label: 'Retry', icon: Icons.replay),
+        _SectionHeader(label: l10n.settingsRetryTitle, icon: Icons.replay),
         const SizedBox(height: 8),
         RetryControl(configAsync: configAsync),
       ],
@@ -1590,20 +1702,24 @@ class AuthenticationPage extends SettingsSubPage {
   const AuthenticationPage();
 
   @override
-  String get title => 'Authentication';
+  String title(AppLocalizations l10n) => l10n.settingsAuthenticationTitle;
 
   @override
   Widget buildContent(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     final configAsync = ref.watch(runtimeConfigNotifierProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const _SectionHeader(label: 'API Keys', icon: Icons.token),
+        _SectionHeader(label: l10n.settingsApiKeysTitle, icon: Icons.token),
         const SizedBox(height: 8),
         ProxyApiKeysControl(configAsync: configAsync),
         const SizedBox(height: 20),
 
-        const _SectionHeader(label: 'Admin Password', icon: Icons.password),
+        _SectionHeader(
+          label: l10n.settingsAdminPasswordTitle,
+          icon: Icons.password,
+        ),
         const SizedBox(height: 8),
         AdminPasswordControl(configAsync: configAsync),
       ],
@@ -1611,27 +1727,33 @@ class AuthenticationPage extends SettingsSubPage {
   }
 }
 
-/// Application — haptic feedback, auto launch, silent launch, default tab.
+/// Application — language, haptic feedback, auto launch, silent launch,
+/// default tab.
 class ApplicationPage extends SettingsSubPage {
   const ApplicationPage();
 
   @override
-  String get title => 'Application';
+  String title(AppLocalizations l10n) => l10n.settingsApplicationTitle;
 
   @override
   Widget buildContent(BuildContext context, WidgetRef ref) {
-    return const Column(
+    final l10n = context.l10n;
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        HapticFeedbackControl(),
-        SizedBox(height: 20),
-        AutoLaunchControl(),
-        SizedBox(height: 20),
-        SilentLaunchControl(),
-        SizedBox(height: 20),
-        _SectionHeader(label: 'Default Tab', icon: Icons.tab),
-        SizedBox(height: 8),
-        DefaultTabControl(),
+        _SectionHeader(label: l10n.languageTitle, icon: Icons.translate),
+        const SizedBox(height: 12),
+        const LanguageControl(),
+        const SizedBox(height: 20),
+        const HapticFeedbackControl(),
+        const SizedBox(height: 20),
+        const AutoLaunchControl(),
+        const SizedBox(height: 20),
+        const SilentLaunchControl(),
+        const SizedBox(height: 20),
+        _SectionHeader(label: l10n.settingsDefaultTabTitle, icon: Icons.tab),
+        const SizedBox(height: 8),
+        const DefaultTabControl(),
       ],
     );
   }
@@ -1707,11 +1829,12 @@ class _TresorCoreControlState extends ConsumerState<TresorCoreControl> {
     await notifier.checkForUpdate();
     final state = ref.read(localModeNotifierProvider);
     if (!mounted) return;
+    final l10n = context.l10n;
     final err = state.error;
     if (err != null && state.latestVersion == null) {
-      _showSnack('Check failed: $err', error: true);
+      _showSnack(l10n.tresorCheckFailed(err), error: true);
     } else if (state.latestVersion != null) {
-      _showSnack('Latest version: ${state.latestVersion}');
+      _showSnack(l10n.tresorLatestVersion(state.latestVersion!));
     }
   }
 
@@ -1730,13 +1853,13 @@ class _TresorCoreControlState extends ConsumerState<TresorCoreControl> {
     // Confirming stops the daemon silently (the provider's _runInstall
     // stops it internally) then installs.
     if (state.isRunning) {
+      final l10n = context.l10n;
       final confirmed = await showConfirmDialog(
         context: context,
-        title: 'Stop local daemon?',
-        message:
-            'The local daemon is currently running. Updating requires stopping it first. The config file (tresor_local.yaml) will be preserved.',
-        confirmText: 'Stop & Update',
-        cancelText: 'Cancel',
+        title: l10n.tresorStopDaemonTitle,
+        message: l10n.tresorStopDaemonMessage,
+        confirmText: l10n.tresorStopAndUpdate,
+        cancelText: l10n.actionCancel,
         destructive: false,
       );
       if (!confirmed || !mounted) return;
@@ -1750,26 +1873,31 @@ class _TresorCoreControlState extends ConsumerState<TresorCoreControl> {
 
     if (!mounted) return;
     final after = ref.read(localModeNotifierProvider);
+    final l10n = context.l10n;
     if (after.error != null) {
-      _showSnack('Install failed: ${after.error}', error: true);
+      _showSnack(l10n.tresorInstallFailed(after.error!), error: true);
     } else if (after.installedVersion != null) {
       _showSnack(
         hasBinary
-            ? 'Re-installed ${after.installedVersion}'
-            : 'Installed ${after.installedVersion}',
+            ? l10n.tresorReinstalled(after.installedVersion!)
+            : l10n.tresorInstalled(after.installedVersion!),
       );
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     if (!_supportsLocalMode) {
-      return const Column(
+      return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _SectionHeader(label: 'Local Daemon', icon: Icons.developer_board),
-          SizedBox(height: 12),
-          Text('Local mode is only supported on Windows, macOS or Linux.'),
+          _SectionHeader(
+            label: l10n.tresorLocalDaemonSection,
+            icon: Icons.developer_board,
+          ),
+          const SizedBox(height: 12),
+          Text(l10n.tresorLocalModeUnsupported),
         ],
       );
     }
@@ -1786,11 +1914,10 @@ class _TresorCoreControlState extends ConsumerState<TresorCoreControl> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const _SectionHeader(
-          label: 'Local Daemon',
+        _SectionHeader(
+          label: l10n.tresorLocalDaemonSection,
           icon: Icons.developer_board,
-          tooltip:
-              'Tresor is the heart that powers TresorOne. If you run TresorOne in "Local Mode", then the Tresor core runs on this machine. The buttons below only affect TresorOne\'s "Local Mode", not "Remote Mode". i.e., When you connect to a remote Tresor using "Remote Mode" instead, this page has no effect on that remote Tresor.',
+          tooltip: l10n.tresorLocalDaemonTooltip,
         ),
         const SizedBox(height: 12),
 
@@ -1807,13 +1934,13 @@ class _TresorCoreControlState extends ConsumerState<TresorCoreControl> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _VersionRow(
-                label: 'Installed',
-                value: state.installedVersion ?? 'Not installed',
+                label: l10n.tresorInstalledLabel,
+                value: state.installedVersion ?? l10n.tresorNotInstalled,
                 dim: state.installedVersion == null,
               ),
               const SizedBox(height: 6),
               _VersionRow(
-                label: 'Latest',
+                label: l10n.tresorLatestLabel,
                 value: state.latestVersion ?? '—',
                 dim: state.latestVersion == null,
               ),
@@ -1829,7 +1956,7 @@ class _TresorCoreControlState extends ConsumerState<TresorCoreControl> {
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        'A newer version is available.',
+                        l10n.tresorUpdateAvailable,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: context.accent,
                           fontWeight: FontWeight.w500,
@@ -1864,7 +1991,9 @@ class _TresorCoreControlState extends ConsumerState<TresorCoreControl> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : const Icon(Icons.cloud_download_outlined, size: 18),
-          label: Text(isChecking ? 'Checking…' : 'Check for Update'),
+          label: Text(
+            isChecking ? l10n.tresorChecking : l10n.tresorCheckForUpdate,
+          ),
         ),
 
         const SizedBox(height: 12),
@@ -1889,15 +2018,17 @@ class _TresorCoreControlState extends ConsumerState<TresorCoreControl> {
                 ),
           label: Text(
             isInstalling
-                ? 'Installing…'
-                : (state.hasBinary ? 'Re-install Tresor' : 'Install Tresor'),
+                ? l10n.tresorInstalling
+                : (state.hasBinary ? l10n.tresorReinstall : l10n.tresorInstall),
           ),
         ),
 
         if (state.hasBinary) ...[
           const SizedBox(height: 8),
           Text(
-            'Re-installs the exact same version (${state.installedVersion ?? "unknown"}). Your tresor_local.yaml config is preserved.',
+            l10n.tresorReinstallNote(
+              state.installedVersion ?? l10n.tresorUnknown,
+            ),
             style: theme.textTheme.bodySmall?.copyWith(
               color: scheme.onSurface.withValues(alpha: 0.6),
             ),
@@ -1956,7 +2087,7 @@ class TresorCorePage extends SettingsSubPage {
   const TresorCorePage();
 
   @override
-  String get title => 'Tresor Core';
+  String title(AppLocalizations l10n) => l10n.settingsTresorCoreTitle;
 
   @override
   Widget buildContent(BuildContext context, WidgetRef ref) {

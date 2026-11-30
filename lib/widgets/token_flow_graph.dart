@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/constants.dart';
 import '../core/theme.dart';
+import '../l10n/app_localizations.dart';
+import '../l10n/l10n.dart';
 import '../models/usage_stats.dart';
 import '../providers/window_visible_provider.dart';
 import '../utils/number_format.dart';
@@ -61,12 +63,13 @@ class TokenFlowGraph extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final decoration = BoxDecoration(
       color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.1),
       borderRadius: BorderRadius.circular(12),
     );
 
-    final left = _aggregate([
+    final left = _aggregate(l10n, [
       for (final ip in stats.ips)
         _FlowNode(
           label: ip.clientIp,
@@ -77,12 +80,14 @@ class TokenFlowGraph extends ConsumerWidget {
 
     // The full chain keeps providers and models as separate stages; the other
     // modes collapse them into the single outbound column.
-    final chain = rightSide == FlowRightSide.all ? _providerModelChain() : null;
+    final chain = rightSide == FlowRightSide.all
+        ? _providerModelChain(l10n)
+        : null;
     // Providers and models, in one link inventory for the chain or as a flat
     // node list for the two-stage views.
     final right = chain != null
         ? chain.models
-        : _aggregate([
+        : _aggregate(l10n, [
             for (final node in switch (rightSide) {
               FlowRightSide.models => [
                 for (final m in stats.models)
@@ -118,7 +123,7 @@ class TokenFlowGraph extends ConsumerWidget {
         decoration: decoration,
         child: Center(
           child: Text(
-            'No traffic in this range.',
+            l10n.statsFlowNoTraffic,
             style: theme.textTheme.bodyMedium,
           ),
         ),
@@ -146,7 +151,7 @@ class TokenFlowGraph extends ConsumerWidget {
     // from whatever column the current view happens to show makes it jump
     // between models, providers and the chain.
     final sizingRight = _layoutBands([
-      for (final m in _aggregate([
+      for (final m in _aggregate(l10n, [
         for (final m in stats.models)
           _FlowNode(
             label: m.model,
@@ -276,7 +281,7 @@ class TokenFlowGraph extends ConsumerWidget {
                     width: labelWidth,
                     child: _stageCaption(
                       context,
-                      'Clients',
+                      l10n.statsFlowClients,
                       align: TextAlign.right,
                     ),
                   ),
@@ -292,7 +297,7 @@ class TokenFlowGraph extends ConsumerWidget {
                     width: labelWidth,
                     child: _stageCaption(
                       context,
-                      'Models',
+                      l10n.statsFlowModels,
                       align: TextAlign.left,
                     ),
                   ),
@@ -304,6 +309,11 @@ class TokenFlowGraph extends ConsumerWidget {
       ),
     );
   }
+
+  /// The hub's hover text: the product name above the range's totals.
+  String _hubTooltip(BuildContext context, AppLocalizations l10n) =>
+      'TresorOne\n'
+      '${l10n.statsFlowTotals(formatCompactTokenCount(stats.total.totalTokens), formatCompactTokenCount(stats.total.requests))}';
 
   /// One stage name, aligned to the edge of its column that faces the flow.
   ///
@@ -353,8 +363,9 @@ class TokenFlowGraph extends ConsumerWidget {
         return Stack(
           clipBehavior: Clip.none,
           children: [
+            // The hub caption is the product name, which is never translated.
             at(chain ? 1 / 3 : 0.5, 'TresorOne'),
-            if (chain) at(2 / 3, 'Providers'),
+            if (chain) at(2 / 3, context.l10n.statsFlowProviders),
           ],
         );
       },
@@ -421,10 +432,7 @@ class TokenFlowGraph extends ConsumerWidget {
               height: hubRadius * 2,
               child: _Hub(
                 radius: hubRadius,
-                tooltip:
-                    'TresorOne\n'
-                    '${formatCompactTokenCount(stats.total.totalTokens)} tokens · '
-                    '${formatCompactTokenCount(stats.total.requests)} requests',
+                tooltip: _hubTooltip(context, context.l10n),
               ),
             ),
             if (showTotal)
@@ -580,10 +588,7 @@ class TokenFlowGraph extends ConsumerWidget {
               height: hubRadius * 2,
               child: _Hub(
                 radius: hubRadius,
-                tooltip:
-                    'TresorOne\n'
-                    '${formatCompactTokenCount(stats.total.totalTokens)} tokens · '
-                    '${formatCompactTokenCount(stats.total.requests)} requests',
+                tooltip: _hubTooltip(context, context.l10n),
               ),
             ),
             // The provider captions, over the flow. Deliberately NOT wrapped in
@@ -724,7 +729,9 @@ class TokenFlowGraph extends ConsumerWidget {
   /// names are resolved from `stats.providers`, and any downstream that only
   /// appears in the model rows gets a fallback label rather than being dropped.
   ({List<_FlowNode> providers, List<_FlowNode> models, List<_FlowLink> links})
-  _providerModelChain() {
+  _providerModelChain([AppLocalizations? localizations]) {
+    final l10n = localizations ?? _englishLocalizations;
+    final otherLabel = l10n.statsFlowOther;
     final providerNames = {
       for (final p in stats.providers) p.downstreamId: p.name,
     };
@@ -799,9 +806,9 @@ class TokenFlowGraph extends ConsumerWidget {
         m.label,
     };
     String providerLabel(String id) =>
-        keptProviders.contains(id) ? (providerNames[id] ?? id) : _otherLabel;
+        keptProviders.contains(id) ? (providerNames[id] ?? id) : otherLabel;
     String modelLabel(String label) =>
-        keptModels.contains(label) ? label : _otherLabel;
+        keptModels.contains(label) ? label : otherLabel;
 
     final providerTotals = <String, _ChainProvider>{};
     final modelTotalsOut = <String, _ChainModel>{};
@@ -883,14 +890,14 @@ class TokenFlowGraph extends ConsumerWidget {
     // real provider or model.
     final orderedProviders = providerTotals.values.toList()
       ..sort((a, b) {
-        if (a.label == _otherLabel) return 1;
-        if (b.label == _otherLabel) return -1;
+        if (a.muted) return 1;
+        if (b.muted) return -1;
         return b.tokens.compareTo(a.tokens);
       });
     final orderedModels = modelTotalsOut.values.toList()
       ..sort((a, b) {
-        if (a.label == _otherLabel) return 1;
-        if (b.label == _otherLabel) return -1;
+        if (a.muted) return 1;
+        if (b.muted) return -1;
         return b.tokens.compareTo(a.tokens);
       });
     return (
@@ -900,18 +907,16 @@ class TokenFlowGraph extends ConsumerWidget {
     );
   }
 
-  static const _otherLabel = 'Other';
-
   /// Sort by traffic, keep the loudest [maxNodes] nodes, fold the tail into a
   /// single muted "Other" bundle so the graph stays readable.
-  List<_FlowNode> _aggregate(List<_FlowNode> nodes) {
+  List<_FlowNode> _aggregate(AppLocalizations l10n, List<_FlowNode> nodes) {
     final sorted = nodes.toList()..sort((a, b) => b.tokens.compareTo(a.tokens));
     if (sorted.length <= maxNodes) return sorted;
     final kept = sorted.take(math.max(1, maxNodes - 1)).toList();
     final rest = sorted.skip(kept.length);
     kept.add(
       _FlowNode(
-        label: 'Other',
+        label: l10n.statsFlowOther,
         tokens: rest.fold(0, (sum, n) => sum + n.tokens),
         requests: rest.fold(0, (sum, n) => sum + n.requests),
         muted: true,
@@ -1173,6 +1178,11 @@ class _FlowNode {
   });
 }
 
+/// English strings for the debug helpers, which have no [BuildContext].
+final AppLocalizations _englishLocalizations = lookupAppLocalizations(
+  const Locale('en'),
+);
+
 /// The vertical slice a node's ribbon bundle occupies, in graph coordinates.
 class _Band {
   /// Vertical centre of the bundle — also where the node's label is anchored.
@@ -1198,10 +1208,9 @@ const double _compactLabelHeight = 18.0;
 const double _captionHeight = 16.0;
 
 /// The text a node shows on hover, shared by every part of its caption.
-String _nodeTooltip(_FlowNode node) =>
+String _nodeTooltip(_FlowNode node, AppLocalizations l10n) =>
     '${node.label}\n'
-    '${formatCompactTokenCount(node.tokens)} tokens · '
-    '${node.requests} request${node.requests == 1 ? '' : 's'}';
+    '${l10n.statsFlowTotals(formatCompactTokenCount(node.tokens), '${node.requests}')}';
 
 /// The token count for a provider band, sat just left of its bar.
 ///
@@ -1217,7 +1226,7 @@ class _ProviderCount extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Tooltip(
-      message: _nodeTooltip(node),
+      message: _nodeTooltip(node, context.l10n),
       child: Align(
         alignment: Alignment.centerRight,
         child: Text(
@@ -1254,7 +1263,7 @@ class _ProviderIcon extends StatelessWidget {
       size: 18,
     );
     return Tooltip(
-      message: _nodeTooltip(node),
+      message: _nodeTooltip(node, context.l10n),
       child: Center(child: icon),
     );
   }
@@ -1539,7 +1548,7 @@ class _FlowLabel extends StatelessWidget {
             color: theme.colorScheme.onSurface.withValues(alpha: 0.35),
           );
 
-    final tooltip = _nodeTooltip(node);
+    final tooltip = _nodeTooltip(node, context.l10n);
 
     // On the flow the label is the same icon-name-count block the model column
     // uses. Only the type treatment differs: a soft halo in the surface colour

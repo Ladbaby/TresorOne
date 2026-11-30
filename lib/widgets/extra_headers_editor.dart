@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../core/extra_headers.dart';
+import '../l10n/app_localizations.dart';
+import '../l10n/l10n.dart';
 
 export '../core/extra_headers.dart';
 
@@ -12,11 +14,12 @@ export '../core/extra_headers.dart';
 /// rejects these, so seeing one means the recipe was hand-edited.
 const _invalidForm = 'invalid';
 
-const _formLabels = {
-  'literal': 'Literal',
-  'from_claim': 'Token claim',
-  'template': 'Template',
-  _invalidForm: 'Invalid — edit or remove',
+/// Localized display label for a header value form.
+String formLabel(AppLocalizations l10n, String form) => switch (form) {
+  'literal' => l10n.headerFormLiteral,
+  'from_claim' => l10n.headerFormFromClaim,
+  'template' => l10n.headerFormTemplate,
+  _ => l10n.headerFormInvalid,
 };
 
 /// One editable `extra_headers` row. Owns its controllers; the parent owns the
@@ -98,16 +101,18 @@ class ExtraHeaderDraft {
 /// cannot drift: the editor only adds the checks a map cannot express (empty and
 /// duplicate names).
 ({Map<String, Object?>? headers, String? error}) buildExtraHeaders(
-  List<ExtraHeaderDraft> drafts,
-) {
+  List<ExtraHeaderDraft> drafts, {
+  AppLocalizations? l10n,
+}) {
+  final t = l10n ?? lookupAppLocalizations(const Locale('en'));
   final headers = <String, Object?>{};
   for (final draft in drafts) {
     final name = draft.name.text.trim();
     if (name.isEmpty) {
-      return (headers: null, error: 'Enter a header name or remove the row.');
+      return (headers: null, error: t.headerEnterNameOrRemove);
     }
     if (headers.containsKey(name)) {
-      return (headers: null, error: 'Duplicate header: $name');
+      return (headers: null, error: t.headerDuplicate(name));
     }
     headers[name] = draft.toValue();
   }
@@ -163,6 +168,7 @@ class _ExtraHeaderRowFieldState extends State<ExtraHeaderRowField> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final invalid = draft.form == _invalidForm;
     return Padding(
       padding: const EdgeInsets.only(top: 8),
@@ -185,7 +191,10 @@ class _ExtraHeaderRowFieldState extends State<ExtraHeaderRowField> {
                     style: theme.textTheme.bodyMedium?.copyWith(
                       fontFamily: 'Consolas',
                     ),
-                    decoration: decorationBuilder(context, hint: 'Name'),
+                    decoration: decorationBuilder(
+                      context,
+                      hint: l10n.headerName,
+                    ),
                   ),
                 ),
               ),
@@ -212,7 +221,7 @@ class _ExtraHeaderRowFieldState extends State<ExtraHeaderRowField> {
                     ])
                       DropdownMenuItem(
                         value: form,
-                        child: Text(_formLabels[form]!),
+                        child: Text(formLabel(l10n, form)),
                       ),
                   ],
                   onChanged: enabled
@@ -233,7 +242,7 @@ class _ExtraHeaderRowFieldState extends State<ExtraHeaderRowField> {
                 ),
               ),
               IconButton(
-                tooltip: 'Remove header',
+                tooltip: l10n.headerRemoveTooltip,
                 onPressed: enabled ? widget.onRemove : null,
                 icon: const Icon(Icons.close, size: 18),
               ),
@@ -256,10 +265,17 @@ class _ExtraHeaderRowFieldState extends State<ExtraHeaderRowField> {
               decoration: decorationBuilder(
                 context,
                 hint: switch (draft.form) {
-                  'from_claim' => 'Claim path, e.g. auth.tenant_id',
-                  'template' => 'e.g. pi ({os} {os_release}; {arch})',
-                  'literal' => 'Value',
-                  _ => 'Unsupported value',
+                  'from_claim' => l10n.headerHintClaimPath,
+                  // The ARB holds the placeholders; passing each variable
+                  // wrapped in braces keeps the hint showing the literal
+                  // `{os}` template syntax the user must type.
+                  'template' => l10n.headerHintTemplate(
+                    '{${headerTemplateVars[0]}}',
+                    '{${headerTemplateVars[1]}}',
+                    '{${headerTemplateVars[2]}}',
+                  ),
+                  'literal' => l10n.headerValue,
+                  _ => l10n.headerHintUnsupported,
                 },
               ),
             ),
@@ -268,8 +284,9 @@ class _ExtraHeaderRowFieldState extends State<ExtraHeaderRowField> {
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text(
-                'Available variables: '
-                '${headerTemplateVars.map((v) => '{$v}').join(', ')}',
+                l10n.headerAvailableVars(
+                  headerTemplateVars.map((v) => '{$v}').join(', '),
+                ),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -279,8 +296,7 @@ class _ExtraHeaderRowFieldState extends State<ExtraHeaderRowField> {
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text(
-                'Read from the access token: a dotted claim route, or a single '
-                'name found at any depth.',
+                l10n.headerClaimPathHelp,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -290,8 +306,7 @@ class _ExtraHeaderRowFieldState extends State<ExtraHeaderRowField> {
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text(
-                'This value does not match a supported form. Replace it or '
-                'remove the header before saving.',
+                l10n.headerInvalidHelp,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.error,
                 ),

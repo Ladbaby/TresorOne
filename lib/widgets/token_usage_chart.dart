@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../l10n/app_localizations.dart';
+import '../l10n/l10n.dart';
 import '../models/usage_stats.dart';
 import '../utils/stats_bucket.dart';
 
@@ -130,7 +132,9 @@ class _TokenUsageChartState extends State<TokenUsageChart>
   static const _maxIntervals = 5;
 
   Widget _buildBars(BuildContext context, double grow) {
-    if (series.isEmpty) return _empty(context, 'No token usage in this range.');
+    if (series.isEmpty) {
+      return _empty(context, context.l10n.statsChartNoUsage);
+    }
     final theme = Theme.of(context);
     // The axis is built from round steps rather than from the peak, so the tick
     // labels are values a reader can read off, and the tallest bar is not
@@ -221,7 +225,9 @@ class _TokenUsageChartState extends State<TokenUsageChart>
                                 horizontal: gap / 2,
                               ),
                               child: Text(
-                                showsLabel(i) ? _axisLabel(series[i]) : '',
+                                showsLabel(i)
+                                    ? _axisLabel(series[i], context.l10n)
+                                    : '',
                                 maxLines: 1,
                                 softWrap: false,
                                 // Allowed to spill rather than ellipsised: a
@@ -253,7 +259,7 @@ class _TokenUsageChartState extends State<TokenUsageChart>
             const SizedBox(height: 10),
             // Outside the sized box: the legend describes the whole chart, so
             // it should not be squeezed into the width the bars left over.
-            _seriesLegend(theme),
+            _seriesLegend(context, theme),
           ],
         );
       },
@@ -378,7 +384,7 @@ class _TokenUsageChartState extends State<TokenUsageChart>
 
   /// What the two shades mean. Without this the bars are two tones of the same
   /// colour with nothing on screen to say which is which.
-  Widget _seriesLegend(ThemeData theme) {
+  Widget _seriesLegend(BuildContext context, ThemeData theme) {
     final accent = theme.colorScheme.primary;
     Widget entry(Color color, String label) => Row(
       mainAxisSize: MainAxisSize.min,
@@ -410,8 +416,11 @@ class _TokenUsageChartState extends State<TokenUsageChart>
       runSpacing: 4,
       children: [
         // Faded first: it is the base the bars are built up from.
-        entry(accent.withValues(alpha: 0.38), 'Input tokens'),
-        entry(accent, 'Output tokens'),
+        entry(
+          accent.withValues(alpha: 0.38),
+          context.l10n.statsChartInputTokens,
+        ),
+        entry(accent, context.l10n.statsChartOutputTokens),
       ],
     );
   }
@@ -454,7 +463,7 @@ class _TokenUsageChartState extends State<TokenUsageChart>
     final scale = total <= 0 ? 0.0 : barHeight / _plotHeight;
 
     return Tooltip(
-      message: _barTooltip(point),
+      message: _barTooltip(point, context.l10n),
       child: Padding(
         padding: EdgeInsets.symmetric(horizontal: geometry.gap / 2),
         child: Align(
@@ -489,27 +498,29 @@ class _TokenUsageChartState extends State<TokenUsageChart>
     );
   }
 
-  String _barTooltip(TimeSeriesPoint point) {
+  String _barTooltip(TimeSeriesPoint point, AppLocalizations l10n) {
     // Split the total instead of only repeating it: the stacked bar shows input
     // and output as separate heights, and the tooltip is the only place those
     // two figures can be read as numbers.
-    final breakdown =
-        'Total ${_compact(point.totalTokens)} · '
-        'In ${_compact(point.inputTokens)} · '
-        'Out ${_compact(point.outputTokens)}';
+    final breakdown = l10n.statsChartBarBreakdown(
+      _compact(point.totalTokens),
+      _compact(point.inputTokens),
+      _compact(point.outputTokens),
+    );
+    final bucket = _bucketLabel(point.bucket, l10n);
     return point.requestCount > 0
-        ? '${_bucketLabel(point.bucket)}\n$breakdown · ${point.requestCount} '
-              '${point.requestCount == 1 ? 'request' : 'requests'}'
-        : '${_bucketLabel(point.bucket)}\n$breakdown';
+        ? '$bucket\n$breakdown · '
+              '${l10n.statsChartRequestCount(point.requestCount)}'
+        : '$bucket\n$breakdown';
   }
 
   /// The tick under a bar. Short by design: an hour bucket needs only its hour,
   /// a day only its date, and a month only its name, because the axis is read as
   /// a sequence rather than as a table of values.
-  String _axisLabel(TimeSeriesPoint point) {
+  String _axisLabel(TimeSeriesPoint point, AppLocalizations l10n) {
     final parsed = DateTime.tryParse(point.bucket);
     if (parsed == null) return point.bucket;
-    if (bucketSize == 'month') return _monthLabel(parsed.month);
+    if (bucketSize == 'month') return _monthLabel(parsed.month, l10n);
     // A month bucket is a plain first-of-month date, so it is only a "month" as
     // far as the series says it is; the ISO hour form is the other way round.
     if (bucketSize == 'hour' || point.bucket.contains('T')) {
@@ -521,28 +532,30 @@ class _TokenUsageChartState extends State<TokenUsageChart>
 
   /// "Jan" … "Dec". A year of buckets is twelve columns, and a bare "1/1" row
   /// reads as a month/day sequence rather than as the calendar it is.
-  static String _monthLabel(int month) => _monthNames[(month - 1).clamp(0, 11)];
-
-  static const _monthNames = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
+  static String _monthLabel(int month, AppLocalizations l10n) {
+    final names = [
+      l10n.statsMonthJan,
+      l10n.statsMonthFeb,
+      l10n.statsMonthMar,
+      l10n.statsMonthApr,
+      l10n.statsMonthMay,
+      l10n.statsMonthJun,
+      l10n.statsMonthJul,
+      l10n.statsMonthAug,
+      l10n.statsMonthSep,
+      l10n.statsMonthOct,
+      l10n.statsMonthNov,
+      l10n.statsMonthDec,
+    ];
+    return names[(month - 1).clamp(0, 11)];
+  }
 
   Widget _buildHeatmap(BuildContext context) {
+    final l10n = context.l10n;
     final from = DateTime.tryParse(range.from);
     final to = DateTime.tryParse(range.to);
     if (from == null || to == null) {
-      return _empty(context, 'Date range is unavailable.');
+      return _empty(context, l10n.statsChartRangeUnavailable);
     }
     // DateTime.parse preserves the encoded wall date; UTC values are not
     // converted to the device timezone when extracting calendar days.
@@ -552,7 +565,7 @@ class _TokenUsageChartState extends State<TokenUsageChart>
     // Tresor returns an inclusive end-of-day bound, not an exclusive date.
     final exclusiveEnd = dateOnly(to).add(const Duration(days: 1));
     if (!exclusiveEnd.isAfter(first)) {
-      return _empty(context, 'No days in this range.');
+      return _empty(context, l10n.statsChartNoDays);
     }
     final days = exclusiveEnd.difference(first).inDays;
     final start = first.subtract(Duration(days: first.weekday - 1));
@@ -602,14 +615,14 @@ class _TokenUsageChartState extends State<TokenUsageChart>
                         SizedBox(
                           width: 38,
                           child: Text(
-                            const [
-                              'Mon',
-                              'Tue',
-                              'Wed',
-                              'Thu',
-                              'Fri',
-                              'Sat',
-                              'Sun',
+                            [
+                              l10n.statsWeekdayMon,
+                              l10n.statsWeekdayTue,
+                              l10n.statsWeekdayWed,
+                              l10n.statsWeekdayThu,
+                              l10n.statsWeekdayFri,
+                              l10n.statsWeekdaySat,
+                              l10n.statsWeekdaySun,
                             ][weekday - 1],
                             style: theme.textTheme.labelSmall,
                           ),
@@ -636,7 +649,7 @@ class _TokenUsageChartState extends State<TokenUsageChart>
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('Low', style: theme.textTheme.labelSmall),
+            Text(l10n.statsChartLow, style: theme.textTheme.labelSmall),
             const SizedBox(width: 6),
             for (final color in shades)
               Container(
@@ -649,7 +662,7 @@ class _TokenUsageChartState extends State<TokenUsageChart>
                 ),
               ),
             const SizedBox(width: 3),
-            Text('High', style: theme.textTheme.labelSmall),
+            Text(l10n.statsChartHigh, style: theme.textTheme.labelSmall),
           ],
         ),
       ],
@@ -675,8 +688,8 @@ class _TokenUsageChartState extends State<TokenUsageChart>
       padding: const EdgeInsets.only(right: 5),
       child: Tooltip(
         message: valid
-            ? '${_formatDate(day)}\n$count tokens'
-            : 'Outside selected range',
+            ? context.l10n.statsChartDayTokens(_formatDate(day), count)
+            : context.l10n.statsChartOutsideRange,
         child: Container(
           width: size,
           height: size,
@@ -705,13 +718,13 @@ class _TokenUsageChartState extends State<TokenUsageChart>
   static String _formatDate(DateTime date) =>
       '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
 
-  String _bucketLabel(String bucket) {
+  String _bucketLabel(String bucket, AppLocalizations l10n) {
     final parsed = DateTime.tryParse(bucket);
     if (parsed == null) return bucket;
     // The axis can drop the year because it is one calendar; a tooltip is read
     // on its own, so a month bucket names it.
     if (bucketSize == 'month')
-      return '${_monthLabel(parsed.month)} ${parsed.year}';
+      return '${_monthLabel(parsed.month, l10n)} ${parsed.year}';
     if (bucketSize == 'hour' || bucket.contains('T')) {
       // Hour buckets arrive as UTC ("...T15:00:00Z") but the axis is a clock the
       // user reads, so convert to local time the same way the log viewer does.

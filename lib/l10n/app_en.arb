@@ -1,0 +1,1809 @@
+{
+  "@@locale": "en",
+  "aboutBuildInformation": "Build Information",
+  "aboutConnectedDaemon": "Connected Daemon",
+  "aboutDaemonBuildTimeLabel": "Daemon build time",
+  "aboutDaemonVersionLabel": "Daemon version",
+  "aboutEndpointLabel": "Endpoint",
+  "aboutLicenseNotice": "Built with Flutter. TresorOne is licensed under MIT.",
+  "aboutLinks": "Links",
+  "aboutNoDaemonConnected": "No daemon connected",
+  "aboutProviderDialectsLabel": "Provider dialects",
+  "aboutRoutingLabel": "Routing",
+  "aboutSdkLabel": "SDK",
+  "aboutStateManagementLabel": "State Management",
+  "aboutTagline": "Cross-platform client for Tresor LLM gateway",
+  "aboutTresorGithub": "Tresor on GitHub",
+  "aboutTresorOneGithub": "TresorOne on GitHub",
+  "aboutUnknownUnavailable": "Unknown / unavailable",
+  "aboutVersion": "Version {version}",
+  "@aboutVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "actionCancel": "Cancel",
+  "actionClose": "Close",
+  "actionConfirm": "Confirm",
+  "actionCreate": "Create",
+  "actionDelete": "Delete",
+  "actionDismiss": "Dismiss",
+  "actionEdit": "Edit",
+  "actionRefresh": "Refresh",
+  "actionRetry": "Retry",
+  "actionSave": "Save",
+  "aliasAddGroupTooltip": "Add alias group",
+  "aliasAddToGroup": "Add to Group",
+  "aliasAddedToGroup": "{count, plural, =1{Added 1 alias to group \"{inputModelId}\"} other{Added {count} aliases to group \"{inputModelId}\"}}",
+  "@aliasAddedToGroup": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "inputModelId": {
+        "type": "String"
+      }
+    }
+  },
+  "aliasAlreadyInGroup": "Already in group (hidden): {names}",
+  "@aliasAlreadyInGroup": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "aliasAnnouncedAddName": "Add Name",
+  "aliasAnnouncedDuplicateError": "\"{raw}\" is already in the list",
+  "@aliasAnnouncedDuplicateError": {
+    "placeholders": {
+      "raw": {
+        "type": "String"
+      }
+    }
+  },
+  "aliasAnnouncedEmptyError": "Name must not be empty",
+  "aliasAnnouncedHint": "Type an announced name",
+  "aliasAnnouncedLabel": "(Optional) Announced names",
+  "aliasAnnouncedTooltip": "The regex pattern will not appear in LLM Apps' \"Fetch Available Models\" results (i.e., /v1/models results). Instead, you can specify concrete model IDs here that will appear in available models. (e.g., regex pattern \"claude-sonnet.*\" is not discoverable, but its announced names \"claude-sonnet-4-6\" and \"claude-sonnet-5\" are discoverable.)  Each name must match the regex pattern above, and must not collide with existing provider model IDs or other aliases.",
+  "aliasAnnouncedUpdateFailed": "Failed to update announced names: {error}",
+  "@aliasAnnouncedUpdateFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "aliasCardActiveUnavailable": "Configured active • target unavailable",
+  "aliasCardSelected": "Selected",
+  "aliasCardTapToSelect": "Tap to select",
+  "aliasCardTargetUnavailable": "Target unavailable",
+  "aliasCreatedFor": "{count, plural, =1{Created 1 alias for \"{inputModelId}\"} other{Created {count} aliases for \"{inputModelId}\"}}",
+  "@aliasCreatedFor": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "inputModelId": {
+        "type": "String"
+      }
+    }
+  },
+  "aliasDeleteAliasMessage": "Delete alias \"{outputModelId}\" for \"{inputModelId}\"?",
+  "@aliasDeleteAliasMessage": {
+    "placeholders": {
+      "outputModelId": {
+        "type": "String"
+      },
+      "inputModelId": {
+        "type": "String"
+      }
+    }
+  },
+  "aliasDeleteAliasTitle": "Delete Alias",
+  "aliasDeleteGroupConfirm": "Delete Group",
+  "aliasDeleteGroupMessage": "Delete all aliases for input model \"{inputModelId}\"? This cannot be undone.",
+  "@aliasDeleteGroupMessage": {
+    "placeholders": {
+      "inputModelId": {
+        "type": "String"
+      }
+    }
+  },
+  "aliasDeleteGroupTitle": "Delete Group",
+  "aliasDeleteGroupTooltip": "Delete group",
+  "aliasDisabledSuffix": " (disabled)",
+  "aliasEmptyMessage": "Create your first alias group to map input models to providers.",
+  "aliasEmptyTitle": "No aliases yet",
+  "aliasErrorLoading": "Error loading aliases",
+  "aliasInputHintPlain": "e.g. gpt-4, claude-sonnet-4-20250514",
+  "aliasInputHintRegex": "e.g. claude-opus.*, gpt-.*",
+  "aliasInputModelField": "Input Model ID",
+  "aliasInputModelHelp": "Model name requested by client apps. Resolution checks an active non-regex exact alias first, then a directly registered provider model, then a regex alias or its announced name. A broad catch-all regex does not override an exact provider model, even when its group is ordered earlier. Disabled providers are unavailable; the daemon owns routing resolution.",
+  "aliasInputModelPrefilled": "Pre-filled from the group",
+  "aliasInputModelSubtitle": "The model name clients request",
+  "aliasInputModelTitle": "Input Model",
+  "aliasInputRequired": "Input model ID is required",
+  "aliasInvalidRegex": "Invalid regular expression",
+  "aliasListHelp": "Change the actual model in use for client apps. e.g., In order to let Claude Code (the client app) use Deepseek V4 Flash (the provider's model), create a new alias group named 'claude.*', enable regex pattern such that it matches 'claude-opus', 'claude-sonnet', and 'claude-haiku', then add 'deepseek-v4-flash' in output model IDs.",
+  "aliasMoveDown": "Move down {modelId}",
+  "@aliasMoveDown": {
+    "placeholders": {
+      "modelId": {
+        "type": "String"
+      }
+    }
+  },
+  "aliasMoveUp": "Move up {modelId}",
+  "@aliasMoveUp": {
+    "placeholders": {
+      "modelId": {
+        "type": "String"
+      }
+    }
+  },
+  "aliasNewAlias": "New Alias",
+  "aliasNoProvidersMessage": "Create a provider first before adding aliases.",
+  "aliasNoProvidersTitle": "No providers configured",
+  "aliasOptionButton": "Option",
+  "aliasOptionsCount": "{count, plural, =1{1 option} other{{count} options}}",
+  "@aliasOptionsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "aliasOutputHint": "e.g. gpt-4o, claude-sonnet-4-20250514",
+  "aliasOutputModelSubtitle": "The model ID used when calling this provider",
+  "aliasOutputModelTitle": "Output Model ID",
+  "aliasOutputModelTooltip": "Model(s) you actually want to use, from the provider. Tresor will route requests to the selected provider model instead.",
+  "aliasOutputRequired": "Output model ID is required",
+  "aliasPriority": "Priority {index}",
+  "@aliasPriority": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "aliasProviderSection": "Provider",
+  "aliasProviderUnavailable": "Selected provider is unavailable or disabled",
+  "aliasRegexPattern": "Regex Pattern",
+  "aliasRegexPatternSubtitle": "Treat the input model ID as a regular expression that matches whole model families (RE2 syntax).",
+  "aliasRegexPill": "regex",
+  "aliasRouteModeDefault": "Default",
+  "aliasRouteModeFallback": "Fallback",
+  "aliasRouteModeLoadBalance": "Load Balance",
+  "aliasRoutingLabel": "Routing",
+  "aliasRoutingModeFor": "Routing mode for {inputModelId}",
+  "@aliasRoutingModeFor": {
+    "placeholders": {
+      "inputModelId": {
+        "type": "String"
+      }
+    }
+  },
+  "aliasSaveFailed": "Save failed: {error}",
+  "@aliasSaveFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "aliasSaveRoutingFailed": "Could not save routing: {error}",
+  "@aliasSaveRoutingFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "aliasSelectModelsAbove": "Select one or more models above",
+  "aliasSelectProvider": "Select a provider",
+  "aliasSelectProviderRequired": "Please select a provider",
+  "aliasSelectedCount": "{count} selected: {names}",
+  "@aliasSelectedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "appNotFoundBody": "Page not found",
+  "appNotFoundTitle": "Not Found",
+  "appTitle": "TresorOne",
+  "@appTitle": {
+    "description": "Product name shown in the window title."
+  },
+  "catalogCategoryOfficial": "Official",
+  "catalogCategoryOthers": "Others",
+  "catalogCategorySelfHosted": "Self-hosted",
+  "catalogClearSearch": "Clear search",
+  "catalogEndpointFor": "Endpoint for {name}",
+  "@catalogEndpointFor": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "catalogIndexEmpty": "The provider index is empty. Pull down to read it again.",
+  "catalogInstall": "Install",
+  "catalogInstallFailed": "Install failed: {error}",
+  "@catalogInstallFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "catalogInstallPluginsMessage": "{name} includes plugins — executable code that runs inside your daemon to shape requests. Install them?\n\nIf you decline, the provider is still created but its plugin bindings are skipped and reported afterwards.",
+  "@catalogInstallPluginsMessage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "catalogInstallPluginsTitle": "Install plugin code?",
+  "catalogInstallWithPlugins": "Install with plugins",
+  "catalogInstallWithoutPlugins": "Install without plugins",
+  "catalogInstalledWithSkips": "{name} was added, but some parts were skipped: {conflicts}",
+  "@catalogInstalledWithSkips": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "conflicts": {
+        "type": "String"
+      }
+    }
+  },
+  "catalogNoMatch": "No provider matches “{query}”.",
+  "@catalogNoMatch": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "catalogNoProvidersToShow": "No providers to show",
+  "catalogNotConnected": "Not connected",
+  "catalogNotConnectedMessage": "Connect to a daemon to browse provider profiles.",
+  "catalogSearchHint": "Search providers",
+  "catalogTitle": "Provider catalog",
+  "catalogUnavailable": "Provider catalog not available",
+  "catalogUnavailableMessage": "This daemon build does not serve provider profiles. Add a provider from the Providers tab instead.",
+  "connectActionRemove": "Remove",
+  "connectConnect": "Connect",
+  "connectConnecting": "Connecting…",
+  "connectConnectionFailed": "Connection failed. Please check your credentials.",
+  "connectEndpointHint": "http://127.0.0.1:11510",
+  "connectEndpointInvalidUrl": "Enter a valid URL",
+  "connectEndpointLabel": "Endpoint",
+  "connectEndpointMustIncludeHost": "Endpoint must include a host",
+  "connectEndpointMustStartHttp": "Endpoint must start with http:// or https://",
+  "connectEndpointRequired": "Endpoint is required",
+  "connectHidePassword": "Hide password",
+  "connectInvalidEndpoint": "Enter a valid endpoint (e.g. http://host:port)",
+  "connectLlmGatewayAdmin": "LLM Gateway Admin",
+  "connectLocalMode": "Local Mode",
+  "connectLocalModeDescription": "Download and run Tresor locally with automatic setup. No configuration required.",
+  "connectModeAdvanced": "Advanced",
+  "connectModeDefault": "Default",
+  "connectPasswordHint": "Optional unless required by server",
+  "connectPasswordLabel": "Password",
+  "connectRemoteConnection": "Remote Connection",
+  "connectRemoteConnectionDescription": "Connect to a Tresor daemon running on another machine.",
+  "connectRemoveRemoteMessage": "Remove \"{name}\" from known remotes?",
+  "@connectRemoveRemoteMessage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "connectRemoveRemoteTitle": "Remove Remote",
+  "connectResumingLastConnection": "Resuming last connection…",
+  "connectSavedPasswordUnavailable": "Saved password unavailable. Please re-enter and click Connect.",
+  "connectSettingUp": "Setting up…",
+  "connectShowPassword": "Show password",
+  "connectStartLocalMode": "Start Local Mode",
+  "dashActionSwitch": "Switch",
+  "dashConnectionLost": "Connection lost. Tap to reconnect.",
+  "dashLocalModeTooltip": "Local mode",
+  "dashModeLabel": "Mode",
+  "dashModeLocal": "Local",
+  "dashModeRemote": "Remote",
+  "dashReconnect": "Reconnect",
+  "dashReconnecting": "Reconnecting…",
+  "dashRemoteModeTooltip": "Remote mode",
+  "dashSwitchRemoteConnectionMessage": "This will disconnect from the current remote. Are you sure?",
+  "dashSwitchRemoteConnectionTitle": "Switch Remote Connection",
+  "dashSwitchToLocalModeMessage": "This will disconnect from the current remote and start a local Tresor daemon. Are you sure?",
+  "dashSwitchToLocalModeTitle": "Switch to Local Mode",
+  "dashSwitchToRemoteModeMessage": "This will stop the local Tresor daemon. Are you sure?",
+  "dashSwitchToRemoteModeTitle": "Switch to Remote Mode",
+  "downstreamAddCustomHeaders": "Add custom headers",
+  "downstreamAddFailed": "Add failed: {error}",
+  "@downstreamAddFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "downstreamAddModel": "Add Model",
+  "downstreamAddModelHint": "Add model ID (e.g. gpt-4, claude-3-opus)",
+  "downstreamAddProvider": "Add Provider",
+  "downstreamApiFormatsTooltip": "Which protocols this provider accepts (Claude models use 'Anthropic', OpenAI uses 'OpenAI Responses', llama.cpp accepts both 'OpenAI' and 'Anthropic').",
+  "downstreamApiHostTooltip": "Endpoint of the provider's API. Don't need to include '/v1' or '/v1beta' at tail.",
+  "downstreamApiKeyCleared": "API key cleared",
+  "downstreamApiKeyMissingHint": "No API key set — type one to add",
+  "downstreamApiKeySaved": "API key saved",
+  "downstreamApiKeySavedHint": "••••••••••••••••••••••••  (saved — type to replace)",
+  "downstreamApiKeyTooltip": "Authentication credential for this provider. Click the eye to reveal the saved value; type a new value to replace it.",
+  "downstreamAuthModeApiKey": "API key",
+  "downstreamAuthModeOauth": "OAuth",
+  "downstreamAuthNotSaved": "Authentication not saved: {error}",
+  "@downstreamAuthNotSaved": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "downstreamAuthenticationTooltip": "Whether the provider is authenticated using API key or OAuth. e.g., Deepseek is API key, while ChatGPT subscription is OAuth. ",
+  "downstreamBaseUrlEmpty": "Base URL cannot be empty",
+  "downstreamBaseUrlUpdated": "Base URL updated",
+  "downstreamChipOff": "OFF",
+  "downstreamChipOn": "ON",
+  "downstreamClearCancelled": "Connection or provider changed; clear cancelled.",
+  "downstreamClearFailed": "Clear failed: {error}",
+  "@downstreamClearFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "downstreamClearKeyConfirm": "Clear key",
+  "downstreamClearKeyMessage": "Remove the credential for {name}? Requests requiring this key will fail until you save a replacement.",
+  "@downstreamClearKeyMessage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "downstreamClearKeyTitle": "Clear saved API key?",
+  "downstreamClearSavedKey": "Clear saved key",
+  "downstreamConnectToEditKey": "Connect to edit this key.",
+  "downstreamConnectionChangedReopen": "Provider or connection changed; reopen authentication settings.",
+  "downstreamCopied": "Copied \"{value}\"",
+  "@downstreamCopied": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "downstreamCopyFailed": "Copy failed: {error}",
+  "@downstreamCopyFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "downstreamCopyRequestPath": "Copy request path",
+  "downstreamCopyUrl": "Copy URL",
+  "downstreamCustomHeadersTooltip": "Extra HTTP headers sent with every request to this provider. Values can be fixed text, a claim copied from the OAuth token, or a template over this machine’s platform.",
+  "downstreamCustomHeadersTooltipShort": "Extra HTTP headers sent with every request to this provider.",
+  "downstreamDeleteFailed": "Failed to delete: {error}",
+  "@downstreamDeleteFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "downstreamDeleteMessage": "Are you sure you want to delete \"{name}\"? This action cannot be undone.",
+  "@downstreamDeleteMessage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "downstreamDeleteTitle": "Delete Provider",
+  "downstreamDeleted": "\"{name}\" deleted",
+  "@downstreamDeleted": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "downstreamDetailTitle": "Provider",
+  "downstreamDisableProvider": "Disable provider",
+  "downstreamDisabledBanner": "This provider is disabled and unavailable for gateway routing. ",
+  "downstreamDisabledName": "{name} (disabled)",
+  "@downstreamDisabledName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "downstreamEditCustomHeaders": "{count, plural, =1{Edit 1 custom header} other{Edit {count} custom headers}}",
+  "@downstreamEditCustomHeaders": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "downstreamEditorClosed": "Authentication editor closed.",
+  "downstreamEmptyNoMatch": "No providers match \"{query}\".",
+  "@downstreamEmptyNoMatch": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "downstreamEmptyNone": "No providers yet. Click + Add Provider below.",
+  "downstreamEnableProvider": "Enable provider",
+  "downstreamErrorLoading": "Error loading providers",
+  "downstreamFetchFailed": "Fetch failed: {error}",
+  "@downstreamFetchFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "downstreamFetchModels": "Fetch Models",
+  "downstreamFetchProviders": "Fetch Providers",
+  "downstreamFetching": "Fetching…",
+  "downstreamFormatChangeFailed": "Format change failed: {error}",
+  "@downstreamFormatChangeFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "downstreamHeadersNotSaved": "Headers not saved: {error}",
+  "@downstreamHeadersNotSaved": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "downstreamHideKey": "Hide key",
+  "downstreamHostHint": "https://api.example.com",
+  "downstreamInvalidUrl": "Must be a valid URL (include http:// or https://)",
+  "downstreamListHelp": "Manage the LLM providers and your API keys here (e.g., OpenAI, Claude, Deepseek).",
+  "downstreamLoadFailed": "Failed to load provider: {error}",
+  "@downstreamLoadFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "downstreamModelAdded": "Added {id}",
+  "@downstreamModelAdded": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "downstreamModelRemoved": "Removed {modelId}",
+  "@downstreamModelRemoved": {
+    "placeholders": {
+      "modelId": {
+        "type": "String"
+      }
+    }
+  },
+  "downstreamModelsCount": "MODELS ({count})",
+  "@downstreamModelsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "downstreamModelsHelp": "Model IDs client apps can access through this provider. Click \"Add Model\" or \"Fetch Models\", or × on a chip to remove it.",
+  "downstreamNameHint": "Provider name",
+  "downstreamNewApiKeyLabel": "New API key",
+  "downstreamNewProviderName": "New Provider",
+  "downstreamNoKeyYet": "No API key set yet — type one to add",
+  "downstreamNoModelsConfigured": "No models configured. Click \"Add Model\" or \"Fetch Models\".",
+  "downstreamNotFound": "Provider not found",
+  "downstreamOverrideCleared": "Override cleared",
+  "downstreamOverrideSaved": "Override saved",
+  "downstreamPathSaveFailed": "Path save failed: {error}",
+  "@downstreamPathSaveFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "downstreamPerFormatPathsTooltip": "Per-format URL + Path will determine the request's destination. Leave blank to use each API format's default path.",
+  "downstreamPerFormatUrlsTooltip": "Override the base URL for specific API formats. Some providers (e.g. DeepSeek) serve Anthropic requests at a sub-path of their base URL. Leave blank to fall back to the base URL above.",
+  "downstreamPickFormatsFirst": "Pick API formats above to configure per-format URLs.",
+  "downstreamRemoveFailed": "Remove failed: {error}",
+  "@downstreamRemoveFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "downstreamRemoveModelConfirm": "Remove",
+  "downstreamRemoveModelMessage": "Remove \"{modelId}\" from this provider on the server?",
+  "@downstreamRemoveModelMessage": {
+    "placeholders": {
+      "modelId": {
+        "type": "String"
+      }
+    }
+  },
+  "downstreamRemoveModelTitle": "Remove model",
+  "downstreamRenameFailed": "Rename failed: {error}",
+  "@downstreamRenameFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "downstreamRenamed": "Renamed to \"{name}\"",
+  "@downstreamRenamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "downstreamRevealFailed": "Reveal failed: {error}",
+  "@downstreamRevealFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "downstreamRevealKey": "Reveal saved key",
+  "downstreamRowDisabled": "Provider disabled — select to manage",
+  "downstreamRowEnabled": "Provider enabled",
+  "downstreamSaveApiKeyMode": "Save API-key mode",
+  "downstreamSaveFailed": "Save failed: {error}",
+  "@downstreamSaveFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "downstreamSaveHeaders": "Save headers",
+  "downstreamSearchHint": "Search providers…",
+  "downstreamSectionAdvancedRequest": "ADVANCED REQUEST",
+  "downstreamSectionApiFormats": "API FORMATS",
+  "downstreamSectionApiHost": "API HOST",
+  "downstreamSectionApiKey": "API KEY",
+  "downstreamSectionAuthentication": "AUTHENTICATION",
+  "downstreamSectionCustomHeaders": "CUSTOM HEADERS",
+  "downstreamSectionPerFormatPaths": "PER-FORMAT REQUEST PATHS",
+  "downstreamSectionPerFormatUrls": "PER-FORMAT URLS",
+  "downstreamSelectToView": "Select a provider to view details",
+  "downstreamServerReturnedNoKey": "Server returned no key",
+  "downstreamSwitchToApiKeyMessage": "Saving replaces the OAuth recipe. Leave the key empty only for a public provider. This does not preserve OAuth authentication.",
+  "downstreamSwitchToApiKeyTitle": "Switch to API-key authentication?",
+  "downstreamToggleFailed": "Toggle failed: {error}",
+  "@downstreamToggleFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "fetchAddFailedRetry": "Add failed: {error}\nTap + to retry.",
+  "@fetchAddFailedRetry": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "fetchAddToProvider": "Add to this provider",
+  "fetchAddedBadge": "{count} added",
+  "@fetchAddedBadge": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "fetchAddedPill": "Added",
+  "fetchConnectionChanged": "Connection changed or unavailable. Close this picker and fetch models again. Already-sent additions may still complete on the original daemon.",
+  "fetchEmptyState": "No models returned by the provider.",
+  "fetchNoModelsToShow": "No models to show",
+  "fetchSubtitleAdded": "{total} found · {newlyAdded} added this session",
+  "@fetchSubtitleAdded": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      },
+      "newlyAdded": {
+        "type": "int"
+      }
+    }
+  },
+  "fetchSubtitleAlready": "{total} found · {alreadyPresent} already on this downstream",
+  "@fetchSubtitleAlready": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      },
+      "alreadyPresent": {
+        "type": "int"
+      }
+    }
+  },
+  "fetchSubtitleFound": "{total} found from upstream",
+  "@fetchSubtitleFound": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "fetchTitle": "Fetch Models from Provider",
+  "headerAvailableVars": "Available variables: {vars}",
+  "@headerAvailableVars": {
+    "placeholders": {
+      "vars": {
+        "type": "String"
+      }
+    }
+  },
+  "headerClaimPathHelp": "Read from the access token: a dotted claim route, or a single name found at any depth.",
+  "headerDuplicate": "Duplicate header: {name}",
+  "@headerDuplicate": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "headerEnterNameOrRemove": "Enter a header name or remove the row.",
+  "headerFormFromClaim": "Token claim",
+  "headerFormInvalid": "Invalid — edit or remove",
+  "headerFormLiteral": "Literal",
+  "headerFormTemplate": "Template",
+  "headerHintClaimPath": "Claim path, e.g. auth.tenant_id",
+  "headerHintTemplate": "e.g. pi ({os} {os_release}; {arch})",
+  "@headerHintTemplate": {
+    "description": "Example custom header value. The placeholders receive the literal variable braces, e.g. {os}, so the hint shows the template syntax.",
+    "placeholders": {
+      "os": {
+        "type": "String"
+      },
+      "os_release": {
+        "type": "String"
+      },
+      "arch": {
+        "type": "String"
+      }
+    }
+  },
+  "headerHintUnsupported": "Unsupported value",
+  "headerInvalidHelp": "This value does not match a supported form. Replace it or remove the header before saving.",
+  "headerName": "Name",
+  "headerRemoveTooltip": "Remove header",
+  "headerValue": "Value",
+  "inspectImageDecodeError": "image data could not be decoded",
+  "inspectImageDecodeFailed": "(image — {reason})",
+  "@inspectImageDecodeFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "inspectImageKilobytes": "{size} KB",
+  "@inspectImageKilobytes": {
+    "placeholders": {
+      "size": {
+        "type": "int"
+      }
+    }
+  },
+  "inspectImageNoData": "(image — no image data in this part)",
+  "inspectImageNoDataShort": "no data",
+  "inspectImagePixelSize": "{width} × {height} px · {size}",
+  "@inspectImagePixelSize": {
+    "placeholders": {
+      "width": {
+        "type": "int"
+      },
+      "height": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "inspectImageSemanticLabel": "Inline image from captured payload",
+  "inspectImageUndecodable": "cannot decode",
+  "inspectImageViewFullSize": "View full size",
+  "inspectMarkdownCopyAll": "Copy complete source",
+  "inspectMarkdownNextPage": "Next page",
+  "inspectMarkdownPreviousPage": "Previous page",
+  "languageChinese": "简体中文",
+  "languageEnglish": "English",
+  "languageSystem": "Follow system",
+  "languageTitle": "Language",
+  "localModeContinue": "Continue",
+  "localModeDownloading": "Downloading Tresor binary...",
+  "localModeErrorBinaryNotFound": "Binary not found",
+  "localModeErrorDaemonFailedToStart": "Daemon failed to start",
+  "localModeErrorDownloadFailed": "Download failed",
+  "localModeErrorFailedToStart": "Failed to start local mode",
+  "localModeErrorNoAvailablePort": "No available port found",
+  "localModeProcessOutput": "Process output:\n{output}",
+  "@localModeProcessOutput": {
+    "placeholders": {
+      "output": {
+        "type": "String"
+      }
+    }
+  },
+  "localModeStartedSuccessfully": "Tresor daemon started successfully",
+  "localModeStarting": "Starting Tresor...",
+  "localModeWaitingForDaemon": "Waiting for daemon to become ready",
+  "logClear": "Clear",
+  "logClearTooltip": "Clear log buffer",
+  "logEntryCacheHit": "cache {percent}%",
+  "@logEntryCacheHit": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "logEntryCacheTooltip": "Cache hit rate from the downstream's usage block. Anthropic uses cache_read_input_tokens over the total prompt; OpenAI/Gemini uses cached_tokens over input_tokens.",
+  "logEntryCacheUnavailable": "cache N/A",
+  "logEntryErrorChip": "ERR: {reason}",
+  "@logEntryErrorChip": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "logFilterHint": "Filter logs (model, path, provider, status, error)...",
+  "logInspectAvailableTools": "Available Tools ({count})",
+  "@logInspectAvailableTools": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "logInspectBackToLogs": "Back to Logs",
+  "logInspectCopied": "Copied",
+  "logInspectCopy": "Copy",
+  "logInspectCopyFullText": "Copy full text",
+  "logInspectDecodeSuffix": " token/s decode",
+  "logInspectEmptyBlock": "(empty)",
+  "logInspectEmptyResult": "(empty result)",
+  "logInspectEventCount": "{count, plural, =1{1 event} other{{count} events}}",
+  "@logInspectEventCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "logInspectFlowTruncated": "Flow capture limit reached. Some payloads or later events were omitted; execution was not interrupted.",
+  "logInspectHint": "Click to inspect raw request and response",
+  "logInspectIncompleteNotice": "SSE stream ended before completion. Reconstructed output is partial.",
+  "logInspectInputSchema": "Input schema",
+  "logInspectIntegrationDetails": "Integration details",
+  "logInspectLabelRequest": "Request",
+  "logInspectLabelResponse": "Response",
+  "logInspectLoadFailed": "Failed to load: {message}",
+  "@logInspectLoadFailed": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "logInspectMetaCapturedAt": "Captured at",
+  "logInspectMetaClientIp": "Client IP",
+  "logInspectMetaExecution": "Execution",
+  "logInspectMetaInference": "Inference",
+  "logInspectMetaMethod": "Method",
+  "logInspectMetaModel": "Model",
+  "logInspectMetaPath": "Path",
+  "logInspectMetaProvider": "Provider",
+  "logInspectMetaResolved": "Resolved",
+  "logInspectMetaStatus": "Status",
+  "logInspectMetaTask": "Task",
+  "logInspectNextPage": "Next text page",
+  "logInspectNoBody": "(no body captured)",
+  "logInspectNoErrorDetail": "(no error detail captured)",
+  "logInspectNoEvents": "No generation events were captured for this execution.",
+  "logInspectNoParsedContent": "No parsed content reconstructed. Showing raw.",
+  "logInspectNoPayload": "No captured payload for this log entry.",
+  "logInspectNoPayloadHint": "Either capture is disabled (Settings → Payload Capture), or this entry has aged out of the in-memory cache.",
+  "logInspectNotAvailable": "N/A",
+  "logInspectPageOf": "Page {page} of {total}",
+  "@logInspectPageOf": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "logInspectParserUnavailable": "Parser unavailable for this body. Showing raw.",
+  "logInspectPreviousPage": "Previous text page",
+  "logInspectRawClientRequest": "Raw client request (before plugins)",
+  "logInspectRawClientResponse": "Raw client response",
+  "logInspectRawProviderResponse": "Raw provider response (before plugins)",
+  "logInspectReload": "Reload",
+  "logInspectRenderMarkdown": "Render text blocks as Markdown",
+  "logInspectRequestFailed": "Request failed",
+  "logInspectRequestMetadata": "Request Metadata",
+  "logInspectRequestParsed": "Request (parsed)",
+  "logInspectResponseParsed": "Response (parsed)",
+  "logInspectRound": "Round {number}",
+  "@logInspectRound": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "logInspectTabParsed": "Parsed",
+  "logInspectTabRaw": "Raw",
+  "logInspectThinking": "Thinking",
+  "logInspectTitle": "Inspect Log #{id}",
+  "@logInspectTitle": {
+    "placeholders": {
+      "id": {
+        "type": "int"
+      }
+    }
+  },
+  "logInspectToolCall": "Tool call: {name}",
+  "@logInspectToolCall": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "logInspectToolResult": "Tool result",
+  "logInspectToolResultError": "Tool result (error)",
+  "logInspectToolResults": "Tool results ({count})",
+  "@logInspectToolResults": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "logInspectTruncated": "truncated",
+  "logInspectTruncatedNotice": "Captured body was truncated by the daemon. Raw payload is complete up to the buffer limit.",
+  "logInspectUnnamedTool": "(unnamed)",
+  "logInspectUsageCached": "cached",
+  "logInspectUsageIn": "in",
+  "logInspectUsageOut": "out",
+  "logInspectUsageTaskTotal": "Usage is a task total",
+  "logLive": "Live",
+  "logNoEntries": "No log entries",
+  "logNoEntriesFiltered": "No entries match the current filters",
+  "logNoEntriesMessage": "Logs will appear here when requests are processed",
+  "logNotConnected": "Not connected",
+  "logNotConnectedMessage": "Connect to a Tresor daemon to view logs",
+  "logOffline": "Offline",
+  "logPause": "Pause",
+  "logPaused": "Paused",
+  "logResume": "Resume",
+  "navAbout": "About",
+  "navAliases": "Aliases",
+  "navDashboard": "Dashboard",
+  "navLogs": "Logs",
+  "navProviders": "Providers",
+  "navRules": "Rules",
+  "navSettings": "Settings",
+  "nudgeAdded": "Added to alias group {modelId}",
+  "@nudgeAdded": {
+    "placeholders": {
+      "modelId": {
+        "type": "String"
+      }
+    }
+  },
+  "nudgeCreateMessage": "Duplicated model name detected: \"{modelId}\" is also provided by {labels}.\n\nCreate an alias group \"{modelId}\" in Aliases tab?\n",
+  "@nudgeCreateMessage": {
+    "placeholders": {
+      "labels": {
+        "type": "String"
+      },
+      "modelId": {
+        "type": "String"
+      }
+    }
+  },
+  "nudgeCreateTitle": "Create alias group?",
+  "nudgeCreated": "Created alias group {modelId}",
+  "@nudgeCreated": {
+    "placeholders": {
+      "modelId": {
+        "type": "String"
+      }
+    }
+  },
+  "nudgeExtendMessage": "Duplicated model name detected: {labels} also provides \"{modelId}\", but the alias group \"{modelId}\" does not include it yet\n\nAdd it as a new option to the alias group?",
+  "@nudgeExtendMessage": {
+    "placeholders": {
+      "labels": {
+        "type": "String"
+      },
+      "modelId": {
+        "type": "String"
+      }
+    }
+  },
+  "nudgeExtendTitle": "Add to alias group?",
+  "nudgeUpdateFailed": "Alias group not updated: {error}",
+  "@nudgeUpdateFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "oauthAllowedHostsHelp": "Leave empty to allow any host. An OAuth endpoint outside this list is rejected when the recipe is saved.",
+  "oauthAllowedHostsHint": "one host per line, *.example.com allowed",
+  "oauthAllowedHostsLabel": "Allowed endpoint hosts",
+  "oauthAuthCodeRequires": "Auth-code flow requires authorization_url and token_url, or discovery_url.",
+  "oauthBrowserNotOpened": "Could not open the system browser. Use the displayed login URL.",
+  "oauthChooseFlow": "Choose auth_code or device flow.",
+  "oauthClientSecretLabel": "Client Secret",
+  "oauthConnect": "Connect",
+  "oauthConnectToManage": "Connect to a daemon to manage provider OAuth.",
+  "oauthConnected": "Connected",
+  "oauthConnectedDevice": "Connected via device code",
+  "oauthCopyDeviceCode": "Copy device code",
+  "oauthDeviceCode": "Device code: {code}",
+  "@oauthDeviceCode": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "oauthDeviceRequires": "Device flow requires device_auth_url and device_token_url. Supply token_url too when the provider exchanges a code.",
+  "oauthDialogIntro": "Draft only. Save the complete recipe before login. Scopes use a JSON array; extra_authorize_params uses a JSON object of strings. A custom header value is a bare string, or one of the from_claim / template / literal object forms. Unknown recipe fields are retained.",
+  "oauthDialogTitle": "Edit OAuth recipe",
+  "oauthDisconnectConfirm": "Disconnect",
+  "oauthDisconnectFailed": "Could not disconnect provider OAuth: {error}",
+  "@oauthDisconnectFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "oauthDisconnectMessage": "This removes the daemon’s provider token and reverts this provider to API-key authentication.",
+  "oauthDisconnectTitle": "Disconnect provider OAuth?",
+  "oauthDuplicateName": "Duplicate name: {key}",
+  "@oauthDuplicateName": {
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "oauthEnterNameOrRemove": "Enter a name or remove the empty row.",
+  "oauthEnterNewSecret": "Enter a new client secret.",
+  "oauthExtraAuthorizeParams": "Extra Authorize Params",
+  "oauthExtraParamsInvalid": "extra_authorize_params must contain nonempty keys and string values.",
+  "oauthFieldAbsoluteUrl": "{field} must be an absolute HTTP(S) URL without credentials or a fragment.",
+  "@oauthFieldAbsoluteUrl": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "oauthFieldAuthorizationUrl": "Authorization URL",
+  "oauthFieldClientId": "Client ID",
+  "oauthFieldDefaultLifetime": "Default token lifetime (seconds)",
+  "oauthFieldDeviceAuthUrl": "Device Auth URL",
+  "oauthFieldDeviceRedirectUri": "Device Redirect URI",
+  "oauthFieldDeviceTokenUrl": "Device Token URL",
+  "oauthFieldDiscoveryUrl": "Discovery URL",
+  "oauthFieldJsonObject": "{field} must be a JSON object.",
+  "@oauthFieldJsonObject": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "oauthFieldJsonStringObject": "{field} must be a JSON object of string values",
+  "@oauthFieldJsonStringObject": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "oauthFieldNonnegativeInteger": "{field} must be a nonnegative integer",
+  "@oauthFieldNonnegativeInteger": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "oauthFieldRedirectPath": "Redirect path",
+  "oauthFieldRedirectPort": "Redirect port",
+  "oauthFieldRefreshSkew": "Refresh skew (seconds)",
+  "oauthFieldScopes": "Scopes",
+  "oauthFieldTokenUrl": "Token URL",
+  "oauthFieldVerifyUrl": "Verify URL",
+  "oauthFlowAuthCode": "Auth Code + PKCE",
+  "oauthFlowDevice": "Device Code (RFC 8628)",
+  "oauthFlowLabel": "Flow",
+  "oauthHostEmpty": "the host is empty.",
+  "oauthHostInvalid": "Invalid allowed endpoint host \"{raw}\": {problem}",
+  "@oauthHostInvalid": {
+    "placeholders": {
+      "raw": {
+        "type": "String"
+      },
+      "problem": {
+        "type": "String"
+      }
+    }
+  },
+  "oauthHostLabelChars": "labels may only contain a-z, 0-9 and hyphens.",
+  "oauthHostLabelEmpty": "labels cannot be empty.",
+  "oauthHostLabelHyphen": "labels cannot start or end with a hyphen.",
+  "oauthHostLabelTooLong": "labels cannot exceed 63 characters.",
+  "oauthHostNoPortsPaths": "hosts cannot contain ports, paths, backslashes, underscores or spaces.",
+  "oauthHostWildcardOnce": "a wildcard may only appear once, as a leading *.",
+  "oauthHostsMustBeList": "Allowed endpoint hosts must be a list of hosts.",
+  "oauthHostsNonemptyStrings": "Endpoint host entries must be nonempty strings.",
+  "oauthLastStateNote": "Showing last confirmed provider state. A status-check failure does not remove the daemon credential.",
+  "oauthLoginError": "Provider login: {error}",
+  "@oauthLoginError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "oauthLoginRequired": "Provider login required",
+  "oauthNewSecret": "New secret",
+  "oauthNoBrowserUrl": "Daemon returned no valid browser login URL.",
+  "oauthPolicyNonce": "Send a request nonce",
+  "oauthPolicyPersistEndpoints": "Remember discovered endpoints",
+  "oauthPolicyRefreshUnknown": "Refresh when expiry is unknown",
+  "oauthPolicyRequireRefresh": "Require a refresh token",
+  "oauthPresetHintCodex": "Auth draft only. Also configure base URL https://chatgpt.com/backend-api/codex, format openai_responses and request path /responses in the provider editor.",
+  "oauthPresetHintGrok": "Auth draft only. Provider base URL: https://api.x.ai/v1; format: openai.",
+  "oauthPresetLabel": "Apply editable recipe preset",
+  "oauthProviderDialect": "Provider dialect",
+  "oauthProviderDialectHelp": "This provider is served by the \"{name}\" dialect from its plugin package. It is set by the provider profile and cannot be edited here.",
+  "@oauthProviderDialectHelp": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "oauthRecipeNotSaved": "Recipe not saved: {error}",
+  "@oauthRecipeNotSaved": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "oauthRedirectPathInvalid": "redirect_path must be a relative path starting with /, not //.",
+  "oauthRedirectPortInvalid": "redirect_port must be 0 (default) or a port between 1 and 65535.",
+  "oauthRefreshTooltip": "Refresh OAuth status",
+  "oauthRemoveEntry": "Remove {label} entry",
+  "@oauthRemoveEntry": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "oauthSaveRecipe": "Save recipe",
+  "oauthScopesHint": "space-separated, optional",
+  "oauthScopesJsonArray": "scopes must be a JSON array of strings",
+  "oauthScopesLabel": "Scopes",
+  "oauthSecretChange": "Change secret",
+  "oauthSecretClear": "Public client / clear",
+  "oauthSecretIntentLabel": "client_secret intent",
+  "oauthSecretPreserve": "Preserve stored secret",
+  "oauthSecretPublicClear": "Clear / public client",
+  "oauthSectionAdvanced": "ADVANCED OAUTH",
+  "oauthStatusLine": "Provider OAuth status: {status}",
+  "@oauthStatusLine": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "oauthStatusLoadFailed": "Could not load provider OAuth status: {error}",
+  "@oauthStatusLoadFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "oauthTokenUrlCodeExchange": "Token URL (code exchange)",
+  "oauthWaitingLogin": "Waiting for you to complete login…",
+  "pluginBundleHint": "Choose a JSON bundle produced by tresor plugin pack. Maximum 8 MiB; not a ZIP or server directory.",
+  "pluginBundleUrlLabel": "HTTPS bundle URL",
+  "pluginCachedUnusable": "Unavailable: this cached version cannot execute.",
+  "pluginChooseFile": "Choose file",
+  "pluginColumnDescription": "Description",
+  "pluginColumnEnabled": "Enabled",
+  "pluginColumnPlugin": "Plugin",
+  "pluginDeleteConfirmTitle": "Delete {package}?",
+  "@pluginDeleteConfirmTitle": {
+    "placeholders": {
+      "package": {
+        "type": "String"
+      }
+    }
+  },
+  "pluginDeleteTooltip": "Delete {package}",
+  "@pluginDeleteTooltip": {
+    "placeholders": {
+      "package": {
+        "type": "String"
+      }
+    }
+  },
+  "pluginDisable": "Disable",
+  "pluginDisableConfirmMessage": "Rule references are not deleted. Pipelines using this plugin may fail on future requests. In-flight requests keep their pinned package snapshot.",
+  "pluginDisableConfirmTitle": "Disable {package}?",
+  "@pluginDisableConfirmTitle": {
+    "placeholders": {
+      "package": {
+        "type": "String"
+      }
+    }
+  },
+  "pluginEnableSemantics": "Enable {package}",
+  "@pluginEnableSemantics": {
+    "placeholders": {
+      "package": {
+        "type": "String"
+      }
+    }
+  },
+  "pluginFromFile": "From file",
+  "pluginFromUrl": "From URL",
+  "pluginInstall": "Install plugin",
+  "pluginInstallAndEnable": "Install and enable",
+  "pluginInstallConfirmMessage": "Install code only from a source you trust. Installation immediately enables this version, including reinstalling an identical disabled version. Other versions of the same ID are disabled. A digest alone does not prove publisher trust.",
+  "pluginInstallConfirmTitle": "Install trusted plugin?",
+  "pluginInstallFailed": "Could not read or install the bundle. Check input and refresh package state before retrying.",
+  "pluginInstallSectionTitle": "Install a plugin",
+  "pluginInstallWarning": "Install only from sources you trust.",
+  "pluginManagedSectionTitle": "Tresor managed plugins ({count})",
+  "@pluginManagedSectionTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "pluginManagedSectionWarning": "DANGER ZONE: Plugins installed and enabled by a provider.",
+  "pluginManagedSwitchTooltip": "Enabled by the provider that installed it. Remove the provider to remove the plugin.",
+  "pluginManagedTooltip": "Installed by a provider. Removing the provider removes the plugin.",
+  "pluginManagedVia": "via {owners}",
+  "@pluginManagedVia": {
+    "placeholders": {
+      "owners": {
+        "type": "String"
+      }
+    }
+  },
+  "pluginNoDescription": "No description",
+  "pluginNoneInstalled": "No plugin installed",
+  "pluginOnlyManagedInstalled": "No user-installed plugins. The provider-managed ones are listed below.",
+  "pluginRetryLoading": "Retry loading plugins",
+  "pluginSectionTitle": "Plugins",
+  "quotaBalanceEndpoint": "BALANCE ENDPOINT",
+  "quotaClearFailed": "Could not clear the endpoint. Check the connection.",
+  "quotaConsoleLink": "Console",
+  "quotaEndpointHelp": "The URL that reports this provider's remaining balance, e.g. /user/balance.",
+  "quotaNoBalanceEndpoint": "No balance found at that endpoint.",
+  "quotaNoBalanceThere": "No balance found there. Check the endpoint, or leave it empty.",
+  "quotaSaveChoiceFailed": "Could not save the choice. Check the connection.",
+  "quotaSectionAccount": "ACCOUNT",
+  "quotaSectionAllowance": "ALLOWANCE",
+  "quotaWhichIsBalance": "Which of these is the balance?",
+  "ruleAdd": "Add rule",
+  "ruleAddStep": "Add Step",
+  "ruleAllProviders": "All providers",
+  "ruleAllProvidersShort": "All",
+  "ruleBasicConfiguration": "Basic Configuration",
+  "ruleColumnActions": "Actions",
+  "ruleColumnEnabled": "Enabled",
+  "ruleColumnModel": "Model",
+  "ruleColumnName": "Name",
+  "ruleColumnPath": "Path",
+  "ruleColumnProviders": "Providers",
+  "ruleConfiguration": "Configuration",
+  "ruleConfigurationHelp": "Values are validated by the daemon against the plugin's declared schema. Secrets are stored as plain text in the daemon database and config file.",
+  "ruleCreated": "{name} created",
+  "@ruleCreated": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "ruleDeleteFailed": "Failed to delete: {error}",
+  "@ruleDeleteFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "ruleDeleteMessage": "Are you sure you want to delete \"{name}\"? This action cannot be undone.",
+  "@ruleDeleteMessage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "ruleDeleteTitle": "Delete Rule",
+  "ruleDeleted": "\"{name}\" deleted",
+  "@ruleDeleted": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "ruleEditTitle": "Edit Rule",
+  "ruleFormErrorLoading": "Error loading data",
+  "ruleInternalConverter": "Internal converter: format conversion is automatic. Remove this step to change the pipeline.",
+  "ruleInvalidPipelineNotice": "Stored pipeline could not be read. Metadata-only edits preserve it; changing it requires confirmation to replace it.",
+  "ruleLegacyStepsNotice": "Legacy converter steps are excluded below. Saving removes them; other steps keep their order.",
+  "ruleListEmptyMessage": "A advanced feature to define transformation pipelines for traffics. For power users.",
+  "ruleListEmptyTitle": "No rules yet",
+  "ruleListError": "Error loading rules",
+  "ruleListHelp": "Optional pipelines that run on matching requests (e.g., break repeat, fix payloads). API format translation is automatic.",
+  "ruleMatchInputFormat": "Match Input Format",
+  "ruleMatchInputFormatTooltip": "Only apply when the incoming client request uses this format. Leave empty to match any.",
+  "ruleMatchProviderFormat": "Match Provider Format",
+  "ruleMatchProviderFormatTooltip": "Only apply when the target provider speaks this format. Leave empty to match any.",
+  "ruleMatchProviders": "Match Providers",
+  "ruleMatchProvidersTooltip": "Limit this rule to specific providers. Leave empty to match any provider.",
+  "ruleNameHint": "My routing rule",
+  "ruleNameLabel": "Name",
+  "ruleNameRequired": "Name is required",
+  "ruleNameTooShort": "Name must be at least 2 characters",
+  "ruleNewTitle": "New Rule",
+  "ruleNoKnownModels": "No known models available.",
+  "ruleNoOptionsAvailable": "No options available",
+  "ruleNoPipelineSteps": "No pipeline steps configured",
+  "ruleNoSelectablePlugins": "No selectable plugins available. An empty pipeline is valid.",
+  "rulePatternModelsTitle": "Pattern Models",
+  "rulePatternModelsTooltip": "Limit this rule to specific models. Leave empty to match any model.",
+  "rulePatternPathHelp": "URL path that must match (e.g., /v1/chat/completions). Use * to match all paths.",
+  "rulePatternPathHelper": "Use * as wildcard (e.g. /chat/*)",
+  "rulePatternPathLabel": "Pattern Path",
+  "rulePatternPathRequired": "Pattern path is required",
+  "rulePipelineConfiguration": "Pipeline Configuration",
+  "rulePipelineConfigurationTooltip": "Ordered list of plugins that transform the request/response. Order matters.",
+  "ruleRemoveStep": "Remove step",
+  "ruleReplacePipelineAction": "Replace pipeline",
+  "ruleReplacePipelineMessage": "The stored pipeline could not be read. Saving replaces it with the steps shown here. Cancel to keep the stored pipeline.",
+  "ruleReplacePipelineTitle": "Replace unreadable pipeline?",
+  "ruleSaveFailed": "Save failed: {error}",
+  "@ruleSaveFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "ruleSelectAvailablePlugin": "Select an available plugin for every new or changed step, or remove it before saving.",
+  "ruleSelectPlugin": "Select a plugin",
+  "ruleStepLabel": "Step {number}",
+  "@ruleStepLabel": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "ruleStepManagedOption": "{plugin} (managed by a provider)",
+  "@ruleStepManagedOption": {
+    "placeholders": {
+      "plugin": {
+        "type": "String"
+      }
+    }
+  },
+  "ruleStepPackageDisabled": "Installed package is disabled. Remove or replace this step; metadata-only edits preserve its ID.",
+  "ruleStepPackageIncompatible": "Enabled package is incompatible or cannot execute.",
+  "ruleStepPackageUnusable": "{reason} Remove or replace this step; metadata-only edits preserve its ID.",
+  "@ruleStepPackageUnusable": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "ruleStepPluginUnavailable": "Plugin unavailable: it may be disabled, deleted, or incompatible. Remove or replace this step; metadata-only edits preserve its ID.",
+  "ruleStepProvidedBy": "Provided by {owners}. Its package is managed by that provider profile, not by Rules. Remove or replace this step.",
+  "@ruleStepProvidedBy": {
+    "placeholders": {
+      "owners": {
+        "type": "String"
+      }
+    }
+  },
+  "ruleStepUnavailableOption": "{plugin} (unavailable)",
+  "@ruleStepUnavailableOption": {
+    "placeholders": {
+      "plugin": {
+        "type": "String"
+      }
+    }
+  },
+  "ruleUnavailableDownstream": "Unavailable downstream",
+  "ruleUpdated": "{name} updated",
+  "@ruleUpdated": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsAccentAuto": "Auto",
+  "settingsAccentBlue": "Blue",
+  "settingsAddApiKey": "Add API Key",
+  "settingsAdminPasswordTitle": "Admin Password",
+  "settingsApiKeyHint": "API key",
+  "settingsApiKeysTitle": "API Keys",
+  "settingsApplicationSubtitle": "Language, haptic feedback, auto & silent launch",
+  "settingsApplicationTitle": "Application",
+  "settingsAuthenticationSubtitle": "API keys and admin password",
+  "settingsAuthenticationTitle": "Authentication",
+  "settingsAutoLaunchSubtitle": "Start TresorOne automatically when logging in",
+  "settingsAutoLaunchTitle": "Auto Launch",
+  "settingsBasicConfigurationSubtitle": "Proxy, log level, payload capture, retry",
+  "settingsBasicConfigurationTitle": "Basic Configuration",
+  "settingsBindAddressDisconnected": "Connect to a daemon to edit its listening address.",
+  "settingsBindAddressHint": "127.0.0.1:11510 or [::1]:11510",
+  "settingsBindAddressLabel": "Bind address",
+  "settingsBindAddressLocalModeNote": "Managed local mode chooses an available loopback port on every launch. Listening address editing is disabled because local startup would overwrite it.",
+  "settingsBindAddressNotReported": "This daemon does not report a configured listening address. Editing is unavailable.",
+  "settingsBindAddressSaved": "Listening address saved. Restart the remote daemon, then reconnect manually.",
+  "settingsChangePassword": "Change",
+  "settingsClearPassword": "Clear password (allow login without password)",
+  "settingsConfirmPasswordHint": "Confirm password",
+  "settingsDefaultTabSet": "Default tab set to {tab}",
+  "@settingsDefaultTabSet": {
+    "placeholders": {
+      "tab": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsDefaultTabTitle": "Default Tab",
+  "settingsHapticFeedbackTitle": "Haptic Feedback",
+  "settingsLogLevelDebug": "Debug (traffic + system messages)",
+  "settingsLogLevelError": "Error only",
+  "settingsLogLevelInfo": "Info (traffic only)",
+  "settingsLogLevelTitle": "Log Level",
+  "settingsLogLevelWarn": "Warn",
+  "settingsMoreAboutSubtitle": "App version, build info, and links",
+  "settingsMoreLogsSubtitle": "View real-time request logs",
+  "settingsMoreSubtitle": "Additional pages not shown in the bottom navigation.",
+  "settingsMoreTitle": "More",
+  "settingsNewPasswordHint": "New password",
+  "settingsOutboundProxyTitle": "Outbound Proxy",
+  "settingsPasswordCleared": "Password cleared",
+  "settingsPasswordEmpty": "Password cannot be empty",
+  "settingsPasswordMismatch": "Passwords do not match",
+  "settingsPasswordUpdateFailed": "Failed to update password: {error}",
+  "@settingsPasswordUpdateFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsPasswordUpdated": "Password updated successfully",
+  "settingsPayloadCaptureOff": "Disabled — log rows are not clickable.",
+  "settingsPayloadCaptureOn": "Capturing — log rows are clickable for inspection.",
+  "settingsPayloadCaptureTitle": "Payload Capture",
+  "settingsProxyKeysEmpty": "No API keys configured — all traffic is allowed.",
+  "settingsProxyKeysSaveFailed": "Failed to save proxy keys: {error}",
+  "@settingsProxyKeysSaveFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsProxyKeysSaved": "Proxy API keys saved",
+  "settingsProxyModeAuto": "Auto (default)",
+  "settingsProxyModeAutoHelp": "Auto-detect: Windows system proxy → env vars → direct",
+  "settingsProxyModeEnv": "Environment Variables Only",
+  "settingsProxyModeEnvHelp": "Use HTTP_PROXY/HTTPS_PROXY environment variables only",
+  "settingsProxyModeNone": "None (Direct Connection)",
+  "settingsProxyModeNoneHelp": "Connect directly — no proxy used",
+  "settingsProxyModeWindows": "Windows System Proxy + Env Fallback",
+  "settingsProxyModeWindowsHelp": "Windows system proxy first, then env vars as fallback",
+  "settingsPureBlackMode": "Pure Black Mode",
+  "settingsRemoveKey": "Remove key",
+  "settingsRetryOnEmptyTitle": "Retry on empty response",
+  "settingsRetryTitle": "Retry",
+  "settingsSaveFailed": "Failed to save setting: {error}",
+  "@settingsSaveFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsSectionSubtitle": "Configure TresorOne and the daemon.",
+  "settingsSelectLevel": "Select level",
+  "settingsSelectMode": "Select mode",
+  "settingsServerSection": "Server",
+  "settingsSilentLaunchDisabled": "Silent Launch disabled. The window will show on next start.",
+  "settingsSilentLaunchEnabled": "Silent Launch enabled. The window will hide on next start.",
+  "settingsSilentLaunchSubtitle": "Start hidden in the system tray",
+  "settingsSilentLaunchTitle": "Silent Launch",
+  "settingsTextSizeSection": "Text Size",
+  "settingsThemeAuto": "Auto",
+  "settingsThemeColorSection": "Theme Color",
+  "settingsThemeDark": "Dark",
+  "settingsThemeLight": "Light",
+  "settingsThemeModeSection": "Theme Mode",
+  "settingsThemeSubtitle": "Light, Dark, or System",
+  "settingsThemeTitle": "Theme",
+  "settingsTresorCoreSubtitle": "Install, update, and manage the local daemon",
+  "settingsTresorCoreTitle": "Tresor Core",
+  "statsApply": "Apply",
+  "statsCache": "Cache",
+  "statsCacheHit": "Cache Hit",
+  "statsCacheHitRate": "Cache Hit Rate",
+  "statsCardCacheHelping": "Cache is helping",
+  "statsCardCacheHitRate": "CACHE HIT RATE",
+  "statsCardCaptureOff": "Payload capture off",
+  "statsCardInOut": "in: {input} · out: {output}",
+  "@statsCardInOut": {
+    "placeholders": {
+      "input": {
+        "type": "String"
+      },
+      "output": {
+        "type": "String"
+      }
+    }
+  },
+  "statsCardNoCacheData": "No cache data",
+  "statsCardRequests": "REQUESTS",
+  "statsCardTopIp": "TOP IP",
+  "statsCardTopModel": "TOP MODEL",
+  "statsCardTopProvider": "TOP PROVIDER",
+  "statsCardTopSubtitle": "{tokens} tokens · {requests} reqs",
+  "@statsCardTopSubtitle": {
+    "placeholders": {
+      "tokens": {
+        "type": "String"
+      },
+      "requests": {
+        "type": "int"
+      }
+    }
+  },
+  "statsCardTotalTokens": "TOTAL TOKENS",
+  "statsChartBarBreakdown": "Total {total} · In {input} · Out {output}",
+  "@statsChartBarBreakdown": {
+    "placeholders": {
+      "total": {
+        "type": "String"
+      },
+      "input": {
+        "type": "String"
+      },
+      "output": {
+        "type": "String"
+      }
+    }
+  },
+  "statsChartDayTokens": "{day}\n{count} tokens",
+  "@statsChartDayTokens": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statsChartHigh": "High",
+  "statsChartInputTokens": "Input tokens",
+  "statsChartLow": "Low",
+  "statsChartNoDays": "No days in this range.",
+  "statsChartNoUsage": "No token usage in this range.",
+  "statsChartOutputTokens": "Output tokens",
+  "statsChartOutsideRange": "Outside selected range",
+  "statsChartRangeUnavailable": "Date range is unavailable.",
+  "statsChartRequestCount": "{count, plural, =1{1 request} other{{count} requests}}",
+  "@statsChartRequestCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statsDecodeSpeed": "Decode Speed",
+  "statsDistribution": "Distribution",
+  "statsErrorLoading": "Error loading stats",
+  "statsFlowAll": "All",
+  "statsFlowClients": "Clients",
+  "statsFlowModels": "Models",
+  "statsFlowNoTraffic": "No traffic in this range.",
+  "statsFlowOther": "Other",
+  "statsFlowProviders": "Providers",
+  "statsFlowRightColumn": "Right-hand column",
+  "statsFlowTotals": "{tokens} tokens · {requests} requests",
+  "@statsFlowTotals": {
+    "placeholders": {
+      "tokens": {
+        "type": "String"
+      },
+      "requests": {
+        "type": "String"
+      }
+    }
+  },
+  "statsHeaderIp": "IP",
+  "statsHeaderModel": "Model",
+  "statsHeaderProvider": "Provider",
+  "statsInputTokens": "Input Tokens",
+  "statsLeaderboardHiddenRows": "+{count} more",
+  "@statsLeaderboardHiddenRows": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statsLeaderboardRowTooltip": "{input} in · {output} out · {total} total\n{count, plural, =1{1 request} other{{count} requests}} · cache hit {rate}",
+  "@statsLeaderboardRowTooltip": {
+    "placeholders": {
+      "input": {
+        "type": "String"
+      },
+      "output": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      },
+      "rate": {
+        "type": "String"
+      }
+    }
+  },
+  "statsMonthApr": "Apr",
+  "statsMonthAug": "Aug",
+  "statsMonthDec": "Dec",
+  "statsMonthFeb": "Feb",
+  "statsMonthJan": "Jan",
+  "statsMonthJul": "Jul",
+  "statsMonthJun": "Jun",
+  "statsMonthMar": "Mar",
+  "statsMonthMay": "May",
+  "statsMonthNov": "Nov",
+  "statsMonthOct": "Oct",
+  "statsMonthSep": "Sep",
+  "statsNoData": "No data in this range.",
+  "statsNoIpData": "No IP data in this range.",
+  "statsNoModelData": "No model data in this range.",
+  "statsNoProviderData": "No provider data in this range.",
+  "statsNotAvailable": "N/A",
+  "statsOutputTokens": "Output Tokens",
+  "statsOverview": "Overview",
+  "statsRange1y": "1Y",
+  "statsRange30d": "30D",
+  "statsRange7d": "7D",
+  "statsRangeCustom": "Custom",
+  "statsRangeToday": "Today",
+  "statsRequests": "Requests",
+  "statsSortTooltip": "Sort",
+  "statsTokenUsage": "Token Usage",
+  "statsTopIps": "Top IPs",
+  "statsTopModels": "Top Models",
+  "statsTopProviders": "Top Providers",
+  "statsTotal": "Total",
+  "statsTotalTokens": "Total Tokens",
+  "statsViewBarChart": "Bar chart",
+  "statsViewCards": "Cards",
+  "statsViewHeatmap": "Heatmap",
+  "statsViewLeaderboard": "Leaderboard",
+  "statsViewTable": "Table",
+  "statsViewTokenFlow": "Token flow",
+  "statsWeekdayFri": "Fri",
+  "statsWeekdayMon": "Mon",
+  "statsWeekdaySat": "Sat",
+  "statsWeekdaySun": "Sun",
+  "statsWeekdayThu": "Thu",
+  "statsWeekdayTue": "Tue",
+  "statsWeekdayWed": "Wed",
+  "trayExit": "Exit",
+  "trayShow": "Show TresorOne",
+  "tresorCheckFailed": "Check failed: {error}",
+  "@tresorCheckFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "tresorCheckForUpdate": "Check for Update",
+  "tresorChecking": "Checking…",
+  "tresorInstall": "Install Tresor",
+  "tresorInstallFailed": "Install failed: {error}",
+  "@tresorInstallFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "tresorInstalled": "Installed {version}",
+  "@tresorInstalled": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "tresorInstalledLabel": "Installed",
+  "tresorInstalling": "Installing…",
+  "tresorLatestLabel": "Latest",
+  "tresorLatestVersion": "Latest version: {version}",
+  "@tresorLatestVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "tresorLocalDaemonSection": "Local Daemon",
+  "tresorLocalDaemonTooltip": "Tresor is the heart that powers TresorOne. If you run TresorOne in \"Local Mode\", then the Tresor core runs on this machine. The buttons below only affect TresorOne's \"Local Mode\", not \"Remote Mode\". i.e., When you connect to a remote Tresor using \"Remote Mode\" instead, this page has no effect on that remote Tresor.",
+  "tresorLocalModeUnsupported": "Local mode is only supported on Windows, macOS or Linux.",
+  "tresorNotInstalled": "Not installed",
+  "tresorReinstall": "Re-install Tresor",
+  "tresorReinstallNote": "Re-installs the exact same version ({version}). Your tresor_local.yaml config is preserved.",
+  "@tresorReinstallNote": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "tresorReinstalled": "Re-installed {version}",
+  "@tresorReinstalled": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "tresorStopAndUpdate": "Stop & Update",
+  "tresorStopDaemonMessage": "The local daemon is currently running. Updating requires stopping it first. The config file (tresor_local.yaml) will be preserved.",
+  "tresorStopDaemonTitle": "Stop local daemon?",
+  "tresorUnknown": "unknown",
+  "tresorUpdateAvailable": "A newer version is available.",
+  "widgetAdd": "Add",
+  "widgetAddInline": "+ Add",
+  "widgetConfigAdditionalFields": "Additional fields",
+  "widgetConfigAdditionalFieldsHelp": "JSON object. Values are passed through as-is.",
+  "widgetConfigJsonArray": "JSON array.",
+  "widgetConfigJsonArrayWith": "{description} (JSON array)",
+  "@widgetConfigJsonArrayWith": {
+    "placeholders": {
+      "description": {
+        "type": "String"
+      }
+    }
+  },
+  "widgetConfigJsonObject": "JSON object.",
+  "widgetConfigJsonObjectWith": "{description} (JSON object)",
+  "@widgetConfigJsonObjectWith": {
+    "placeholders": {
+      "description": {
+        "type": "String"
+      }
+    }
+  },
+  "widgetConfigRequired": "Required.",
+  "widgetConfigStoredPlainText": "Stored as plain text.",
+  "widgetConfigStoredPlainTextWith": "{description} Stored as plain text.",
+  "@widgetConfigStoredPlainTextWith": {
+    "placeholders": {
+      "description": {
+        "type": "String"
+      }
+    }
+  },
+  "widgetConfigUnset": "(unset)",
+  "widgetConnectToRemote": "Connect to Remote",
+  "widgetCreate": "Create",
+  "widgetDisconnect": "Disconnect",
+  "widgetDisconnected": "disconnected",
+  "widgetDone": "Done",
+  "widgetError": "Error: {error}",
+  "@widgetError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "widgetKnownRemotes": "Known Remotes",
+  "widgetNewConnection": "New Connection",
+  "widgetNone": "None",
+  "widgetRefresh": "Refresh",
+  "widgetRemoveRemote": "Remove remote",
+  "widgetRuleDisabled": "Rule disabled",
+  "widgetRuleEnabled": "Rule enabled",
+  "widgetSaving": "Saving…",
+  "widgetTryAgain": "Try again"
+}

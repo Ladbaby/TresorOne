@@ -2,6 +2,7 @@ import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/theme.dart';
+import '../l10n/l10n.dart';
 import '../providers/connection_provider.dart';
 import '../providers/remote_connection_history_provider.dart';
 import '../widgets/connection_indicator.dart';
@@ -52,7 +53,7 @@ class KnownRemotesHeader extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'TresorOne',
+                      context.l10n.appTitle,
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.bold,
                         color: context.accent,

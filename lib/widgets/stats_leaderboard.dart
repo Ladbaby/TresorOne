@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/theme.dart';
+import '../l10n/app_localizations.dart';
+import '../l10n/l10n.dart';
 import '../providers/window_visible_provider.dart';
 import '../utils/number_format.dart';
 import 'model_icon.dart';
@@ -70,9 +72,13 @@ class StatsLeaderboard extends ConsumerWidget {
   /// Sum of tokens across every row, used as the distribution denominator.
   final int grandTotal;
 
-  /// Caption above the name column — "Model", "Provider", "IP".
-  final String headerLabel;
-  final String emptyMessage;
+  /// Caption above the name column — "Model", "Provider", "IP". Callers pass
+  /// an already-localized label; `null` falls back to the Model caption.
+  final String? headerLabel;
+
+  /// Shown instead of rows when [rows] is empty. `null` falls back to the
+  /// generic "no data in this range" message.
+  final String? emptyMessage;
 
   final int maxRows;
   final bool showHeader;
@@ -82,8 +88,8 @@ class StatsLeaderboard extends ConsumerWidget {
     super.key,
     required this.rows,
     required this.grandTotal,
-    this.headerLabel = 'Model',
-    this.emptyMessage = 'No data in this range.',
+    this.headerLabel,
+    this.emptyMessage,
     this.maxRows = 10,
     this.showHeader = true,
     this.sort = LeaderboardSort.totalTokens,
@@ -94,6 +100,7 @@ class StatsLeaderboard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final decoration = BoxDecoration(
       color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.1),
       borderRadius: BorderRadius.circular(_cardRadius),
@@ -103,7 +110,7 @@ class StatsLeaderboard extends ConsumerWidget {
       return Container(
         padding: const EdgeInsets.all(24),
         decoration: decoration,
-        child: Center(child: Text(emptyMessage)),
+        child: Center(child: Text(emptyMessage ?? l10n.statsNoData)),
       );
     }
 
@@ -143,7 +150,7 @@ class StatsLeaderboard extends ConsumerWidget {
         children: [
           if (showHeader) ...[
             _LeaderboardHeader(
-              label: headerLabel,
+              label: headerLabel ?? l10n.statsHeaderModel,
               hasIcon: hasIcon,
               sort: sort,
             ),
@@ -167,7 +174,7 @@ class StatsLeaderboard extends ConsumerWidget {
               child: Row(
                 children: [
                   Text(
-                    '+$hidden more',
+                    l10n.statsLeaderboardHiddenRows(hidden),
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: theme.colorScheme.onSurface.withValues(
                         alpha: 0.45,
@@ -216,9 +223,11 @@ class _Metrics {
   /// it — the two read as one blob.
   final double ringGap = 8;
 
-  /// Header caption above the ring, or `null` when the column is only as wide
-  /// as the ring itself.
-  final String? cacheHeaderText;
+  /// Whether the column above the ring is wide enough for a caption at all.
+  final bool hasCacheHeader;
+
+  /// Whether that caption fits "Cache Hit" instead of the shortened "Cache".
+  final bool fullCacheHeader;
 
   /// Whether the total column is wide enough for "Total Tokens" instead of the
   /// shortened "Total".
@@ -236,9 +245,16 @@ class _Metrics {
     required this.cacheWidth,
     required this.ringSize,
     required this.hasIcon,
-    this.cacheHeaderText,
+    this.hasCacheHeader = false,
+    this.fullCacheHeader = false,
     this.fullTotalHeader = false,
   });
+
+  /// Caption above the ring, or `null` when the column is only as wide as the
+  /// ring itself.
+  String? cacheHeaderText(AppLocalizations l10n) => !hasCacheHeader
+      ? null
+      : (fullCacheHeader ? l10n.statsCacheHit : l10n.statsCache);
 
   static const iconGap = 12.0;
 
@@ -283,7 +299,7 @@ class _Metrics {
         statsWidth: 68,
         cacheWidth: 52,
         ringSize: 34,
-        cacheHeaderText: 'Cache',
+        hasCacheHeader: true,
         hasIcon: hasIcon,
       );
     }
@@ -294,7 +310,8 @@ class _Metrics {
       statsWidth: 78,
       cacheWidth: 80,
       ringSize: 38,
-      cacheHeaderText: 'Cache Hit',
+      hasCacheHeader: true,
+      fullCacheHeader: true,
       fullTotalHeader: true,
       hasIcon: hasIcon,
     );
@@ -381,6 +398,7 @@ class _LeaderboardHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final style = theme.textTheme.labelSmall?.copyWith(
       color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
       fontWeight: FontWeight.w600,
@@ -397,17 +415,20 @@ class _LeaderboardHeader extends StatelessWidget {
           width: metrics.statsWidth,
           child: _headerCaption(
             sort == LeaderboardSort.decodeSpeed
-                ? 'Decode Speed'
-                : (metrics.fullTotalHeader ? 'Total Tokens' : 'Total'),
+                ? l10n.statsDecodeSpeed
+                : (metrics.fullTotalHeader
+                      ? l10n.statsTotalTokens
+                      : l10n.statsTotal),
             style,
           ),
         ),
         const SizedBox(width: 8),
         SizedBox(
           width: metrics.cacheWidth,
-          child: metrics.cacheHeaderText == null
-              ? null
-              : _headerCaption(metrics.cacheHeaderText!, style),
+          child: switch (metrics.cacheHeaderText(l10n)) {
+            final caption? => _headerCaption(caption, style),
+            null => null,
+          },
         ),
       ],
     );
@@ -464,11 +485,7 @@ class _LeaderboardRow extends StatelessWidget {
     return Tooltip(
       message:
           '${row.name}\n'
-          '${formatCompactTokenCount(row.inputTokens)} in · '
-          '${formatCompactTokenCount(row.outputTokens)} out · '
-          '${formatCompactTokenCount(row.totalTokens)} total\n'
-          '${row.requestCount} request${row.requestCount == 1 ? '' : 's'} · '
-          'cache hit ${formatPercent(rate)}',
+          '${context.l10n.statsLeaderboardRowTooltip(formatCompactTokenCount(row.inputTokens), formatCompactTokenCount(row.outputTokens), formatCompactTokenCount(row.totalTokens), row.requestCount, formatPercent(rate))}',
       child: _RowScaffold(
         hasIcon: hasIcon,
         leading: (metrics) => _leading(theme, faint, metrics),
@@ -477,7 +494,7 @@ class _LeaderboardRow extends StatelessWidget {
           const SizedBox(width: 8),
           SizedBox(
             width: metrics.statsWidth,
-            child: _totals(theme, distribution, muted, sort),
+            child: _totals(context, theme, distribution, muted, sort),
           ),
           const SizedBox(width: 8),
           // Right-aligned inside its column so the ring stays flush with the
@@ -560,6 +577,7 @@ class _LeaderboardRow extends StatelessWidget {
   /// Total token count stacked directly above the distribution percentage.
   /// Both are right-aligned, so the total reads as sitting "over" the percent.
   Widget _totals(
+    BuildContext context,
     ThemeData theme,
     double distribution,
     Color muted,
@@ -570,7 +588,7 @@ class _LeaderboardRow extends StatelessWidget {
         row.decodeTokensPerSecond == null ||
                 !row.decodeTokensPerSecond!.isFinite ||
                 row.decodeTokensPerSecond! < 0
-            ? 'N/A'
+            ? context.l10n.statsNotAvailable
             : row.decodeTokensPerSecond!.toStringAsFixed(1),
         textAlign: TextAlign.right,
         maxLines: 1,

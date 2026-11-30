@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../l10n/app_localizations.dart';
 import '../providers/connection_provider.dart';
 import '../providers/local_mode_provider.dart';
 import '../providers/silent_launch_provider.dart';
@@ -35,6 +37,27 @@ class _SystemTrayWidgetState extends ConsumerState<SystemTrayWidget>
   bool _reconnectAfterResume = false;
   Timer? _exitSafetyTimer;
   int _visibilityRevision = 0;
+
+  /// Localized tray-menu labels captured when the menu is built. The tray
+  /// lives outside the widget tree, so clicks are matched against these
+  /// exact strings (label matching is more reliable than `key` across the
+  /// platform channel). They are resolved from the effective locale via
+  /// [lookupAppLocalizations]: the in-app override when set, otherwise the
+  /// platform locale. English values stay byte-identical to the originals.
+  late final String _trayShowLabel;
+  late final String _trayExitLabel;
+
+  /// Resolve [AppLocalizations] for the tray without a widget-tree
+  /// Localizations scope. `Localizations` pushes the effective (possibly
+  /// overridden) locale to the platform dispatcher, so reading
+  /// `PlatformDispatcher.instance.locale` reflects the in-app language
+  /// setting; anything unsupported falls back to English.
+  AppLocalizations _trayLocalizations() {
+    final locale = PlatformDispatcher.instance.locale;
+    return locale.languageCode == 'zh'
+        ? lookupAppLocalizations(const Locale('zh'))
+        : lookupAppLocalizations(const Locale('en'));
+  }
 
   @override
   void initState() {
@@ -87,6 +110,10 @@ class _SystemTrayWidgetState extends ConsumerState<SystemTrayWidget>
 
       await trayManager.setIcon(iconPath);
 
+      final l10n = _trayLocalizations();
+      _trayShowLabel = l10n.trayShow;
+      _trayExitLabel = l10n.trayExit;
+
       // tray_manager's Linux plugin implements only `destroy`, `setIcon`,
       // `setTitle`, and `setContextMenu`; every other method returns
       // not_implemented, which surfaces here as MissingPluginException.
@@ -105,9 +132,9 @@ class _SystemTrayWidgetState extends ConsumerState<SystemTrayWidget>
       await trayManager.setContextMenu(
         Menu(
           items: [
-            MenuItem(label: 'Show TresorOne'),
+            MenuItem(label: _trayShowLabel),
             MenuItem.separator(),
-            MenuItem(label: 'Exit'),
+            MenuItem(label: _trayExitLabel),
           ],
         ),
       );
@@ -276,10 +303,10 @@ class _SystemTrayWidgetState extends ConsumerState<SystemTrayWidget>
     final label = item.label ?? '';
 
     switch (label) {
-      case 'Show TresorOne':
+      case final l when l == _trayShowLabel:
         await _restoreFromTray();
         break;
-      case 'Exit':
+      case final l when l == _trayExitLabel:
         await _handleExit();
         break;
     }

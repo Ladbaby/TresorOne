@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme.dart';
+import '../../l10n/l10n.dart';
 import '../../models/log_entry.dart';
 import '../../providers/connection_provider.dart';
 import '../../providers/log_provider.dart';
@@ -84,12 +85,13 @@ class _LogViewerState extends ConsumerState<LogViewer> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final logState = ref.watch(logNotifierProvider);
     final filteredEntries = _filterEntries(logState.entries);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Logs'),
+        title: Text(l10n.navLogs),
         automaticallyImplyLeading: true,
         actions: [
           const SizedBox(width: 12),
@@ -109,7 +111,7 @@ class _LogViewerState extends ConsumerState<LogViewer> {
               _paused ? Icons.play_arrow : Icons.pause,
               color: _paused ? Colors.grey : context.accent,
             ),
-            tooltip: _paused ? 'Resume' : 'Pause',
+            tooltip: _paused ? l10n.logResume : l10n.logPause,
             onPressed: () async {
               final nextPaused = !_paused;
               setState(() {
@@ -131,7 +133,7 @@ class _LogViewerState extends ConsumerState<LogViewer> {
           // Clear button
           IconButton(
             icon: const Icon(Icons.delete_outline),
-            tooltip: 'Clear log buffer',
+            tooltip: l10n.logClearTooltip,
             onPressed: () {
               ref.read(logNotifierProvider.notifier).clearBuffer();
               setState(() {
@@ -161,6 +163,7 @@ class _LogViewerState extends ConsumerState<LogViewer> {
     // Show loading spinner during initial fetch — once the first
     // entries arrive (either from the REST backfill or a live SSE push),
     // the spinner yields to the list view.
+    final l10n = context.l10n;
     final connection = ref.read(connectionNotifierProvider);
     if (connection.isConnected && logState.entries.isEmpty) {
       return const Center(child: CircularProgressIndicator());
@@ -169,8 +172,8 @@ class _LogViewerState extends ConsumerState<LogViewer> {
     // Show disconnected state
     if (!connection.isConnected) {
       return EmptyState(
-        title: 'Not connected',
-        message: 'Connect to a Tresor daemon to view logs',
+        title: l10n.logNotConnected,
+        message: l10n.logNotConnectedMessage,
         icon: Icons.wifi_off,
       );
     }
@@ -180,10 +183,10 @@ class _LogViewerState extends ConsumerState<LogViewer> {
         children: [
           Expanded(
             child: EmptyState(
-              title: 'No log entries',
+              title: l10n.logNoEntries,
               message: logState.entries.isEmpty
-                  ? 'Logs will appear here when requests are processed'
-                  : 'No entries match the current filters',
+                  ? l10n.logNoEntriesMessage
+                  : l10n.logNoEntriesFiltered,
               icon: Icons.article_outlined,
             ),
           ),
@@ -231,6 +234,7 @@ class _LogFilterBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
@@ -246,13 +250,12 @@ class _LogFilterBar extends StatelessWidget {
           Expanded(
             child: TextField(
               controller: controller,
-              decoration: const InputDecoration(
-                hintText:
-                    'Filter logs (model, path, provider, status, error)...',
-                prefixIcon: Icon(Icons.search, size: 20),
+              decoration: InputDecoration(
+                hintText: l10n.logFilterHint,
+                prefixIcon: const Icon(Icons.search, size: 20),
                 border: OutlineInputBorder(),
                 isDense: true,
-                contentPadding: EdgeInsets.symmetric(
+                contentPadding: const EdgeInsets.symmetric(
                   horizontal: 8,
                   vertical: 4,
                 ),
@@ -266,7 +269,7 @@ class _LogFilterBar extends StatelessWidget {
                 controller.clear();
                 onFilterQueryChanged('');
               },
-              child: const Text('Clear'),
+              child: Text(l10n.logClear),
             ),
         ],
       ),
@@ -285,6 +288,7 @@ class _StreamIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final active = isStreaming && !paused;
     final tint = active ? context.accent : Colors.grey;
     return Row(
@@ -297,7 +301,9 @@ class _StreamIndicator extends StatelessWidget {
         ),
         const SizedBox(width: 4),
         Text(
-          paused ? 'Paused' : (isStreaming ? 'Live' : 'Offline'),
+          paused
+              ? l10n.logPaused
+              : (isStreaming ? l10n.logLive : l10n.logOffline),
           style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tint),
         ),
       ],

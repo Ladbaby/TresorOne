@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
+
 /// Compact status indicator for the Rules list. Renders a small colored
 /// dot — green when enabled, gray when disabled — **without** any text
 /// label. The toggle switch on the same row is the primary indicator of
@@ -19,8 +21,9 @@ class StatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = enabled ? Colors.green : Colors.grey;
+    final l10n = context.l10n;
     return Semantics(
-      label: enabled ? 'Rule enabled' : 'Rule disabled',
+      label: enabled ? l10n.widgetRuleEnabled : l10n.widgetRuleDisabled,
       child: Container(
         width: 10,
         height: 10,

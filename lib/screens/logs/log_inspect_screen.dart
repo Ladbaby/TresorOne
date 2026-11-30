@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../l10n/l10n.dart';
 import '../../models/log_inspect.dart';
 import '../../models/usage_block.dart';
 import '../../providers/api_client_provider.dart';
@@ -84,19 +85,19 @@ class _LogInspectScreenState extends ConsumerState<LogInspectScreen>
   Widget _buildInspector(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('Inspect Log #${widget.logId}'),
+        title: Text(context.l10n.logInspectTitle(widget.logId)),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
             onPressed: _reload,
-            tooltip: 'Reload',
+            tooltip: context.l10n.logInspectReload,
           ),
         ],
         bottom: TabBar(
           controller: _tab,
-          tabs: const [
-            Tab(text: 'Parsed'),
-            Tab(text: 'Raw'),
+          tabs: [
+            Tab(text: context.l10n.logInspectTabParsed),
+            Tab(text: context.l10n.logInspectTabRaw),
           ],
         ),
       ),
@@ -137,15 +138,19 @@ class _MetaPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final rows = <(String, String)>[
-      ('Method', data.method),
-      ('Path', data.path),
-      ('Status', data.status?.toString() ?? ''),
-      ('Model', data.model ?? ''),
-      ('Resolved', data.resolvedModel ?? ''),
-      ('Provider', data.downstreamName ?? data.downstreamId ?? ''),
-      ('Client IP', data.clientIp ?? ''),
-      ('Captured at', data.timestamp),
+      (l10n.logInspectMetaMethod, data.method),
+      (l10n.logInspectMetaPath, data.path),
+      (l10n.logInspectMetaStatus, data.status?.toString() ?? ''),
+      (l10n.logInspectMetaModel, data.model ?? ''),
+      (l10n.logInspectMetaResolved, data.resolvedModel ?? ''),
+      (
+        l10n.logInspectMetaProvider,
+        data.downstreamName ?? data.downstreamId ?? '',
+      ),
+      (l10n.logInspectMetaClientIp, data.clientIp ?? ''),
+      (l10n.logInspectMetaCapturedAt, data.timestamp),
     ];
 
     return Card(
@@ -155,7 +160,7 @@ class _MetaPanel extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Request Metadata',
+              l10n.logInspectRequestMetadata,
               style: theme.textTheme.titleSmall?.copyWith(
                 color: theme.colorScheme.primary,
                 fontWeight: FontWeight.bold,
@@ -233,7 +238,7 @@ class _ParsedTabState extends State<_ParsedTab> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Render text blocks as Markdown',
+                  context.l10n.logInspectRenderMarkdown,
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
               ),
@@ -241,7 +246,7 @@ class _ParsedTabState extends State<_ParsedTab> {
           ),
           const SizedBox(height: 16),
           _ParsedSection(
-            title: 'Request (parsed)',
+            title: context.l10n.logInspectRequestParsed,
             body: widget.data.request,
             path: widget.data.path,
             kind: 'request',
@@ -249,7 +254,7 @@ class _ParsedTabState extends State<_ParsedTab> {
           ),
           const SizedBox(height: 16),
           _ParsedSection(
-            title: 'Response (parsed)',
+            title: context.l10n.logInspectResponseParsed,
             body: widget.data.response,
             path: widget.data.path,
             kind: 'response',
@@ -403,7 +408,7 @@ class _ParsedSectionState extends State<_ParsedSection> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '(no body captured)',
+            context.l10n.logInspectNoBody,
             style: theme.textTheme.bodySmall?.copyWith(
               fontStyle: FontStyle.italic,
               color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
@@ -496,7 +501,7 @@ class _ParsedViewRenderer extends StatelessWidget {
     }
     if (view.format == null) {
       children.add(
-        _fallback(context, 'Parser unavailable for this body. Showing raw.'),
+        _fallback(context, context.l10n.logInspectParserUnavailable),
       );
       if (_hasUsage) {
         children.add(
@@ -541,9 +546,7 @@ class _ParsedViewRenderer extends StatelessWidget {
         children: children,
       );
     }
-    children.add(
-      _fallback(context, 'No parsed content reconstructed. Showing raw.'),
-    );
+    children.add(_fallback(context, context.l10n.logInspectNoParsedContent));
     if (_hasUsage) {
       children.add(
         _UsageFooter(
@@ -613,7 +616,10 @@ class _ParsedViewRenderer extends StatelessWidget {
       ];
     }
     if (blocks.isEmpty) {
-      return _MessageCard(role: m.role, child: const Text('(empty)'));
+      return _MessageCard(
+        role: m.role,
+        child: Text(context.l10n.logInspectEmptyBlock),
+      );
     }
     return _MessageCard(
       role: m.role,
@@ -765,11 +771,9 @@ class _IncompleteNotice extends StatelessWidget {
     final scheme = theme.colorScheme;
     String label;
     if (truncated) {
-      label =
-          'Captured body was truncated by the daemon. Raw payload is complete up to the buffer limit.';
+      label = context.l10n.logInspectTruncatedNotice;
     } else if (!complete) {
-      label =
-          'SSE stream ended before completion. Reconstructed output is partial.';
+      label = context.l10n.logInspectIncompleteNotice;
     } else {
       return const SizedBox.shrink();
     }
@@ -863,13 +867,13 @@ class _PagedInspectTextState extends State<_PagedInspectText> {
           spacing: 8,
           children: [
             IconButton(
-              tooltip: 'Previous text page',
+              tooltip: context.l10n.logInspectPreviousPage,
               onPressed: page == 0 ? null : () => setState(() => page--),
               icon: const Icon(Icons.chevron_left),
             ),
-            Text('Page ${page + 1} of $count'),
+            Text(context.l10n.logInspectPageOf(page + 1, count)),
             IconButton(
-              tooltip: 'Next text page',
+              tooltip: context.l10n.logInspectNextPage,
               onPressed: page + 1 >= count
                   ? null
                   : () => setState(() => page++),
@@ -879,7 +883,7 @@ class _PagedInspectTextState extends State<_PagedInspectText> {
               onPressed: () =>
                   Clipboard.setData(ClipboardData(text: widget.text)),
               icon: const Icon(Icons.copy, size: 16),
-              label: const Text('Copy full text'),
+              label: Text(context.l10n.logInspectCopyFullText),
             ),
           ],
         ),
@@ -932,7 +936,7 @@ class _ThinkingBlockViewState extends State<_ThinkingBlockView> {
                   ),
                   const SizedBox(width: 4),
                   Text(
-                    'Thinking',
+                    context.l10n.logInspectThinking,
                     style: theme.textTheme.labelMedium?.copyWith(
                       color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
                       fontStyle: FontStyle.italic,
@@ -988,7 +992,7 @@ class _ToolUseBlockView extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
             child: Text(
-              'Tool call: $name',
+              context.l10n.logInspectToolCall(name),
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: accent,
                 fontWeight: FontWeight.bold,
@@ -1065,7 +1069,9 @@ class _ToolResultBlockView extends StatelessWidget {
             child: Row(
               children: [
                 Text(
-                  isError ? 'Tool result (error)' : 'Tool result',
+                  isError
+                      ? context.l10n.logInspectToolResultError
+                      : context.l10n.logInspectToolResult,
                   style: theme.textTheme.labelMedium?.copyWith(
                     color: accent,
                     fontWeight: FontWeight.bold,
@@ -1087,17 +1093,17 @@ class _ToolResultBlockView extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-            child: _ToolResultViewport(child: _renderContent(theme)),
+            child: _ToolResultViewport(child: _renderContent(context, theme)),
           ),
         ],
       ),
     );
   }
 
-  Widget _renderContent(ThemeData theme) {
+  Widget _renderContent(BuildContext context, ThemeData theme) {
     if (content == null || content == '') {
       return Text(
-        '(empty result)',
+        context.l10n.logInspectEmptyResult,
         style: theme.textTheme.bodySmall?.copyWith(
           fontStyle: FontStyle.italic,
           color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
@@ -1265,10 +1271,11 @@ class _UsageFooter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final counts = [
-      (usage.inputTokens, 'in'),
-      (usage.outputTokens, 'out'),
-      (usage.cacheReadInputTokens, 'cached'),
+      (usage.inputTokens, l10n.logInspectUsageIn),
+      (usage.outputTokens, l10n.logInspectUsageOut),
+      (usage.cacheReadInputTokens, l10n.logInspectUsageCached),
     ];
     final numberStyle = theme.textTheme.bodyMedium?.copyWith(
       fontSize: 14,
@@ -1286,7 +1293,10 @@ class _UsageFooter extends StatelessWidget {
           children: [
             for (var i = 0; i < counts.length; i++) ...[
               if (i > 0) const TextSpan(text: ' · '),
-              TextSpan(text: '${counts[i].$1 ?? 'N/A'}', style: numberStyle),
+              TextSpan(
+                text: '${counts[i].$1 ?? l10n.logInspectNotAvailable}',
+                style: numberStyle,
+              ),
               TextSpan(text: ' ${counts[i].$2}'),
             ],
             if (showDecodeSpeed) ...[
@@ -1297,7 +1307,7 @@ class _UsageFooter extends StatelessWidget {
                 ).replaceFirst(' tok/s', ''),
                 style: numberStyle,
               ),
-              const TextSpan(text: ' token/s decode'),
+              TextSpan(text: l10n.logInspectDecodeSuffix),
             ],
           ],
         ),
@@ -1375,7 +1385,7 @@ class _RawTab extends StatelessWidget {
           _MetaPanel(data: data),
           const SizedBox(height: 16),
           _BodySection(
-            title: 'Raw client request (before plugins)',
+            title: context.l10n.logInspectRawClientRequest,
             body: data.request,
           ),
           const SizedBox(height: 16),
@@ -1383,14 +1393,14 @@ class _RawTab extends StatelessWidget {
             // For an integration the stored body is the client-facing
             // projection, not the provider's own response.
             title: data.isIntegration
-                ? 'Raw client response'
-                : 'Raw provider response (before plugins)',
+                ? context.l10n.logInspectRawClientResponse
+                : context.l10n.logInspectRawProviderResponse,
             body: data.response,
           ),
           const SizedBox(height: 16),
           FilledButton.tonalIcon(
             icon: const Icon(Icons.arrow_back),
-            label: const Text('Back to Logs'),
+            label: Text(context.l10n.logInspectBackToLogs),
             onPressed: () => context.pop(),
           ),
         ],
@@ -1470,7 +1480,7 @@ class _BodySection extends StatelessWidget {
                       borderRadius: BorderRadius.circular(4),
                     ),
                     child: Text(
-                      'truncated',
+                      context.l10n.logInspectTruncated,
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: Colors.amber.shade800,
                       ),
@@ -1484,7 +1494,7 @@ class _BodySection extends StatelessWidget {
             const SizedBox(height: 12),
             if (text.isEmpty)
               Text(
-                '(no body captured)',
+                context.l10n.logInspectNoBody,
                 style: theme.textTheme.bodySmall?.copyWith(
                   fontStyle: FontStyle.italic,
                   color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
@@ -1559,7 +1569,9 @@ class _CopyButtonState extends State<_CopyButton> {
     return TextButton.icon(
       onPressed: _copy,
       icon: Icon(_copied ? Icons.check : Icons.copy, size: 16),
-      label: Text(_copied ? 'Copied' : 'Copy'),
+      label: Text(
+        _copied ? context.l10n.logInspectCopied : context.l10n.logInspectCopy,
+      ),
     );
   }
 }
@@ -1593,7 +1605,7 @@ class _ToolsList extends StatelessWidget {
                   alpha: 0.45,
                 ),
                 child: Text(
-                  'Available Tools (${tools.length})',
+                  context.l10n.logInspectAvailableTools(tools.length),
                   style: theme.textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.bold,
                     color: theme.colorScheme.onSurfaceVariant,
@@ -1659,7 +1671,9 @@ class _ToolCardState extends State<_ToolCard> {
                   Expanded(
                     flex: 2,
                     child: Text(
-                      widget.tool.name.isEmpty ? '(unnamed)' : widget.tool.name,
+                      widget.tool.name.isEmpty
+                          ? context.l10n.logInspectUnnamedTool
+                          : widget.tool.name,
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontFamily: 'monospace',
                         fontWeight: FontWeight.bold,
@@ -1703,7 +1717,7 @@ class _ToolCardState extends State<_ToolCard> {
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 4),
                       child: Text(
-                        'Input schema',
+                        context.l10n.logInspectInputSchema,
                         style: theme.textTheme.labelMedium?.copyWith(
                           fontWeight: FontWeight.bold,
                         ),
@@ -1774,16 +1788,15 @@ class _ErrorView extends StatelessWidget {
           const SizedBox(height: 12),
           Text(
             isCaptureOff
-                ? 'No captured payload for this log entry.'
-                : 'Failed to load: $message',
+                ? context.l10n.logInspectNoPayload
+                : context.l10n.logInspectLoadFailed(message),
             textAlign: TextAlign.center,
             style: theme.textTheme.bodyMedium,
           ),
           if (isCaptureOff) ...[
             const SizedBox(height: 8),
             Text(
-              'Either capture is disabled (Settings → Payload Capture), or '
-              'this entry has aged out of the in-memory cache.',
+              context.l10n.logInspectNoPayloadHint,
               textAlign: TextAlign.center,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
@@ -1793,7 +1806,7 @@ class _ErrorView extends StatelessWidget {
           const SizedBox(height: 16),
           FilledButton.tonalIcon(
             icon: const Icon(Icons.refresh),
-            label: const Text('Retry'),
+            label: Text(context.l10n.actionRetry),
             onPressed: onRetry,
           ),
         ],
@@ -1881,7 +1894,7 @@ class _IntegrationSection extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    'Integration details',
+                    context.l10n.logInspectIntegrationDetails,
                     style: theme.textTheme.titleSmall?.copyWith(
                       color: theme.colorScheme.primary,
                       fontWeight: FontWeight.bold,
@@ -1890,7 +1903,7 @@ class _IntegrationSection extends StatelessWidget {
                 ),
                 if (data.usageScope == 'task')
                   Text(
-                    'Usage is a task total',
+                    context.l10n.logInspectUsageTaskTotal,
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
                     ),
@@ -1900,8 +1913,7 @@ class _IntegrationSection extends StatelessWidget {
             if (data.flowTruncated == true) ...[
               const SizedBox(height: 8),
               Text(
-                'Flow capture limit reached. Some payloads or later events were '
-                'omitted; execution was not interrupted.',
+                context.l10n.logInspectFlowTruncated,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.error,
                 ),
@@ -1921,7 +1933,7 @@ class _IntegrationSection extends StatelessWidget {
             if (rounds.isEmpty && errors.isEmpty) ...[
               const SizedBox(height: 8),
               Text(
-                'No generation events were captured for this execution.',
+                context.l10n.logInspectNoEvents,
                 style: theme.textTheme.bodySmall?.copyWith(
                   fontStyle: FontStyle.italic,
                   color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
@@ -1932,9 +1944,18 @@ class _IntegrationSection extends StatelessWidget {
                 data.executionId != null ||
                 data.inferenceId != null) ...[
               const SizedBox(height: 12),
-              _MetaRow(label: 'Task', value: data.taskId),
-              _MetaRow(label: 'Execution', value: data.executionId),
-              _MetaRow(label: 'Inference', value: data.inferenceId),
+              _MetaRow(
+                label: context.l10n.logInspectMetaTask,
+                value: data.taskId,
+              ),
+              _MetaRow(
+                label: context.l10n.logInspectMetaExecution,
+                value: data.executionId,
+              ),
+              _MetaRow(
+                label: context.l10n.logInspectMetaInference,
+                value: data.inferenceId,
+              ),
             ],
           ],
         ),
@@ -2001,7 +2022,7 @@ class _IntegrationErrorCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Request failed',
+            context.l10n.logInspectRequestFailed,
             style: theme.textTheme.bodyMedium?.copyWith(
               fontWeight: FontWeight.bold,
               color: theme.colorScheme.error,
@@ -2011,7 +2032,7 @@ class _IntegrationErrorCard extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: SelectableText(
-                event.error ?? '(no error detail captured)',
+                event.error ?? context.l10n.logInspectNoErrorDetail,
                 style: theme.textTheme.bodySmall?.copyWith(
                   fontFamily: 'monospace',
                 ),
@@ -2063,13 +2084,13 @@ class _IntegrationRound extends StatelessWidget {
           tilePadding: EdgeInsets.zero,
           childrenPadding: const EdgeInsets.only(left: 8, bottom: 8),
           title: Text(
-            'Round $generation',
+            context.l10n.logInspectRound(generation),
             style: theme.textTheme.bodyMedium?.copyWith(
               fontWeight: FontWeight.w600,
             ),
           ),
           subtitle: Text(
-            '${events.length} event${events.length == 1 ? '' : 's'}',
+            context.l10n.logInspectEventCount(events.length),
             style: theme.textTheme.labelSmall,
           ),
           children: [
@@ -2079,8 +2100,8 @@ class _IntegrationRound extends StatelessWidget {
               else
                 _IntegrationBodyCard(
                   label: cluster.first.kind == LogFlowEvent.generationRequest
-                      ? 'Request'
-                      : 'Response',
+                      ? context.l10n.logInspectLabelRequest
+                      : context.l10n.logInspectLabelResponse,
                   event: cluster.first,
                   markdown: markdown,
                 ),
@@ -2132,7 +2153,7 @@ class _IntegrationBodyCard extends StatelessWidget {
               ),
               if (event.truncated)
                 Text(
-                  'truncated',
+                  context.l10n.logInspectTruncated,
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: theme.colorScheme.error,
                   ),
@@ -2142,7 +2163,7 @@ class _IntegrationBodyCard extends StatelessWidget {
           const SizedBox(height: 8),
           if (body.isEmpty)
             Text(
-              '(no body captured)',
+              context.l10n.logInspectNoBody,
               style: theme.textTheme.bodySmall?.copyWith(
                 fontStyle: FontStyle.italic,
                 color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
@@ -2188,8 +2209,8 @@ class _IntegrationToolResults extends StatelessWidget {
         children: [
           Text(
             events.length == 1
-                ? 'Tool result'
-                : 'Tool results (${events.length})',
+                ? context.l10n.logInspectToolResult
+                : context.l10n.logInspectToolResults(events.length),
             style: theme.textTheme.bodySmall?.copyWith(
               fontWeight: FontWeight.w600,
             ),
@@ -2205,7 +2226,9 @@ class _IntegrationToolResults extends StatelessWidget {
                 ),
               ),
             SelectableText(
-              (event.body ?? '').isEmpty ? '(empty result)' : event.body!,
+              (event.body ?? '').isEmpty
+                  ? context.l10n.logInspectEmptyResult
+                  : event.body!,
               style: theme.textTheme.bodySmall?.copyWith(
                 fontFamily: 'monospace',
               ),

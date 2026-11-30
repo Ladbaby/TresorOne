@@ -4,6 +4,7 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_math_fork/flutter_math.dart' as math;
 import 'package:markdown/markdown.dart' as md;
 
+import '../l10n/l10n.dart';
 import 'inspect_image.dart';
 
 /// Markdown presentation used for free-text bodies in the log inspector.
@@ -63,19 +64,19 @@ class _InspectMarkdownState extends State<InspectMarkdown> {
           children: [
             IconButton(
               key: const ValueKey('inspect-markdown-previous'),
-              tooltip: 'Previous page',
+              tooltip: context.l10n.inspectMarkdownPreviousPage,
               onPressed: _pageIndex == 0
                   ? null
                   : () => setState(() => _pageIndex--),
               icon: const Icon(Icons.chevron_left),
             ),
             Text(
-              'Page ${_pageIndex + 1} of ${_pages.length}',
+              context.l10n.logInspectPageOf(_pageIndex + 1, _pages.length),
               key: const ValueKey('inspect-markdown-page-indicator'),
             ),
             IconButton(
               key: const ValueKey('inspect-markdown-next'),
-              tooltip: 'Next page',
+              tooltip: context.l10n.inspectMarkdownNextPage,
               onPressed: _pageIndex + 1 == _pages.length
                   ? null
                   : () => setState(() => _pageIndex++),
@@ -86,7 +87,7 @@ class _InspectMarkdownState extends State<InspectMarkdown> {
               onPressed: () =>
                   Clipboard.setData(ClipboardData(text: widget.data)),
               icon: const Icon(Icons.copy),
-              label: const Text('Copy complete source'),
+              label: Text(context.l10n.inspectMarkdownCopyAll),
             ),
           ],
         ),

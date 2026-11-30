@@ -23,6 +23,7 @@ TresorOne is a cross-platform Flutter desktop client (Windows, macOS, Linux, iOS
 | Run a single test | `flutter test test/path/to/test.dart` |
 | Run real daemon contract tests | `TRESOR_TEST_BINARY=/path/to/tresor flutter test test/services/real_daemon_routing_test.dart` |
 | Generate code | `dart run build_runner build` |
+| Regenerate l10n | `flutter gen-l10n` |
 | Build Windows | `flutter build windows --release` |
 | Build macOS | `flutter build macos --release` |
 | Build Linux | `flutter build linux --release` |
@@ -127,6 +128,14 @@ The UI and file names disagree here on purpose: users see and manage **providers
   - **Phone** (< 720): list-only pane; tapping a row pushes a route that hosts `DownstreamDetail` so the visual contract is identical between platforms.
 - `DownstreamDetail` renders API FORMATS, masked API KEY, API HOST, and a `Wrap` of `ModelChip`s. Each chip is a `flutter_slidable` so users can swipe-to-delete a model without opening a form.
 - After every CRUD operation that introduces new model IDs (alias create/update, provider create/update), the providers `kick off` an icon index refresh so newly-referenced models get their icons on the next render.
+
+## Localization (i18n)
+
+- Source strings live in `lib/l10n/app_en.arb`; translations in `lib/l10n/app_zh.arb`. These two ARB files are the **hand-edited** source of truth — add a key to both, keeping `@`-metadata (`description`, `placeholders`) in the English file only.
+- `flutter gen-l10n` then regenerates `lib/l10n/app_localizations*.dart`, which are checked in like the other generated sources.
+- In widgets use `context.l10n.<key>` from `lib/l10n/l10n.dart`. That accessor falls back to English when no delegate is in scope, so widget tests that pump a bare `MaterialApp` keep working; the generated `AppLocalizations.of(context)` throws in that case.
+- Language preference is `localeSettingsProvider` (`lib/providers/locale_settings_provider.dart`): follow system, English or Chinese, persisted under SharedPreferences key `app_language` and seeded before `runApp`. `TresorApp` applies the override with `Localizations.override` inside the `builder:` so the navigator subtree is never rebuilt.
+- Do not localize wire values: `downstream*` JSON keys and REST paths, provider ids, API format ids, log levels, HTTP methods, or the tab labels in `lib/utils/default_tab.dart` (those are persisted preference values; the UI localizes them for display only).
 
 ## Test structure
 

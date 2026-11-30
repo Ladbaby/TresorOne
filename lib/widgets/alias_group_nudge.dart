@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/theme.dart';
+import '../l10n/app_localizations.dart';
+import '../l10n/l10n.dart';
 import '../models/alias.dart';
 import '../models/downstream.dart';
 import '../providers/alias_provider.dart';
@@ -117,19 +119,17 @@ Future<void> maybeOfferModelAliasGroup({
   );
   if (plan == null) return;
 
-  final labels = plan.named.map(_labelOf).join(', ');
+  final l10n = context.l10n;
+  final labels = plan.named.map((d) => _labelOf(d, l10n)).join(', ');
   final message = plan.isExtend
-      ? 'Duplicated model name detected: $labels also provides "$modelId", but the alias group "$modelId" '
-            'does not include it yet'
-            '\n\nAdd it as a new option to the alias group?'
-      : 'Duplicated model name detected: "$modelId" is also provided by $labels.\n\n'
-            'Create an alias group "$modelId" in Aliases tab?\n';
+      ? l10n.nudgeExtendMessage(labels, modelId)
+      : l10n.nudgeCreateMessage(labels, modelId);
   final confirmed = await showConfirmDialog(
     context: context,
-    title: plan.isExtend ? 'Add to alias group?' : 'Create alias group?',
+    title: plan.isExtend ? l10n.nudgeExtendTitle : l10n.nudgeCreateTitle,
     message: message,
-    confirmText: plan.isExtend ? 'Add' : 'Create',
-    cancelText: 'Cancel',
+    confirmText: plan.isExtend ? l10n.widgetAdd : l10n.widgetCreate,
+    cancelText: l10n.actionCancel,
     // Constructive, not destructive: keep the confirm button in the accent
     // color rather than red.
     destructive: false,
@@ -149,7 +149,7 @@ Future<void> maybeOfferModelAliasGroup({
   } catch (e) {
     messenger?.showSnackBar(
       ErrorSnackbar(
-        message: 'Alias group not updated: $e',
+        message: l10n.nudgeUpdateFailed('$e'),
         backgroundColor: context.mounted
             ? Theme.of(context).colorScheme.error
             : null,
@@ -159,9 +159,9 @@ Future<void> maybeOfferModelAliasGroup({
   }
 
   final toast = created
-      ? 'Created alias group $modelId'
+      ? l10n.nudgeCreated(modelId)
       : extended
-      ? 'Added to alias group $modelId'
+      ? l10n.nudgeAdded(modelId)
       : null;
   if (toast == null) return;
   messenger?.showSnackBar(
@@ -172,5 +172,5 @@ Future<void> maybeOfferModelAliasGroup({
   );
 }
 
-String _labelOf(Downstream d) =>
-    '"${d.name}"${d.isEnabled ? '' : ' (disabled)'}';
+String _labelOf(Downstream d, AppLocalizations l10n) =>
+    '"${d.name}"${d.isEnabled ? '' : l10n.aliasDisabledSuffix}';

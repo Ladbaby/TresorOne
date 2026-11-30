@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme.dart';
+import '../../l10n/app_localizations.dart';
+import '../../l10n/l10n.dart';
 import '../../models/usage_stats.dart';
 import '../../providers/stats_provider.dart';
 import '../../utils/number_format.dart';
@@ -83,11 +85,11 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Dashboard'),
+        title: Text(context.l10n.navDashboard),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
-            tooltip: 'Refresh',
+            tooltip: context.l10n.actionRefresh,
             onPressed: () => ref.read(statsProvider.notifier).refresh(),
           ),
         ],
@@ -95,7 +97,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
       body: statsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => EmptyState(
-          title: 'Error loading stats',
+          title: context.l10n.statsErrorLoading,
           message: '$e',
           icon: Icons.error_outline,
         ),
@@ -105,6 +107,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
   }
 
   Widget _buildContent(BuildContext context, UsageStats stats) {
+    final l10n = context.l10n;
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 80),
       child: Column(
@@ -139,7 +142,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
             children: [
               Expanded(
                 child: Text(
-                  'Overview',
+                  l10n.statsOverview,
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
@@ -155,16 +158,16 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
               _ViewToggle<_OverviewView>(
                 selected: _overview,
                 onSelected: (value) => setState(() => _overview = value),
-                segments: const [
+                segments: [
                   ButtonSegment(
                     value: _OverviewView.flow,
-                    icon: Icon(Icons.account_tree_outlined),
-                    tooltip: 'Token flow',
+                    icon: const Icon(Icons.account_tree_outlined),
+                    tooltip: l10n.statsViewTokenFlow,
                   ),
                   ButtonSegment(
                     value: _OverviewView.cards,
-                    icon: Icon(Icons.grid_view),
-                    tooltip: 'Cards',
+                    icon: const Icon(Icons.grid_view),
+                    tooltip: l10n.statsViewCards,
                   ),
                 ],
               ),
@@ -183,23 +186,23 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
             children: [
               Expanded(
                 child: Text(
-                  'Token Usage',
+                  l10n.statsTokenUsage,
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
               _ViewToggle<bool>(
                 selected: _heatmap,
                 onSelected: (value) => setState(() => _heatmap = value),
-                segments: const [
+                segments: [
                   ButtonSegment(
                     value: false,
-                    icon: Icon(Icons.bar_chart),
-                    tooltip: 'Bar chart',
+                    icon: const Icon(Icons.bar_chart),
+                    tooltip: l10n.statsViewBarChart,
                   ),
                   ButtonSegment(
                     value: true,
-                    icon: Icon(Icons.grid_on),
-                    tooltip: 'Heatmap',
+                    icon: const Icon(Icons.grid_on),
+                    tooltip: l10n.statsViewHeatmap,
                   ),
                 ],
               ),
@@ -215,13 +218,13 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
           ),
           const SizedBox(height: 24),
           _RankingSection(
-            title: 'Top Models',
+            title: l10n.statsTopModels,
             asTable: _modelsAsTable,
             onToggle: (value) => setState(() => _modelsAsTable = value),
             sort: _modelsSort,
             onSortChanged: (value) => setState(() => _modelsSort = value),
-            headerLabel: 'Model',
-            emptyMessage: 'No model data in this range.',
+            headerLabel: l10n.statsHeaderModel,
+            emptyMessage: l10n.statsNoModelData,
             grandTotal: stats.grandTotalTokens,
             rows: [
               for (final m in stats.models)
@@ -239,13 +242,13 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
           ),
           const SizedBox(height: 24),
           _RankingSection(
-            title: 'Top Providers',
+            title: l10n.statsTopProviders,
             asTable: _providersAsTable,
             onToggle: (value) => setState(() => _providersAsTable = value),
             sort: _providersSort,
             onSortChanged: (value) => setState(() => _providersSort = value),
-            headerLabel: 'Provider',
-            emptyMessage: 'No provider data in this range.',
+            headerLabel: l10n.statsHeaderProvider,
+            emptyMessage: l10n.statsNoProviderData,
             grandTotal: stats.providers.fold(0, (s, p) => s + p.totalTokens),
             rows: [
               for (final p in stats.providers)
@@ -267,11 +270,12 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
           ),
           const SizedBox(height: 24),
           _RankingSection(
-            title: 'Top IPs',
+            title: l10n.statsTopIps,
             asTable: _ipsAsTable,
             onToggle: (value) => setState(() => _ipsAsTable = value),
-            headerLabel: 'IP',
-            emptyMessage: 'No IP data in this range.',
+            headerLabel: l10n.statsHeaderIp,
+            emptyMessage: l10n.statsNoIpData,
+            showDecodeSpeed: false,
             grandTotal: stats.ips.fold(0, (s, ip) => s + ip.totalTokens),
             rows: [
               for (final ip in stats.ips)
@@ -320,6 +324,10 @@ class _RankingSection extends StatelessWidget {
   final String headerLabel;
   final String emptyMessage;
 
+  /// Whether this ranking measures decode speed. Client IPs do not, so the IP
+  /// section hides the sort menu and the decode column.
+  final bool showDecodeSpeed;
+
   const _RankingSection({
     required this.title,
     required this.asTable,
@@ -330,12 +338,14 @@ class _RankingSection extends StatelessWidget {
     required this.grandTotal,
     required this.headerLabel,
     required this.emptyMessage,
+    this.showDecodeSpeed = true,
   });
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final sortedRows = rows.toList();
-    if (headerLabel != 'IP') {
+    if (showDecodeSpeed) {
       sortedRows.sort((a, b) {
         if (sort == LeaderboardSort.totalTokens) {
           return b.totalTokens.compareTo(a.totalTokens);
@@ -360,19 +370,19 @@ class _RankingSection extends StatelessWidget {
                 style: Theme.of(context).textTheme.titleMedium,
               ),
             ),
-            if (headerLabel != 'IP') ...[
+            if (showDecodeSpeed) ...[
               PopupMenuButton<LeaderboardSort>(
-                tooltip: 'Sort',
+                tooltip: l10n.statsSortTooltip,
                 initialValue: sort,
                 onSelected: onSortChanged,
-                itemBuilder: (context) => const [
+                itemBuilder: (context) => [
                   PopupMenuItem(
                     value: LeaderboardSort.totalTokens,
                     child: Row(
                       children: [
-                        Icon(Icons.token_outlined, size: 20),
-                        SizedBox(width: 12),
-                        Text('Total Tokens'),
+                        const Icon(Icons.token_outlined, size: 20),
+                        const SizedBox(width: 12),
+                        Text(l10n.statsTotalTokens),
                       ],
                     ),
                   ),
@@ -380,9 +390,9 @@ class _RankingSection extends StatelessWidget {
                     value: LeaderboardSort.decodeSpeed,
                     child: Row(
                       children: [
-                        Icon(Icons.speed, size: 20),
-                        SizedBox(width: 12),
-                        Text('Decode Speed'),
+                        const Icon(Icons.speed, size: 20),
+                        const SizedBox(width: 12),
+                        Text(l10n.statsDecodeSpeed),
                       ],
                     ),
                   ),
@@ -397,7 +407,7 @@ class _RankingSection extends StatelessWidget {
                       ),
                     ),
                     icon: const Icon(Icons.sort, size: 18),
-                    label: const Text('Sort'),
+                    label: Text(l10n.statsSortTooltip),
                   ),
                 ),
               ),
@@ -406,16 +416,16 @@ class _RankingSection extends StatelessWidget {
             _ViewToggle<bool>(
               selected: asTable,
               onSelected: onToggle,
-              segments: const [
+              segments: [
                 ButtonSegment(
                   value: false,
-                  icon: Icon(Icons.leaderboard),
-                  tooltip: 'Leaderboard',
+                  icon: const Icon(Icons.leaderboard),
+                  tooltip: l10n.statsViewLeaderboard,
                 ),
                 ButtonSegment(
                   value: true,
-                  icon: Icon(Icons.table_chart),
-                  tooltip: 'Table',
+                  icon: const Icon(Icons.table_chart),
+                  tooltip: l10n.statsViewTable,
                 ),
               ],
             ),
@@ -441,6 +451,7 @@ class _RankingSection extends StatelessWidget {
             ],
             grandTotal: grandTotal,
             emptyMessage: emptyMessage,
+            showDecodeSpeed: showDecodeSpeed,
           )
         else
           StatsLeaderboard(
@@ -516,18 +527,19 @@ class _FlowDimensionMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     return PopupMenuButton<FlowRightSide>(
-      tooltip: 'Right-hand column',
+      tooltip: l10n.statsFlowRightColumn,
       initialValue: selected,
       onSelected: onSelected,
-      itemBuilder: (context) => const [
+      itemBuilder: (context) => [
         PopupMenuItem(
           value: FlowRightSide.models,
           child: Row(
             children: [
-              Icon(Icons.memory, size: 20),
-              SizedBox(width: 12),
-              Text('Models'),
+              const Icon(Icons.memory, size: 20),
+              const SizedBox(width: 12),
+              Text(l10n.statsFlowModels),
             ],
           ),
         ),
@@ -535,9 +547,9 @@ class _FlowDimensionMenu extends StatelessWidget {
           value: FlowRightSide.providers,
           child: Row(
             children: [
-              Icon(Icons.dns_outlined, size: 20),
-              SizedBox(width: 12),
-              Text('Providers'),
+              const Icon(Icons.dns_outlined, size: 20),
+              const SizedBox(width: 12),
+              Text(l10n.statsFlowProviders),
             ],
           ),
         ),
@@ -545,9 +557,9 @@ class _FlowDimensionMenu extends StatelessWidget {
           value: FlowRightSide.all,
           child: Row(
             children: [
-              Icon(Icons.call_split, size: 20),
-              SizedBox(width: 12),
-              Text('All'),
+              const Icon(Icons.call_split, size: 20),
+              const SizedBox(width: 12),
+              Text(l10n.statsFlowAll),
             ],
           ),
         ),
@@ -561,9 +573,9 @@ class _FlowDimensionMenu extends StatelessWidget {
           ),
           icon: const Icon(Icons.account_tree_outlined, size: 18),
           label: Text(switch (selected) {
-            FlowRightSide.models => 'Models',
-            FlowRightSide.providers => 'Providers',
-            FlowRightSide.all => 'All',
+            FlowRightSide.models => l10n.statsFlowModels,
+            FlowRightSide.providers => l10n.statsFlowProviders,
+            FlowRightSide.all => l10n.statsFlowAll,
           }),
         ),
       ),
@@ -597,13 +609,24 @@ class _RangeFilterBar extends StatefulWidget {
 }
 
 class _RangeFilterBarState extends State<_RangeFilterBar> {
-  static const _presets = <(String, String)>[
-    ('last_7_days', '7D'),
-    ('today', 'Today'),
-    ('last_30_days', '30D'),
-    ('last_365_days', '1Y'),
-    ('custom', 'Custom'),
+  /// Wire preset values paired with the label the chip renders. The values are
+  /// sent to the daemon verbatim; only the labels are localized.
+  static const _presetValues = [
+    'last_7_days',
+    'today',
+    'last_30_days',
+    'last_365_days',
+    'custom',
   ];
+
+  static String _presetLabel(AppLocalizations l10n, String value) =>
+      switch (value) {
+        'last_7_days' => l10n.statsRange7d,
+        'today' => l10n.statsRangeToday,
+        'last_30_days' => l10n.statsRange30d,
+        'last_365_days' => l10n.statsRange1y,
+        _ => l10n.statsRangeCustom,
+      };
 
   Future<void> _pickDate(bool isFrom) async {
     final now = DateTime.now();
@@ -622,6 +645,7 @@ class _RangeFilterBarState extends State<_RangeFilterBar> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -629,11 +653,11 @@ class _RangeFilterBarState extends State<_RangeFilterBar> {
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
-              for (final (value, label) in _presets)
+              for (final value in _presetValues)
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: ChoiceChip(
-                    label: Text(label),
+                    label: Text(_presetLabel(l10n, value)),
                     selected: widget.activeRange == value,
                     selectedColor: context.accent,
                     checkmarkColor: theme.colorScheme.onPrimary,
@@ -670,7 +694,7 @@ class _RangeFilterBarState extends State<_RangeFilterBar> {
                   foregroundColor: theme.colorScheme.onPrimary,
                 ),
                 onPressed: widget.onApplyCustom,
-                child: const Text('Apply'),
+                child: Text(l10n.statsApply),
               ),
             ],
           ),
@@ -747,58 +771,61 @@ class _SummaryCards extends StatelessWidget {
     final topModel = stats.models.isNotEmpty ? stats.models.first : null;
     final topIp = stats.ips.isNotEmpty ? stats.ips.first : null;
     final showCache = stats.capturePayloads;
+    final l10n = context.l10n;
+    String topSubtitle(int tokens, int requests) =>
+        l10n.statsCardTopSubtitle(formatCompactTokenCount(tokens), requests);
 
     final cards = <_StatCardData>[
       _StatCardData(
-        title: 'TOTAL TOKENS',
+        title: l10n.statsCardTotalTokens,
         value: formatCompactTokenCount(total.totalTokens),
-        subtitle:
-            'in: ${formatCompactTokenCount(total.inputTokens)} · '
-            'out: ${formatCompactTokenCount(total.outputTokens)}',
+        subtitle: l10n.statsCardInOut(
+          formatCompactTokenCount(total.inputTokens),
+          formatCompactTokenCount(total.outputTokens),
+        ),
       ),
       _StatCardData(
-        title: 'CACHE HIT RATE',
-        value: showCache ? formatPercent(total.cacheHitRate) : 'N/A',
+        title: l10n.statsCardCacheHitRate,
+        value: showCache
+            ? formatPercent(total.cacheHitRate)
+            : l10n.statsNotAvailable,
         subtitle: showCache
             ? (total.cacheHitRate != null
-                  ? 'Cache is helping'
-                  : 'No cache data')
-            : 'Payload capture off',
+                  ? l10n.statsCardCacheHelping
+                  : l10n.statsCardNoCacheData)
+            : l10n.statsCardCaptureOff,
       ),
       _StatCardData(
-        title: 'REQUESTS',
+        title: l10n.statsCardRequests,
         value: formatCompactTokenCount(total.requests),
         subtitle: null,
       ),
       if (topProvider != null)
         _StatCardData(
-          title: 'TOP PROVIDER',
+          title: l10n.statsCardTopProvider,
           name: topProvider.name,
           iconId: topProvider.icon?.isNotEmpty == true
               ? topProvider.icon
               : topProvider.name,
           iconDeclared: topProvider.icon?.isNotEmpty == true,
-          subtitle:
-              '${formatCompactTokenCount(topProvider.totalTokens)} tokens · '
-              '${topProvider.requestCount} reqs',
+          subtitle: topSubtitle(
+            topProvider.totalTokens,
+            topProvider.requestCount,
+          ),
         ),
       if (topModel != null)
         _StatCardData(
-          title: 'TOP MODEL',
+          title: l10n.statsCardTopModel,
           name: topModel.model,
           iconId: topModel.model,
-          subtitle:
-              '${formatCompactTokenCount(topModel.totalTokens)} tokens · '
-              '${topModel.requestCount} reqs',
+          subtitle: topSubtitle(topModel.totalTokens, topModel.requestCount),
         ),
       if (topIp != null)
         _StatCardData(
-          title: 'TOP IP',
+          title: l10n.statsCardTopIp,
           name: topIp.clientIp,
           iconId: null,
-          subtitle:
-              '${formatCompactTokenCount(topIp.totalTokens)} tokens · '
-              '${topIp.requestCount} reqs',
+          subtitle: topSubtitle(topIp.totalTokens, topIp.requestCount),
         ),
     ];
 
@@ -1004,16 +1031,22 @@ class _StatsTable extends StatelessWidget {
   final int grandTotal;
   final String emptyMessage;
 
+  /// Whether the table carries the decode-speed column. Client IPs have no
+  /// decode measurement, so the column is dropped for that ranking.
+  final bool showDecodeSpeed;
+
   const _StatsTable({
-    this.headerLabel = 'Model',
+    required this.headerLabel,
     required this.rows,
     required this.grandTotal,
     required this.emptyMessage,
+    this.showDecodeSpeed = true,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final decoration = BoxDecoration(
       color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.1),
       borderRadius: BorderRadius.circular(12),
@@ -1051,14 +1084,14 @@ class _StatsTable extends StatelessWidget {
                     isHeader: true,
                     cells: [
                       _Cell(headerLabel, align: TextAlign.left),
-                      _Cell('Total Tokens', align: TextAlign.right),
-                      _Cell('Input Tokens', align: TextAlign.right),
-                      _Cell('Output Tokens', align: TextAlign.right),
-                      if (headerLabel != 'IP')
-                        _Cell('Decode Speed', align: TextAlign.right),
-                      _Cell('Cache Hit Rate', align: TextAlign.right),
-                      _Cell('Requests', align: TextAlign.right),
-                      _Cell('Distribution', align: TextAlign.right),
+                      _Cell(l10n.statsTotalTokens, align: TextAlign.right),
+                      _Cell(l10n.statsInputTokens, align: TextAlign.right),
+                      _Cell(l10n.statsOutputTokens, align: TextAlign.right),
+                      if (showDecodeSpeed)
+                        _Cell(l10n.statsDecodeSpeed, align: TextAlign.right),
+                      _Cell(l10n.statsCacheHitRate, align: TextAlign.right),
+                      _Cell(l10n.statsRequests, align: TextAlign.right),
+                      _Cell(l10n.statsDistribution, align: TextAlign.right),
                     ],
                   ),
                   for (final r in rows)
@@ -1099,12 +1132,12 @@ class _StatsTable extends StatelessWidget {
                           formatCompactTokenCount(r.outputTokens),
                           align: TextAlign.right,
                         ),
-                        if (headerLabel != 'IP')
+                        if (showDecodeSpeed)
                           _Cell(
                             r.decodeTokensPerSecond == null ||
                                     !r.decodeTokensPerSecond!.isFinite ||
                                     r.decodeTokensPerSecond! < 0
-                                ? 'N/A'
+                                ? l10n.statsNotAvailable
                                 : r.decodeTokensPerSecond!.toStringAsFixed(1),
                             align: TextAlign.right,
                           ),

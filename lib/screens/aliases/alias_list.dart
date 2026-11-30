@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../l10n/l10n.dart';
 import '../../providers/alias_provider.dart';
 import '../../utils/haptic_feedback.dart';
 import '../../widgets/empty_state.dart';
@@ -31,30 +32,22 @@ class _AliasListScreenState extends ConsumerState<AliasListScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final groupsAsync = ref.watch(aliasesProvider);
 
     return Scaffold(
       appBar: AppBar(
         title: Row(
           children: [
-            const Text('Aliases'),
+            Text(l10n.navAliases),
             const SizedBox(width: 8),
-            const HelpIcon(
-              message:
-                  "Change the actual model in use for client apps. e.g., "
-                  "In order to let Claude Code (the client app) use "
-                  "Deepseek V4 Flash (the provider's model), "
-                  "create a new alias group named 'claude.*', enable "
-                  "regex pattern such that it matches 'claude-opus', "
-                  "'claude-sonnet', and 'claude-haiku', then add "
-                  "'deepseek-v4-flash' in output model IDs.",
-            ),
+            HelpIcon(message: l10n.aliasListHelp),
           ],
         ),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
-            tooltip: 'Refresh',
+            tooltip: l10n.widgetRefresh,
             onPressed: () => ref.read(aliasesProvider.notifier).refresh(),
           ),
         ],
@@ -62,16 +55,15 @@ class _AliasListScreenState extends ConsumerState<AliasListScreen> {
       body: groupsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => EmptyState(
-          title: 'Error loading aliases',
+          title: l10n.aliasErrorLoading,
           message: '$e',
           icon: Icons.error_outline,
         ),
         data: (groups) {
           if (groups.isEmpty) {
-            return const EmptyState(
-              title: 'No aliases yet',
-              message:
-                  'Create your first alias group to map input models to providers.',
+            return EmptyState(
+              title: l10n.aliasEmptyTitle,
+              message: l10n.aliasEmptyMessage,
               icon: Icons.label_outline,
             );
           }
@@ -84,7 +76,7 @@ class _AliasListScreenState extends ConsumerState<AliasListScreen> {
           feedBack();
           context.push('/aliases/new');
         },
-        tooltip: 'Add alias group',
+        tooltip: l10n.aliasAddGroupTooltip,
         child: const Icon(Icons.add),
       ),
     );

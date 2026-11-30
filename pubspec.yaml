@@ -9,6 +9,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
   cupertino_icons: ^1.0.8
   http: ^1.2.0
   cookie_jar: ^4.0.9
@@ -56,6 +58,11 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  # Localization: `flutter gen-l10n` reads lib/l10n/l10n.yaml and writes the
+  # generated AppLocalizations/l10n.dart under lib/l10n/ (checked in, like the
+  # other generated sources in this repo).
+  generate: true
 
   assets:
     - assets/images/logo_TresorOne.png

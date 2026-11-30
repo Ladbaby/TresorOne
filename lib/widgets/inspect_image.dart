@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../l10n/app_localizations.dart';
+import '../l10n/l10n.dart';
 import '../utils/encoded_image_size.dart';
 
 /// Renders one image reference from a captured payload.
@@ -40,7 +42,7 @@ class InspectImage extends StatefulWidget {
 class _InspectImageState extends State<InspectImage> {
   Uint8List? _bytes;
   Size? _intrinsic;
-  String? _decodeError;
+  bool _decodeFailed = false;
 
   @override
   void initState() {
@@ -59,7 +61,7 @@ class _InspectImageState extends State<InspectImage> {
   void _decode() {
     _bytes = null;
     _intrinsic = null;
-    _decodeError = null;
+    _decodeFailed = false;
     final url = widget.url;
     if (url == null || !isDataUri(url)) return;
     try {
@@ -69,7 +71,7 @@ class _InspectImageState extends State<InspectImage> {
     } on FormatException {
       // A capture truncated mid-base64 is indistinguishable from genuinely
       // malformed data, so both are reported the same way.
-      _decodeError = 'image data could not be decoded';
+      _decodeFailed = true;
     }
   }
 
@@ -101,6 +103,7 @@ class _InspectImageState extends State<InspectImage> {
   }
 
   void _openFullSize() {
+    final l10n = context.l10n;
     final bytes = _bytes;
     if (bytes == null) return;
     showDialog<void>(
@@ -119,7 +122,7 @@ class _InspectImageState extends State<InspectImage> {
                   fit: BoxFit.contain,
                   cacheWidth: InspectImage.fullDecodeWidth,
                   filterQuality: FilterQuality.medium,
-                  semanticLabel: 'Inline image from captured payload',
+                  semanticLabel: l10n.inspectImageSemanticLabel,
                   errorBuilder: (_, _, _) => const _UndecodableImage(),
                 ),
               ),
@@ -136,7 +139,7 @@ class _InspectImageState extends State<InspectImage> {
     final url = widget.url;
 
     if (url == null || url.isEmpty) {
-      return _note(context, '(image — no image data in this part)');
+      return _note(context, context.l10n.inspectImageNoData);
     }
 
     if (!isDataUri(url)) {
@@ -151,8 +154,15 @@ class _InspectImageState extends State<InspectImage> {
     }
 
     final bytes = _bytes;
-    if (_decodeError != null || bytes == null) {
-      return _note(context, '(image — ${_decodeError ?? 'no data'})');
+    if (_decodeFailed || bytes == null) {
+      return _note(
+        context,
+        context.l10n.inspectImageDecodeFailed(
+          _decodeFailed
+              ? context.l10n.inspectImageDecodeError
+              : context.l10n.inspectImageNoDataShort,
+        ),
+      );
     }
 
     // The intrinsic ratio is known from the encoded header, so the thumbnail
@@ -188,7 +198,7 @@ class _InspectImageState extends State<InspectImage> {
                 fit: BoxFit.contain,
                 cacheWidth: InspectImage.thumbnailDecodeWidth,
                 filterQuality: FilterQuality.medium,
-                semanticLabel: 'Inline image from captured payload',
+                semanticLabel: context.l10n.inspectImageSemanticLabel,
                 errorBuilder: (_, _, _) => const _UndecodableImage(),
               ),
             ),
@@ -205,7 +215,7 @@ class _InspectImageState extends State<InspectImage> {
               color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
             ),
             Text(
-              _caption(bytes),
+              _caption(context.l10n, bytes),
               key: const ValueKey('inspect-inline-image-caption'),
               style: theme.textTheme.labelSmall?.copyWith(
                 color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
@@ -215,7 +225,7 @@ class _InspectImageState extends State<InspectImage> {
               key: const ValueKey('inspect-inline-image-zoom'),
               onPressed: _openFullSize,
               icon: const Icon(Icons.zoom_in, size: 16),
-              label: const Text('View full size'),
+              label: Text(context.l10n.inspectImageViewFullSize),
             ),
           ],
         ),
@@ -223,11 +233,17 @@ class _InspectImageState extends State<InspectImage> {
     );
   }
 
-  String _caption(Uint8List bytes) {
-    final size = '${(bytes.lengthInBytes / 1024).ceil()} KB';
+  String _caption(AppLocalizations l10n, Uint8List bytes) {
+    final size = l10n.inspectImageKilobytes(
+      (bytes.lengthInBytes / 1024).ceil(),
+    );
     final intrinsic = _intrinsic;
     if (intrinsic != null) {
-      return '${intrinsic.width.round()} × ${intrinsic.height.round()} px · $size';
+      return l10n.inspectImagePixelSize(
+        intrinsic.width.round(),
+        intrinsic.height.round(),
+        size,
+      );
     }
     // Header unreadable, so fall back to the format the payload declared. It
     // is the only thing still known about a capture whose header was cut.
@@ -266,7 +282,7 @@ class _UndecodableImage extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              'cannot decode',
+              context.l10n.inspectImageUndecodable,
               style: theme.textTheme.labelSmall?.copyWith(
                 color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
               ),

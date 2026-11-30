@@ -80,6 +80,7 @@ flutter run -d windows        # or macos / linux
 | Lint | `dart analyze --fatal-warnings` |
 | Tests | `flutter test test/` |
 | Codegen | `dart run build_runner build` |
+| Localization | `flutter gen-l10n` |
 | Real-daemon contract tests | `TRESOR_TEST_BINARY=/path/to/tresor flutter test test/services/real_daemon_routing_test.dart` |
 | Release build | `flutter build windows --release` (or `macos` / `linux` / `apk`) |
 

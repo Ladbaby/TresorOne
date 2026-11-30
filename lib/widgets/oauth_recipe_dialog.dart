@@ -2,9 +2,15 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import '../l10n/app_localizations.dart';
+import '../l10n/l10n.dart';
 import '../models/downstream.dart';
 import '../services/downstream_service.dart';
 import 'extra_headers_editor.dart';
+
+/// English strings for validators called outside a build context (tests,
+/// service layers); UI callers pass their `context.l10n`.
+AppLocalizations _fallbackL10n() => lookupAppLocalizations(const Locale('en'));
 
 // Auth blocks from Tresor v0.11.0 config.example.yaml. YAML space-delimited
 // scopes become wire arrays; scalar authorize parameters become strings.
@@ -56,10 +62,13 @@ const oauthRecipePresets = <String, Map<String, dynamic>>{
 };
 
 /// Validates a complete draft before any credential replacement is sent.
-String? validateOAuthRecipe(Map<String, dynamic> recipe) {
+String? validateOAuthRecipe(
+  Map<String, dynamic> recipe, {
+  AppLocalizations? l10n,
+}) {
+  final t = l10n ?? _fallbackL10n();
   final flow = recipe['flow'];
-  if (flow != 'auth_code' && flow != 'device')
-    return 'Choose auth_code or device flow.';
+  if (flow != 'auth_code' && flow != 'device') return t.oauthChooseFlow;
   for (final field in [
     'authorization_url',
     'token_url',
@@ -77,28 +86,28 @@ String? validateOAuthRecipe(Map<String, dynamic> recipe) {
         uri.host.isEmpty ||
         uri.userInfo.isNotEmpty ||
         uri.hasFragment) {
-      return '$field must be an absolute HTTP(S) URL without credentials or a fragment.';
+      return t.oauthFieldAbsoluteUrl(field);
     }
   }
   bool missing(String field) => recipe[field] == null || recipe[field] == '';
   if (flow == 'auth_code' &&
       missing('discovery_url') &&
       (missing('authorization_url') || missing('token_url'))) {
-    return 'Auth-code flow requires authorization_url and token_url, or discovery_url.';
+    return t.oauthAuthCodeRequires;
   }
   if (flow == 'device' &&
       (missing('device_auth_url') || missing('device_token_url'))) {
-    return 'Device flow requires device_auth_url and device_token_url. Supply token_url too when the provider exchanges a code.';
+    return t.oauthDeviceRequires;
   }
   final port = recipe['redirect_port'];
   if (port != null && (port is! int || port < 0 || port > 65535)) {
-    return 'redirect_port must be 0 (default) or a port between 1 and 65535.';
+    return t.oauthRedirectPortInvalid;
   }
   final path = recipe['redirect_path'];
   if (path != null &&
       path != '' &&
       (path is! String || validateFormatPath(path) != null)) {
-    return 'redirect_path must be a relative path starting with /, not //.';
+    return t.oauthRedirectPathInvalid;
   }
   // Authorize params are scalars by definition; headers accept the daemon's
   // three value forms and get their own validator.
@@ -108,23 +117,27 @@ String? validateOAuthRecipe(Map<String, dynamic> recipe) {
           params.entries.any(
             (entry) => entry.key.isEmpty || entry.value is! String,
           ))) {
-    return 'extra_authorize_params must contain nonempty keys and string values.';
+    return t.oauthExtraParamsInvalid;
   }
   final headers = validateExtraHeaders(recipe['extra_headers']);
   if (headers != null) return headers;
-  return validateAllowedEndpointHosts(recipe['allowed_endpoint_hosts']);
+  return validateAllowedEndpointHosts(
+    recipe['allowed_endpoint_hosts'],
+    l10n: l10n,
+  );
 }
 
 /// Mirrors the daemon's `validHostPattern`: lowercase DNS labels, each 1-63
 /// characters, no leading or trailing hyphen, optionally one leading `*.`.
 /// Validated client-side so the user sees the error in the field rather than the
 /// daemon's rejection after the fact.
-String? validateAllowedEndpointHosts(Object? value) {
+String? validateAllowedEndpointHosts(Object? value, {AppLocalizations? l10n}) {
+  final t = l10n ?? _fallbackL10n();
   if (value == null) return null;
-  if (value is! List) return 'Allowed endpoint hosts must be a list of hosts.';
+  if (value is! List) return t.oauthHostsMustBeList;
   for (final raw in value) {
     if (raw is! String || raw.isEmpty) {
-      return 'Endpoint host entries must be nonempty strings.';
+      return t.oauthHostsNonemptyStrings;
     }
     // The daemon lowercases and strips one trailing dot before validating.
     final normalized = raw.toLowerCase();
@@ -132,34 +145,34 @@ String? validateAllowedEndpointHosts(Object? value) {
       normalized.endsWith('.')
           ? normalized.substring(0, normalized.length - 1)
           : normalized,
+      t,
     );
     if (problem != null) {
-      return 'Invalid allowed endpoint host "$raw": $problem';
+      return t.oauthHostInvalid(raw, problem);
     }
   }
   return null;
 }
 
-String? _hostPatternProblem(String pattern) {
+String? _hostPatternProblem(String pattern, AppLocalizations t) {
   var host = pattern;
   if (host.startsWith('*.')) {
     host = host.substring(2);
   } else if (host.contains('*')) {
-    return 'a wildcard may only appear once, as a leading *.';
+    return t.oauthHostWildcardOnce;
   }
-  if (host.isEmpty) return 'the host is empty.';
+  if (host.isEmpty) return t.oauthHostEmpty;
   if (host.contains(RegExp(r'[:/\\_ ]'))) {
-    return 'hosts cannot contain ports, paths, backslashes, underscores or '
-        'spaces.';
+    return t.oauthHostNoPortsPaths;
   }
   for (final label in host.split('.')) {
-    if (label.isEmpty) return 'labels cannot be empty.';
-    if (label.length > 63) return 'labels cannot exceed 63 characters.';
+    if (label.isEmpty) return t.oauthHostLabelEmpty;
+    if (label.length > 63) return t.oauthHostLabelTooLong;
     if (label.startsWith('-') || label.endsWith('-')) {
-      return 'labels cannot start or end with a hyphen.';
+      return t.oauthHostLabelHyphen;
     }
     if (!RegExp(r'^[a-z0-9-]+$').hasMatch(label)) {
-      return 'labels may only contain a-z, 0-9 and hyphens.';
+      return t.oauthHostLabelChars;
     }
   }
   return null;
@@ -303,6 +316,7 @@ class _RecipeDialogState extends State<_RecipeDialog> {
   }
 
   Future<void> save() async {
+    final l10n = context.l10n;
     setState(() {
       busy = true;
       error = null;
@@ -329,35 +343,31 @@ class _RecipeDialogState extends State<_RecipeDialog> {
         if (integers.contains(field)) {
           final number = int.tryParse(text);
           if (number == null || number < 0) {
-            throw FormatException('$field must be a nonnegative integer');
+            throw FormatException(l10n.oauthFieldNonnegativeInteger(field));
           }
           json[field] = number;
         } else if (jsonFields.contains(field)) {
           final value = jsonDecode(text);
           if (field == 'scopes') {
             if (value is! List || value.any((item) => item is! String)) {
-              throw const FormatException(
-                'scopes must be a JSON array of strings',
-              );
+              throw FormatException(l10n.oauthScopesJsonArray);
             }
           } else if (value is! Map<String, dynamic>) {
-            throw FormatException('$field must be a JSON object.');
+            throw FormatException(l10n.oauthFieldJsonObject(field));
           } else if (field == 'extra_headers') {
             // Values are literals (bare strings) or one-form objects; the
             // dedicated validator owns the rules.
             final problem = validateExtraHeaders(value);
             if (problem != null) throw FormatException(problem);
           } else if (value.values.any((item) => item is! String)) {
-            throw FormatException(
-              '$field must be a JSON object of string values',
-            );
+            throw FormatException(l10n.oauthFieldJsonStringObject(field));
           }
           json[field] = value;
         } else {
           json[field] = text;
         }
       }
-      final validation = validateOAuthRecipe(json);
+      final validation = validateOAuthRecipe(json, l10n: l10n);
       if (validation != null) throw FormatException(validation);
       final intent = switch (secretIntent) {
         'change' => SecretIntent.change(secret.text),
@@ -367,112 +377,113 @@ class _RecipeDialogState extends State<_RecipeDialog> {
       await widget.onSave(DownstreamAuth.fromJson(json), intent);
       if (mounted) Navigator.pop(context);
     } catch (failure) {
-      if (mounted) setState(() => error = 'Recipe not saved: $failure');
+      if (mounted) {
+        setState(() => error = l10n.oauthRecipeNotSaved('$failure'));
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !busy,
-    child: AlertDialog(
-      title: const Text('Edit OAuth recipe'),
-      content: SizedBox(
-        width: 520,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                'Draft only. Save the complete recipe before login. Scopes use a JSON array; extra_authorize_params uses a JSON object of strings. Custom header values are a bare string, or one of {"from_claim": …} / {"template": …} / {"literal": …}. Unknown recipe fields are retained.',
-              ),
-              DropdownButtonFormField<String>(
-                initialValue: preset,
-                decoration: const InputDecoration(
-                  labelText: 'Apply editable recipe preset',
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return PopScope(
+      canPop: !busy,
+      child: AlertDialog(
+        title: Text(l10n.oauthDialogTitle),
+        content: SizedBox(
+          width: 520,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(l10n.oauthDialogIntro),
+                DropdownButtonFormField<String>(
+                  initialValue: preset,
+                  decoration: InputDecoration(labelText: l10n.oauthPresetLabel),
+                  items: [
+                    for (final name in oauthRecipePresets.keys)
+                      DropdownMenuItem(value: name, child: Text(name)),
+                  ],
+                  onChanged: busy ? null : (value) => applyPreset(value!),
                 ),
-                items: [
-                  for (final name in oauthRecipePresets.keys)
-                    DropdownMenuItem(value: name, child: Text(name)),
-                ],
-                onChanged: busy ? null : (value) => applyPreset(value!),
-              ),
-              if (preset != null)
-                Text(switch (preset) {
-                  'ChatGPT / Codex' =>
-                    'Auth draft only. Also configure base URL https://chatgpt.com/backend-api/codex, format openai_responses and request path /responses in the provider editor.',
-                  'Grok' =>
-                    'Auth draft only. Provider base URL: https://api.x.ai/v1; format: openai.',
-                  _ => '',
-                }),
-              DropdownButtonFormField<String>(
-                key: ValueKey('flow-$preset'),
-                initialValue: flow,
-                decoration: const InputDecoration(labelText: 'flow'),
-                items: const [
-                  DropdownMenuItem(
-                    value: 'auth_code',
-                    child: Text('auth_code'),
-                  ),
-                  DropdownMenuItem(value: 'device', child: Text('device')),
-                ],
-                onChanged: busy
-                    ? null
-                    : (value) => setState(() => flow = value!),
-              ),
-              for (final field in [...strings, ...integers, ...jsonFields])
-                TextField(
-                  controller: controllers[field],
-                  enabled: !busy,
-                  decoration: InputDecoration(labelText: field),
+                if (preset != null)
+                  Text(switch (preset) {
+                    'ChatGPT / Codex' => l10n.oauthPresetHintCodex,
+                    'Grok' => l10n.oauthPresetHintGrok,
+                    _ => '',
+                  }),
+                DropdownButtonFormField<String>(
+                  key: ValueKey('flow-$preset'),
+                  initialValue: flow,
+                  decoration: const InputDecoration(labelText: 'flow'),
+                  items: const [
+                    DropdownMenuItem(
+                      value: 'auth_code',
+                      child: Text('auth_code'),
+                    ),
+                    DropdownMenuItem(value: 'device', child: Text('device')),
+                  ],
+                  onChanged: busy
+                      ? null
+                      : (value) => setState(() => flow = value!),
                 ),
-              DropdownButtonFormField<String>(
-                key: ValueKey('secret-$preset'),
-                initialValue: secretIntent,
-                decoration: const InputDecoration(
-                  labelText: 'client_secret intent',
+                for (final field in [...strings, ...integers, ...jsonFields])
+                  TextField(
+                    controller: controllers[field],
+                    enabled: !busy,
+                    decoration: InputDecoration(labelText: field),
+                  ),
+                DropdownButtonFormField<String>(
+                  key: ValueKey('secret-$preset'),
+                  initialValue: secretIntent,
+                  decoration: InputDecoration(
+                    labelText: l10n.oauthSecretIntentLabel,
+                  ),
+                  items: [
+                    DropdownMenuItem(
+                      value: 'preserve',
+                      child: Text(l10n.oauthSecretPreserve),
+                    ),
+                    DropdownMenuItem(
+                      value: 'change',
+                      child: Text(l10n.oauthSecretChange),
+                    ),
+                    DropdownMenuItem(
+                      value: 'clear',
+                      child: Text(l10n.oauthSecretClear),
+                    ),
+                  ],
+                  onChanged: busy
+                      ? null
+                      : (value) => setState(() => secretIntent = value!),
                 ),
-                items: const [
-                  DropdownMenuItem(
-                    value: 'preserve',
-                    child: Text('Preserve stored secret'),
+                if (secretIntent == 'change')
+                  TextField(
+                    controller: secret,
+                    obscureText: true,
+                    enabled: !busy,
+                    decoration: const InputDecoration(
+                      labelText: 'client_secret',
+                    ),
                   ),
-                  DropdownMenuItem(
-                    value: 'change',
-                    child: Text('Change secret'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'clear',
-                    child: Text('Clear / public client'),
-                  ),
-                ],
-                onChanged: busy
-                    ? null
-                    : (value) => setState(() => secretIntent = value!),
-              ),
-              if (secretIntent == 'change')
-                TextField(
-                  controller: secret,
-                  obscureText: true,
-                  enabled: !busy,
-                  decoration: const InputDecoration(labelText: 'client_secret'),
-                ),
-              if (error != null) Text(error!),
-            ],
+                if (error != null) Text(error!),
+              ],
+            ),
           ),
         ),
+        actions: [
+          TextButton(
+            onPressed: busy ? null : () => Navigator.pop(context),
+            child: Text(l10n.actionCancel),
+          ),
+          FilledButton(
+            onPressed: busy ? null : save,
+            child: Text(busy ? l10n.widgetSaving : l10n.oauthSaveRecipe),
+          ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: busy ? null : () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: busy ? null : save,
-          child: Text(busy ? 'Saving…' : 'Save recipe'),
-        ),
-      ],
-    ),
-  );
+    );
+  }
 }

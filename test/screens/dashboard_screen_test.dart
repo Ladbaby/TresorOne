@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tresor_one/l10n/app_localizations.dart';
 import 'package:tresor_one/providers/local_mode_provider.dart';
 import 'package:tresor_one/screens/settings/settings_screen.dart';
 import 'package:tresor_one/models/connection_config.dart';
@@ -73,6 +74,14 @@ class _BannerProbe extends ConsumerWidget {
   }
 }
 
+/// English tab labels, resolved straight from the generated localization
+/// class. [DashboardTab] no longer carries a `label` field because the labels
+/// are now translated; these tests still need the English strings.
+final Map<DashboardTab, String> _englishLabels = {
+  for (final tab in DashboardTab.values)
+    tab: tab.labelOf(lookupAppLocalizations(const Locale('en'))),
+};
+
 void main() {
   group('tab labels', () {
     test('the provider tab is labelled "Providers", not "Downstreams"', () {
@@ -81,13 +90,13 @@ void main() {
       // a user manages a *provider* — which is also what the Dashboard's
       // "Top Providers" section and the empty states already say. Renaming the
       // tab aligned it with that; this pins it so it cannot drift back.
-      expect(DashboardTab.downstreams.label, 'Providers');
+      expect(_englishLabels[DashboardTab.downstreams], 'Providers');
     });
 
     test('every tab label is unique', () {
       // Two tabs sharing a label would make the persisted Default Tab
       // preference ambiguous and the settings dropdown misleading.
-      final labels = DashboardTab.values.map((t) => t.label).toList();
+      final labels = DashboardTab.values.map((t) => _englishLabels[t]).toList();
       expect(labels.toSet(), hasLength(labels.length));
     });
   });

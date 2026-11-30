@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../models/downstream_oauth.dart';
+import '../l10n/l10n.dart';
 import '../providers/connection_provider.dart';
 import '../providers/downstream_provider.dart';
 import 'confirm_dialog.dart';
@@ -74,18 +75,16 @@ class _OAuthStatusState extends ConsumerState<DownstreamOAuthStatus> {
       if (uri == null ||
           !['http', 'https'].contains(uri.scheme) ||
           uri.host.isEmpty) {
-        throw StateError('Daemon returned no valid browser login URL.');
+        throw StateError(context.l10n.oauthNoBrowserUrl);
       }
       final launched = await ref.read(oauthBrowserLauncherProvider)(uri);
       if (!mounted || generation != _generation) return;
       if (!launched) {
-        throw StateError(
-          'Could not open the system browser. Use the displayed login URL.',
-        );
+        throw StateError(context.l10n.oauthBrowserNotOpened);
       }
     } catch (error) {
       if (mounted && generation == _generation) {
-        setState(() => _error = 'Provider login: $error');
+        setState(() => _error = context.l10n.oauthLoginError('$error'));
       }
     } finally {
       if (mounted && generation == _generation) {
@@ -136,7 +135,7 @@ class _OAuthStatusState extends ConsumerState<DownstreamOAuthStatus> {
       }
     } catch (error) {
       if (mounted && generation == _generation) {
-        setState(() => _error = 'Could not load provider OAuth status: $error');
+        setState(() => _error = context.l10n.oauthStatusLoadFailed('$error'));
       }
     } finally {
       if (mounted && generation == _generation) {
@@ -147,14 +146,14 @@ class _OAuthStatusState extends ConsumerState<DownstreamOAuthStatus> {
   }
 
   Future<void> _disconnect() async {
+    final l10n = context.l10n;
     final generation = _generation;
     final id = widget.downstreamId;
     final confirmed = await showConfirmDialog(
       context: context,
-      title: 'Disconnect provider OAuth?',
-      message:
-          'This removes the daemon’s provider token and reverts this provider to API-key authentication.',
-      confirmText: 'Disconnect',
+      title: l10n.oauthDisconnectTitle,
+      message: l10n.oauthDisconnectMessage,
+      confirmText: l10n.oauthDisconnectConfirm,
     );
     if (!confirmed || !mounted || generation != _generation) return;
     _stopPolling();
@@ -169,7 +168,7 @@ class _OAuthStatusState extends ConsumerState<DownstreamOAuthStatus> {
       }
     } catch (error) {
       if (mounted && generation == _generation) {
-        setState(() => _error = 'Could not disconnect provider OAuth: $error');
+        setState(() => _error = context.l10n.oauthDisconnectFailed('$error'));
       }
     } finally {
       if (mounted && generation == _generation) {
@@ -197,8 +196,9 @@ class _OAuthStatusState extends ConsumerState<DownstreamOAuthStatus> {
       }
     });
     final connection = ref.watch(connectionNotifierProvider);
+    final l10n = context.l10n;
     if (!connection.isConnected) {
-      return const Text('Connect to a daemon to manage provider OAuth.');
+      return Text(l10n.oauthConnectToManage);
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -215,7 +215,7 @@ class _OAuthStatusState extends ConsumerState<DownstreamOAuthStatus> {
                 ),
               ),
               onPressed: _busy || _loginPending ? null : _startLogin,
-              child: const Text('Connect'),
+              child: Text(l10n.oauthConnect),
             ),
             if (_status?.connected == true ||
                 _status?.hasToken == true ||
@@ -227,16 +227,16 @@ class _OAuthStatusState extends ConsumerState<DownstreamOAuthStatus> {
                   ),
                 ),
                 onPressed: _busy ? null : _disconnect,
-                child: const Text('Disconnect'),
+                child: Text(l10n.oauthDisconnectConfirm),
               ),
             IconButton(
-              tooltip: 'Refresh OAuth status',
+              tooltip: l10n.oauthRefreshTooltip,
               onPressed: _busy ? null : _load,
               icon: const Icon(Icons.refresh, size: 20),
             ),
           ],
         ),
-        if (_status?.needsLogin == true) const Text('Provider login required'),
+        if (_status?.needsLogin == true) Text(l10n.oauthLoginRequired),
         if (_status != null)
           Padding(
             padding: const EdgeInsets.only(top: 8),
@@ -246,11 +246,11 @@ class _OAuthStatusState extends ConsumerState<DownstreamOAuthStatus> {
                               _status!.status == 'connected') &&
                       !_status!.needsLogin
                   ? (_status!.flow == 'device'
-                        ? 'Connected via device code'
-                        : 'Connected')
+                        ? l10n.oauthConnectedDevice
+                        : l10n.oauthConnected)
                   : _status!.status == 'pending'
-                  ? 'Waiting for you to complete login…'
-                  : 'Provider OAuth status: ${_status!.status}',
+                  ? l10n.oauthWaitingLogin
+                  : l10n.oauthStatusLine(_status!.status),
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color:
                     (_status!.connected ||
@@ -262,11 +262,7 @@ class _OAuthStatusState extends ConsumerState<DownstreamOAuthStatus> {
               ),
             ),
           ),
-        if (_error != null && _status != null)
-          const Text(
-            'Showing last confirmed provider state. A status-check failure '
-            'does not remove the daemon credential.',
-          ),
+        if (_error != null && _status != null) Text(l10n.oauthLastStateNote),
         if (_status?.error?.isNotEmpty == true)
           Text(
             _status!.error!,
@@ -278,11 +274,11 @@ class _OAuthStatusState extends ConsumerState<DownstreamOAuthStatus> {
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
         if (_login?.userCode != null) ...[
-          SelectableText('Device code: ${_login!.userCode}'),
+          SelectableText(l10n.oauthDeviceCode(_login!.userCode!)),
           TextButton(
             onPressed: () =>
                 Clipboard.setData(ClipboardData(text: _login!.userCode!)),
-            child: const Text('Copy device code'),
+            child: Text(l10n.oauthCopyDeviceCode),
           ),
         ],
         if ((_login?.authorizeUrl ?? _login?.verificationUrl) != null)

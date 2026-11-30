@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/constants.dart';
 import '../../core/theme.dart';
+import '../../l10n/l10n.dart';
 import '../../models/rule.dart';
 import '../../providers/downstream_provider.dart';
 import '../../providers/plugin_package_provider.dart';
@@ -44,25 +45,22 @@ class _RuleListScreenState extends ConsumerState<RuleListScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final rulesAsync = ref.watch(rulesProvider);
 
     return Scaffold(
       appBar: AppBar(
         title: Row(
           children: [
-            const Text('Rules'),
+            Text(l10n.navRules),
             const SizedBox(width: 8),
-            const HelpIcon(
-              message:
-                  'Optional pipelines that run on matching requests '
-                  '(e.g., break repeat, fix payloads). API format translation is automatic.',
-            ),
+            HelpIcon(message: l10n.ruleListHelp),
           ],
         ),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
-            tooltip: 'Refresh',
+            tooltip: l10n.actionRefresh,
             onPressed: () {
               ref.read(rulesProvider.notifier).refresh();
               ref.read(pluginsProvider.notifier).refresh();
@@ -83,18 +81,17 @@ class _RuleListScreenState extends ConsumerState<RuleListScreen> {
                 child: Center(child: CircularProgressIndicator()),
               ),
               error: (e, st) => EmptyState(
-                title: 'Error loading rules',
+                title: l10n.ruleListError,
                 message: '$e',
                 icon: Icons.error_outline,
               ),
               data: (rules) {
                 if (rules.isEmpty) {
-                  return const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 24),
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 24),
                     child: EmptyState(
-                      title: 'No rules yet',
-                      message:
-                          'A advanced feature to define transformation pipelines for traffics. For power users.',
+                      title: l10n.ruleListEmptyTitle,
+                      message: l10n.ruleListEmptyMessage,
                       icon: Icons.rule_folder_outlined,
                     ),
                   );
@@ -118,7 +115,7 @@ class _RuleListScreenState extends ConsumerState<RuleListScreen> {
           feedBack();
           context.push('/rules/new');
         },
-        tooltip: 'Add rule',
+        tooltip: l10n.ruleAdd,
         child: const Icon(Icons.add),
       ),
     );
@@ -134,12 +131,15 @@ class _RulesBody extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     final downstreamsAsync = ref.watch(downstreamsProvider);
     final idToName = downstreamsAsync.when(
       data: (ds) {
         final map = <String, String>{};
         for (final d in ds) {
-          map[d.id] = '${d.name}${d.isEnabled ? '' : ' (disabled)'}';
+          map[d.id] = d.isEnabled
+              ? d.name
+              : l10n.downstreamDisabledName(d.name);
         }
         return map;
       },
@@ -170,13 +170,13 @@ class _RulesBody extends ConsumerWidget {
           }),
           horizontalMargin: 12,
           columnSpacing: 12,
-          columns: const [
-            DataColumn(label: Text('Name')),
-            DataColumn(label: Text('Path')),
-            DataColumn(label: Text('Model')),
-            DataColumn(label: Text('Providers')),
-            DataColumn(label: Text('Enabled')),
-            DataColumn(label: Text('Actions')),
+          columns: [
+            DataColumn(label: Text(l10n.ruleColumnName)),
+            DataColumn(label: Text(l10n.ruleColumnPath)),
+            DataColumn(label: Text(l10n.ruleColumnModel)),
+            DataColumn(label: Text(l10n.ruleColumnProviders)),
+            DataColumn(label: Text(l10n.ruleColumnEnabled)),
+            DataColumn(label: Text(l10n.ruleColumnActions)),
           ],
           rows: rules
               .map(
@@ -254,7 +254,7 @@ class _RulesBody extends ConsumerWidget {
                         constraints: const BoxConstraints(maxWidth: 160),
                         child: Text(
                           rule.matchDownstreams.isEmpty
-                              ? 'All'
+                              ? l10n.ruleAllProvidersShort
                               : rule.matchDownstreams
                                     .map((id) => idToName[id] ?? id)
                                     .join(', '),
@@ -276,7 +276,7 @@ class _RulesBody extends ConsumerWidget {
                               size: 20,
                               color: context.accent,
                             ),
-                            tooltip: 'Edit',
+                            tooltip: l10n.actionEdit,
                             onPressed: () =>
                                 context.push('/rules/${rule.id}', extra: rule),
                             visualDensity: VisualDensity.compact,
@@ -287,7 +287,7 @@ class _RulesBody extends ConsumerWidget {
                               size: 20,
                               color: theme.colorScheme.error,
                             ),
-                            tooltip: 'Delete',
+                            tooltip: l10n.actionDelete,
                             onPressed: () => _handleDelete(context, rule),
                             visualDensity: VisualDensity.compact,
                           ),
@@ -304,13 +304,13 @@ class _RulesBody extends ConsumerWidget {
   }
 
   Future<void> _handleDelete(BuildContext context, Rule rule) async {
+    final l10n = context.l10n;
     final confirmed = await showConfirmDialog(
       context: context,
-      title: 'Delete Rule',
-      message:
-          'Are you sure you want to delete "${rule.name}"? This action cannot be undone.',
-      confirmText: 'Delete',
-      cancelText: 'Cancel',
+      title: l10n.ruleDeleteTitle,
+      message: l10n.ruleDeleteMessage(rule.name),
+      confirmText: l10n.actionDelete,
+      cancelText: l10n.actionCancel,
       destructive: true,
     );
 
@@ -324,13 +324,13 @@ class _RulesBody extends ConsumerWidget {
         feedBack();
         ScaffoldMessenger.of(context).showMaterialBanner(
           MaterialBanner(
-            content: Text('"${rule.name}" deleted'),
+            content: Text(l10n.ruleDeleted(rule.name)),
             backgroundColor: theme.colorScheme.secondaryContainer,
             actions: [
               TextButton(
                 onPressed: () =>
                     ScaffoldMessenger.of(context).hideCurrentMaterialBanner(),
-                child: const Text('Dismiss'),
+                child: Text(l10n.actionDismiss),
               ),
             ],
           ),
@@ -340,9 +340,10 @@ class _RulesBody extends ConsumerWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           ErrorSnackbar(
-            message: 'Failed to delete: $e',
+            message: l10n.ruleDeleteFailed('$e'),
             backgroundColor: theme.colorScheme.error,
             onRetry: () => _handleDelete(context, rule),
+            retryLabel: l10n.actionRetry,
           ),
         );
       }
@@ -463,7 +464,7 @@ class _RuleCard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       rule.matchDownstreams.isEmpty
-                          ? 'All providers'
+                          ? context.l10n.ruleAllProviders
                           : rule.matchDownstreams
                                 .map((id) => idToName[id] ?? id)
                                 .join(', '),
@@ -491,7 +492,7 @@ class _RuleCard extends StatelessWidget {
                       color: context.accent,
                     ),
                     label: Text(
-                      'Edit',
+                      context.l10n.actionEdit,
                       style: Theme.of(
                         context,
                       ).textTheme.bodySmall?.copyWith(color: context.accent),
@@ -507,7 +508,7 @@ class _RuleCard extends StatelessWidget {
                       color: theme.colorScheme.error,
                     ),
                     label: Text(
-                      'Delete',
+                      context.l10n.actionDelete,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.error,
                       ),
@@ -524,13 +525,13 @@ class _RuleCard extends StatelessWidget {
   }
 
   Future<void> _handleDelete(BuildContext context, Rule rule) async {
+    final l10n = context.l10n;
     final confirmed = await showConfirmDialog(
       context: context,
-      title: 'Delete Rule',
-      message:
-          'Are you sure you want to delete "${rule.name}"? This action cannot be undone.',
-      confirmText: 'Delete',
-      cancelText: 'Cancel',
+      title: l10n.ruleDeleteTitle,
+      message: l10n.ruleDeleteMessage(rule.name),
+      confirmText: l10n.actionDelete,
+      cancelText: l10n.actionCancel,
       destructive: true,
     );
 
@@ -544,13 +545,13 @@ class _RuleCard extends StatelessWidget {
         feedBack();
         ScaffoldMessenger.of(context).showMaterialBanner(
           MaterialBanner(
-            content: Text('"${rule.name}" deleted'),
+            content: Text(l10n.ruleDeleted(rule.name)),
             backgroundColor: theme.colorScheme.secondaryContainer,
             actions: [
               TextButton(
                 onPressed: () =>
                     ScaffoldMessenger.of(context).hideCurrentMaterialBanner(),
-                child: const Text('Dismiss'),
+                child: Text(l10n.actionDismiss),
               ),
             ],
           ),
@@ -560,9 +561,10 @@ class _RuleCard extends StatelessWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           ErrorSnackbar(
-            message: 'Failed to delete: $e',
+            message: l10n.ruleDeleteFailed('$e'),
             backgroundColor: theme.colorScheme.error,
             onRetry: () => _handleDelete(context, rule),
+            retryLabel: l10n.actionRetry,
           ),
         );
       }
