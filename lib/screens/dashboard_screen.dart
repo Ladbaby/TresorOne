@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/constants.dart';
+import '../core/platform.dart';
 import '../core/theme.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/l10n.dart';
@@ -664,7 +665,11 @@ class _DashboardDesktopLayoutState
     return Scaffold(
       body: Column(
         children: [
-          const CustomWindowTitleBar(),
+          // A wide viewport is not a desktop OS: an iPad in landscape or a
+          // tablet-sized Android window uses this layout too, and mounting the
+          // desktop title bar there renders minimize/maximize/close buttons
+          // backed by window_manager's unimplemented method channel.
+          if (isDesktopOS) const CustomWindowTitleBar(),
           const _ReconnectBanner(),
           Expanded(
             child: Row(
@@ -742,7 +747,9 @@ class _DashboardTabletLayoutState
       ),
       body: Column(
         children: [
-          const CustomWindowTitleBar(),
+          // Same reasoning as _DashboardDesktopLayout: tablet width on iOS/
+          // Android must not get the desktop window chrome.
+          if (isDesktopOS) const CustomWindowTitleBar(),
           const _ReconnectBanner(),
           Expanded(
             child: Row(

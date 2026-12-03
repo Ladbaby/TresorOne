@@ -8,7 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// path in `main.dart`) must wait for this flag to flip to `true`
 /// before hiding the window.
 ///
-/// On platforms without a tray (mobile, web) this stays `false`
+/// On platforms without a tray (iOS, Android, web) this stays `false`
 /// permanently; the silent-launch UI itself is hidden behind
-/// `Platform.isWindows || Platform.isLinux || Platform.isMacOS`.
+/// [isDesktopOS].
 final trayReadyProvider = StateProvider<bool>((ref) => false);

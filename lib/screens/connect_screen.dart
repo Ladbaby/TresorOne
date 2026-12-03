@@ -1,9 +1,8 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/platform.dart';
 import '../core/secure_storage.dart';
 import '../core/theme.dart';
 import '../l10n/l10n.dart';
@@ -16,24 +15,6 @@ import '../utils/default_tab.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/custom_window_title_bar.dart';
 import '../widgets/local_mode_progress_dialog.dart';
-
-/// True when running on a desktop OS (Windows, macOS, Linux).
-///
-/// The custom window title bar is only meaningful on desktop, where the
-/// OS-native title bar has been removed via `windowManager.setAsFrameless()`
-/// (see main.dart). On mobile platforms (Android, iOS) the OS already
-/// provides a native title bar/app bar, so we must NOT render the
-/// desktop-only [CustomWindowTitleBar] — otherwise the mobile UI shows
-/// an empty drag region plus minimize/maximize/close buttons that are
-/// no-ops, which is visually wrong and confusing.
-///
-/// Note: the dashboard screen gets this right via its
-/// `_DashboardMobileLayout` (no [CustomWindowTitleBar], uses a Material
-/// `AppBar` instead) and `_DashboardTabletLayout` (uses a Material
-/// `AppBar`). Only the connect screen was unconditionally rendering the
-/// custom title bar regardless of platform.
-bool get _isDesktopOS =>
-    Platform.isWindows || Platform.isLinux || Platform.isMacOS;
 
 /// Phase 1 — Connection & Authentication screen.
 ///
@@ -114,7 +95,7 @@ class ConnectScreenState extends ConsumerState<ConnectScreen> {
           // region plus no-op minimize/maximize/close buttons. The
           // dashboard correctly handles this via _DashboardMobileLayout
           // (no custom title bar, uses Material AppBar).
-          ...(_isDesktopOS ? const [CustomWindowTitleBar()] : const <Widget>[]),
+          ...(isDesktopOS ? const [CustomWindowTitleBar()] : const <Widget>[]),
           Expanded(
             child: SafeArea(
               child: Center(

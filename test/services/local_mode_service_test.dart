@@ -67,7 +67,7 @@ void main() {
           isA<UnsupportedError>().having(
             (e) => e.message,
             'explanation',
-            'Local mode is not supported on $platform. Use remote mode to connect to a separately running Tresor daemon. Android assets target Termux, not native app execution.',
+            'Local mode is not supported on $platform.',
           ),
         ),
       );

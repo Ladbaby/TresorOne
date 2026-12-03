@@ -1,9 +1,11 @@
-import 'dart:io';
+import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:launch_at_startup/launch_at_startup.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../core/platform.dart';
 
 /// Provider that tracks the user's auto-launch preference.
 ///
@@ -35,8 +37,7 @@ class AutoLaunchNotifier extends Notifier<bool> {
 
     // Sync OS-level registration on startup (skip in debug to avoid
     // polluting autostart during development)
-    if (!kDebugMode &&
-        (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
+    if (!kDebugMode && isDesktopOS) {
       await _syncOsRegistration(value);
     }
   }
@@ -48,7 +49,7 @@ class AutoLaunchNotifier extends Notifier<bool> {
     await prefs.setBool(_prefsKey, value);
 
     // Only affect desktop platforms
-    if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
+    if (isDesktopOS) {
       // Skip OS-level changes in debug builds
       if (!kDebugMode) {
         await _syncOsRegistration(value);

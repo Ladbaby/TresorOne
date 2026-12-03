@@ -1,17 +1,17 @@
-import 'dart:io';
-
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:http/http.dart' as http;
 
+import '../core/platform.dart';
 import '../services/local_mode_service.dart';
 import 'connection_provider.dart';
 
 part 'local_mode_provider.g.dart';
 
 /// Native daemon execution is desktop-only, regardless of viewport size.
-final localModeSupportedProvider = Provider<bool>(
-  (ref) => Platform.isWindows || Platform.isMacOS || Platform.isLinux,
-);
+///
+/// A wide iPad or tablet viewport still gets remote mode only: iOS and Android
+/// have no downloadable daemon binary that can execute inside the app.
+final localModeSupportedProvider = Provider<bool>((ref) => isDesktopOS);
 
 /// State of the local daemon.
 class LocalModeState {

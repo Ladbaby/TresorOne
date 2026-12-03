@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'core/platform.dart';
 import 'core/theme.dart';
 import 'l10n/app_localizations.dart';
 import 'l10n/l10n.dart';
@@ -452,11 +453,23 @@ class TresorApp extends StatelessWidget {
             // via the bottom edge and the three corners, which is the
             // standard interaction for a frameless window with a
             // custom title bar.
-            return MediaQuery(
-              data: MediaQuery.of(
-                context,
-              ).copyWith(textScaler: TextScaler.linear(props.textScaleFactor)),
-              child: DragToResizeArea(
+            //
+            // Desktop only: on iOS/Android the OS owns the window, there is
+            // no native title bar to replace, and window_manager is not
+            // implemented — the overlay would only swallow edge gestures
+            // and throw MissingPluginException on the first drag.
+            Widget themed = Theme(
+              data: activeTheme,
+              child: language.locale == null
+                  ? child!
+                  : Localizations.override(
+                      context: context,
+                      locale: language.locale,
+                      child: child,
+                    ),
+            );
+            if (isDesktopOS) {
+              themed = DragToResizeArea(
                 resizeEdgeSize: 6,
                 enableResizeEdges: const [
                   ResizeEdge.bottom,
@@ -467,17 +480,14 @@ class TresorApp extends StatelessWidget {
                   ResizeEdge.topLeft,
                   ResizeEdge.topRight,
                 ],
-                child: Theme(
-                  data: activeTheme,
-                  child: language.locale == null
-                      ? child!
-                      : Localizations.override(
-                          context: context,
-                          locale: language.locale,
-                          child: child,
-                        ),
-                ),
-              ),
+                child: themed,
+              );
+            }
+            return MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: TextScaler.linear(props.textScaleFactor)),
+              child: themed,
             );
           },
         );

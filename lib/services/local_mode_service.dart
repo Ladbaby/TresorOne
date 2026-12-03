@@ -654,11 +654,14 @@ class LocalModeService {
   }
 
   /// Native local execution is supported only on desktop platforms.
-  /// Android release assets target Termux, not execution inside a Flutter APK.
+  ///
+  /// Mobile ships no executable daemon: the Android release assets target
+  /// Termux, and iOS forbids spawning subprocesses at all. Both fall back to
+  /// remote mode against a separately running daemon.
   static void requireSupportedLocalPlatform(String operatingSystem) {
     if (!{'windows', 'macos', 'linux'}.contains(operatingSystem)) {
       throw UnsupportedError(
-        'Local mode is not supported on $operatingSystem. Use remote mode to connect to a separately running Tresor daemon. Android assets target Termux, not native app execution.',
+        'Local mode is not supported on $operatingSystem.',
       );
     }
   }

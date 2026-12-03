@@ -9,15 +9,16 @@ on:
       platforms:
         description: 'Platforms to build (comma-separated)'
         required: true
-        default: 'windows,macos,linux,android'
+        default: 'windows,macos,linux,android,ios'
         type: choice
         options:
           - windows
           - macos
           - linux
           - android
+          - ios
           - windows,macos,linux
-          - windows,macos,linux,android
+          - windows,macos,linux,android,ios
       release_type:
         description: 'Release type'
         required: true
@@ -200,11 +201,68 @@ jobs:
           path: TresorOne-android-arm64-release.apk
           retention-days: 7
 
+  # ── Build iOS ─────────────────────────────────────────────────────
+  # Produces an *unsigned* .ipa. `--no-codesign` keeps the job free of Apple
+  # certificates and provisioning profiles (which this repo does not hold), so
+  # the artifact is a Sideloadly/AltStore/Xcode re-signing input rather than a
+  # directly installable App Store/TestFlight build.
+  build-ios:
+    name: Build iOS
+    runs-on: macos-latest
+    if: contains(github.event.inputs.platforms, 'ios')
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.44.1
+          channel: 'stable'
+          cache: true
+          cache-key: flutter-ios-3.44.1
+
+      - run: flutter pub get
+      # Mirror the Android job: strip a leading "v" so CFBundleShortVersionString
+      # matches both the About screen and the APK's versionName, and derive
+      # CFBundleVersion from the numeric part the same way Android derives
+      # versionCode (major*1e6 + minor*1e3 + patch) so it stays monotonic.
+      # Pre-release suffixes ("-rc.1") are kept in the marketing version but
+      # must not reach the arithmetic, which only accepts integers.
+      - run: |
+          VERSION="${{ github.event.inputs.version }}"
+          VERSION="${VERSION#v}"
+          NUMERIC="${VERSION%%-*}"
+          IFS=. read -r MAJOR MINOR PATCH <<< "$NUMERIC"
+          BUILD_NUMBER=$(( ${MAJOR:-0} * 1000000 + ${MINOR:-0} * 1000 + ${PATCH:-0} ))
+          echo "Building iOS $VERSION ($BUILD_NUMBER)"
+          flutter build ios --release --no-codesign \
+            --build-name="$VERSION" \
+            --build-number="$BUILD_NUMBER" \
+            --dart-define=APP_VERSION=${{ github.event.inputs.version }}
+
+      - name: Package unsigned IPA
+        run: |
+          APP="build/ios/iphoneos/Runner.app"
+          test -d "$APP" || { echo "::error::Runner.app missing — build failed"; exit 1; }
+          # An IPA is a zip whose only top-level entry is Payload/Runner.app.
+          mkdir -p "$GITHUB_WORKSPACE/ipa/Payload"
+          cp -R "$APP" "$GITHUB_WORKSPACE/ipa/Payload/"
+          cd "$GITHUB_WORKSPACE/ipa"
+          zip -qry "$GITHUB_WORKSPACE/TresorOne-ios-arm64-unsigned.ipa" Payload
+          unzip -l "$GITHUB_WORKSPACE/TresorOne-ios-arm64-unsigned.ipa" \
+            | grep -q "Payload/Runner.app/Info.plist" \
+            || { echo "::error::IPA is malformed (no Payload/Runner.app/Info.plist)"; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-ios
+          path: TresorOne-ios-arm64-unsigned.ipa
+          retention-days: 7
+
   # ── Publish GitHub Release ────────────────────────────────────────
   release:
     permissions:
       contents: write
-    needs: [build-windows, build-macos, build-linux, build-android]
+    needs: [build-windows, build-macos, build-linux, build-android, build-ios]
     # Unselected platforms report "skipped", and a skipped `needs` dependency
     # propagates a skip to this job — UNLESS the job uses always() or
     # !cancelled() to opt out of that propagation. A plain result check alone
@@ -218,7 +276,8 @@ jobs:
       (needs.build-windows.result == 'success' || needs.build-windows.result == 'skipped') &&
       (needs.build-macos.result == 'success' || needs.build-macos.result == 'skipped') &&
       (needs.build-linux.result == 'success' || needs.build-linux.result == 'skipped') &&
-      (needs.build-android.result == 'success' || needs.build-android.result == 'skipped')
+      (needs.build-android.result == 'success' || needs.build-android.result == 'skipped') &&
+      (needs.build-ios.result == 'success' || needs.build-ios.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout (full history)

@@ -28,6 +28,7 @@ TresorOne is a cross-platform Flutter desktop client (Windows, macOS, Linux, iOS
 | Build macOS | `flutter build macos --release` |
 | Build Linux | `flutter build linux --release` |
 | Build Android | `flutter build apk --release` |
+| Build iOS (unsigned) | `flutter build ios --release --no-codesign` (macOS host required) |
 | Run app | `flutter run -d windows` (or `macos`, `linux`) |
 
 CI (`.github/workflows/ci.yaml`) runs format check, analyzer, and `flutter test test/` (unit, widget, provider, screen) on push/PR to `main`. Uses Flutter 3.44.1 stable.

@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'app.dart';
+import 'core/platform.dart';
 import 'models/theme_props.dart';
 import 'providers/connection_provider.dart';
 import 'providers/haptic_feedback_provider.dart';
@@ -31,8 +32,15 @@ void main() async {
         systemNavigationBarContrastEnforced: false,
       ),
     );
+  } else if (Platform.isIOS) {
+    // iOS has no navigation-bar overlay style to touch; edge-to-edge is
+    // already the embedder default here, and explicitly asserting it keeps
+    // the Flutter surface under the notch/home indicator so Scaffold's
+    // SafeArea insets (AppBar, NavigationBar) are what decide the padding —
+    // exactly like the Android build.
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   }
-  final isDesktop = Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+  final isDesktop = isDesktopOS;
 
   if (isDesktop) {
     await windowManager.ensureInitialized();
@@ -206,8 +214,7 @@ class _AppInitializerState extends ConsumerState<AppInitializer> {
       // once the tray is ready, plus a safety re-show if the tray never
       // becomes available (so the user is never stranded with a hidden
       // window and no recovery surface).
-      final isDesktop =
-          Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+      final isDesktop = isDesktopOS;
       if (isDesktop) {
         final isSilent = ref.read(silentLaunchProvider);
         final applied = await ref

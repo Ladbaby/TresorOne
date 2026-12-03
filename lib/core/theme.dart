@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'brand_colors.dart';
 import 'color_scheme_extension.dart';
@@ -47,6 +48,22 @@ ThemeData _themeFor(
     fontFamily: uiFontFamilyFor(platform ?? defaultTargetPlatform),
     floatingActionButtonTheme: _fabThemeFor(scheme),
     pageTransitionsTheme: _sharedPageTransitions,
+    appBarTheme: AppBarTheme(
+      // Bars paint the themed surface, so the status-bar glyphs above them
+      // must contrast with that surface rather than with the OS default.
+      // statusBarBrightness is the iOS knob (it inverts the meaning: `dark`
+      // means dark glyphs on a light bar); the *IconBrightness fields cover
+      // Android. Both are set so iOS matches Android in light and dark mode.
+      systemOverlayStyle: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarBrightness: brightness == Brightness.dark
+            ? Brightness.light
+            : Brightness.dark,
+        statusBarIconBrightness: brightness == Brightness.dark
+            ? Brightness.light
+            : Brightness.dark,
+      ),
+    ),
   );
 }
 

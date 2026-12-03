@@ -1,11 +1,10 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/accent_palette.dart';
 import '../../core/brand_colors.dart';
+import '../../core/platform.dart';
 import '../../l10n/app_localizations.dart';
 import '../../l10n/l10n.dart';
 import '../../services/config_service.dart';
@@ -1210,9 +1209,7 @@ class AutoLaunchControl extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isDesktop =
-        Platform.isWindows || Platform.isLinux || Platform.isMacOS;
-    if (!isDesktop) return const SizedBox.shrink();
+    if (!isDesktopOS) return const SizedBox.shrink();
 
     final enabled = ref.watch(autoLaunchProvider);
     return SwitchListTile(
@@ -1273,9 +1270,7 @@ class _SilentLaunchControlState extends ConsumerState<SilentLaunchControl> {
 
   @override
   Widget build(BuildContext context) {
-    final isDesktop =
-        Platform.isWindows || Platform.isLinux || Platform.isMacOS;
-    if (!isDesktop) return const SizedBox.shrink();
+    if (!isDesktopOS) return const SizedBox.shrink();
 
     final enabled = ref.watch(silentLaunchProvider);
     return SwitchListTile(
@@ -1784,9 +1779,7 @@ class TresorCoreControl extends ConsumerStatefulWidget {
 }
 
 class _TresorCoreControlState extends ConsumerState<TresorCoreControl> {
-  bool get _supportsLocalMode =>
-      widget.localModeSupported ??
-      (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
+  bool get _supportsLocalMode => widget.localModeSupported ?? isDesktopOS;
 
   @override
   void initState() {

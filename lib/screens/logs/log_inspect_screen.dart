@@ -1,11 +1,12 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/fonts.dart';
+import '../../core/platform.dart';
 import '../../l10n/l10n.dart';
 import '../../models/log_inspect.dart';
 import '../../models/usage_block.dart';
@@ -16,7 +17,6 @@ import '../../utils/decode_format.dart';
 import '../../widgets/custom_window_title_bar.dart';
 import '../../widgets/inspect_image.dart';
 import '../../widgets/inspect_markdown.dart';
-import '../../core/fonts.dart';
 
 /// Modal screen that shows the captured pre-plugin request/response
 /// bodies for a single log entry. Mirrors the upstream web admin's
@@ -42,8 +42,6 @@ class LogInspectScreen extends ConsumerStatefulWidget {
 
 class _LogInspectScreenState extends ConsumerState<LogInspectScreen>
     with SingleTickerProviderStateMixin {
-  static final _isDesktopOS =
-      Platform.isWindows || Platform.isLinux || Platform.isMacOS;
   late Future<LogInspect> _future;
   late TabController _tab;
 
@@ -76,7 +74,7 @@ class _LogInspectScreenState extends ConsumerState<LogInspectScreen>
     return Scaffold(
       body: Column(
         children: [
-          if (_isDesktopOS) const CustomWindowTitleBar(),
+          if (isDesktopOS) const CustomWindowTitleBar(),
           Expanded(child: _buildInspector(context)),
         ],
       ),
