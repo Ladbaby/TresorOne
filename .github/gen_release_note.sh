@@ -56,6 +56,7 @@ fi
   echo "| **macOS** | [[Universal](${DOWNLOAD}/TresorOne-macos-universal.tar.gz)] |"
   echo "| **Linux** | [[tar.gz (x64)](${DOWNLOAD}/TresorOne-linux-x64.tar.gz)] |"
   echo "| **Android** | [[arm64](${DOWNLOAD}/TresorOne-android-arm64-release.apk)] |"
+  echo "| **iOS** | [[arm64 unsigned](${DOWNLOAD}/TresorOne-ios-arm64-unsigned.ipa)] |"
   echo ""
   
   echo "# What's New"
