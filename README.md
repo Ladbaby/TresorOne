@@ -1,5 +1,7 @@
 <div align="center">
 
+**English** · [简体中文](README.zh-CN.md)
+
 <img src="assets/images/logo_TresorOne.png" height="140">
 
 # TresorOne
