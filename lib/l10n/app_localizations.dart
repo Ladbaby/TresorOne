@@ -2138,18 +2138,6 @@ abstract class AppLocalizations {
   /// **'Client IP'**
   String get logInspectMetaClientIp;
 
-  /// No description provided for @logInspectMetaExecution.
-  ///
-  /// In en, this message translates to:
-  /// **'Execution'**
-  String get logInspectMetaExecution;
-
-  /// No description provided for @logInspectMetaInference.
-  ///
-  /// In en, this message translates to:
-  /// **'Inference'**
-  String get logInspectMetaInference;
-
   /// No description provided for @logInspectMetaMethod.
   ///
   /// In en, this message translates to:

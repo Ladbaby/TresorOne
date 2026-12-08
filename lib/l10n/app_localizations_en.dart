@@ -1244,12 +1244,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get logInspectMetaClientIp => 'Client IP';
 
   @override
-  String get logInspectMetaExecution => 'Execution';
-
-  @override
-  String get logInspectMetaInference => 'Inference';
-
-  @override
   String get logInspectMetaMethod => 'Method';
 
   @override

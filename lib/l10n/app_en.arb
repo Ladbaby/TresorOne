@@ -839,8 +839,6 @@
   },
   "logInspectMetaCapturedAt": "Captured at",
   "logInspectMetaClientIp": "Client IP",
-  "logInspectMetaExecution": "Execution",
-  "logInspectMetaInference": "Inference",
   "logInspectMetaMethod": "Method",
   "logInspectMetaModel": "Model",
   "logInspectMetaPath": "Path",

@@ -1203,12 +1203,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get logInspectMetaClientIp => '客户端 IP';
 
   @override
-  String get logInspectMetaExecution => '执行';
-
-  @override
-  String get logInspectMetaInference => '推理';
-
-  @override
   String get logInspectMetaMethod => '方法';
 
   @override

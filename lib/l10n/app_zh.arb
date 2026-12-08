@@ -354,8 +354,6 @@
   "logInspectLoadFailed": "加载失败：{message}",
   "logInspectMetaCapturedAt": "捕获时间",
   "logInspectMetaClientIp": "客户端 IP",
-  "logInspectMetaExecution": "执行",
-  "logInspectMetaInference": "推理",
   "logInspectMetaMethod": "方法",
   "logInspectMetaModel": "模型",
   "logInspectMetaPath": "路径",

@@ -1950,21 +1950,11 @@ class _IntegrationSection extends StatelessWidget {
                 ),
               ),
             ],
-            if (data.taskId != null ||
-                data.executionId != null ||
-                data.inferenceId != null) ...[
+            if (data.taskId != null) ...[
               const SizedBox(height: 12),
               _MetaRow(
                 label: context.l10n.logInspectMetaTask,
                 value: data.taskId,
-              ),
-              _MetaRow(
-                label: context.l10n.logInspectMetaExecution,
-                value: data.executionId,
-              ),
-              _MetaRow(
-                label: context.l10n.logInspectMetaInference,
-                value: data.inferenceId,
               ),
             ],
           ],
