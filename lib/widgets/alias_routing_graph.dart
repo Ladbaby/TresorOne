@@ -24,15 +24,33 @@ import 'alias_option_card.dart';
 const double kAliasPillWidth = 168;
 const double kAliasPillHeight = 30;
 const double kAliasMinPillWidth = 96;
+
+/// Option node width. A floor, not a fixed size: any surplus width in the
+/// window is added to this (see [computeAliasRoutingGeometry]), so a wide
+/// window widens the cards until long model ids like `qwen3.8-flash-next` fit
+/// without an ellipsis.
 const double kAliasNodeWidth = 216;
 const double kAliasMinNodeWidth = 132;
 
-/// Option node height: two text rows, the footer the graph adds (the activate
-/// dot or the priority arrows), and the card's padding and border. Sized to the
-/// tallest footer so every node keeps one height regardless of route mode.
-const double kAliasNodeHeight = 104;
+/// Option node height. The activate dot / priority arrows sit in the card's
+/// left rail *beside* the two text rows rather than under them, so the node no
+/// longer needs a third row's worth of height.
+///
+/// 76 is measured, not estimated: the priority rail is the taller of the two
+/// controls and pushes a card to ~74 px at the default font, with the two text
+/// rows at ~40 px of that. [computeAliasRoutingGeometry] multiplies this by the
+/// system font scale (capped at 1.4), which keeps the ratio intact — verified
+/// overflow-free from 1.0x through 1.4x.
+const double kAliasNodeHeight = 76;
 const double kAliasNodeGap = 34;
+
+/// The pill→node gutter. Fixed in both directions: every pixel the window gains
+/// beyond the default layout goes to the node instead, which is where the model
+/// and provider names need it. Letting the gutter absorb that surplus is what
+/// stopped a long id like `qwen3.8-flash-next` from ever fitting, no matter how
+/// wide the window got.
 const double kAliasPillToNode = 56;
+
 const double kAliasArrowLength = 7;
 const double kAliasGraphPad = 16;
 
@@ -124,12 +142,6 @@ class AliasRoutingGeometry {
   final List<AliasRoutingEdge> edges;
   final List<AliasFailLink> failLinks;
 
-  /// Top of the announced-name chips hanging under the pill.
-  final double namesTop;
-
-  /// Width available to those chips: the gutter between the pill and the node
-  /// column, so a long announced name wraps instead of overflowing.
-  final double namesWidth;
   final double nodeHeight;
   final double scale;
 
@@ -139,38 +151,18 @@ class AliasRoutingGeometry {
     required this.nodes,
     required this.edges,
     required this.failLinks,
-    required this.namesTop,
-    required this.namesWidth,
     required this.nodeHeight,
     required this.scale,
   });
 }
 
-/// Three distinguishable edge colors for `load_balance`, derived from the
-/// theme accent.
+/// The one edge color `load_balance` uses for every route.
 ///
-/// Hue rotation rather than `colorScheme.secondary`/`tertiary`: under
-/// `DynamicSchemeVariant.vibrant` (a saved setting older builds still select)
-/// those roles can collapse onto `primary`, which would paint every route the
-/// same color and make the fan unreadable.
-List<Color> aliasEdgePalette(Color accent, Brightness brightness) {
-  final hsl = HSLColor.fromColor(accent);
-  final lightness = brightness == Brightness.dark
-      ? 0.72
-      : hsl.lightness.clamp(0.3, 0.5);
-  // A rigid +50 / -60 rotation, not three hand-picked hues: it keeps a
-  // consistent 50-degree minimum separation for *any* seed color, so a user who
-  // swaps the accent keeps three readable routes. The neighbouring hue (a
-  // violet step) and the opposite-through-teal one are what keep blue / purple
-  // / green looking like one family, the way the illustration's blue + green +
-  // grey do.
-  Color rotated(double degrees, double chromaScale) => hsl
-      .withHue((hsl.hue + degrees) % 360)
-      .withSaturation((hsl.saturation * chromaScale).clamp(0.0, 1.0))
-      .withLightness(lightness)
-      .toColor();
-  return [accent, rotated(50, 1.0), rotated(300, 0.9)];
-}
+/// All of a load-balanced group's options are peers, so a fan of different
+/// colors invites a reading that is not there — that the routes differ in kind,
+/// weight, or health. The dotted-vs-solid distinction is already what carries
+/// "this route is or is not taken", and one hue says "all of these, equally".
+Color aliasLoadBalanceEdgeColor(Color accent) => accent;
 
 /// Layout for one alias group's routing graph.
 ///
@@ -184,7 +176,7 @@ AliasRoutingGeometry computeAliasRoutingGeometry({
   required int optionCount,
   required AliasRouteMode mode,
   required int? activeIndex,
-  required List<Color> palette,
+  required Color accent,
   required TextScaler textScaler,
   Color? mutedColor,
   Color? failColor,
@@ -210,6 +202,14 @@ AliasRoutingGeometry computeAliasRoutingGeometry({
       .max(available.width.isFinite ? available.width : floorWidth, floorWidth)
       .toDouble();
   final innerW = canvasW - kAliasGraphPad * 2;
+  // Surplus first: the node takes everything left over after the pill and the
+  // gutter. The gutter itself never grows — a wider window should widen the
+  // cards, not the empty space beside the pill.
+  final surplus = innerW - (pillW + kAliasPillToNode + nodeW);
+  if (surplus > 0) nodeW += surplus;
+
+  // Then, if it still does not fit, give up width in reverse order of
+  // importance: the pill, then the gap between them, and only then the node.
   var over = pillW + kAliasPillToNode + nodeW - innerW;
   if (over > 0) pillW = math.max(kAliasMinPillWidth, pillW - over);
   over = pillW + kAliasPillToNode + nodeW - innerW;
@@ -242,7 +242,6 @@ AliasRoutingGeometry computeAliasRoutingGeometry({
     pillH,
   );
 
-  final accent = palette.isEmpty ? const Color(0xFF1B7DA7) : palette.first;
   final muted = mutedColor ?? accent;
   final error = failColor ?? const Color(0xFFD9534F);
   final edges = <AliasRoutingEdge>[];
@@ -269,8 +268,9 @@ AliasRoutingGeometry computeAliasRoutingGeometry({
         );
       }
     case AliasRouteMode.loadBalance:
-      // Every option takes traffic. The SVG colors the three routes to show
-      // they are peers; the caption explains that weight is not shown.
+      // Every option takes traffic, so every edge is taken and they all share
+      // one color: the fan already shows the parallelism, and tinting each
+      // route differently would imply a distinction between peers.
       for (var i = 0; i < nodes.length; i++) {
         edges.add(
           AliasRoutingEdge(
@@ -278,7 +278,7 @@ AliasRoutingGeometry computeAliasRoutingGeometry({
             end: anchorIn(nodes[i]),
             optionIndex: i,
             kind: AliasEdgeKind.taken,
-            color: palette[i % palette.length],
+            color: aliasLoadBalanceEdgeColor(accent),
           ),
         );
       }
@@ -316,8 +316,6 @@ AliasRoutingGeometry computeAliasRoutingGeometry({
     nodes: nodes,
     edges: edges,
     failLinks: failLinks,
-    namesTop: pill.bottom + 8 * scale,
-    namesWidth: math.max(pillW, nodeLeft - kAliasGraphPad * 2 - pillW),
     nodeHeight: nodeH,
     scale: scale,
   );
@@ -549,7 +547,6 @@ class AliasRoutingGraph extends StatelessWidget {
       );
     }
 
-    final palette = aliasEdgePalette(context.accent, colors.brightness);
     final muted = colors.onSurfaceVariant.withValues(alpha: 0.5);
     final isRegexGroup = group.options.any((o) => o.isRegex);
 
@@ -560,7 +557,7 @@ class AliasRoutingGraph extends StatelessWidget {
           optionCount: group.options.length,
           mode: group.routeMode,
           activeIndex: _activeIndex,
-          palette: palette,
+          accent: context.accent,
           mutedColor: muted,
           failColor: colors.error,
           textScaler: MediaQuery.textScalerOf(context),
@@ -606,20 +603,6 @@ class AliasRoutingGraph extends StatelessWidget {
                   isRegex: isRegexGroup,
                 ),
               ),
-              if (group.announcedNames.isNotEmpty)
-                Positioned(
-                  left: geometry.pill.left,
-                  top: geometry.namesTop,
-                  width: geometry.namesWidth,
-                  child: Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final name in group.announcedNames)
-                        AliasNameChip(name: name),
-                    ],
-                  ),
-                ),
               for (var i = 0; i < group.options.length; i++)
                 Positioned.fromRect(
                   rect: geometry.nodes[i],
@@ -628,7 +611,7 @@ class AliasRoutingGraph extends StatelessWidget {
                     alias: group.options[i],
                     supportsActivation: group.supportsActivation && !saving,
                     dense: true,
-                    footer: _footer(
+                    leading: _leading(
                       context,
                       group.options[i],
                       i,
@@ -637,12 +620,19 @@ class AliasRoutingGraph extends StatelessWidget {
                   ),
                 ),
               for (var i = 0; i < geometry.failLinks.length; i++)
+                // Right-aligned against the arrow rather than starting at it:
+                // the link runs down the node column's centre line, so text
+                // anchored there would spill off the canvas' right edge.
                 Positioned(
-                  left: geometry.failLinks[i].start.dx + 8,
+                  left: geometry.nodes[i].left,
                   top: geometry.failLinks[i].start.dy,
-                  width: geometry.nodes[i].width - 16,
+                  width:
+                      geometry.failLinks[i].start.dx -
+                      geometry.nodes[i].left -
+                      8,
                   child: Text(
                     l10n.aliasGraphFailedToNext,
+                    textAlign: TextAlign.end,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.labelSmall?.copyWith(
@@ -669,21 +659,23 @@ class AliasRoutingGraph extends StatelessWidget {
     );
   }
 
-  /// The row under an option card: the activate dot for a default-mode group,
-  /// or the priority arrows for load-balance / fallback.
-  Widget _footer(
+  /// The control rail at an option card's left edge: the activate dot for a
+  /// default-mode group, or the priority arrows for load-balance / fallback.
+  ///
+  /// Both are vertically centred on the card, which is why the card needs only
+  /// its two text rows' worth of height.
+  Widget _leading(
     BuildContext context,
     Alias alias,
     int index, {
     required bool active,
   }) {
     if (!group.supportsActivation) {
-      return AliasPriorityControls(
+      return AliasPriorityRail(
         alias: alias,
         index: index,
         count: group.options.length,
         enabled: !saving,
-        dense: true,
         onMove: (offset) => onMove(index, offset),
       );
     }
@@ -828,6 +820,6 @@ AliasRoutingGeometry debugAliasRoutingGeometry({
   optionCount: optionCount,
   mode: mode,
   activeIndex: activeIndex,
-  palette: const [Color(0xFF1B7DA7), Color(0xFF3F8B5F), Color(0xFF7A4FA7)],
+  accent: const Color(0xFF1B7DA7),
   textScaler: TextScaler.noScaling,
 );

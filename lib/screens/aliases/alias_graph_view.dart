@@ -6,6 +6,7 @@ import '../../l10n/l10n.dart';
 import '../../models/alias.dart';
 import '../../providers/alias_provider.dart';
 import '../../utils/haptic_feedback.dart';
+import '../../widgets/alias_announced_names_editor.dart';
 import '../../widgets/alias_group_widgets.dart';
 import '../../widgets/alias_routing_graph.dart';
 import '../../widgets/empty_state.dart';
@@ -77,6 +78,18 @@ class _AliasGraphViewState extends ConsumerState<AliasGraphView>
             Text(saveError!, style: TextStyle(color: theme.colorScheme.error)),
           ],
           const SizedBox(height: 8),
+          // Regex groups route extra client-facing names to whichever option is
+          // active, so managing them belongs beside the diagram of that routing
+          // — this is the graph view's equivalent of the card view's inline
+          // editor. It sits above the graph so the names are read before the
+          // fan they feed into.
+          if (isRegexGroup) ...[
+            AliasAnnouncedNamesEditor(
+              inputModelId: group.inputModelId,
+              names: group.announcedNames,
+            ),
+            const SizedBox(height: 12),
+          ],
           AliasRoutingGraph(
             // Keyed on the mode so switching Default → Fallback rebuilds the
             // node footers instead of animating between two different ideas of
@@ -108,68 +121,107 @@ class _AliasGraphViewState extends ConsumerState<AliasGraphView>
   /// Group identity + the same controls the card view's header carries, minus
   /// the chevron (there is nothing to collapse here) and the drag handle (the
   /// master pane owns group order).
+  ///
+  /// Laid out like the card view's wide header rather than as a [Wrap]: the
+  /// identity is on the left and the route-mode picker plus the add/delete
+  /// buttons are flush right, so the controls sit in the same place in both
+  /// views. A `Wrap` dropped them straight after the identity, which read as
+  /// left-aligned. Below 640 px the card view stacks the same controls under
+  /// the heading, and so does this.
   Widget _buildHeader(ThemeData theme, AliasGroup group, bool isRegexGroup) {
     final l10n = context.l10n;
-    return Wrap(
-      spacing: 12,
-      runSpacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
+    final identity = Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ModelIcon(modelId: group.inputModelId, size: 22),
-            const SizedBox(width: 8),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 280),
-              child: Text(
-                group.inputModelId,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  color: context.accent,
-                  fontWeight: FontWeight.bold,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+        ModelIcon(modelId: group.inputModelId, size: 22),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            group.inputModelId,
+            style: theme.textTheme.titleMedium?.copyWith(
+              color: context.accent,
+              fontWeight: FontWeight.bold,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        if (isRegexGroup) ...[
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+            decoration: BoxDecoration(
+              color: Colors.purple.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(3),
+            ),
+            child: Text(
+              l10n.aliasRegexPill,
+              style: const TextStyle(
+                fontSize: 9,
+                fontWeight: FontWeight.w600,
+                color: Colors.purple,
               ),
             ),
-            if (isRegexGroup) ...[
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                decoration: BoxDecoration(
-                  color: Colors.purple.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(3),
-                ),
-                child: Text(
-                  l10n.aliasRegexPill,
-                  style: const TextStyle(
-                    fontSize: 9,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.purple,
-                  ),
-                ),
-              ),
-            ],
-            const SizedBox(width: 8),
-            Text(
-              l10n.aliasOptionsCount(group.options.length),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
-              ),
-            ),
-          ],
-        ),
-        AliasRoutingPicker(
-          value: group.routeMode,
-          enabled: !saving,
-          onChanged: (mode) => saveGroup(group.inputModelId, mode: mode),
-        ),
-        AliasGroupActionButtons(
-          inputModelId: group.inputModelId,
-          enabled: !saving,
-          onDelete: () => confirmDeleteGroup(group.inputModelId),
+          ),
+        ],
+        const SizedBox(width: 8),
+        Text(
+          l10n.aliasOptionsCount(group.options.length),
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+          ),
         ),
       ],
+    );
+    final buttons = AliasGroupActionButtons(
+      inputModelId: group.inputModelId,
+      enabled: !saving,
+      onDelete: () => confirmDeleteGroup(group.inputModelId),
+    );
+    final picker = AliasRoutingPicker(
+      value: group.routeMode,
+      enabled: !saving,
+      onChanged: (mode) => saveGroup(group.inputModelId, mode: mode),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 640) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              identity,
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  IntrinsicWidth(
+                    child: AliasRoutingPicker(
+                      value: group.routeMode,
+                      compact: true,
+                      enabled: !saving,
+                      onChanged: (mode) =>
+                          saveGroup(group.inputModelId, mode: mode),
+                    ),
+                  ),
+                  buttons,
+                ],
+              ),
+            ],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(child: identity),
+            const SizedBox(width: 16),
+            picker,
+            const SizedBox(width: 12),
+            buttons,
+          ],
+        );
+      },
     );
   }
 }

@@ -449,7 +449,7 @@ abstract class AppLocalizations {
   /// No description provided for @aliasGraphStageLoadBalance.
   ///
   /// In en, this message translates to:
-  /// **'Each chat sticks to one option; chats spread across the group.'**
+  /// **'Requests spread across all model options.'**
   String get aliasGraphStageLoadBalance;
 
   /// No description provided for @aliasInputHintPlain.

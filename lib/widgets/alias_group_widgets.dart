@@ -170,6 +170,95 @@ class AliasPriorityControls extends StatelessWidget {
   }
 }
 
+/// The priority controls, stacked vertically for the routing graph's narrow
+/// left rail.
+///
+/// The card view has a full-width row above each option, where the rank, the
+/// two arrows and the card itself line up horizontally. A graph node is only
+/// ~216 px wide and its rail has to share that width with the model and
+/// provider lines, so the same three controls stack: rank on top, arrows below.
+class AliasPriorityRail extends StatelessWidget {
+  final Alias alias;
+  final int index;
+  final int count;
+  final bool enabled;
+  final ValueChanged<int> onMove;
+
+  const AliasPriorityRail({
+    super.key,
+    required this.alias,
+    required this.index,
+    required this.count,
+    required this.onMove,
+    this.enabled = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    // Narrower than the card view's row by necessity: the rail shares a ~216 px
+    // node with two text lines and two arrow buttons, so the caption shrinks to
+    // the bare rank. The word "Priority" stays available to screen readers and
+    // in the arrows' tooltips; on screen the vertical stack is the ordering.
+    return SizedBox(
+      width: 22,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Semantics(
+            label: l10n.aliasPriority(index + 1),
+            child: Text(
+              '${index + 1}',
+              maxLines: 1,
+              overflow: TextOverflow.clip,
+              style: theme.textTheme.labelSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+              ),
+            ),
+          ),
+          _railArrow(
+            context,
+            tooltip: l10n.aliasMoveUp(alias.outputModelId),
+            icon: Icons.arrow_upward,
+            onPressed: !enabled || index == 0 ? null : () => onMove(-1),
+          ),
+          _railArrow(
+            context,
+            tooltip: l10n.aliasMoveDown(alias.outputModelId),
+            icon: Icons.arrow_downward,
+            onPressed: !enabled || index == count - 1 ? null : () => onMove(1),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _railArrow(
+    BuildContext context, {
+    required String tooltip,
+    required IconData icon,
+    required VoidCallback? onPressed,
+  }) {
+    return IconButtonTheme(
+      data: IconButtonThemeData(
+        style: IconButton.styleFrom(
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+      ),
+      child: IconButton(
+        tooltip: tooltip,
+        icon: Icon(icon, size: 13),
+        visualDensity: VisualDensity.compact,
+        constraints: const BoxConstraints.tightFor(width: 22, height: 20),
+        padding: EdgeInsets.zero,
+        onPressed: onPressed,
+      ),
+    );
+  }
+}
+
 /// The `+ Option` and delete-group buttons that sit at the end of a group
 /// header — shared by the card view's expandable header and the routing-graph
 /// view's fixed header.

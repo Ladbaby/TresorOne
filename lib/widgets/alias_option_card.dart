@@ -22,23 +22,27 @@ import 'model_icon.dart';
 /// Tapping anywhere on the card (except the close button) activates the
 /// alias. The card stretches to fill its allocated slot.
 ///
-/// [dense] tightens the padding, shrinks the icons and distributes the rows
-/// with `spaceBetween` so the card fills the fixed height the routing graph
-/// allocates to a node; [footer] appends a row under the provider line (the
-/// graph puts its activate dot or its priority arrows there). Both default off,
-/// which is the card view's original rendering.
+/// [dense] tightens the padding and shrinks the icons so the card fits the
+/// height the routing graph allocates to a node.
+///
+/// [leading] puts a control rail against the card's left edge, vertically
+/// centred: the routing graph puts its activate dot there, or its priority
+/// arrows for the modes that have no single active option. Siting it on the
+/// left rather than under the text keeps the identifier and provider lines
+/// together as one readable block and lets the card be much shorter. Both
+/// parameters default off, which is the card view's original rendering.
 class AliasOptionCard extends ConsumerWidget {
   final Alias alias;
   final bool supportsActivation;
   final bool dense;
-  final Widget? footer;
+  final Widget? leading;
 
   const AliasOptionCard({
     super.key,
     required this.alias,
     required this.supportsActivation,
     this.dense = false,
-    this.footer,
+    this.leading,
   });
 
   Future<void> _handleDelete(BuildContext context, WidgetRef ref) async {
@@ -158,18 +162,12 @@ class AliasOptionCard extends ConsumerWidget {
           ),
         ],
       ),
-      if (footer != null) ...[
-        if (dense) const Spacer() else const SizedBox(height: 6),
-        footer!,
-      ],
     ];
 
-    final content = Column(
+    final text = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: dense ? MainAxisSize.max : MainAxisSize.min,
-      mainAxisAlignment: dense
-          ? MainAxisAlignment.spaceBetween
-          : MainAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
       children: [
         if (!available)
           dense
@@ -195,6 +193,20 @@ class AliasOptionCard extends ConsumerWidget {
         ...rows,
       ],
     );
+
+    // The rail is laid out beside the text rather than above it: centring the
+    // dot on the card's left edge reads as "this node is selected" without
+    // adding a third row, which is what kept the node unnecessarily tall.
+    final content = leading == null
+        ? text
+        : Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              leading!,
+              SizedBox(width: dense ? 6 : 8),
+              Expanded(child: text),
+            ],
+          );
 
     return Material(
       color: Colors.transparent,

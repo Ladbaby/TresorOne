@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../models/alias.dart';
+import '../models/downstream.dart';
 import '../services/alias_service.dart';
 import 'connection_provider.dart';
 import 'downstream_provider.dart';
@@ -258,9 +259,27 @@ class Aliases extends _$Aliases {
     if (groups == null) return;
     state = AsyncValue.data([
       for (final group in groups)
-        if (group.inputModelId == inputModelId) updated else group,
+        if (group.inputModelId == inputModelId)
+          _withDisplayFields(updated, group)
+        else
+          group,
     ]);
   }
+
+  /// Re-attach the display-only fields the group endpoint does not return.
+  ///
+  /// `PUT /api/aliases/group/{id}` answers with the group's routing rows, which
+  /// carry ids and ordering but not the provider-derived labels — no
+  /// `downstream_name`, no `downstream_icon`, no `api_formats`. Swapping that
+  /// response straight into the cache therefore made every option card fall
+  /// back to printing its `downstream_id` after a reorder or a route-mode
+  /// change, even though nothing about the provider had changed.
+  AliasGroup _withDisplayFields(AliasGroup updated, AliasGroup previous) =>
+      mergeAliasDisplayFields(
+        updated: updated,
+        previous: previous,
+        providers: ref.read(downstreamsProvider).value ?? const [],
+      );
 
   /// Reorder groups.
   Future<void> reorderGroups(List<String> order) async {
@@ -302,6 +321,60 @@ class Aliases extends _$Aliases {
       // iconIndexInfoProvider may not be initialized in test contexts.
     }
   }
+}
+
+/// Fill in the provider-derived display fields a group response omits.
+///
+/// The group endpoint returns routing data (ids, ordering, the mode), not the
+/// joined provider labels. The rows are unchanged by a reorder or a mode change,
+/// so the previously cached copy of each row is the right source for its name,
+/// icon and API formats; the provider list is the fallback for a row that was
+/// never labelled — for example one added by another client since the last full
+/// refresh.
+///
+/// A field the response *does* carry always wins, so a genuine rename on the
+/// daemon is still picked up.
+AliasGroup mergeAliasDisplayFields({
+  required AliasGroup updated,
+  required AliasGroup previous,
+  required List<Downstream> providers,
+}) {
+  final cachedById = {for (final o in previous.options) o.id: o};
+  final providerById = {for (final d in providers) d.id: d};
+  return updated.copyWith(
+    options: [
+      for (final option in updated.options)
+        _withProviderLabels(option, cachedById[option.id], providerById),
+    ],
+  );
+}
+
+Alias _withProviderLabels(
+  Alias option,
+  Alias? cached,
+  Map<String, Downstream> providers,
+) {
+  final provider = providers[option.downstreamId];
+  final name =
+      option.downstreamName ?? cached?.downstreamName ?? provider?.name;
+  final icon =
+      option.downstreamIcon ?? cached?.downstreamIcon ?? provider?.icon;
+  final cachedFormats = cached?.apiFormats ?? const <String>[];
+  final formats = option.apiFormats.isNotEmpty
+      ? option.apiFormats
+      : (cachedFormats.isNotEmpty
+            ? cachedFormats
+            : provider?.apiFormats ?? const <String>[]);
+  if (name == option.downstreamName &&
+      icon == option.downstreamIcon &&
+      formats == option.apiFormats) {
+    return option;
+  }
+  return option.copyWith(
+    downstreamName: name,
+    downstreamIcon: icon,
+    apiFormats: formats,
+  );
 }
 
 /// Flatten alias groups into a flat list of aliases for providers that need it.
