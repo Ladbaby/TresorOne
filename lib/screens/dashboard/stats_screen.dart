@@ -13,6 +13,7 @@ import '../../widgets/empty_state.dart';
 import '../../widgets/model_icon.dart';
 import '../../widgets/token_flow_graph.dart';
 import '../../widgets/token_usage_chart.dart';
+import '../../widgets/view_toggle.dart';
 import '../../widgets/stats_leaderboard.dart';
 
 /// Dashboard tab — aggregated token-usage statistics from the daemon's
@@ -155,7 +156,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                 ),
                 const SizedBox(width: 8),
               ],
-              _ViewToggle<_OverviewView>(
+              ViewToggle<_OverviewView>(
                 selected: _overview,
                 onSelected: (value) => setState(() => _overview = value),
                 segments: [
@@ -190,7 +191,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
-              _ViewToggle<bool>(
+              ViewToggle<bool>(
                 selected: _heatmap,
                 onSelected: (value) => setState(() => _heatmap = value),
                 segments: [
@@ -413,7 +414,7 @@ class _RankingSection extends StatelessWidget {
               ),
               const SizedBox(width: 8),
             ],
-            _ViewToggle<bool>(
+            ViewToggle<bool>(
               selected: asTable,
               onSelected: onToggle,
               segments: [
@@ -462,50 +463,6 @@ class _RankingSection extends StatelessWidget {
             sort: sort,
           ),
       ],
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Section view toggle
-// ---------------------------------------------------------------------------
-
-/// Icon-only [SegmentedButton] used by the Dashboard section headers to swap a
-/// section between two renderings (bar chart / heatmap, leaderboard / table).
-///
-/// Shared so both sections get the same compact, accent-tinted styling instead
-/// of duplicating the [ButtonStyle] block.
-class _ViewToggle<T> extends StatelessWidget {
-  final T selected;
-  final void Function(T value) onSelected;
-  final List<ButtonSegment<T>> segments;
-
-  const _ViewToggle({
-    required this.selected,
-    required this.onSelected,
-    required this.segments,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return SegmentedButton<T>(
-      showSelectedIcon: false,
-      style: ButtonStyle(
-        visualDensity: VisualDensity.compact,
-        backgroundColor: WidgetStateProperty.resolveWith(
-          (states) =>
-              states.contains(WidgetState.selected) ? context.accent : null,
-        ),
-        foregroundColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected)
-              ? theme.colorScheme.onPrimary
-              : null,
-        ),
-      ),
-      segments: segments,
-      selected: {selected},
-      onSelectionChanged: (values) => onSelected(values.first),
     );
   }
 }

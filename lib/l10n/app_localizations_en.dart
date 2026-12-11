@@ -200,6 +200,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aliasErrorLoading => 'Error loading aliases';
 
   @override
+  String get aliasGraphFailedToNext => 'failed → try next';
+
+  @override
+  String get aliasGraphNoOptions => 'This group has no options yet';
+
+  @override
+  String get aliasGraphPillLabel => 'ALIAS';
+
+  @override
+  String get aliasGraphStageDefault =>
+      'Tap an option to choose it. Every request goes there.';
+
+  @override
+  String get aliasGraphStageFallback =>
+      'Try each option in order until one answers.';
+
+  @override
+  String get aliasGraphStageLoadBalance =>
+      'Requests spread across all model options.';
+
+  @override
   String get aliasInputHintPlain => 'e.g. gpt-4, claude-sonnet-4-20250514';
 
   @override
@@ -344,6 +365,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String aliasSelectedCount(int count, String names) {
     return '$count selected: $names';
   }
+
+  @override
+  String get aliasViewCards => 'Cards';
+
+  @override
+  String get aliasViewGraph => 'Routing graph';
 
   @override
   String get appNotFoundBody => 'Page not found';

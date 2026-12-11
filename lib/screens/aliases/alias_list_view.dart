@@ -1,19 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
+import '../../core/fonts.dart';
 import '../../core/theme.dart';
-import '../../l10n/app_localizations.dart';
 import '../../l10n/l10n.dart';
 import '../../models/alias.dart';
 import '../../providers/alias_provider.dart';
-import '../../providers/downstream_provider.dart';
 import '../../utils/haptic_feedback.dart';
-import '../../widgets/choice_menu.dart';
-import '../../widgets/confirm_dialog.dart';
+import '../../widgets/alias_group_widgets.dart';
+import '../../widgets/alias_option_card.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/model_icon.dart';
-import '../../core/fonts.dart';
+import 'alias_group_save.dart';
 
 /// Phase 3 — Aliases List View.
 ///
@@ -104,38 +102,10 @@ class _AliasGroupSection extends ConsumerStatefulWidget {
   ConsumerState<_AliasGroupSection> createState() => _AliasGroupSectionState();
 }
 
-class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
-  bool _saving = false;
-  String? _error;
-
-  Future<void> _save({AliasRouteMode? mode, List<String>? order}) async {
-    if (_saving) return;
-    setState(() {
-      _saving = true;
-      _error = null;
-    });
-    try {
-      await ref
-          .read(aliasesProvider.notifier)
-          .updateGroup(
-            widget.group.inputModelId,
-            routeMode: mode,
-            optionOrder: order,
-          );
-    } catch (e) {
-      if (mounted) {
-        setState(() => _error = context.l10n.aliasSaveRoutingFailed('$e'));
-      }
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
+class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection>
+    with AliasGroupSave<_AliasGroupSection> {
   void _move(int index, int offset) {
-    final order = widget.group.options.map((a) => a.id).toList();
-    final id = order.removeAt(index);
-    order.insert(index + offset, id);
-    _save(order: order);
+    moveOption(widget.group.inputModelId, widget.group.options, index, offset);
   }
 
   @override
@@ -159,9 +129,9 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (_error != null)
+                if (saveError != null)
                   Text(
-                    _error!,
+                    saveError!,
                     style: TextStyle(color: theme.colorScheme.error),
                   ),
                 if (isRegexGroup)
@@ -212,35 +182,18 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
               child: Column(
                 children: [
                   if (!widget.group.supportsActivation)
-                    Row(
-                      children: [
-                        Text(context.l10n.aliasPriority(index + 1)),
-                        const Spacer(),
-                        IconButton(
-                          tooltip: context.l10n.aliasMoveUp(
-                            alias.outputModelId,
-                          ),
-                          icon: const Icon(Icons.arrow_upward, size: 18),
-                          onPressed: _saving || index == 0
-                              ? null
-                              : () => _move(index, -1),
-                        ),
-                        IconButton(
-                          tooltip: context.l10n.aliasMoveDown(
-                            alias.outputModelId,
-                          ),
-                          icon: const Icon(Icons.arrow_downward, size: 18),
-                          onPressed: _saving || index == options.length - 1
-                              ? null
-                              : () => _move(index, 1),
-                        ),
-                      ],
+                    AliasPriorityControls(
+                      alias: alias,
+                      index: index,
+                      count: options.length,
+                      enabled: !saving,
+                      onMove: (offset) => _move(index, offset),
                     ),
-                  _AliasOptionCard(
+                  AliasOptionCard(
                     key: ValueKey(alias.id),
                     alias: alias,
                     supportsActivation:
-                        widget.group.supportsActivation && !_saving,
+                        widget.group.supportsActivation && !saving,
                   ),
                 ],
               ),
@@ -251,80 +204,13 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
     );
   }
 
-  /// The routing-mode picker, laid out to fit a phone-width header row.
-  ///
-  /// [compact] drops the "Routing" caption: the trigger's semantics label
-  /// already announces what it changes, and on a phone that caption was the
-  /// expensive half of the control — it forced the trigger onto its own line
-  /// and ate width the group name needed.
-  Widget _buildRoutingPicker(ThemeData theme, {required bool compact}) {
-    final colors = theme.colorScheme;
-    final l10n = context.l10n;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (!compact) ...[
-          Text(
-            l10n.aliasRoutingLabel,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(width: 8),
-        ],
-        ChoiceMenu<AliasRouteMode>(
-          value: widget.group.routeMode,
-          enabled: !_saving,
-          dense: compact,
-          // A fixed label column keeps the trigger's width steady as the mode
-          // changes, so the row does not shift under the pointer. It is sized
-          // for the longest label ("Load Balance") and not a pixel more: the
-          // trigger shares its row with the group name and three action
-          // buttons, and an over-wide trigger tipped that row past its bounds
-          // on narrow, long-and-thin devices.
-          // Wide mode holds a fixed label column so the row does not shift as
-          // the mode changes. Compact mode passes null and instead wraps the
-          // control in an [IntrinsicWidth] (see the caller): without a bound,
-          // the label's [Flexible] would take the whole row and the picker
-          // would grow, not shrink.
-          labelWidth: compact ? null : 96,
-          minWidth: compact ? 0 : 116,
-          semanticsLabel: l10n.aliasRoutingLabel,
-          options: [
-            for (final mode in AliasRouteMode.values)
-              ChoiceOption(value: mode, label: _routeModeLabel(l10n, mode)),
-          ],
-          onChanged: (mode) => _save(mode: mode),
-        ),
-      ],
-    );
-  }
-
-  /// Localized display label for a routing mode. The enum's English label is
-  /// stable data; only this mapping is translated.
-  static String _routeModeLabel(AppLocalizations l10n, AliasRouteMode mode) =>
-      switch (mode) {
-        AliasRouteMode.defaultMode => l10n.aliasRouteModeDefault,
-        AliasRouteMode.loadBalance => l10n.aliasRouteModeLoadBalance,
-        AliasRouteMode.fallback => l10n.aliasRouteModeFallback,
-      };
-
   Widget _buildHeader(ThemeData theme, bool isRegexGroup) {
     final l10n = context.l10n;
     final actions = <Widget>[
-      TextButton.icon(
-        icon: const Icon(Icons.add_circle_outline, size: 16),
-        label: Text(l10n.aliasOptionButton),
-        onPressed: () {
-          final encoded = Uri.encodeQueryComponent(widget.group.inputModelId);
-          context.push('/aliases/new?inputModel=$encoded');
-        },
-        style: TextButton.styleFrom(foregroundColor: context.accent),
-      ),
-      IconButton(
-        icon: const Icon(Icons.delete_outline, size: 18, color: Colors.red),
-        onPressed: () => _handleDeleteGroup(context),
-        tooltip: l10n.aliasDeleteGroupTooltip,
+      AliasGroupActionButtons(
+        inputModelId: widget.group.inputModelId,
+        enabled: !saving,
+        onDelete: () => confirmDeleteGroup(widget.group.inputModelId),
       ),
       ReorderableDragStartListener(
         index: widget.index,
@@ -431,7 +317,12 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
 
                     if (!compact) ...[
                       const SizedBox(width: 16),
-                      _buildRoutingPicker(theme, compact: false),
+                      AliasRoutingPicker(
+                        value: widget.group.routeMode,
+                        enabled: !saving,
+                        onChanged: (mode) =>
+                            saveGroup(widget.group.inputModelId, mode: mode),
+                      ),
                       const SizedBox(width: 12),
                       ...actions,
                     ],
@@ -449,9 +340,14 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               IntrinsicWidth(
-                                child: _buildRoutingPicker(
-                                  theme,
+                                child: AliasRoutingPicker(
+                                  value: widget.group.routeMode,
                                   compact: true,
+                                  enabled: !saving,
+                                  onChanged: (mode) => saveGroup(
+                                    widget.group.inputModelId,
+                                    mode: mode,
+                                  ),
                                 ),
                               ),
                               ...actions,
@@ -467,22 +363,6 @@ class _AliasGroupSectionState extends ConsumerState<_AliasGroupSection> {
       ),
     );
   }
-
-  Future<void> _handleDeleteGroup(BuildContext context) async {
-    final l10n = context.l10n;
-    final confirmed = await showConfirmDialog(
-      context: context,
-      title: l10n.aliasDeleteGroupTitle,
-      message: l10n.aliasDeleteGroupMessage(widget.group.inputModelId),
-      confirmText: l10n.aliasDeleteGroupConfirm,
-    );
-    if (confirmed) {
-      feedBack();
-      await ref
-          .read(aliasesProvider.notifier)
-          .deleteGroup(widget.group.inputModelId);
-    }
-  }
 }
 
 /// Chevron icon: points down when expanded, up when collapsed.
@@ -497,183 +377,6 @@ class _ChevronIcon extends StatelessWidget {
       isExpanded ? Icons.expand_more : Icons.expand_less,
       size: 20,
       color: context.accent,
-    );
-  }
-}
-
-/// A single alias option card for the list view.
-///
-/// Layout (matches the reference screenshot):
-///   ┌─────────────────────────────────┐
-///   │ model-id (bold, monospace)    × │   ← close button (delete)
-///   │ [icon] Provider                │   ← provider in same row
-///   └─────────────────────────────────┘
-///
-/// Tapping anywhere on the card (except the close button) activates the
-/// alias. The card stretches to fill its allocated tile slot.
-class _AliasOptionCard extends ConsumerWidget {
-  final Alias alias;
-  final bool supportsActivation;
-
-  const _AliasOptionCard({
-    super.key,
-    required this.alias,
-    required this.supportsActivation,
-  });
-
-  Future<void> _handleDelete(BuildContext context, WidgetRef ref) async {
-    final l10n = context.l10n;
-    final confirmed = await showConfirmDialog(
-      context: context,
-      title: l10n.aliasDeleteAliasTitle,
-      message: l10n.aliasDeleteAliasMessage(
-        alias.outputModelId,
-        alias.inputModelId,
-      ),
-    );
-    if (confirmed) {
-      feedBack();
-      ref.read(aliasesProvider.notifier).delete(alias.id);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final theme = Theme.of(context);
-    final downstreams = ref.watch(downstreamsProvider);
-    final available =
-        !downstreams.hasError &&
-        downstreams.value?.any(
-              (d) => d.id == alias.downstreamId && d.isEnabled,
-            ) ==
-            true;
-    final isActive = supportsActivation && alias.isActive && available;
-
-    // In dark mode [context.accent] (`colorScheme.primary`) is still a
-    // bright saturated seed color, so painting it as a card background
-    // looks like a neon sticker on a near-black surface. We swap to
-    // `accentSurface`/`onAccentSurface` (Material 3's
-    // primaryContainer/onPrimaryContainer role pair), which the
-    // framework generates as a darker tint of the same seed with a
-    // light-tint foreground — the card stays tonally consistent with
-    // the user's accent in either brightness.
-    final bgColor = isActive
-        ? context.accentSurface
-        : colorScheme.surfaceContainerHighest.withValues(alpha: 0.3);
-    final borderColor = isActive
-        ? context.accentSurface
-        : colorScheme.outline.withValues(alpha: 0.2);
-    final textColor = isActive
-        ? context.onAccentSurface
-        : colorScheme.onSurface;
-
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: available && supportsActivation
-            ? () {
-                final current = ref.read(downstreamsProvider);
-                if (!alias.isActive &&
-                    !current.hasError &&
-                    current.value?.any(
-                          (d) => d.id == alias.downstreamId && d.isEnabled,
-                        ) ==
-                        true) {
-                  feedBack();
-                  ref.read(aliasesProvider.notifier).activate(alias.id);
-                }
-              }
-            : null,
-        borderRadius: BorderRadius.circular(8),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
-          decoration: BoxDecoration(
-            color: bgColor,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: borderColor, width: isActive ? 1.5 : 1),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (!available)
-                Text(
-                  alias.isActive
-                      ? context.l10n.aliasCardActiveUnavailable
-                      : context.l10n.aliasCardTargetUnavailable,
-                  style: theme.textTheme.labelSmall,
-                ),
-              // Row 1: model icon + model id + close button
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  ModelIcon(modelId: alias.outputModelId, size: 22),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      alias.outputModelId,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontFamily: monoFontFamily,
-                        fontFamilyFallback: kMonoFontFamilyFallback,
-                        fontWeight: FontWeight.w700,
-                        color: textColor,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  // Close button — explicitly does NOT activate the alias.
-                  InkWell(
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: () => _handleDelete(context, ref),
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: Icon(
-                        Icons.close,
-                        size: 16,
-                        color: isActive
-                            ? context.onAccentSurface.withValues(alpha: 0.95)
-                            : colorScheme.onSurface.withValues(alpha: 0.55),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              // Row 2: provider icon + provider name
-              // (was: model-icon + API-format-icons + provider-name.
-              // API-format icons are redundant with the icon column on
-              // row 1 and Tresor shows the provider's icon here.)
-              // The provider icon is softened so the
-              // primary model-id icon on row 1 stays visually dominant.
-              Row(
-                children: [
-                  ModelIcon.forDeclared(
-                    icon: alias.downstreamIcon,
-                    fallbackName: alias.downstreamName ?? alias.downstreamId,
-                    size: 16,
-                    opacity: 0.7,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      alias.downstreamName ?? alias.downstreamId,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: isActive
-                            ? context.onAccentSurface.withValues(alpha: 0.85)
-                            : colorScheme.onSurface.withValues(alpha: 0.65),
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
@@ -899,7 +602,15 @@ class _AnnouncedNamesEditorState extends ConsumerState<_AnnouncedNamesEditor> {
             Wrap(
               spacing: 6,
               runSpacing: 6,
-              children: _names.map((name) => _Chip(name: name)).toList(),
+              children: _names
+                  .map(
+                    (name) => AliasNameChip(
+                      name: name,
+                      busy: _isSaving,
+                      onRemove: () => _remove(name),
+                    ),
+                  )
+                  .toList(),
             ),
 
           // Inline input row.
@@ -957,74 +668,5 @@ class _AnnouncedNamesEditorState extends ConsumerState<_AnnouncedNamesEditor> {
         ],
       ),
     );
-  }
-}
-
-/// Single chip in the announced-names editor. Tapping the `×` removes the
-/// name from the parent editor's local state and triggers a save.
-class _Chip extends ConsumerWidget {
-  final String name;
-
-  const _Chip({required this.name});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final editor = _findEditor(context);
-    final isSaving = editor?._isSaving ?? false;
-
-    return Container(
-      decoration: BoxDecoration(
-        // Use `accentSurface`/`onAccentSurface` so the chip stays a
-        // dark, tonally-consistent tint of the user's accent in dark
-        // mode instead of the bright `colorScheme.primary` (which
-        // looks like a neon pill against the dark surface).
-        color: context.accentSurface,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      padding: const EdgeInsets.fromLTRB(10, 4, 4, 4),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            name,
-            style: theme.textTheme.bodySmall?.copyWith(
-              fontFamily: monoFontFamily,
-              fontFamilyFallback: kMonoFontFamilyFallback,
-              fontWeight: FontWeight.w600,
-              color: context.onAccentSurface,
-            ),
-          ),
-          const SizedBox(width: 4),
-          InkWell(
-            borderRadius: BorderRadius.circular(999),
-            onTap: isSaving ? null : () => editor?._remove(name),
-            child: Padding(
-              padding: const EdgeInsets.all(4),
-              child: Icon(
-                Icons.close,
-                size: 14,
-                color: context.onAccentSurface.withValues(alpha: 0.95),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// Walk up the widget tree to find the enclosing [_AnnouncedNamesEditor]
-  /// state. Avoids coupling the chip to its parent via prop drilling.
-  _AnnouncedNamesEditorState? _findEditor(BuildContext context) {
-    _AnnouncedNamesEditorState? found;
-    context.visitAncestorElements((element) {
-      if (element is StatefulElement &&
-          element.state is _AnnouncedNamesEditorState) {
-        found = element.state as _AnnouncedNamesEditorState;
-        return false;
-      }
-      return true;
-    });
-    return found;
   }
 }

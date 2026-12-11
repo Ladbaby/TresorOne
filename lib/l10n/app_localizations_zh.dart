@@ -195,6 +195,24 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aliasErrorLoading => '加载别名出错';
 
   @override
+  String get aliasGraphFailedToNext => '失败 → 尝试下一个';
+
+  @override
+  String get aliasGraphNoOptions => '该分组还没有选项';
+
+  @override
+  String get aliasGraphPillLabel => '别名';
+
+  @override
+  String get aliasGraphStageDefault => '点击某个选项即可选中，所有请求都会发往那里。';
+
+  @override
+  String get aliasGraphStageFallback => '按顺序尝试各个选项，直到有一个成功应答。';
+
+  @override
+  String get aliasGraphStageLoadBalance => '每个会话固定使用一个选项，不同会话分布在整个分组上。';
+
+  @override
   String get aliasInputHintPlain => '例如 gpt-4、claude-sonnet-4-20250514';
 
   @override
@@ -334,6 +352,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String aliasSelectedCount(int count, String names) {
     return '已选择 $count 个：$names';
   }
+
+  @override
+  String get aliasViewCards => '卡片';
+
+  @override
+  String get aliasViewGraph => '路由图';
 
   @override
   String get appNotFoundBody => '页面不存在';

@@ -118,6 +118,12 @@
   "aliasEmptyMessage": "Create your first alias group to map input models to providers.",
   "aliasEmptyTitle": "No aliases yet",
   "aliasErrorLoading": "Error loading aliases",
+  "aliasGraphFailedToNext": "failed → try next",
+  "aliasGraphNoOptions": "This group has no options yet",
+  "aliasGraphPillLabel": "ALIAS",
+  "aliasGraphStageDefault": "Tap an option to choose it. Every request goes there.",
+  "aliasGraphStageFallback": "Try each option in order until one answers.",
+  "aliasGraphStageLoadBalance": "Requests spread across all model options.",
   "aliasInputHintPlain": "e.g. gpt-4, claude-sonnet-4-20250514",
   "aliasInputHintRegex": "e.g. claude-opus.*, gpt-.*",
   "aliasInputModelField": "Input Model ID",
@@ -216,6 +222,8 @@
       }
     }
   },
+  "aliasViewCards": "Cards",
+  "aliasViewGraph": "Routing graph",
   "appNotFoundBody": "Page not found",
   "appNotFoundTitle": "Not Found",
   "appTitle": "TresorOne",

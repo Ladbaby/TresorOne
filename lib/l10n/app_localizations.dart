@@ -416,6 +416,42 @@ abstract class AppLocalizations {
   /// **'Error loading aliases'**
   String get aliasErrorLoading;
 
+  /// No description provided for @aliasGraphFailedToNext.
+  ///
+  /// In en, this message translates to:
+  /// **'failed → try next'**
+  String get aliasGraphFailedToNext;
+
+  /// No description provided for @aliasGraphNoOptions.
+  ///
+  /// In en, this message translates to:
+  /// **'This group has no options yet'**
+  String get aliasGraphNoOptions;
+
+  /// No description provided for @aliasGraphPillLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'ALIAS'**
+  String get aliasGraphPillLabel;
+
+  /// No description provided for @aliasGraphStageDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap an option to choose it. Every request goes there.'**
+  String get aliasGraphStageDefault;
+
+  /// No description provided for @aliasGraphStageFallback.
+  ///
+  /// In en, this message translates to:
+  /// **'Try each option in order until one answers.'**
+  String get aliasGraphStageFallback;
+
+  /// No description provided for @aliasGraphStageLoadBalance.
+  ///
+  /// In en, this message translates to:
+  /// **'Each chat sticks to one option; chats spread across the group.'**
+  String get aliasGraphStageLoadBalance;
+
   /// No description provided for @aliasInputHintPlain.
   ///
   /// In en, this message translates to:
@@ -649,6 +685,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count} selected: {names}'**
   String aliasSelectedCount(int count, String names);
+
+  /// No description provided for @aliasViewCards.
+  ///
+  /// In en, this message translates to:
+  /// **'Cards'**
+  String get aliasViewCards;
+
+  /// No description provided for @aliasViewGraph.
+  ///
+  /// In en, this message translates to:
+  /// **'Routing graph'**
+  String get aliasViewGraph;
 
   /// No description provided for @appNotFoundBody.
   ///
