@@ -1,15 +1,62 @@
-/// Line-oriented TOML editing, sufficient for Codex's `config.toml`.
+/// Line-oriented TOML editing, sufficient for the configs we rewrite
+/// (`[model_providers.tresor]`, `[[providers]]`, `models."tresor/x"`).
 ///
 /// A full TOML round-trip needs source spans, and the packages on pub.dev parse
-/// to an AST without them (they reformat on write). Since the only document we
-/// touch is Codex's config — top-level scalars plus one `[model_providers.tresor]`
-/// table we own — a line scanner is both smaller and safer than a parser.
+/// to an AST without them (they reformat on write). A line scanner is both
+/// smaller and safer than a parser: it edits the exact bytes of the region we
+/// own and copies every other byte through untouched.
 ///
 /// When the file contains constructs a line scanner cannot prove safe for the
-/// region we want to change (multi-line strings, array-of-tables context), the
+/// region we want to change (multi-line strings, dotted-key continuations), the
 /// edit throws [TomlEditException] and the caller refuses the whole client. A
 /// refused file is left byte-identical.
 library;
+
+/// A `[table]` or `[[array-of-tables]]` block, located by line offsets.
+class TomlBlock {
+  /// Normalized header, e.g. `providers` or `models.tresor/gpt-4o`.
+  final String key;
+
+  /// True for `[[...]]`.
+  final bool isArray;
+
+  /// Zero-based index among blocks with the same [key], for arrays. Always 0
+  /// for a plain table.
+  final int index;
+
+  /// Offsets of the header line, terminator excluded.
+  final int headerStart;
+  final int headerEnd;
+
+  /// Offsets of the body: everything after the header line's terminator up to
+  /// the start of the next header (or EOF).
+  final int bodyStart;
+  final int bodyEnd;
+
+  const TomlBlock({
+    required this.key,
+    required this.isArray,
+    required this.index,
+    required this.headerStart,
+    required this.headerEnd,
+    required this.bodyStart,
+    required this.bodyEnd,
+  });
+
+  /// The whole block, header included.
+  int get blockStart => headerStart;
+  int get blockEnd => bodyEnd;
+
+  TomlBlock copyWith({int? bodyEnd}) => TomlBlock(
+    key: key,
+    isArray: isArray,
+    index: index,
+    headerStart: headerStart,
+    headerEnd: headerEnd,
+    bodyStart: bodyStart,
+    bodyEnd: bodyEnd ?? this.bodyEnd,
+  );
+}
 
 /// Where a table's body lives, excluding the header line.
 class TomlTableRegion {
@@ -102,28 +149,64 @@ class _Line {
   bool get isBlank => start == end;
 }
 
-/// Finds `[table]` headers and `key = value` entries, skipping comments.
+/// Finds `[table]` / `[[array-of-tables]]` headers and `key = value` entries,
+/// skipping comments.
 ///
 /// Throws [TomlEditException] when a `"""` multi-line string or a continuation
 /// line is present — the scanner cannot attribute subsequent lines correctly.
-({Map<String, TomlTableRegion> tables, List<TomlEntry> entries}) scanToml(
-  String text,
-) {
+({
+  Map<String, TomlTableRegion> tables,
+  List<TomlEntry> entries,
+  List<TomlBlock> blocks,
+})
+scanToml(String text) {
   final tables = <String, TomlTableRegion>{};
   final entries = <TomlEntry>[];
+  final blocks = <TomlBlock>[];
+  final counts = <String, int>{};
   final lines = _lines(text);
   var currentTable = '';
   int? currentBodyStart;
+  var currentIsArray = false;
+  var currentIndex = 0;
+  var currentHeaderStart = 0;
+  var currentHeaderEnd = 0;
 
   void closeTable(int bodyEnd) {
     if (currentBodyStart == null) return;
-    final existing = tables[currentTable];
-    tables[currentTable] = TomlTableRegion(
-      bodyStart: currentBodyStart!,
-      bodyEnd: bodyEnd,
-      headerStart: existing?.headerStart ?? currentBodyStart!,
-      headerEnd: existing?.headerEnd ?? currentBodyStart!,
-    );
+    if (currentIsArray) {
+      // Array elements are separate rows; the plain-table map keeps the first
+      // one so `[providers]`-style lookups still find something.
+      blocks.add(
+        TomlBlock(
+          key: currentTable,
+          isArray: true,
+          index: currentIndex,
+          headerStart: currentHeaderStart,
+          headerEnd: currentHeaderEnd,
+          bodyStart: currentBodyStart!,
+          bodyEnd: bodyEnd,
+        ),
+      );
+    } else {
+      tables[currentTable] = TomlTableRegion(
+        bodyStart: currentBodyStart!,
+        bodyEnd: bodyEnd,
+        headerStart: currentHeaderStart,
+        headerEnd: currentHeaderEnd,
+      );
+      blocks.add(
+        TomlBlock(
+          key: currentTable,
+          isArray: false,
+          index: 0,
+          headerStart: currentHeaderStart,
+          headerEnd: currentHeaderEnd,
+          bodyStart: currentBodyStart!,
+          bodyEnd: bodyEnd,
+        ),
+      );
+    }
     currentBodyStart = null;
   }
 
@@ -133,27 +216,24 @@ class _Line {
     final trimmed = raw.trimLeft();
     if (trimmed.isEmpty || trimmed.startsWith('#')) continue;
 
-    if (trimmed.startsWith('[[')) {
-      throw TomlEditException(
-        'array-of-tables ([[...]]) is not supported',
-        line.start,
-      );
-    }
-
-    if (trimmed.startsWith('[')) {
-      final close = trimmed.indexOf(']');
+    final isArray = trimmed.startsWith('[[');
+    if (isArray || trimmed.startsWith('[')) {
+      final close = isArray ? trimmed.indexOf(']]') : trimmed.indexOf(']');
       if (close < 0) {
         throw TomlEditException('unterminated table header', line.start);
       }
       closeTable(line.start);
-      currentTable = _normalizeKey(trimmed.substring(1, close).trim());
+      final inner = trimmed.substring(isArray ? 2 : 1, close).trim();
+      if (inner.isEmpty) {
+        throw TomlEditException('empty table header', line.start);
+      }
+      currentTable = _normalizeKey(inner);
+      currentIsArray = isArray;
+      currentIndex = counts[currentTable] ?? 0;
+      counts[currentTable] = currentIndex + 1;
+      currentHeaderStart = line.start;
+      currentHeaderEnd = line.end;
       currentBodyStart = line.next;
-      tables[currentTable] = TomlTableRegion(
-        bodyStart: line.next,
-        bodyEnd: line.next,
-        headerStart: line.start,
-        headerEnd: line.end,
-      );
       continue;
     }
 
@@ -197,17 +277,7 @@ class _Line {
     );
   }
   closeTable(text.length);
-  // Fix up the final table's body end, which closeTable(text.length) covers.
-  if (tables.containsKey(currentTable) && currentTable.isNotEmpty) {
-    final t = tables[currentTable]!;
-    tables[currentTable] = TomlTableRegion(
-      bodyStart: t.bodyStart,
-      bodyEnd: text.length,
-      headerStart: t.headerStart,
-      headerEnd: t.headerEnd,
-    );
-  }
-  return (tables: tables, entries: entries);
+  return (tables: tables, entries: entries, blocks: blocks);
 }
 
 String _normalizeKey(String key) {
@@ -347,7 +417,10 @@ int _trimTrailingBlankLines(String text, int start, int end) {
     }
     break;
   }
-  // Keep at least the newline that terminates the previous line.
+  // Keep at least the newline that terminates the previous line. `i` is 0 when
+  // the region is empty and starts at the top of the document, and
+  // `lastIndexOf` rejects a negative start, so guard it.
+  if (i <= start) return start;
   final nl = text.lastIndexOf('\n', i - 1);
   return nl >= start ? nl + 1 : start;
 }
@@ -368,6 +441,154 @@ String _removePrecedingMarker(String text, int lineStart) {
   return text.replaceRange(start, lineStart, '');
 }
 
+/// A TOML array of tables element rendered for writing.
+class TomlBlockValue {
+  /// Header segments, e.g. `['models', 'tresor/gpt-4o']`.
+  final List<String> segments;
+
+  /// True to write `[[key]]`, false for `[key]`.
+  final bool isArray;
+
+  /// Key/value pairs in write order, values already TOML literals.
+  final List<(String, String)> entries;
+
+  const TomlBlockValue({
+    required this.segments,
+    required this.entries,
+    this.isArray = false,
+  });
+
+  /// The header as [scanToml] normalizes it, for lookups against a scan.
+  String get key => segments.join('.');
+
+  /// The block as it appears in a file, always newline-terminated.
+  String render(String newline) {
+    final header = isArray
+        ? '[[${tomlDotted(segments)}]]'
+        : '[${tomlDotted(segments)}]';
+    final body = entries
+        .map((e) => '${tomlDotted([e.$1])} = ${e.$2}')
+        .join(newline);
+    return body.isEmpty ? '$header$newline' : '$header$newline$body$newline';
+  }
+}
+
+/// Replaces the block for [block]'s key when we own one, and appends it
+/// otherwise.
+///
+/// "Own" means the block already carries the identity key we wrote (`name` for
+/// `[[providers]]`, `provider` for `[[models]]`), so a user's own entries stay
+/// untouched and a second copy is never added. An array-of-tables block we don't
+/// recognize is appended beside, not overwritten.
+String setTomlBlock(
+  String text,
+  TomlBlockValue block, {
+  String? identityKey,
+  String? identityValue,
+}) {
+  final scanned = scanToml(text);
+  final newline = text.contains('\r\n') ? '\r\n' : '\n';
+  final rendered = block.render(newline);
+
+  if (identityKey != null) {
+    final ours = _findOwnedBlock(
+      text,
+      scanned,
+      block.key,
+      block.isArray,
+      identityKey,
+      identityValue,
+    );
+    if (ours != null) {
+      return text.replaceRange(ours.blockStart, ours.blockEnd, rendered);
+    }
+  }
+
+  // Append at EOF, keeping a blank line between blocks.
+  final needsNewline = text.isNotEmpty && !text.endsWith('\n');
+  final gap = text.trim().isEmpty ? '' : newline;
+  return '$text${needsNewline ? newline : ''}$gap'
+      '$tomlEditMarker$newline$rendered';
+}
+
+/// Removes the block we own for [key], leaving a block we don't own alone.
+///
+/// Returns [text] unchanged when no block carries our identity.
+String removeTomlBlock(
+  String text,
+  String key,
+  String identityKey,
+  String identityValue, {
+  bool isArray = false,
+}) {
+  final scanned = scanToml(text);
+  final ours = _findOwnedBlock(
+    text,
+    scanned,
+    key,
+    isArray,
+    identityKey,
+    identityValue,
+  );
+  if (ours == null) return text;
+
+  var start = ours.blockStart;
+  // Drop the marker comment we wrote, when it sits right above.
+  if (start > 0) {
+    final prevStart = text.lastIndexOf('\n', start - 2);
+    final lineStart = prevStart >= 0 ? prevStart + 1 : 0;
+    if (text.substring(lineStart, start).trim() == tomlEditMarker) {
+      start = lineStart;
+    }
+  }
+  // We appended the block after a blank separator; take that with us too, or
+  // an apply/revert cycle leaves the trailing empty line behind. `start - 1` is
+  // the `\n` ending the user's last line, `start - 2` the blank line's own.
+  if (start >= 2 && text[start - 2] == '\n') {
+    start -= 2;
+  } else if (start >= 2 && text[start - 2] == '\r' && text[start - 3] == '\n') {
+    start -= 3;
+  }
+  // Take the block's own terminator with it, or the blank line between blocks
+  // collapses into the one we removed.
+  var end = ours.blockEnd;
+  if (end > start && text[end - 1] == '\n') {
+    end--;
+    if (end > start && text[end - 1] == '\r') end--;
+  }
+  return text.replaceRange(start, end, '');
+}
+
+TomlBlock? _findOwnedBlock(
+  String text,
+  ({
+    Map<String, TomlTableRegion> tables,
+    List<TomlEntry> entries,
+    List<TomlBlock> blocks,
+  })
+  scanned,
+  String key,
+  bool isArray,
+  String identityKey,
+  String? identityValue,
+) {
+  for (final block in scanned.blocks) {
+    if (block.key != key || block.isArray != isArray) continue;
+    for (final e in scanned.entries) {
+      if (e.table != key) continue;
+      if (e.lineStart < block.headerStart || e.lineStart >= block.bodyEnd) {
+        continue;
+      }
+      if (e.key != identityKey) continue;
+      final raw = text.substring(e.valueStart, e.valueEnd);
+      if (identityValue == null || tomlUnquote(raw) == identityValue) {
+        return block;
+      }
+    }
+  }
+  return null;
+}
+
 /// A TOML basic string literal.
 String tomlString(String value) {
   final escaped = value
@@ -376,6 +597,34 @@ String tomlString(String value) {
       .replaceAll('\n', r'\n');
   return '"$escaped"';
 }
+
+/// A dotted key built from explicit segments, quoting any that need it.
+///
+/// Segments are given rather than split out of a string because model ids
+/// contain dots of their own: `['models', 'gpt-4.1']` is unambiguous, while
+/// splitting `models.gpt-4.1` on `.` would produce three keys.
+String tomlDotted(List<String> segments) =>
+    segments.map(_tomlKeySegment).join('.');
+
+String _tomlKeySegment(String segment) {
+  final bare = RegExp(r'^[A-Za-z0-9_-]+$');
+  if (bare.hasMatch(segment)) return segment;
+  return tomlString(segment);
+}
+
+/// A TOML inline table: `{ Authorization = "Bearer sk-1" }`.
+///
+/// Inline tables may not contain newlines, so this is safe on one line.
+String tomlInlineTable(Map<String, String> entries) {
+  if (entries.isEmpty) return '{}';
+  final body = entries.entries
+      .map((e) => '${_tomlKeySegment(e.key)} = ${e.value}')
+      .join(', ');
+  return '{ $body }';
+}
+
+/// A single-line TOML array: `["off", "low", "high"]`. Values are raw literals.
+String tomlArray(List<String> rawValues) => '[${rawValues.join(', ')}]';
 
 /// Strips quotes from a TOML string literal; returns null if it is not one.
 String? tomlUnquote(String? raw) {

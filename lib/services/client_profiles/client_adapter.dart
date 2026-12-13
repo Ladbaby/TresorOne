@@ -337,10 +337,12 @@ abstract class ClientProfileAdapter {
       },
       tomlTable: switch (patch) {
         TomlValuePatch() => patch.table,
+        TomlBlockPatch() => patch.key,
         _ => '',
       },
       tomlKey: switch (patch) {
         TomlValuePatch() => patch.key,
+        TomlBlockPatch() => patch.identityKey,
         _ => '',
       },
       scalarKey: switch (patch) {
@@ -440,6 +442,26 @@ abstract class ClientProfileAdapter {
         // display form; writing that form would store a string where the tool
         // expects an array.
         return setJsonPath(text, patch.path, patch.jsonValue ?? value);
+      case TomlBlockPatch():
+        if (value == null) {
+          return removeTomlBlock(
+            text,
+            patch.key,
+            patch.identityKey,
+            patch.identityValue,
+            isArray: patch.isArray,
+          );
+        }
+        return setTomlBlock(
+          text,
+          TomlBlockValue(
+            segments: patch.segments,
+            isArray: patch.isArray,
+            entries: patch.entries,
+          ),
+          identityKey: patch.identityKey,
+          identityValue: patch.identityValue,
+        );
       case TomlValuePatch():
         if (value == null) {
           return removeTomlValue(
@@ -486,6 +508,18 @@ abstract class ClientProfileAdapter {
           fileRole: patch.fileRole,
           jsonValue: patch.jsonValue,
           restoreProviderId: patch.restoreProviderId,
+        );
+      case TomlBlockPatch():
+        return TomlBlockPatch(
+          segments: patch.segments,
+          isArray: patch.isArray,
+          identityKey: patch.identityKey,
+          identityValue: patch.identityValue,
+          entries: patch.entries,
+          fieldKey: patch.fieldKey,
+          currentValue: patch.currentValue,
+          desiredValue: desired,
+          fileRole: patch.fileRole,
         );
       case TomlValuePatch():
         return TomlValuePatch(

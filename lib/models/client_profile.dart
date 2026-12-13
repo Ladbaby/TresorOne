@@ -269,6 +269,42 @@ final class TomlValuePatch extends ConfigPatch {
   });
 }
 
+/// A whole TOML block: a `[table]` or one `[[array-of-tables]]` element.
+///
+/// Vibe and Kimi write provider *blocks* rather than scattered scalars, so the
+/// patch carries the rendered block and the identity pair that makes it ours.
+final class TomlBlockPatch extends ConfigPatch {
+  /// Header segments, e.g. `['providers']` or `['models', 'tresor/gpt-4o']`.
+  final List<String> segments;
+
+  /// True for `[[...]]`, false for `[...]`.
+  final bool isArray;
+
+  /// The key whose value identifies this block (`name`, `provider`).
+  final String identityKey;
+
+  /// The value of [identityKey] that marks the block as ours.
+  final String identityValue;
+
+  /// Key/value pairs in write order, values already TOML literals.
+  final List<(String, String)> entries;
+
+  const TomlBlockPatch({
+    required this.segments,
+    required this.identityKey,
+    required this.identityValue,
+    required this.entries,
+    required super.fieldKey,
+    required super.currentValue,
+    required super.desiredValue,
+    this.isArray = false,
+    super.fileRole,
+  });
+
+  /// Header segments joined the way [scanToml] normalizes a header.
+  String get key => segments.join('.');
+}
+
 /// A top-level YAML scalar.
 final class YamlValuePatch extends ConfigPatch {
   final String key;

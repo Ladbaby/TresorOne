@@ -359,6 +359,206 @@ final class TomlField extends ProfileField {
   }
 }
 
+/// A whole TOML block we own, identified by [identityKey] taking [identity].
+///
+/// Used for clients that describe a provider as a block — Vibe's
+/// `[[providers]]`, Kimi's `[providers.tresor]` and `[models."tresor/<m>"]` —
+/// rather than as scattered scalars. The block is rewritten as a unit.
+///
+/// Model-specific parts are [FieldValue]s resolved against the target at apply
+/// time, which is what keeps a spec a `const` literal even though the model id
+/// is only known when the user applies.
+final class TomlBlockField extends ProfileField {
+  /// Static header segments, e.g. `['providers', 'tresor']`.
+  final List<String> segments;
+
+  /// One more segment, appended after [segments], resolved from the target
+  /// (Kimi's `models."tresor/<m>"`). Null for none.
+  final FieldValue? modelSegment;
+
+  /// True for `[[...]]`, false for `[...]`.
+  final bool isArray;
+
+  /// The key whose value marks the block as ours.
+  final String identityKey;
+
+  /// Value of [identityKey] on the block we own.
+  final FieldValue identity;
+
+  /// Static body entries as plain strings, quoted with [tomlString] on write.
+  ///
+  /// Plain strings keep the spec `const`: [tomlString] is a function, so a
+  /// pre-quoted literal could not be written in a `const` list.
+  final List<(String, String)> literalEntries;
+
+  /// Entry receiving `target.v1Url`.
+  final String? baseUrlKey;
+
+  /// Entry receiving `target.apiKey` as a string.
+  final String? apiKeyKey;
+
+  /// Entry receiving `Bearer <target.apiKey>` in an inline table, the shape
+  /// Vibe uses for `extra_headers = { Authorization = "Bearer …" }`.
+  final String? bearerHeaderKey;
+
+  /// Entry receiving `target.model`.
+  final String? modelKey;
+
+  /// Entry receiving `<providerId>/<target.model>`.
+  final String? aliasKey;
+
+  const TomlBlockField(
+    super.role, {
+    required this.segments,
+    required this.identityKey,
+    required this.identity,
+    this.modelSegment,
+    this.literalEntries = const [],
+    this.baseUrlKey,
+    this.apiKeyKey,
+    this.bearerHeaderKey,
+    this.modelKey,
+    this.aliasKey,
+    this.isArray = false,
+  });
+
+  /// Header segments with the model-specific one appended, resolved.
+  List<String> segmentsFor(ClientTarget target, String providerId) => [
+    ...segments,
+    if (modelSegment != null) modelSegment!.resolve(target, providerId) ?? '',
+  ];
+
+  /// Header as [scanToml] normalizes it.
+  String keyFor(ClientTarget target, String providerId) =>
+      segmentsFor(target, providerId).join('.');
+
+  /// Identity value for [target].
+  String identityFor(ClientTarget target, String providerId) =>
+      identity.resolve(target, providerId) ?? '';
+
+  /// Body entries for [target], in write order.
+  List<(String, String)> entriesFor(ClientTarget target, String providerId) => [
+    for (final (k, v) in literalEntries) (k, tomlString(v)),
+    if (baseUrlKey != null) (baseUrlKey!, tomlString(target.v1Url)),
+    if (apiKeyKey != null) (apiKeyKey!, tomlString(target.apiKey)),
+    if (bearerHeaderKey != null)
+      (
+        bearerHeaderKey!,
+        tomlInlineTable({
+          'Authorization': tomlString('Bearer ${target.apiKey}'),
+        }),
+      ),
+    if (modelKey != null) (modelKey!, tomlString(target.model)),
+    if (aliasKey != null)
+      (aliasKey!, tomlString('$providerId/${target.model}')),
+    // The identity entry is written last so a caller cannot accidentally
+    // override it with a literal above.
+    (identityKey, tomlString(identityFor(target, providerId))),
+  ];
+
+  /// Body entries of the block for [target] in [text], keyed.
+  Map<String, String> _readBody(
+    String text,
+    ClientTarget target,
+    String providerId,
+  ) {
+    final key = keyFor(target, providerId);
+    final scanned = scanToml(text);
+    for (final block in scanned.blocks) {
+      if (block.key != key || block.isArray != isArray) continue;
+      final body = <String, String>{};
+      for (final e in scanned.entries) {
+        if (e.table != key) continue;
+        if (e.lineStart < block.headerStart || e.lineStart >= block.bodyEnd) {
+          continue;
+        }
+        body[e.key] = text.substring(e.valueStart, e.valueEnd).trim();
+      }
+      return body;
+    }
+    return const {};
+  }
+
+  @override
+  String get fieldKeySuffix => segments.join('.');
+
+  /// The identity value already on disk, or null.
+  ///
+  /// Returns null without a target, because the block's header can depend on
+  /// the model. That only affects the "current value" shown in the UI: whether a
+  /// write is needed is decided by [patch], which does have a target.
+  @override
+  String? read(String text) {
+    try {
+      for (final block in scanToml(text).blocks) {
+        if (block.key != segments.join('.') || block.isArray != isArray) {
+          continue;
+        }
+        for (final e in blockEntries(text, block)) {
+          if (e.$1 != identityKey) continue;
+          return e.$2;
+        }
+      }
+      return null;
+    } on TomlEditException catch (e) {
+      throw FieldRejected(
+        ClientIssueKind.fileUnparseable,
+        detail: 'config.toml: $e',
+      );
+    }
+  }
+
+  /// The `(key, unquoted value)` pairs of one scanned block.
+  List<(String, String)> blockEntries(String text, TomlBlock block) {
+    final scanned = scanToml(text);
+    return [
+      for (final e in scanned.entries)
+        if (e.table == block.key &&
+            e.lineStart >= block.headerStart &&
+            e.lineStart < block.bodyEnd)
+          (
+            e.key,
+            tomlUnquote(text.substring(e.valueStart, e.valueEnd)) ??
+                text.substring(e.valueStart, e.valueEnd).trim(),
+          ),
+    ];
+  }
+
+  @override
+  ConfigPatch? patch({
+    required String? current,
+    required ClientTarget target,
+    required String providerId,
+    required String sourceText,
+    required String clientId,
+  }) {
+    final entries = entriesFor(target, providerId);
+    final wanted = {for (final (k, v) in entries) k: v};
+    final onDisk = _readBody(sourceText, target, providerId);
+    final identityNow = tomlString(identityFor(target, providerId));
+    final inSync =
+        onDisk.length == wanted.length &&
+        wanted.entries.every((kv) => onDisk[kv.key] == kv.value);
+    if (inSync) return null;
+
+    // Show gateway values in the diff; the identity is implied by the header.
+    final display = entries
+        .map((e) => '${e.$1}=${tomlUnquote(e.$2) ?? e.$2}')
+        .join(' ');
+    return TomlBlockPatch(
+      segments: segmentsFor(target, providerId),
+      isArray: isArray,
+      identityKey: identityKey,
+      identityValue: tomlUnquote(identityNow) ?? identityNow,
+      entries: entries,
+      fieldKey: '$clientId.${keyFor(target, providerId)}',
+      currentValue: current,
+      desiredValue: display,
+      fileRole: role,
+    );
+  }
+}
+
 /// A top-level YAML scalar.
 final class YamlField extends ProfileField {
   final String key;

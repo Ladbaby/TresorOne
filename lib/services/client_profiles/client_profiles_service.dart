@@ -5,7 +5,9 @@ import 'client_adapter.dart';
 import 'codex_adapter.dart';
 import 'cursor_cli_adapter.dart';
 import 'gemini_cli_adapter.dart';
+import 'kimi_adapter.dart';
 import 'opencode_adapter.dart';
+import 'vibe_adapter.dart';
 import 'zed_adapter.dart';
 
 /// The adapters shipped in v1, in display order.
@@ -20,6 +22,8 @@ List<ClientProfileAdapter> defaultClientAdapters() => const [
   AiderAdapter(),
   ZedAdapter(),
   CursorCliAdapter(),
+  KimiAdapter(),
+  VibeAdapter(),
 ];
 
 /// Result of one apply/revert pass over one or more clients.
