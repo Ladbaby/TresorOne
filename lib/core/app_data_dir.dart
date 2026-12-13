@@ -1,0 +1,27 @@
+import 'dart:io';
+
+/// Directory TresorOne owns for daemon-adjacent state.
+///
+/// Sits next to the executable (`<exe dir>/Tresor`) so the local-mode install
+/// (`tresor` binary, `tresor.version`, `tresor_local.yaml`, `tresor_local.db`)
+/// and everything else TresorOne writes about a daemon live in one folder.
+///
+/// Deliberately *not* `path_provider`'s application-support directory: on
+/// desktop that resolves to a different sandbox than the executable, which
+/// would split the daemon's data from its configuration and make "back up my
+/// Tresor folder" mean two folders.
+Directory tresorAppDataDir({String? override}) {
+  final path =
+      override ??
+      '${Directory(Platform.resolvedExecutable).parent.path}/Tresor';
+  return Directory(path);
+}
+
+/// [tresorAppDataDir], creating it if needed.
+Future<String> ensureTresorAppDataDir({String? override}) async {
+  final dir = tresorAppDataDir(override: override);
+  if (!await dir.exists()) {
+    await dir.create(recursive: true);
+  }
+  return dir.path;
+}

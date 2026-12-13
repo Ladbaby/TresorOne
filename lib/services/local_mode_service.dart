@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:gzip/gzip.dart';
 import 'package:http/http.dart' as http;
 
+import '../core/app_data_dir.dart';
 import '../core/constants.dart';
 
 /// Manages local Tresor daemon: download, start, stop, status.
@@ -23,16 +24,13 @@ class LocalModeService {
 
   /// Returns the Tresor directory path, creating it if needed.
   Future<String> _ensureTresorDir() async {
-    _tresorDir ??= '${_appDir.path}/Tresor';
+    _tresorDir ??= tresorAppDataDir().path;
     final dir = Directory(_tresorDir!);
     if (!await dir.exists()) {
       await dir.create(recursive: true);
     }
     return _tresorDir!;
   }
-
-  /// Returns the directory containing the TresorOne executable.
-  Directory get _appDir => Directory(Platform.resolvedExecutable).parent;
 
   String? get _binaryPath {
     final dir = _tresorDir ?? '';
@@ -490,16 +488,22 @@ class LocalModeService {
       );
     }
 
-    // Find an available port
-    _port = await _findAvailablePort(11510);
-    _adminPassword = _generatePassword();
-
     final configPath = '$tresorDir/tresor_local.yaml';
+    final existing = await File(configPath).exists()
+        ? await File(configPath).readAsString()
+        : null;
+
+    // Prefer the port this machine already used: client profile configs written
+    // against the previous run still point at it, so reusing it keeps them valid
+    // instead of silently making every profile stale.
+    final preferred = existing == null ? null : portFromConfig(existing);
+    _port = await _findAvailablePort(preferred ?? 11510, only: preferred);
+    _adminPassword = _generatePassword();
 
     // Reuse user configuration; fresh installs need only stable server fields.
     String configContent;
-    if (await File(configPath).exists()) {
-      configContent = await File(configPath).readAsString();
+    if (existing != null) {
+      configContent = existing;
     } else {
       configContent = initialConfig(
         port: _port!,
@@ -615,8 +619,25 @@ class LocalModeService {
     _process = null;
   }
 
-  Future<int> _findAvailablePort(int startPort) async {
-    for (int port = startPort; port < startPort + 100; port++) {
+  /// The port recorded in a `tresor_local.yaml`, or null when unreadable.
+  ///
+  /// Kept as a plain regex scan: the daemon owns that file's schema, so parsing it
+  /// into a model here would go stale.
+  static int? portFromConfig(String yaml) {
+    final match = RegExp(
+      r'^bind_addr\s*:\s*\S*:(\d+)',
+      multiLine: true,
+    ).firstMatch(yaml);
+    return match == null ? null : int.tryParse(match.group(1)!);
+  }
+
+  /// First free port at or above [startPort].
+  ///
+  /// [only] restricts the search to a single candidate, used when retrying a
+  /// previously configured port that may now be taken.
+  Future<int> _findAvailablePort(int startPort, {int? only}) async {
+    final end = only == null ? startPort + 100 : only + 1;
+    for (int port = only ?? startPort; port < end; port++) {
       try {
         final socket = await Socket.connect('127.0.0.1', port);
         await socket.close();

@@ -2941,4 +2941,209 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get widgetTryAgain => 'Try again';
+
+  @override
+  String get settingsClientProfilesTitle => 'LLM Apps';
+
+  @override
+  String get settingsClientProfilesSubtitle =>
+      'Point installed LLM Apps at this gateway';
+
+  @override
+  String get settingsClientProfilesGatewaySection => 'Gateway';
+
+  @override
+  String get settingsClientProfilesClientsSection => 'LLM Apps on this machine';
+
+  @override
+  String get settingsClientProfilesNotConnected =>
+      'Not connected. Connect to a daemon to see which clients can be rewired.';
+
+  @override
+  String get settingsClientProfilesNoKeysTitle => 'No API key to use';
+
+  @override
+  String get settingsClientProfilesNoKeysBody =>
+      'Profiles must reference a key this gateway already accepts. Add one under Settings > Authentication, then come back.';
+
+  @override
+  String get settingsClientProfilesOpenAuthSettings => 'Open API Keys';
+
+  @override
+  String get settingsClientProfilesKeyLabel => 'API key';
+
+  @override
+  String get settingsClientProfilesKeyHelper =>
+      'Gateway\'s key to be written into the LLM App.';
+
+  @override
+  String get settingsClientProfilesModelLabel => 'Model';
+
+  @override
+  String get settingsClientProfilesModelHelper =>
+      'The model name written into each profile.';
+
+  @override
+  String get settingsClientProfilesEmptyClients =>
+      'No supported clients were found on this machine.';
+
+  @override
+  String get settingsClientProfilesApply => 'Apply';
+
+  @override
+  String get settingsClientProfilesRevert => 'Revert';
+
+  @override
+  String get settingsClientProfilesApplyAll => 'Apply to all';
+
+  @override
+  String get settingsClientProfilesRevertAll => 'Revert all';
+
+  @override
+  String get settingsClientProfilesRescan => 'Rescan';
+
+  @override
+  String settingsClientProfilesConfirmApply(String client) {
+    return 'Apply to $client?';
+  }
+
+  @override
+  String settingsClientProfilesConfirmRevert(String client) {
+    return 'Revert $client?';
+  }
+
+  @override
+  String settingsClientProfilesConfirmApplyAll(int count) {
+    return 'Apply to $count LLM Apps?';
+  }
+
+  @override
+  String settingsClientProfilesConfirmRevertAll(int count) {
+    return 'Revert $count LLM Apps?';
+  }
+
+  @override
+  String get settingsClientProfilesConfirmWrite => 'Write changes';
+
+  @override
+  String get settingsClientProfilesNoChanges => 'No changes to write.';
+
+  @override
+  String get settingsClientProfilesWillCreate => 'will be created';
+
+  @override
+  String get settingsClientProfilesDiffTooLarge =>
+      'The file is too large to show a diff. The change is still only a few lines.';
+
+  @override
+  String settingsClientProfilesOperationOk(String client) {
+    return '$client updated.';
+  }
+
+  @override
+  String settingsClientProfilesOperationFailed(String client, String error) {
+    return '$client was not updated: $error';
+  }
+
+  @override
+  String settingsClientProfilesBulkOk(int count) {
+    return '$count LLM Apps updated.';
+  }
+
+  @override
+  String settingsClientProfilesBulkPartial(int ok, int failed) {
+    return '$ok updated, $failed failed.';
+  }
+
+  @override
+  String settingsClientProfilesLoadError(String error) {
+    return 'Could not read the client profiles: $error';
+  }
+
+  @override
+  String get settingsClientProfilesModelOnly => 'model only';
+
+  @override
+  String get settingsClientProfilesStatusNotInstalled => 'not installed';
+
+  @override
+  String get settingsClientProfilesStatusBlocked => 'blocked';
+
+  @override
+  String get settingsClientProfilesStatusDrifted => 'changed externally';
+
+  @override
+  String get settingsClientProfilesStatusStale => 'stale gateway';
+
+  @override
+  String get settingsClientProfilesStatusPending => 'pending';
+
+  @override
+  String get settingsClientProfilesStatusInSync => 'in sync';
+
+  @override
+  String settingsClientProfilesAppliedTo(String endpoint) {
+    return 'Applied to $endpoint';
+  }
+
+  @override
+  String settingsClientProfilesIssueForeign(String detail) {
+    return 'This tool already points at another provider ($detail).';
+  }
+
+  @override
+  String get settingsClientProfilesIssueToml =>
+      'This config uses multi-line TOML the editor cannot rewrite safely.';
+
+  @override
+  String get settingsClientProfilesIssueYaml =>
+      'The target key holds a nested block that cannot be replaced safely.';
+
+  @override
+  String settingsClientProfilesIssueUnparseable(String detail) {
+    return 'Could not parse the config file: $detail';
+  }
+
+  @override
+  String get settingsClientProfilesIssueLocked =>
+      'The config file is open in another program.';
+
+  @override
+  String get settingsClientProfilesIssueNoKey =>
+      'Add an API key under Settings > Authentication first.';
+
+  @override
+  String get settingsClientProfilesIssueNotInstalled =>
+      'This tool does not appear to be installed.';
+
+  @override
+  String get settingsClientProfilesIssueModelOnly =>
+      'Only the model name can be set for this tool.';
+
+  @override
+  String get settingsClientProfilesIssueVerify =>
+      'The gateway rejected the selected key.';
+
+  @override
+  String get settingsClientProfilesTooltip =>
+      'Rewrite an installed LLM App\'s config so it points at this gateway.';
+
+  @override
+  String get settingsClientProfilesNotInstalledSection => 'Not installed';
+
+  @override
+  String settingsClientProfilesNotInstalledCount(int count) {
+    return '$count supported apps not found on this machine';
+  }
+
+  @override
+  String get settingsClientProfilesAliasChip => 'alias';
+
+  @override
+  String get settingsClientProfilesModelSearchHint =>
+      'Search alias or model id';
+
+  @override
+  String get settingsClientProfilesModelSearchEmpty =>
+      'No model matches that search.';
 }

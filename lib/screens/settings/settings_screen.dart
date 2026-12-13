@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/constants.dart';
 import '../../l10n/l10n.dart';
+import '../../providers/client_profiles_provider.dart';
 import '../../providers/config_provider.dart';
 import '../../providers/local_mode_provider.dart';
 import '../../widgets/more_section.dart';
@@ -117,6 +118,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         onTap: () => context.push<SettingsSubPage>('/settings/application'),
       ),
     );
+    if (ref.watch(clientProfilesSupportedProvider)) {
+      items.add(const Divider(height: 1));
+      items.add(
+        SettingsEntry(
+          title: l10n.settingsClientProfilesTitle,
+          subtitle: l10n.settingsClientProfilesSubtitle,
+          icon: Icons.terminal,
+          onTap: () =>
+              context.push<SettingsSubPage>('/settings/client-profiles'),
+        ),
+      );
+    }
     if (ref.watch(localModeSupportedProvider)) {
       items.add(const Divider(height: 1));
       items.add(

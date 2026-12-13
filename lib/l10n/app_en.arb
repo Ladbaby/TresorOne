@@ -1811,5 +1811,156 @@
   "widgetRuleDisabled": "Rule disabled",
   "widgetRuleEnabled": "Rule enabled",
   "widgetSaving": "Saving…",
-  "widgetTryAgain": "Try again"
+  "widgetTryAgain": "Try again",
+  "settingsClientProfilesTitle": "LLM Apps",
+  "settingsClientProfilesSubtitle": "Point installed LLM Apps at this gateway",
+  "settingsClientProfilesGatewaySection": "Gateway",
+  "settingsClientProfilesClientsSection": "LLM Apps on this machine",
+  "settingsClientProfilesNotConnected": "Not connected. Connect to a daemon to see which clients can be rewired.",
+  "settingsClientProfilesNoKeysTitle": "No API key to use",
+  "settingsClientProfilesNoKeysBody": "Profiles must reference a key this gateway already accepts. Add one under Settings > Authentication, then come back.",
+  "settingsClientProfilesOpenAuthSettings": "Open API Keys",
+  "settingsClientProfilesKeyLabel": "API key",
+  "settingsClientProfilesKeyHelper": "Gateway's key to be written into the LLM App.",
+  "settingsClientProfilesModelLabel": "Model",
+  "settingsClientProfilesModelHelper": "The model name written into each profile.",
+  "settingsClientProfilesEmptyClients": "No supported clients were found on this machine.",
+  "settingsClientProfilesApply": "Apply",
+  "settingsClientProfilesRevert": "Revert",
+  "settingsClientProfilesApplyAll": "Apply to all",
+  "settingsClientProfilesRevertAll": "Revert all",
+  "settingsClientProfilesRescan": "Rescan",
+  "settingsClientProfilesConfirmApply": "Apply to {client}?",
+  "@settingsClientProfilesConfirmApply": {
+    "placeholders": {
+      "client": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsClientProfilesConfirmRevert": "Revert {client}?",
+  "@settingsClientProfilesConfirmRevert": {
+    "placeholders": {
+      "client": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsClientProfilesConfirmApplyAll": "Apply to {count} LLM Apps?",
+  "@settingsClientProfilesConfirmApplyAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsClientProfilesConfirmRevertAll": "Revert {count} LLM Apps?",
+  "@settingsClientProfilesConfirmRevertAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsClientProfilesConfirmWrite": "Write changes",
+  "settingsClientProfilesNoChanges": "No changes to write.",
+  "settingsClientProfilesWillCreate": "will be created",
+  "settingsClientProfilesDiffTooLarge": "The file is too large to show a diff. The change is still only a few lines.",
+  "settingsClientProfilesOperationOk": "{client} updated.",
+  "@settingsClientProfilesOperationOk": {
+    "placeholders": {
+      "client": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsClientProfilesOperationFailed": "{client} was not updated: {error}",
+  "@settingsClientProfilesOperationFailed": {
+    "placeholders": {
+      "client": {
+        "type": "String"
+      },
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsClientProfilesBulkOk": "{count} LLM Apps updated.",
+  "@settingsClientProfilesBulkOk": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsClientProfilesBulkPartial": "{ok} updated, {failed} failed.",
+  "@settingsClientProfilesBulkPartial": {
+    "placeholders": {
+      "ok": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsClientProfilesLoadError": "Could not read the client profiles: {error}",
+  "@settingsClientProfilesLoadError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsClientProfilesModelOnly": "model only",
+  "settingsClientProfilesStatusNotInstalled": "not installed",
+  "settingsClientProfilesStatusBlocked": "blocked",
+  "settingsClientProfilesStatusDrifted": "changed externally",
+  "settingsClientProfilesStatusStale": "stale gateway",
+  "settingsClientProfilesStatusPending": "pending",
+  "settingsClientProfilesStatusInSync": "in sync",
+  "settingsClientProfilesAppliedTo": "Applied to {endpoint}",
+  "@settingsClientProfilesAppliedTo": {
+    "placeholders": {
+      "endpoint": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsClientProfilesIssueForeign": "This tool already points at another provider ({detail}).",
+  "@settingsClientProfilesIssueForeign": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsClientProfilesIssueToml": "This config uses multi-line TOML the editor cannot rewrite safely.",
+  "settingsClientProfilesIssueYaml": "The target key holds a nested block that cannot be replaced safely.",
+  "settingsClientProfilesIssueUnparseable": "Could not parse the config file: {detail}",
+  "@settingsClientProfilesIssueUnparseable": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsClientProfilesIssueLocked": "The config file is open in another program.",
+  "settingsClientProfilesIssueNoKey": "Add an API key under Settings > Authentication first.",
+  "settingsClientProfilesIssueNotInstalled": "This tool does not appear to be installed.",
+  "settingsClientProfilesIssueModelOnly": "Only the model name can be set for this tool.",
+  "settingsClientProfilesIssueVerify": "The gateway rejected the selected key.",
+  "settingsClientProfilesTooltip": "Rewrite an installed LLM App's config so it points at this gateway.",
+  "settingsClientProfilesNotInstalledSection": "Not installed",
+  "settingsClientProfilesNotInstalledCount": "{count} supported apps not found on this machine",
+  "@settingsClientProfilesNotInstalledCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsClientProfilesAliasChip": "alias",
+  "settingsClientProfilesModelSearchHint": "Search alias or model id",
+  "settingsClientProfilesModelSearchEmpty": "No model matches that search."
 }

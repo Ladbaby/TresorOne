@@ -22,86 +22,12 @@ import '../../utils/haptic_feedback.dart' show feedBack;
 import '../../utils/default_tab.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/error_snackbar.dart';
-import '../../widgets/help_icon.dart';
+import '../../widgets/settings_primitives.dart';
 import '../../core/fonts.dart';
 
 // ============================================================================
 // Theme Page Private Widgets
 // ============================================================================
-
-/// Section header with icon
-class _SectionHeader extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final String? tooltip;
-
-  const _SectionHeader({required this.label, required this.icon, this.tooltip});
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Row(
-      children: [
-        Icon(icon, color: scheme.onSurfaceVariant, size: 20),
-        const SizedBox(width: 8),
-        Flexible(
-          child: Text(
-            label,
-            style: Theme.of(
-              context,
-            ).textTheme.titleSmall?.copyWith(color: scheme.onSurfaceVariant),
-          ),
-        ),
-        if (tooltip != null) ...[
-          const SizedBox(width: 6),
-          HelpIcon(message: tooltip!),
-        ],
-      ],
-    );
-  }
-}
-
-/// Selectable card matching
-/// Uses OutlinedButton for proper hover/press states.
-/// Unselected: surfaceContainerLow bg + surfaceContainerHighest border.
-/// Selected: secondaryContainer bg + primary border.
-class _SelectableCard extends StatelessWidget {
-  final bool selected;
-  final VoidCallback onTap;
-  final Widget child;
-
-  const _SelectableCard({
-    required this.selected,
-    required this.onTap,
-    required this.child,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final bgColor = selected
-        ? scheme.secondaryContainer
-        : scheme.surfaceContainerLow;
-    final fgColor = selected
-        ? scheme.onSecondaryContainer
-        : scheme.onSurfaceVariant;
-
-    return OutlinedButton(
-      onPressed: onTap,
-      style: OutlinedButton.styleFrom(
-        padding: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        backgroundColor: bgColor,
-        foregroundColor: fgColor,
-        side: BorderSide(
-          color: selected ? scheme.primary : scheme.surfaceContainerHighest,
-          width: 1.5,
-        ),
-      ),
-      child: child,
-    );
-  }
-}
 
 /// Circular color swatch showing primary/secondary/tertiary preview.
 class _ColorSchemeSwatch extends StatelessWidget {
@@ -1006,7 +932,7 @@ class ThemeControl extends ConsumerWidget {
       spacing: 16,
       children: items.map((item) {
         final selected = item.mode == currentMode;
-        return _SelectableCard(
+        return SelectableCard(
           selected: selected,
           onTap: () {
             ref.read(themeSettingsProvider.notifier).setThemeMode(item.mode);
@@ -1158,7 +1084,7 @@ class LanguageControl extends ConsumerWidget {
       runSpacing: 12,
       children: items.map((item) {
         final (language, icon, label) = item;
-        return _SelectableCard(
+        return SelectableCard(
           selected: language == selected,
           onTap: () {
             ref.read(localeSettingsProvider.notifier).set(language);
@@ -1504,7 +1430,7 @@ class ThemePage extends SettingsSubPage {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // === Theme Mode ===
-        _SectionHeader(
+        SectionHeader(
           label: l10n.settingsThemeModeSection,
           icon: Icons.brightness_high,
         ),
@@ -1541,7 +1467,7 @@ class ThemePage extends SettingsSubPage {
         const SizedBox(height: 16),
 
         // === Theme Color ===
-        _SectionHeader(
+        SectionHeader(
           label: l10n.settingsThemeColorSection,
           icon: Icons.palette,
         ),
@@ -1581,7 +1507,7 @@ class ThemePage extends SettingsSubPage {
         const SizedBox(height: 16),
 
         // === Text Size ===
-        _SectionHeader(
+        SectionHeader(
           label: l10n.settingsTextSizeSection,
           icon: Icons.text_fields,
         ),
@@ -1654,7 +1580,7 @@ class BasicConfigurationPage extends SettingsSubPage {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _SectionHeader(
+        SectionHeader(
           label: l10n.settingsServerSection,
           icon: Icons.dns_outlined,
         ),
@@ -1664,7 +1590,7 @@ class BasicConfigurationPage extends SettingsSubPage {
           config: configAsync.value ?? const RuntimeConfig(proxyMode: 'auto'),
         ),
         const SizedBox(height: 20),
-        _SectionHeader(
+        SectionHeader(
           label: l10n.settingsOutboundProxyTitle,
           icon: Icons.network_check,
         ),
@@ -1672,7 +1598,7 @@ class BasicConfigurationPage extends SettingsSubPage {
         ProxyModeControl(configAsync: configAsync),
         const SizedBox(height: 20),
 
-        _SectionHeader(
+        SectionHeader(
           label: l10n.settingsLogLevelTitle,
           icon: Icons.info_outline,
         ),
@@ -1680,7 +1606,7 @@ class BasicConfigurationPage extends SettingsSubPage {
         LogLevelControl(configAsync: configAsync),
         const SizedBox(height: 20),
 
-        _SectionHeader(
+        SectionHeader(
           label: l10n.settingsPayloadCaptureTitle,
           icon: Icons.download,
         ),
@@ -1688,7 +1614,7 @@ class BasicConfigurationPage extends SettingsSubPage {
         PayloadCaptureControl(configAsync: configAsync),
         const SizedBox(height: 20),
 
-        _SectionHeader(label: l10n.settingsRetryTitle, icon: Icons.replay),
+        SectionHeader(label: l10n.settingsRetryTitle, icon: Icons.replay),
         const SizedBox(height: 8),
         RetryControl(configAsync: configAsync),
       ],
@@ -1710,12 +1636,12 @@ class AuthenticationPage extends SettingsSubPage {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _SectionHeader(label: l10n.settingsApiKeysTitle, icon: Icons.token),
+        SectionHeader(label: l10n.settingsApiKeysTitle, icon: Icons.token),
         const SizedBox(height: 8),
         ProxyApiKeysControl(configAsync: configAsync),
         const SizedBox(height: 20),
 
-        _SectionHeader(
+        SectionHeader(
           label: l10n.settingsAdminPasswordTitle,
           icon: Icons.password,
         ),
@@ -1740,7 +1666,7 @@ class ApplicationPage extends SettingsSubPage {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _SectionHeader(label: l10n.languageTitle, icon: Icons.translate),
+        SectionHeader(label: l10n.languageTitle, icon: Icons.translate),
         const SizedBox(height: 12),
         const LanguageControl(),
         const SizedBox(height: 20),
@@ -1750,7 +1676,7 @@ class ApplicationPage extends SettingsSubPage {
         const SizedBox(height: 20),
         const SilentLaunchControl(),
         const SizedBox(height: 20),
-        _SectionHeader(label: l10n.settingsDefaultTabTitle, icon: Icons.tab),
+        SectionHeader(label: l10n.settingsDefaultTabTitle, icon: Icons.tab),
         const SizedBox(height: 8),
         const DefaultTabControl(),
       ],
@@ -1889,7 +1815,7 @@ class _TresorCoreControlState extends ConsumerState<TresorCoreControl> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _SectionHeader(
+          SectionHeader(
             label: l10n.tresorLocalDaemonSection,
             icon: Icons.developer_board,
           ),
@@ -1911,7 +1837,7 @@ class _TresorCoreControlState extends ConsumerState<TresorCoreControl> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _SectionHeader(
+        SectionHeader(
           label: l10n.tresorLocalDaemonSection,
           icon: Icons.developer_board,
           tooltip: l10n.tresorLocalDaemonTooltip,

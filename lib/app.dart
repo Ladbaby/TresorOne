@@ -24,6 +24,7 @@ import 'screens/logs/log_inspect_screen.dart';
 import 'screens/logs/log_viewer.dart';
 import 'screens/rules/rule_form.dart';
 import 'screens/rules/rule_list.dart';
+import 'screens/settings/client_profiles_page.dart';
 import 'screens/settings/settings_screen.dart';
 import 'screens/settings/settings_pages.dart';
 
@@ -342,6 +343,14 @@ final GoRouter appRouter = GoRouter(
                     context,
                     state,
                     const ApplicationPage(),
+                  ),
+                ),
+                GoRoute(
+                  path: 'client-profiles',
+                  pageBuilder: (context, state) => _slideSubRoutePage(
+                    context,
+                    state,
+                    const ClientProfilesPage(),
                   ),
                 ),
                 GoRoute(

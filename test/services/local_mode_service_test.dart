@@ -929,6 +929,30 @@ void main() {
     );
   }
 
+  group('portFromConfig', () {
+    test('reads the port from a generated config', () {
+      final yaml = LocalModeService.initialConfig(
+        port: 11512,
+        adminPassword: 'pw',
+        databasePath: '/tmp/x.db',
+      );
+      expect(LocalModeService.portFromConfig(yaml), 11512);
+    });
+
+    test('reads a port from a daemon-written config', () {
+      const yaml =
+          'bind_addr: 127.0.0.1:11510\n'
+          'db_path: "/x/tresor_local.db"\n'
+          'proxy_api_keys:\n  - sk-1\n';
+      expect(LocalModeService.portFromConfig(yaml), 11510);
+    });
+
+    test('returns null when the port cannot be read', () {
+      expect(LocalModeService.portFromConfig('db_path: /x.db\n'), isNull);
+      expect(LocalModeService.portFromConfig(''), isNull);
+    });
+  });
+
   group('desktop release asset selection', () {
     Map<String, dynamic> asset(String name) => {
       'name': name,

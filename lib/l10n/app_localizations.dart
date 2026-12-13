@@ -5083,6 +5083,330 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Try again'**
   String get widgetTryAgain;
+
+  /// No description provided for @settingsClientProfilesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'LLM Apps'**
+  String get settingsClientProfilesTitle;
+
+  /// No description provided for @settingsClientProfilesSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Point installed LLM Apps at this gateway'**
+  String get settingsClientProfilesSubtitle;
+
+  /// No description provided for @settingsClientProfilesGatewaySection.
+  ///
+  /// In en, this message translates to:
+  /// **'Gateway'**
+  String get settingsClientProfilesGatewaySection;
+
+  /// No description provided for @settingsClientProfilesClientsSection.
+  ///
+  /// In en, this message translates to:
+  /// **'LLM Apps on this machine'**
+  String get settingsClientProfilesClientsSection;
+
+  /// No description provided for @settingsClientProfilesNotConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Not connected. Connect to a daemon to see which clients can be rewired.'**
+  String get settingsClientProfilesNotConnected;
+
+  /// No description provided for @settingsClientProfilesNoKeysTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No API key to use'**
+  String get settingsClientProfilesNoKeysTitle;
+
+  /// No description provided for @settingsClientProfilesNoKeysBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Profiles must reference a key this gateway already accepts. Add one under Settings > Authentication, then come back.'**
+  String get settingsClientProfilesNoKeysBody;
+
+  /// No description provided for @settingsClientProfilesOpenAuthSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open API Keys'**
+  String get settingsClientProfilesOpenAuthSettings;
+
+  /// No description provided for @settingsClientProfilesKeyLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'API key'**
+  String get settingsClientProfilesKeyLabel;
+
+  /// No description provided for @settingsClientProfilesKeyHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Gateway\'s key to be written into the LLM App.'**
+  String get settingsClientProfilesKeyHelper;
+
+  /// No description provided for @settingsClientProfilesModelLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Model'**
+  String get settingsClientProfilesModelLabel;
+
+  /// No description provided for @settingsClientProfilesModelHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'The model name written into each profile.'**
+  String get settingsClientProfilesModelHelper;
+
+  /// No description provided for @settingsClientProfilesEmptyClients.
+  ///
+  /// In en, this message translates to:
+  /// **'No supported clients were found on this machine.'**
+  String get settingsClientProfilesEmptyClients;
+
+  /// No description provided for @settingsClientProfilesApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply'**
+  String get settingsClientProfilesApply;
+
+  /// No description provided for @settingsClientProfilesRevert.
+  ///
+  /// In en, this message translates to:
+  /// **'Revert'**
+  String get settingsClientProfilesRevert;
+
+  /// No description provided for @settingsClientProfilesApplyAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply to all'**
+  String get settingsClientProfilesApplyAll;
+
+  /// No description provided for @settingsClientProfilesRevertAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Revert all'**
+  String get settingsClientProfilesRevertAll;
+
+  /// No description provided for @settingsClientProfilesRescan.
+  ///
+  /// In en, this message translates to:
+  /// **'Rescan'**
+  String get settingsClientProfilesRescan;
+
+  /// No description provided for @settingsClientProfilesConfirmApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply to {client}?'**
+  String settingsClientProfilesConfirmApply(String client);
+
+  /// No description provided for @settingsClientProfilesConfirmRevert.
+  ///
+  /// In en, this message translates to:
+  /// **'Revert {client}?'**
+  String settingsClientProfilesConfirmRevert(String client);
+
+  /// No description provided for @settingsClientProfilesConfirmApplyAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply to {count} LLM Apps?'**
+  String settingsClientProfilesConfirmApplyAll(int count);
+
+  /// No description provided for @settingsClientProfilesConfirmRevertAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Revert {count} LLM Apps?'**
+  String settingsClientProfilesConfirmRevertAll(int count);
+
+  /// No description provided for @settingsClientProfilesConfirmWrite.
+  ///
+  /// In en, this message translates to:
+  /// **'Write changes'**
+  String get settingsClientProfilesConfirmWrite;
+
+  /// No description provided for @settingsClientProfilesNoChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'No changes to write.'**
+  String get settingsClientProfilesNoChanges;
+
+  /// No description provided for @settingsClientProfilesWillCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'will be created'**
+  String get settingsClientProfilesWillCreate;
+
+  /// No description provided for @settingsClientProfilesDiffTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'The file is too large to show a diff. The change is still only a few lines.'**
+  String get settingsClientProfilesDiffTooLarge;
+
+  /// No description provided for @settingsClientProfilesOperationOk.
+  ///
+  /// In en, this message translates to:
+  /// **'{client} updated.'**
+  String settingsClientProfilesOperationOk(String client);
+
+  /// No description provided for @settingsClientProfilesOperationFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'{client} was not updated: {error}'**
+  String settingsClientProfilesOperationFailed(String client, String error);
+
+  /// No description provided for @settingsClientProfilesBulkOk.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} LLM Apps updated.'**
+  String settingsClientProfilesBulkOk(int count);
+
+  /// No description provided for @settingsClientProfilesBulkPartial.
+  ///
+  /// In en, this message translates to:
+  /// **'{ok} updated, {failed} failed.'**
+  String settingsClientProfilesBulkPartial(int ok, int failed);
+
+  /// No description provided for @settingsClientProfilesLoadError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read the client profiles: {error}'**
+  String settingsClientProfilesLoadError(String error);
+
+  /// No description provided for @settingsClientProfilesModelOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'model only'**
+  String get settingsClientProfilesModelOnly;
+
+  /// No description provided for @settingsClientProfilesStatusNotInstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'not installed'**
+  String get settingsClientProfilesStatusNotInstalled;
+
+  /// No description provided for @settingsClientProfilesStatusBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'blocked'**
+  String get settingsClientProfilesStatusBlocked;
+
+  /// No description provided for @settingsClientProfilesStatusDrifted.
+  ///
+  /// In en, this message translates to:
+  /// **'changed externally'**
+  String get settingsClientProfilesStatusDrifted;
+
+  /// No description provided for @settingsClientProfilesStatusStale.
+  ///
+  /// In en, this message translates to:
+  /// **'stale gateway'**
+  String get settingsClientProfilesStatusStale;
+
+  /// No description provided for @settingsClientProfilesStatusPending.
+  ///
+  /// In en, this message translates to:
+  /// **'pending'**
+  String get settingsClientProfilesStatusPending;
+
+  /// No description provided for @settingsClientProfilesStatusInSync.
+  ///
+  /// In en, this message translates to:
+  /// **'in sync'**
+  String get settingsClientProfilesStatusInSync;
+
+  /// No description provided for @settingsClientProfilesAppliedTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Applied to {endpoint}'**
+  String settingsClientProfilesAppliedTo(String endpoint);
+
+  /// No description provided for @settingsClientProfilesIssueForeign.
+  ///
+  /// In en, this message translates to:
+  /// **'This tool already points at another provider ({detail}).'**
+  String settingsClientProfilesIssueForeign(String detail);
+
+  /// No description provided for @settingsClientProfilesIssueToml.
+  ///
+  /// In en, this message translates to:
+  /// **'This config uses multi-line TOML the editor cannot rewrite safely.'**
+  String get settingsClientProfilesIssueToml;
+
+  /// No description provided for @settingsClientProfilesIssueYaml.
+  ///
+  /// In en, this message translates to:
+  /// **'The target key holds a nested block that cannot be replaced safely.'**
+  String get settingsClientProfilesIssueYaml;
+
+  /// No description provided for @settingsClientProfilesIssueUnparseable.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not parse the config file: {detail}'**
+  String settingsClientProfilesIssueUnparseable(String detail);
+
+  /// No description provided for @settingsClientProfilesIssueLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'The config file is open in another program.'**
+  String get settingsClientProfilesIssueLocked;
+
+  /// No description provided for @settingsClientProfilesIssueNoKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Add an API key under Settings > Authentication first.'**
+  String get settingsClientProfilesIssueNoKey;
+
+  /// No description provided for @settingsClientProfilesIssueNotInstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'This tool does not appear to be installed.'**
+  String get settingsClientProfilesIssueNotInstalled;
+
+  /// No description provided for @settingsClientProfilesIssueModelOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the model name can be set for this tool.'**
+  String get settingsClientProfilesIssueModelOnly;
+
+  /// No description provided for @settingsClientProfilesIssueVerify.
+  ///
+  /// In en, this message translates to:
+  /// **'The gateway rejected the selected key.'**
+  String get settingsClientProfilesIssueVerify;
+
+  /// No description provided for @settingsClientProfilesTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Rewrite an installed LLM App\'s config so it points at this gateway.'**
+  String get settingsClientProfilesTooltip;
+
+  /// No description provided for @settingsClientProfilesNotInstalledSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Not installed'**
+  String get settingsClientProfilesNotInstalledSection;
+
+  /// No description provided for @settingsClientProfilesNotInstalledCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} supported apps not found on this machine'**
+  String settingsClientProfilesNotInstalledCount(int count);
+
+  /// No description provided for @settingsClientProfilesAliasChip.
+  ///
+  /// In en, this message translates to:
+  /// **'alias'**
+  String get settingsClientProfilesAliasChip;
+
+  /// No description provided for @settingsClientProfilesModelSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search alias or model id'**
+  String get settingsClientProfilesModelSearchHint;
+
+  /// No description provided for @settingsClientProfilesModelSearchEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No model matches that search.'**
+  String get settingsClientProfilesModelSearchEmpty;
 }
 
 class _AppLocalizationsDelegate

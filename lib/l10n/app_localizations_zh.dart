@@ -2832,4 +2832,194 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get widgetTryAgain => '重试';
+
+  @override
+  String get settingsClientProfilesTitle => 'LLM 应用';
+
+  @override
+  String get settingsClientProfilesSubtitle => '将已安装的 LLM 应用指向当前网关';
+
+  @override
+  String get settingsClientProfilesGatewaySection => '网关';
+
+  @override
+  String get settingsClientProfilesClientsSection => '本机 LLM 应用';
+
+  @override
+  String get settingsClientProfilesNotConnected =>
+      '尚未连接。连接守护进程后可查看哪些 LLM 应用可以改写。';
+
+  @override
+  String get settingsClientProfilesNoKeysTitle => '没有可用的 API 密钥';
+
+  @override
+  String get settingsClientProfilesNoKeysBody =>
+      '配置必须引用当前网关已接受的密钥。请先在「设置 → 身份验证」中添加，然后返回此页。';
+
+  @override
+  String get settingsClientProfilesOpenAuthSettings => '打开 API 密钥';
+
+  @override
+  String get settingsClientProfilesKeyLabel => 'API 密钥';
+
+  @override
+  String get settingsClientProfilesKeyHelper => '将写入 LLM 应用的网关密钥。';
+
+  @override
+  String get settingsClientProfilesModelLabel => '模型';
+
+  @override
+  String get settingsClientProfilesModelHelper => '写入各客户端配置的模型名称。';
+
+  @override
+  String get settingsClientProfilesEmptyClients => '本机未找到受支持的 LLM 应用。';
+
+  @override
+  String get settingsClientProfilesApply => '应用';
+
+  @override
+  String get settingsClientProfilesRevert => '还原';
+
+  @override
+  String get settingsClientProfilesApplyAll => '全部应用';
+
+  @override
+  String get settingsClientProfilesRevertAll => '全部还原';
+
+  @override
+  String get settingsClientProfilesRescan => '重新扫描';
+
+  @override
+  String settingsClientProfilesConfirmApply(String client) {
+    return '应用到 $client？';
+  }
+
+  @override
+  String settingsClientProfilesConfirmRevert(String client) {
+    return '还原 $client？';
+  }
+
+  @override
+  String settingsClientProfilesConfirmApplyAll(int count) {
+    return '应用到 $count 个 LLM 应用？';
+  }
+
+  @override
+  String settingsClientProfilesConfirmRevertAll(int count) {
+    return '还原 $count 个 LLM 应用？';
+  }
+
+  @override
+  String get settingsClientProfilesConfirmWrite => '写入更改';
+
+  @override
+  String get settingsClientProfilesNoChanges => '没有需要写入的更改。';
+
+  @override
+  String get settingsClientProfilesWillCreate => '将被创建';
+
+  @override
+  String get settingsClientProfilesDiffTooLarge => '文件过大，无法显示差异。实际改动只有几行。';
+
+  @override
+  String settingsClientProfilesOperationOk(String client) {
+    return '已更新 $client。';
+  }
+
+  @override
+  String settingsClientProfilesOperationFailed(String client, String error) {
+    return '$client 未更新：$error';
+  }
+
+  @override
+  String settingsClientProfilesBulkOk(int count) {
+    return '已更新 $count 个 LLM 应用。';
+  }
+
+  @override
+  String settingsClientProfilesBulkPartial(int ok, int failed) {
+    return '已更新 $ok 个，失败 $failed 个。';
+  }
+
+  @override
+  String settingsClientProfilesLoadError(String error) {
+    return '无法读取客户端配置：$error';
+  }
+
+  @override
+  String get settingsClientProfilesModelOnly => '仅模型';
+
+  @override
+  String get settingsClientProfilesStatusNotInstalled => '未安装';
+
+  @override
+  String get settingsClientProfilesStatusBlocked => '已阻止';
+
+  @override
+  String get settingsClientProfilesStatusDrifted => '被外部修改';
+
+  @override
+  String get settingsClientProfilesStatusStale => '网关已变更';
+
+  @override
+  String get settingsClientProfilesStatusPending => '待应用';
+
+  @override
+  String get settingsClientProfilesStatusInSync => '已同步';
+
+  @override
+  String settingsClientProfilesAppliedTo(String endpoint) {
+    return '已应用到 $endpoint';
+  }
+
+  @override
+  String settingsClientProfilesIssueForeign(String detail) {
+    return '该工具已指向其他服务商（$detail）。';
+  }
+
+  @override
+  String get settingsClientProfilesIssueToml => '该配置使用了多行 TOML，编辑器无法安全改写。';
+
+  @override
+  String get settingsClientProfilesIssueYaml => '目标键包含嵌套块，无法安全替换。';
+
+  @override
+  String settingsClientProfilesIssueUnparseable(String detail) {
+    return '无法解析配置文件：$detail';
+  }
+
+  @override
+  String get settingsClientProfilesIssueLocked => '配置文件正被其他程序占用。';
+
+  @override
+  String get settingsClientProfilesIssueNoKey => '请先在「设置 → 身份验证」中添加 API 密钥。';
+
+  @override
+  String get settingsClientProfilesIssueNotInstalled => '该应用似乎未安装。';
+
+  @override
+  String get settingsClientProfilesIssueModelOnly => '该工具只能设置模型名称。';
+
+  @override
+  String get settingsClientProfilesIssueVerify => '网关拒绝了所选密钥。';
+
+  @override
+  String get settingsClientProfilesTooltip => '在此将已安装的 LLM 应用配置改写为指向当前网关。';
+
+  @override
+  String get settingsClientProfilesNotInstalledSection => '未安装';
+
+  @override
+  String settingsClientProfilesNotInstalledCount(int count) {
+    return '本机未找到 $count 个受支持的应用';
+  }
+
+  @override
+  String get settingsClientProfilesAliasChip => '别名';
+
+  @override
+  String get settingsClientProfilesModelSearchHint => '搜索别名或模型 ID';
+
+  @override
+  String get settingsClientProfilesModelSearchEmpty => '没有匹配的模型。';
 }
