@@ -3,17 +3,21 @@ import 'aider_adapter.dart';
 import 'claude_code_adapter.dart';
 import 'client_adapter.dart';
 import 'codex_adapter.dart';
+import 'copilot_cli_adapter.dart';
+import 'crush_adapter.dart';
 import 'cursor_cli_adapter.dart';
+import 'droid_adapter.dart';
 import 'gemini_cli_adapter.dart';
 import 'kimi_adapter.dart';
 import 'opencode_adapter.dart';
+import 'qwen_code_adapter.dart';
 import 'vibe_adapter.dart';
 import 'zed_adapter.dart';
 
-/// The adapters shipped in v1, in display order.
+/// The adapters this build ships, in display order.
 ///
-/// Adding a client later (Cline, VS Code, Copilot BYOK, Roo/Kilo) is one subclass
-/// plus one line here — nothing in the UI or the writer changes.
+/// Adding a client is one spec plus one line here; nothing in the UI or the
+/// writer changes.
 List<ClientProfileAdapter> defaultClientAdapters() => const [
   ClaudeCodeAdapter(),
   CodexAdapter(),
@@ -24,6 +28,10 @@ List<ClientProfileAdapter> defaultClientAdapters() => const [
   CursorCliAdapter(),
   KimiAdapter(),
   VibeAdapter(),
+  CopilotCliAdapter(),
+  QwenCodeAdapter(),
+  DroidAdapter(),
+  CrushAdapter(),
 ];
 
 /// Result of one apply/revert pass over one or more clients.

@@ -12,9 +12,13 @@
 /// [ProfileGuard] and [CustomAdapter].
 library;
 
+import 'dart:convert';
+import 'dart:io';
+
 import '../../models/client_profile.dart';
 import '../config_edit/env_edit.dart';
 import '../config_edit/json_edit.dart';
+import '../config_edit/json_splice.dart';
 import '../config_edit/toml_edit.dart';
 import '../config_edit/yaml_top_edit.dart';
 import 'client_adapter.dart';
@@ -356,6 +360,129 @@ final class TomlField extends ProfileField {
       createdParent: tableCreatedByUs(sourceText, table),
       fileRole: role,
     );
+  }
+}
+
+/// The target a read uses before any model is known.
+const _emptyTarget = ClientTarget(baseUrl: '', apiKey: '', model: '');
+
+/// One element of a JSON array that we own, identified by [identityKey].
+///
+/// Copilot's `providers[]` and Cline's `apiConfigs[]` name a provider as an
+/// object in a list. [baseUrlKey] and [apiKeyKey] receive the gateway's values;
+/// the rest come from [literalEntries], string-valued.
+final class JsonArrayItemField extends ProfileField {
+  /// Path to the array, e.g. `['providers']`.
+  final List<String> path;
+
+  /// Member that marks the element as ours, and its value.
+  final String identityKey;
+  final String identityValue;
+
+  /// True when the identity is the target's model id rather than a fixed name.
+  ///
+  /// Droid keys one element per model on the model id itself, so the element we
+  /// own moves when the user picks a different model.
+  final bool identityFromModel;
+
+  /// Key receiving `target.model` as the display name, when the tool shows one.
+  final String? displayNameKey;
+
+  /// String-valued body keys, written as JSON strings.
+  final List<(String, String)> literalEntries;
+
+  /// Key receiving `target.v1Url`.
+  final String? baseUrlKey;
+
+  /// Key receiving `target.apiKey`.
+  final String? apiKeyKey;
+
+  const JsonArrayItemField(
+    super.role, {
+    required this.path,
+    required this.identityKey,
+    required this.identityValue,
+    this.identityFromModel = false,
+    this.displayNameKey,
+    this.literalEntries = const [],
+    this.baseUrlKey,
+    this.apiKeyKey,
+  });
+
+  @override
+  String get fieldKeySuffix => path.join('.');
+
+  /// The identity value for [target].
+  String identityFor(ClientTarget target) =>
+      identityFromModel ? target.model : identityValue;
+
+  Map<String, Object?> itemFor(ClientTarget target) => {
+    identityKey: identityFor(target),
+    for (final (k, v) in literalEntries)
+      if (k != baseUrlKey && k != apiKeyKey && k != identityKey) k: v,
+    ?baseUrlKey: target.v1Url,
+    ?apiKeyKey: target.apiKey,
+    ?displayNameKey: target.model,
+  };
+
+  @override
+  String? read(String text) {
+    // An empty file is editable, not corrupt: nothing of ours is in it yet.
+    if (ClientProfileAdapter.isBlankConfig(text)) return null;
+    try {
+      final span = jsonArrayItemSpan(
+        text,
+        path,
+        identityKey,
+        identityFor(_emptyTarget),
+      );
+      return span == null ? null : identityValue;
+    } on JsonParseException catch (e) {
+      throw FieldRejected(ClientIssueKind.fileUnparseable, detail: e.message);
+    }
+  }
+
+  @override
+  ConfigPatch? patch({
+    required String? current,
+    required ClientTarget target,
+    required String providerId,
+    required String sourceText,
+    required String clientId,
+  }) {
+    final item = itemFor(target);
+    final identity = identityFor(target);
+    final existing = ClientProfileAdapter.isBlankConfig(sourceText)
+        ? null
+        : jsonArrayItemSpan(sourceText, path, identityKey, identity);
+    // Compare the element's own text so a stale baseUrl or key still rewrites.
+    final literal = jsonEncode(item);
+    if (existing != null &&
+        _normalize(sourceText.substring(existing.start, existing.end)) ==
+            _normalize(literal)) {
+      return null;
+    }
+    final display = '${item[identityKey]} ${item[baseUrlKey] ?? ''}'.trim();
+    return JsonArrayItemPatch(
+      path: path,
+      identityKey: identityKey,
+      identityValue: identity,
+      item: item,
+      fieldKey: '$clientId.${path.join('.')}',
+      currentValue: current,
+      desiredValue: display,
+      fileRole: role,
+    );
+  }
+
+  /// Whitespace-insensitive comparison of two JSON literals, so a reformatted
+  /// but equivalent element does not trigger a pointless rewrite.
+  static String _normalize(String text) {
+    try {
+      return jsonEncode(jsonDecode(text));
+    } on FormatException {
+      return text;
+    }
   }
 }
 
@@ -815,7 +942,12 @@ class SpecAdapter extends ClientProfileAdapter {
       for (final file in files)
         file.role: ClientProfileAdapter.readText(file.path),
     };
-    final exists = texts.values.any((t) => t.isNotEmpty);
+    // A file present but empty still counts as existing: it is ours to fill.
+    final exists = files.any(
+      (f) =>
+          ClientProfileAdapter.readText(f.path).isNotEmpty ||
+          File(f.path).existsSync(),
+    );
     // YAML-top and dotenv have no whole-document parse: their editors work line
     // by line and report trouble through exceptions at read time instead.
     final parseOk = files
@@ -824,7 +956,11 @@ class SpecAdapter extends ClientProfileAdapter {
               f.format != ConfigFileFormat.yamlTop &&
               f.format != ConfigFileFormat.dotenv,
         )
-        .every((f) => ClientProfileAdapter.parses(f.path, f.format));
+        .every(
+          (f) =>
+              ClientProfileAdapter.isBlankConfig(texts[f.role] ?? '') ||
+              ClientProfileAdapter.parses(f.path, f.format),
+        );
 
     final current = <String, String>{};
     ClientIssue? rejected;

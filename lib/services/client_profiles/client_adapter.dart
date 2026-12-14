@@ -333,6 +333,7 @@ abstract class ClientProfileAdapter {
       fileRole: patch.fileRole ?? auditPrimaryRole,
       jsonPath: switch (patch) {
         JsonValuePatch() => patch.path,
+        JsonArrayItemPatch() => patch.path,
         _ => const [],
       },
       tomlTable: switch (patch) {
@@ -442,6 +443,22 @@ abstract class ClientProfileAdapter {
         // display form; writing that form would store a string where the tool
         // expects an array.
         return setJsonPath(text, patch.path, patch.jsonValue ?? value);
+      case JsonArrayItemPatch():
+        if (value == null) {
+          return removeJsonArrayItem(
+            text,
+            patch.path,
+            patch.identityKey,
+            patch.identityValue,
+          );
+        }
+        return upsertJsonArrayItem(
+          text,
+          patch.path,
+          patch.identityKey,
+          patch.identityValue,
+          patch.item,
+        );
       case TomlBlockPatch():
         if (value == null) {
           return removeTomlBlock(
@@ -509,6 +526,17 @@ abstract class ClientProfileAdapter {
           jsonValue: patch.jsonValue,
           restoreProviderId: patch.restoreProviderId,
         );
+      case JsonArrayItemPatch():
+        return JsonArrayItemPatch(
+          path: patch.path,
+          identityKey: patch.identityKey,
+          identityValue: patch.identityValue,
+          item: patch.item,
+          fieldKey: patch.fieldKey,
+          currentValue: patch.currentValue,
+          desiredValue: desired,
+          fileRole: patch.fileRole,
+        );
       case TomlBlockPatch():
         return TomlBlockPatch(
           segments: patch.segments,
@@ -566,6 +594,10 @@ abstract class ClientProfileAdapter {
     final file = File(path);
     if (!file.existsSync()) return true;
     final text = file.readAsStringSync();
+    // An empty file is one we may fill, not a corrupt one. `scanJson` rejects it
+    // ("unexpected end of input"), so a tool that created its config empty would
+    // otherwise be refused forever.
+    if (isBlankConfig(text)) return true;
     try {
       switch (format) {
         case ConfigFileFormat.json:
@@ -584,6 +616,13 @@ abstract class ClientProfileAdapter {
       return false;
     }
   }
+
+  /// True when [text] carries no content at all.
+  ///
+  /// An empty or whitespace-only file parses as nothing, which is not the same
+  /// as being corrupt: `scanJson` throws on it, so every parse check has to
+  /// treat it as editable rather than refuse the client.
+  static bool isBlankConfig(String text) => text.trim().isEmpty;
 
   /// The parent directory of [path], or null.
   static String? parentDirectoryOf(String path) {

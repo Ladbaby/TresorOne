@@ -269,6 +269,35 @@ final class TomlValuePatch extends ConfigPatch {
   });
 }
 
+/// One element of a JSON array, identified by an identity member.
+///
+/// Copilot's `providers[]` and Cline's `apiConfigs[]` describe a provider that
+/// way, so the patch carries the whole element rather than a scattered path.
+final class JsonArrayItemPatch extends ConfigPatch {
+  /// Path to the array itself.
+  final List<String> path;
+
+  /// Member whose value marks the element as ours (`name`, `id`).
+  final String identityKey;
+
+  /// Value of [identityKey] for the element we own.
+  final String identityValue;
+
+  /// The element to write.
+  final Map<String, Object?> item;
+
+  const JsonArrayItemPatch({
+    required this.path,
+    required this.identityKey,
+    required this.identityValue,
+    required this.item,
+    required super.fieldKey,
+    required super.currentValue,
+    required super.desiredValue,
+    super.fileRole,
+  });
+}
+
 /// A whole TOML block: a `[table]` or one `[[array-of-tables]]` element.
 ///
 /// Vibe and Kimi write provider *blocks* rather than scattered scalars, so the

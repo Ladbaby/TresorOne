@@ -30,19 +30,23 @@ class JsonIndent {
 /// which case the caller must not write.
 String setJsonPath(String text, List<String> path, Object? value) {
   if (path.isEmpty) throw ArgumentError('path must not be empty');
-  final nodes = scanJson(text);
+  // An empty document has no root to insert into: start from `{}` so the first
+  // write creates the file's shape. Callers only reach here once the file is
+  // established as ours to fill.
+  final doc = text.trim().isEmpty ? '{}' : text;
+  final nodes = scanJson(doc);
   final parentPath = path.sublist(0, path.length - 1);
   final key = path.last;
-  final unit = JsonIndent.detect(text);
+  final unit = JsonIndent.detect(doc);
 
   final parent = nodes[parentPath.join('\u0000')];
   if (parent != null) {
     final existing = parent.members.where((m) => m.key == key).toList();
     if (existing.isNotEmpty) {
       // Every occurrence, not just the first: see [_replaceValues].
-      return _replaceValues(text, existing, encodeJsonValue(value));
+      return _replaceValues(doc, existing, encodeJsonValue(value));
     }
-    return _insertMember(text, parent, key, encodeJsonValue(value), unit);
+    return _insertMember(doc, parent, key, encodeJsonValue(value), unit);
   }
 
   // The parent chain does not exist yet: wrap the value in the missing objects
@@ -57,13 +61,13 @@ String setJsonPath(String text, List<String> path, Object? value) {
   //
   // `wrapped` becomes the *body* of `missing.first`'s value: walk the remaining
   // levels inside-out. The outermost key is supplied by `_insertMember`.
-  final indent = _childIndent(text, ancestor, unit);
+  final indent = _childIndent(doc, ancestor, unit);
   Object? wrapped = <String, Object?>{key: value};
   for (var i = missing.length - 1; i >= 1; i--) {
     wrapped = <String, Object?>{missing[i]: wrapped};
   }
-  final literal = _renderObjectAt(wrapped, indent, _newlineFor(text), unit);
-  return _insertMember(text, ancestor, missing.first, literal, unit);
+  final literal = _renderObjectAt(wrapped, indent, _newlineFor(doc), unit);
+  return _insertMember(doc, ancestor, missing.first, literal, unit);
 }
 
 /// Replaces every member's value in [members] with [literal], right to left so
@@ -99,6 +103,149 @@ String _renderObjectAt(
       )
       .join(',$newline');
   return '{$newline$entries$newline$indent}';
+}
+
+/// The span of the element in the array at [path] whose [identityKey] member
+/// equals [identityValue], or null when there is none.
+///
+/// Used by clients that describe a provider as an array element (Copilot's
+/// `providers[]`, Cline's `apiConfigs[]`).
+JsonSpan? jsonArrayItemSpan(
+  String text,
+  List<String> path,
+  String identityKey,
+  String identityValue,
+) {
+  final node = scanJson(text)[path.join('\u0000')];
+  if (node == null || node.isObject) return null;
+  for (final member in node.members) {
+    if (_arrayItemIdentity(text, member, identityKey) == identityValue) {
+      return member.value;
+    }
+  }
+  return null;
+}
+
+/// The value of [identityKey] in the array element spanned by [member], or null
+/// when the element is not an object carrying that key.
+String? _arrayItemIdentity(String text, JsonMember member, String identityKey) {
+  final start = member.value.start;
+  final end = member.value.end;
+  if (start >= end || text[start] != '{') return null;
+  final nodes = scanJson(text.substring(start, end));
+  final inner = nodes[''];
+  final found = inner?.member(identityKey);
+  if (found == null) return null;
+  return _stringValue(
+    text.substring(start + found.value.start, start + found.value.end),
+  );
+}
+
+/// The unquoted text of a JSON string literal, or null when it is not one.
+String? _stringValue(String raw) {
+  final t = raw.trim();
+  if (t.length < 2 || !t.startsWith('"') || !t.endsWith('"')) return null;
+  try {
+    final decoded = jsonDecode(t);
+    return decoded is String ? decoded : null;
+  } on FormatException {
+    return null;
+  }
+}
+
+/// Replaces the element of the array at [path] carrying our identity, or appends
+/// one. Other elements are left untouched, so the user's own providers survive.
+///
+/// A file hand-edited into carrying our identity twice settles to one element
+/// instead of growing on every apply.
+String upsertJsonArrayItem(
+  String text,
+  List<String> path,
+  String identityKey,
+  String identityValue,
+  Map<String, Object?> item,
+) {
+  final doc = text.trim().isEmpty ? '{}' : text;
+  final nodes = scanJson(doc);
+  final node = nodes[path.join('\u0000')];
+  final unit = JsonIndent.detect(doc);
+
+  if (node == null) {
+    // No array yet: create it holding just our element, laid out like its
+    // siblings would be rather than as one minified line.
+    final root = nodes[''];
+    final key = path.last;
+    if (root == null) {
+      throw JsonParseException('document has no root object', 0);
+    }
+    if (path.length == 1) {
+      final indent = _childIndent(doc, root, unit);
+      final element = _renderObjectAt(
+        item,
+        '$indent${unit.unit}',
+        _newlineFor(doc),
+        unit,
+      );
+      return _insertMember(doc, root, key, '[$element]', unit);
+    }
+    return setJsonPath(doc, path, [item]);
+  }
+  if (node.isObject) {
+    throw JsonParseException('expected an array at ${path.join('.')}', 0);
+  }
+
+  final existing = jsonArrayItemSpan(doc, path, identityKey, identityValue);
+  if (existing != null) {
+    // Re-render with the document's indentation so the element reads like its
+    // siblings rather than arriving minified.
+    final indent = _childIndent(doc, node, unit);
+    return doc.replaceRange(
+      existing.start,
+      existing.end,
+      _renderObjectAt(item, indent, _newlineFor(doc), unit),
+    );
+  }
+
+  // Append after the last element, formatted like the rest.
+  final indent = _childIndent(doc, node, unit);
+  final literal = _renderObjectAt(item, indent, _newlineFor(doc), unit);
+
+  if (node.members.isEmpty) {
+    // An empty array: put the element between the brackets, laid out like a
+    // populated one rather than left on the same line as the brackets.
+    final closeIndent = _lineIndent(doc, node.span.end - 1);
+    return doc.replaceRange(
+      node.span.start + 1,
+      node.span.end - 1,
+      '${_newlineFor(doc)}$indent$literal${_newlineFor(doc)}$closeIndent',
+    );
+  }
+
+  final last = node.members.last;
+  final hasComma = doc
+      .substring(last.full.start, last.full.end)
+      .trimRight()
+      .endsWith(',');
+  final separator = hasComma ? '' : ',';
+  final insertion = '$separator${_newlineFor(doc)}$indent$literal';
+  return doc.replaceRange(last.full.end, last.full.end, insertion);
+}
+
+/// Removes the element of the array at [path] carrying our identity, if any.
+String removeJsonArrayItem(
+  String text,
+  List<String> path,
+  String identityKey,
+  String identityValue,
+) {
+  final node = scanJson(text)[path.join('\u0000')];
+  if (node == null || node.isObject) return text;
+  for (final member in node.members) {
+    if (_arrayItemIdentity(text, member, identityKey) == identityValue) {
+      return _removeMember(text, member);
+    }
+  }
+  return text;
 }
 
 /// Removes [path]. Returns [text] unchanged when it is already absent, so
