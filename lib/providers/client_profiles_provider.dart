@@ -81,7 +81,17 @@ class ClientProfilesOverview {
     if (url == null || url.isEmpty) return null;
     if (key == null || key.isEmpty) return null;
     if (model == null || model.isEmpty) return null;
-    return ClientTarget(baseUrl: url, apiKey: key, model: model);
+    // The catalog lets a tier pick the Haiku that lives beside the chosen
+    // model rather than the chosen model itself.
+    return ClientTarget(
+      baseUrl: url,
+      apiKey: key,
+      model: model,
+      catalog: [
+        for (final c in modelCandidates)
+          if (c.modelId != null && c.modelId!.isNotEmpty) c.modelId!,
+      ],
+    );
   }
 
   /// Clients that are installed and have something to change.
@@ -220,6 +230,10 @@ class ClientProfilesView extends _$ClientProfilesView {
             baseUrl: baseUrl,
             apiKey: selectedKey,
             model: selectedModel,
+            catalog: [
+              for (final c in candidates)
+                if (c.modelId != null && c.modelId!.isNotEmpty) c.modelId!,
+            ],
           );
 
     return ClientProfilesOverview(

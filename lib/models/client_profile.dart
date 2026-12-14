@@ -181,10 +181,18 @@ class ClientTarget {
   /// announced names are both valid here.
   final String model;
 
+  /// Every model id the gateway serves, when known.
+  ///
+  /// Claude Code's haiku tier follows the newest Haiku that lives beside the
+  /// chosen model rather than the model itself, which needs the catalog. Empty
+  /// when the caller has none, in which case a tier falls back to [model].
+  final List<String> catalog;
+
   const ClientTarget({
     required this.baseUrl,
     required this.apiKey,
     required this.model,
+    this.catalog = const [],
   });
 
   /// `[baseUrl]/v1` — what OpenAI-compatible clients want.

@@ -183,6 +183,106 @@ final class ProviderKey extends FieldValue {
   String? resolve(ClientTarget target, String providerId) => providerId;
 }
 
+/// The absence of a value: a field described by this is removed on apply.
+///
+/// Distinct from a `FieldValue` that happens to resolve null for one target: a
+/// `NoValue` field is an eviction, so its patch always carries a null desired
+/// value and the writer deletes the key.
+final class NoValue extends FieldValue {
+  const NoValue();
+
+  @override
+  String? resolve(ClientTarget target, String providerId) => null;
+}
+
+/// Claude Code's `opus` and `sonnet` tiers, which run the main model.
+final class ClaudeMainTier extends FieldValue {
+  const ClaudeMainTier();
+
+  @override
+  String? resolve(ClientTarget target, String providerId) => target.model;
+}
+
+/// Claude Code's `haiku` tier.
+///
+/// Follows the newest Haiku served beside the chosen model, so small tasks stay
+/// on the same vendor instead of being answered by the main model. Null — the
+/// variable left unset — when the chosen model is no Claude model, is a Haiku
+/// already, or no Haiku is known. Mirrors magpie's `claudeLight`.
+final class ClaudeHaikuTier extends FieldValue {
+  const ClaudeHaikuTier();
+
+  @override
+  String? resolve(ClientTarget target, String providerId) =>
+      claudeLight(target.model, target.catalog);
+}
+
+/// Claude Code's `fable` tier.
+///
+/// Null unless the chosen model is itself a Fable model. Writing the main model
+/// here makes Claude Code treat it *as* Fable, which demands usage credits on a
+/// Pro sign-in and refuses to run another vendor's model at all. Mirrors
+/// magpie's `follow`.
+final class ClaudeFableTier extends FieldValue {
+  const ClaudeFableTier();
+
+  @override
+  String? resolve(ClientTarget target, String providerId) {
+    final name = _claudeName(target.model);
+    return name.startsWith('claude-fable-') ? target.model : null;
+  }
+}
+
+/// The newest Haiku served beside [main], or null.
+///
+/// "Beside" means the same provider prefix (`openrouter/anthropic/claude-…`) or
+/// the same vendor infix (`group-auto-claude-…`), so the light tier never
+/// crosses vendors. Of several names, an undated id wins, then the shorter one.
+String? claudeLight(String main, List<String> catalog) {
+  final ref = main.endsWith('[1m]') ? main.substring(0, main.length - 4) : main;
+  var i = ref.indexOf('/claude-');
+  final infix = ref.indexOf('-claude-');
+  if (i < 0 || (infix >= 0 && infix < i)) i = infix;
+  if (i < 0 || ref.substring(i).contains('haiku')) return null;
+  if (catalog.isEmpty) return null;
+
+  final prefix = '${ref.substring(0, i + 1)}claude-haiku-';
+  String best = '';
+  for (final id in catalog) {
+    if (!id.startsWith(prefix)) continue;
+    final u = _undated(id);
+    final b = _undated(best);
+    if (best.isEmpty ||
+        u.compareTo(b) > 0 ||
+        (u == b && id.length < best.length)) {
+      best = id;
+    }
+  }
+  return best.isEmpty ? null : best;
+}
+
+/// [id] without a trailing `-YYYYMMDD` date.
+String _undated(String id) {
+  final k = id.lastIndexOf('-');
+  if (k < 0 || id.length - k != 9) return id;
+  final tail = id.substring(k + 1);
+  if (tail.isEmpty || tail.replaceAll(RegExp(r'[0-9]'), '').isNotEmpty) {
+    return id;
+  }
+  return id.substring(0, k);
+}
+
+/// The catalog name of [model], dropping an effort suffix (`:high`) and a
+/// `[1m]` marker.
+String _claudeName(String model) {
+  var name = model;
+  final bracket = name.indexOf('[');
+  if (bracket > 0) name = name.substring(0, bracket);
+  final colon = name.indexOf(':');
+  if (colon > 0) name = name.substring(0, colon);
+  return name;
+}
+
 /// `<prefix>/<model>` for a prefix that is not the provider id (Aider's
 /// `openai/`, Cursor's display id).
 final class PrefixedValue extends FieldValue {
