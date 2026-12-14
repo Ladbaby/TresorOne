@@ -334,6 +334,7 @@ abstract class ClientProfileAdapter {
       jsonPath: switch (patch) {
         JsonValuePatch() => patch.path,
         JsonArrayItemPatch() => patch.path,
+        JsonObjectPatch() => patch.path,
         _ => const [],
       },
       tomlTable: switch (patch) {
@@ -443,6 +444,15 @@ abstract class ClientProfileAdapter {
         // display form; writing that form would store a string where the tool
         // expects an array.
         return setJsonPath(text, patch.path, patch.jsonValue ?? value);
+      case JsonObjectPatch():
+        if (value == null) {
+          return removeJsonPath(
+            text,
+            patch.path,
+            dropEmptyParent: patch.createdParent,
+          );
+        }
+        return setJsonPath(text, patch.path, patch.value);
       case JsonArrayItemPatch():
         if (value == null) {
           return removeJsonArrayItem(
@@ -525,6 +535,16 @@ abstract class ClientProfileAdapter {
           fileRole: patch.fileRole,
           jsonValue: patch.jsonValue,
           restoreProviderId: patch.restoreProviderId,
+        );
+      case JsonObjectPatch():
+        return JsonObjectPatch(
+          path: patch.path,
+          value: patch.value,
+          fieldKey: patch.fieldKey,
+          currentValue: patch.currentValue,
+          desiredValue: desired,
+          createdParent: patch.createdParent,
+          fileRole: patch.fileRole,
         );
       case JsonArrayItemPatch():
         return JsonArrayItemPatch(
@@ -633,9 +653,14 @@ abstract class ClientProfileAdapter {
   }
 
   /// Joins path segments with the host separator.
+  ///
+  /// [b] may be a relative path (`data/settings/providers.json`), so its own
+  /// separators are normalised too — otherwise the result mixes `/` and `\` on
+  /// Windows and no path comparison against it can succeed.
   static String joinConfigPath(String a, String b) {
-    if (a.endsWith('/') || a.endsWith('\\')) return '$a$b';
-    return '$a${Platform.pathSeparator}$b';
+    final rel = b.replaceAll(RegExp(r'[\\/]'), Platform.pathSeparator);
+    if (a.endsWith('/') || a.endsWith('\\')) return '$a$rel';
+    return '$a${Platform.pathSeparator}$rel';
   }
 }
 

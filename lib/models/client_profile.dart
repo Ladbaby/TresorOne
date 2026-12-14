@@ -269,6 +269,28 @@ final class TomlValuePatch extends ConfigPatch {
   });
 }
 
+/// A JSON object we own whole, at a path that may depend on the model.
+///
+/// Cline keys its provider entry by the model id and writes several nested
+/// values inside it, so the patch carries the finished object.
+final class JsonObjectPatch extends ConfigPatch {
+  /// Absolute path to the object.
+  final List<String> path;
+
+  /// The object to write.
+  final Map<String, Object?> value;
+
+  const JsonObjectPatch({
+    required this.path,
+    required this.value,
+    required super.fieldKey,
+    required super.currentValue,
+    required super.desiredValue,
+    super.createdParent,
+    super.fileRole,
+  });
+}
+
 /// One element of a JSON array, identified by an identity member.
 ///
 /// Copilot's `providers[]` and Cline's `apiConfigs[]` describe a provider that

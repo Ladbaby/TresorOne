@@ -2,6 +2,7 @@ import '../../models/client_profile.dart';
 import 'aider_adapter.dart';
 import 'claude_code_adapter.dart';
 import 'client_adapter.dart';
+import 'cline_adapter.dart';
 import 'codex_adapter.dart';
 import 'copilot_cli_adapter.dart';
 import 'crush_adapter.dart';
@@ -32,6 +33,7 @@ List<ClientProfileAdapter> defaultClientAdapters() => const [
   QwenCodeAdapter(),
   DroidAdapter(),
   CrushAdapter(),
+  ClineAdapter(),
 ];
 
 /// Result of one apply/revert pass over one or more clients.

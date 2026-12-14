@@ -222,6 +222,141 @@ sealed class ProfileField {
   });
 }
 
+/// A JSON object we own at a path whose segments may depend on the model.
+///
+/// Cline keys its provider entry by the model id (`providers.tresor-<model>`)
+/// and writes several nested values inside it, so the field owns the whole
+/// subtree: [build] returns the object to write, and a revert restores whatever
+/// was there or removes the key when it was absent.
+///
+/// Unlike [JsonField] (one scalar per field), this is the shape for a block of
+/// config that must arrive together — writing half of it would leave the tool
+/// pointing at a provider with no model.
+final class JsonObjectField extends ProfileField {
+  /// Static path segments.
+  final List<String> path;
+
+  /// Path segments resolved from the target, appended after [path].
+  final List<FieldValue> pathFrom;
+
+  /// Builds the object to write, keys in insertion order.
+  final Map<String, Object?> Function(ClientTarget target, String providerId)
+  build;
+
+  const JsonObjectField(
+    super.role, {
+    required this.path,
+    required this.build,
+    this.pathFrom = const [],
+  });
+
+  /// Full path for [target].
+  List<String> pathFor(ClientTarget target, String providerId) => [
+    ...path,
+    for (final segment in pathFrom) segment.resolve(target, providerId) ?? '',
+  ];
+
+  @override
+  String get fieldKeySuffix => path.join('.');
+
+  /// A one-line summary of the object at [path], or null when absent.
+  ///
+  /// The value itself is rebuilt from the target in [patch], which is what
+  /// decides whether a write is needed; this only feeds the "current" column.
+  @override
+  String? read(String text) {
+    // Nothing of ours is in an empty file yet.
+    if (ClientProfileAdapter.isBlankConfig(text)) return null;
+    try {
+      final raw = readJsonPath(text, path);
+      if (raw is! Map) return null;
+      return _describe({
+        for (final e in raw.entries) e.key.toString(): e.value,
+      });
+    } on JsonParseException {
+      throw FieldRejected(
+        ClientIssueKind.fileUnparseable,
+        detail: 'unreadable JSON at ${path.join('.')}',
+      );
+    }
+  }
+
+  @override
+  ConfigPatch? patch({
+    required String? current,
+    required ClientTarget target,
+    required String providerId,
+    required String sourceText,
+    required String clientId,
+  }) {
+    final full = pathFor(target, providerId);
+    final desired = build(target, providerId);
+    final onDisk = _readObjectAt(sourceText, full);
+    if (onDisk != null && _sameJson(onDisk, desired)) return null;
+
+    return JsonObjectPatch(
+      path: full,
+      value: desired,
+      fieldKey: '$clientId.${full.join('.')}',
+      currentValue: current,
+      desiredValue: _describe(desired),
+      createdParent: onDisk == null && !_parentExists(sourceText, full),
+      fileRole: role,
+    );
+  }
+
+  /// The object at [path] in [text], or null when absent or not an object.
+  Map<String, Object?>? _readObjectAt(String text, List<String> path) {
+    if (ClientProfileAdapter.isBlankConfig(text)) return null;
+    try {
+      final raw = readJsonPath(text, path);
+      if (raw is! Map) return null;
+      return {for (final e in raw.entries) e.key.toString(): e.value};
+    } on JsonParseException {
+      throw FieldRejected(
+        ClientIssueKind.fileUnparseable,
+        detail: 'unreadable JSON at ${path.join('.')}',
+      );
+    }
+  }
+
+  /// True when [path]'s parent object already exists, so a revert may keep it.
+  bool _parentExists(String text, List<String> path) {
+    if (path.length < 2) return true;
+    try {
+      return readJsonPath(text, path.sublist(0, path.length - 1)) is Map;
+    } on JsonParseException {
+      return false;
+    }
+  }
+
+  /// True when [a] and [b] carry the same JSON structurally.
+  static bool _sameJson(Object? a, Object? b) {
+    try {
+      return jsonEncode(_sortKeys(a)) == jsonEncode(_sortKeys(b));
+    } on JsonUnsupportedObjectError {
+      return false;
+    }
+  }
+
+  /// Deep copy with map keys sorted, so key order alone is not a difference.
+  static Object? _sortKeys(Object? value) {
+    if (value is Map) {
+      final keys = value.keys.map((k) => k.toString()).toList()..sort();
+      return {for (final k in keys) k: _sortKeys(value[k])};
+    }
+    if (value is List) return [for (final e in value) _sortKeys(e)];
+    return value;
+  }
+
+  /// One-line summary for the diff header.
+  static String _describe(Map<String, Object?> value) => value.entries
+      .map(
+        (e) => '${e.key}=${e.value is Map || e.value is List ? '…' : e.value}',
+      )
+      .join(' ');
+}
+
 /// A scalar at a dotted path in a JSON/JSONC document.
 final class JsonField extends ProfileField {
   final List<String> path;

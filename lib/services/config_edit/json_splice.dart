@@ -41,12 +41,22 @@ String setJsonPath(String text, List<String> path, Object? value) {
 
   final parent = nodes[parentPath.join('\u0000')];
   if (parent != null) {
+    // Render a structured value across lines, indented like the surrounding
+    // document; `jsonEncode` would paste it in as one long line.
+    final literal = value is Map || value is List
+        ? _renderObjectAt(
+            value,
+            _childIndent(doc, parent, unit),
+            _newlineFor(doc),
+            unit,
+          )
+        : encodeJsonValue(value);
     final existing = parent.members.where((m) => m.key == key).toList();
     if (existing.isNotEmpty) {
       // Every occurrence, not just the first: see [_replaceValues].
-      return _replaceValues(doc, existing, encodeJsonValue(value));
+      return _replaceValues(doc, existing, literal);
     }
-    return _insertMember(doc, parent, key, encodeJsonValue(value), unit);
+    return _insertMember(doc, parent, key, literal, unit);
   }
 
   // The parent chain does not exist yet: wrap the value in the missing objects
