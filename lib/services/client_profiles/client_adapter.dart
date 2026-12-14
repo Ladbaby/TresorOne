@@ -7,6 +7,7 @@ import '../config_edit/json_edit.dart';
 import '../config_edit/json_splice.dart';
 import '../config_edit/toml_edit.dart';
 import '../config_edit/yaml_top_edit.dart';
+import 'editor_launcher.dart';
 
 /// One file's before/after text, for the confirmation dialog.
 class FilePreview {
@@ -49,6 +50,12 @@ abstract class ClientProfileAdapter {
   /// Executables probed on PATH and in the Windows GUI install dirs.
   List<String> get binNames;
 
+  /// When true, a PATH hit inside a code editor's install tree does not count.
+  ///
+  /// VS Code ships a `copilot` launcher of its own that only prompts to install
+  /// the CLI, so the name alone is not evidence.
+  bool get binNotEditorLauncher => false;
+
   /// Directory entries whose presence alone does NOT prove installation
   /// (sign-in state, caches).
   Set<String> get credentialOnlyFiles => const {
@@ -77,7 +84,12 @@ abstract class ClientProfileAdapter {
   /// True when the tool appears installed.
   bool isInstalled(HostPaths host) {
     for (final bin in binNames) {
-      if (host.binOnPath(bin)) return true;
+      final found = host.binPathOnPath(bin);
+      // An editor ships a launcher under the tool's name; a hit inside its
+      // install tree is not the tool.
+      if (found != null && !(binNotEditorLauncher && isEditorLauncher(found))) {
+        return true;
+      }
       if (host.binInWindowsAppDirs(bin)) return true;
     }
     for (final file in resolveFiles(host)) {

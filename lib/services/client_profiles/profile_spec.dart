@@ -171,6 +171,18 @@ final class ProviderModelId extends FieldValue {
       '$providerId/${target.model}';
 }
 
+/// Just the provider key, for a field that names which provider to use.
+///
+/// Resolves through [providerId] rather than a literal so a spec can adopt a
+/// provider entry the user already has (see
+/// `ClientProfileSpec.adoptProviderEndpoint`).
+final class ProviderKey extends FieldValue {
+  const ProviderKey();
+
+  @override
+  String? resolve(ClientTarget target, String providerId) => providerId;
+}
+
 /// `<prefix>/<model>` for a prefix that is not the provider id (Aider's
 /// `openai/`, Cursor's display id).
 final class PrefixedValue extends FieldValue {
@@ -220,6 +232,15 @@ sealed class ProfileField {
     required String sourceText,
     required String clientId,
   });
+
+  /// A process environment variable this field's value is normally read from.
+  ///
+  /// Claude Code honours `ANTHROPIC_BASE_URL` and friends from its own
+  /// environment, so a user can be fully wired on Tresor without a single line
+  /// in `settings.json`. When the variable already holds this field's value,
+  /// writing the file changes nothing about where the tool connects, and
+  /// reporting it as pending would be misleading.
+  String? get envVar => null;
 }
 
 /// A JSON object we own at a path whose segments may depend on the model.
@@ -362,7 +383,10 @@ final class JsonField extends ProfileField {
   final List<String> path;
   final FieldValue value;
 
-  const JsonField(super.role, this.path, this.value);
+  @override
+  final String? envVar;
+
+  const JsonField(super.role, this.path, this.value, {this.envVar});
 
   @override
   String get fieldKeySuffix => path.join('.');
@@ -942,6 +966,11 @@ class ClientProfileSpec {
   /// Executables probed on PATH and in the Windows GUI install dirs.
   final List<String> binNames;
 
+  /// When true, a PATH hit whose binary belongs to a code editor does not
+  /// count — the editor ships a launcher under the tool's name but is not the
+  /// tool. See `isEditorLauncher`.
+  final bool binNotEditorLauncher;
+
   /// Directory entries that do not prove installation (sign-in state, caches).
   final Set<String> credentialOnlyFiles;
 
@@ -972,6 +1001,15 @@ class ClientProfileSpec {
   /// Optional refusal rule.
   final ProfileGuard? guard;
 
+  /// When true, an existing provider entry already pointing at this gateway is
+  /// adopted instead of a second one being added.
+  ///
+  /// Pi's `models.json` keys providers by name, and a user's may say `Tresor`
+  /// rather than `tresor`. Writing a fresh `tresor` beside it would leave two
+  /// providers on one endpoint and move the user off their own model catalog;
+  /// adopting the name updates the entry they already have.
+  final bool adoptProviderEndpoint;
+
   const ClientProfileSpec({
     required this.id,
     required this.displayName,
@@ -980,6 +1018,8 @@ class ClientProfileSpec {
     required this.files,
     required this.fields,
     this.credentialOnlyFiles = const {'auth.json', '.credentials.json'},
+    this.binNotEditorLauncher = false,
+    this.adoptProviderEndpoint = false,
     this.supportsEndpoint = true,
     this.icon = IconKind.code,
     this.iconSlug,
@@ -1009,6 +1049,9 @@ class SpecAdapter extends ClientProfileAdapter {
 
   @override
   List<String> get binNames => spec.binNames;
+
+  @override
+  bool get binNotEditorLauncher => spec.binNotEditorLauncher;
 
   @override
   Set<String> get credentialOnlyFiles => spec.credentialOnlyFiles;
@@ -1077,6 +1120,12 @@ class SpecAdapter extends ClientProfileAdapter {
       for (final file in files)
         file.role: ClientProfileAdapter.readText(file.path),
     };
+    // The provider key to write. Normally the spec's, but a client whose entry
+    // already points at this gateway under another name keeps that name, so the
+    // audit updates one block instead of adding a second.
+    final providerId = spec.adoptProviderEndpoint && target != null
+        ? _adoptProvider(texts, target) ?? spec.providerId
+        : spec.providerId;
     // A file present but empty still counts as existing: it is ours to fill.
     final exists = files.any(
       (f) =>
@@ -1116,7 +1165,7 @@ class SpecAdapter extends ClientProfileAdapter {
     final issues = <ClientIssue>[
       ...baseIssues(installed: installed, parseOk: parseOk, target: target),
       ?rejected,
-      ?_guardIssue(stash, texts),
+      ?_guardIssue(stash, texts, target),
     ];
 
     final patches = <ConfigPatch>[];
@@ -1128,11 +1177,16 @@ class SpecAdapter extends ClientProfileAdapter {
         final patch = field.patch(
           current: current[field.fieldKeySuffix],
           target: target,
-          providerId: spec.providerId,
+          providerId: providerId,
           sourceText: texts[field.role] ?? '',
           clientId: id,
         );
-        if (patch != null) patches.add(patch);
+        if (patch == null) continue;
+        // A tool already pointed at this gateway through its environment is not
+        // waiting on a file write, even though the file is empty. Reporting
+        // "pending" there would push a user to duplicate wiring they have.
+        if (_envAlreadyPoints(field, target, providerId, host)) continue;
+        patches.add(patch);
       }
     }
 
@@ -1149,10 +1203,71 @@ class SpecAdapter extends ClientProfileAdapter {
     );
   }
 
+  /// The key of an existing provider entry that already points at [target].
+  ///
+  /// Matched case-insensitively on the key first (a user's `Tresor` for our
+  /// `tresor`), then on the endpoint alone. Null when there is none.
+  String? _adoptProvider(Map<String, String> texts, ClientTarget target) {
+    for (final role in texts.keys) {
+      final Object? providers;
+      try {
+        providers = readJsonPath(texts[role] ?? '', const ['providers']);
+      } on JsonParseException {
+        continue;
+      }
+      if (providers is! Map) continue;
+      // An exact key match wins: it is unambiguous which entry the user means.
+      for (final entry in providers.entries) {
+        final key = '${entry.key}';
+        if (key.toLowerCase() != spec.providerId.toLowerCase()) continue;
+        if (_entryPointsAt(entry.value, target)) return key;
+      }
+      for (final entry in providers.entries) {
+        if (_entryPointsAt(entry.value, target)) return '${entry.key}';
+      }
+    }
+    return null;
+  }
+
+  /// True when a provider entry's own `baseUrl`/`base_url` is [target]'s.
+  bool _entryPointsAt(Object? entry, ClientTarget target) {
+    if (entry is! Map) return false;
+    for (final key in const ['baseUrl', 'base_url', 'api_base']) {
+      final value = entry[key];
+      if (value is String && sameEndpoint(value, target.baseUrl)) return true;
+    }
+    return false;
+  }
+
+  /// True when [field]'s environment variable already holds its gateway value.
+  ///
+  /// Only URL fields are compared loosely: a URL and a key are both exact
+  /// strings, but an endpoint written `localhost` in one place and `127.0.0.1`
+  /// in another is the same gateway, so it uses [sameEndpoint].
+  bool _envAlreadyPoints(
+    ProfileField field,
+    ClientTarget target,
+    String providerId,
+    HostPaths host,
+  ) {
+    final name = field.envVar;
+    if (name == null) return false;
+    final onDisk = host.env[name];
+    if (onDisk == null || onDisk.trim().isEmpty) return false;
+    final desired = (field as dynamic).value;
+    if (desired is! FieldValue) return false;
+    final want = desired.resolve(target, providerId);
+    if (want == null || want.isEmpty) return false;
+    return desired is BaseUrl || desired is V1Url
+        ? sameEndpoint(onDisk, want)
+        : onDisk == want;
+  }
+
   /// The refusal [ClientIssue] for this client, when its guard trips.
   ClientIssue? _guardIssue(
     Map<String, StashEntry> stash,
     Map<String, String> texts,
+    ClientTarget? target,
   ) {
     final guard = spec.guard;
     if (guard == null) return null;
@@ -1166,6 +1281,11 @@ class SpecAdapter extends ClientProfileAdapter {
         if (selected == null || selected.isEmpty || selected == guard.ours) {
           return null;
         }
+        // A different id is not proof of a different provider: the user may
+        // have named their own entry `custom` while pointing it at this very
+        // gateway. Retargeting it would change nothing, so there is nothing to
+        // refuse.
+        if (_selectsOurEndpoint(guard, text, selected, target)) return null;
         return ClientIssue(ClientIssueKind.foreignProvider, detail: selected);
       case ProfileGuardKind.unownedProviderBlock:
         if (readJsonPath(text, guard.path) is! Map) return null;
@@ -1192,6 +1312,68 @@ class SpecAdapter extends ClientProfileAdapter {
       return null;
     }
   }
+
+  /// True when the provider [selected] names already points at [target].
+  ///
+  /// The guard's purpose is to protect a provider the user configured
+  /// elsewhere. An entry under a different id that already carries this
+  /// gateway's endpoint is not elsewhere — renaming it would be the only
+  /// change, so nothing needs refusing.
+  bool _selectsOurEndpoint(
+    ProfileGuard guard,
+    String text,
+    String selected,
+    ClientTarget? target,
+  ) {
+    if (target == null || guard.format != ConfigFileFormat.toml) return false;
+    // Codex's path is `['', model_provider]`: the selection key is the last
+    // segment and the provider holds a table named after its value.
+    final url = _readTomlBaseUrl(text, selected);
+    if (url == null) return false;
+    return sameEndpoint(url, target.baseUrl);
+  }
+
+  String? _readTomlBaseUrl(String text, String providerId) {
+    for (final key in const ['base_url', 'baseUrl']) {
+      try {
+        final raw = readTomlValue(text, 'model_providers.$providerId', key);
+        if (raw == null) continue;
+        final value = tomlUnquote(raw) ?? raw;
+        if (value.isNotEmpty) return value;
+      } on TomlEditException {
+        // A table the scanner cannot read is not evidence either way.
+        return null;
+      }
+    }
+    return null;
+  }
+}
+
+/// True when two endpoint URLs name the same gateway.
+///
+/// Compared after dropping the scheme, any `/v1` suffix and trailing slashes,
+/// and with the host lowercased: the same gateway is spelled `http://localhost:
+/// 11510/v1` in one file and `http://127.0.0.1:11510` in another.
+bool sameEndpoint(String a, String b) {
+  String norm(String value) {
+    var s = value.trim().toLowerCase();
+    final scheme = s.indexOf('://');
+    if (scheme >= 0) s = s.substring(scheme + 3);
+    while (s.endsWith('/')) {
+      s = s.substring(0, s.length - 1);
+    }
+    if (s.endsWith('/v1')) s = s.substring(0, s.length - 3);
+    // `localhost` and `127.0.0.1` are the same machine, and a gateway config
+    // freely mixes them.
+    s = s
+        .replaceFirst(RegExp(r'^localhost(?=[:/]|$)'), '127.0.0.1')
+        .replaceFirst(RegExp(r'^\[::1\](?=[:/]|$)'), '127.0.0.1');
+    return s;
+  }
+
+  final left = norm(a);
+  final right = norm(b);
+  return left.isNotEmpty && left == right;
 }
 
 /// A client whose audit does not fit the field table.

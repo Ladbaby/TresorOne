@@ -97,12 +97,25 @@ String _replaceValues(String text, List<JsonMember> members, String literal) {
 }
 
 /// Renders [value] (a map) starting at [indent].
+/// Renders [value] across lines, indented by [indent] and stepped by [unit].
+///
+/// Objects and arrays alike, and recursively: a list of objects (Pi's
+/// `models`) would otherwise arrive as one minified line inside an otherwise
+/// indented document. Scalars and empty containers have no lines to break.
 String _renderObjectAt(
   Object? value,
   String indent,
   String newline,
   JsonIndent unit,
 ) {
+  if (value is List) {
+    if (value.isEmpty) return encodeJsonValue(value);
+    final inner = '$indent${unit.unit}';
+    final items = value
+        .map((e) => '$inner${_renderObjectAt(e, inner, newline, unit)}')
+        .join(',$newline');
+    return '[$newline$items$newline$indent]';
+  }
   if (value is! Map || value.isEmpty) return encodeJsonValue(value);
   final inner = '$indent${unit.unit}';
   final entries = value.entries

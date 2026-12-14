@@ -11,6 +11,7 @@ import 'droid_adapter.dart';
 import 'gemini_cli_adapter.dart';
 import 'kimi_adapter.dart';
 import 'opencode_adapter.dart';
+import 'pi_adapter.dart';
 import 'qwen_code_adapter.dart';
 import 'vibe_adapter.dart';
 import 'zed_adapter.dart';
@@ -34,6 +35,7 @@ List<ClientProfileAdapter> defaultClientAdapters() => const [
   DroidAdapter(),
   CrushAdapter(),
   ClineAdapter(),
+  PiAdapter(),
 ];
 
 /// Result of one apply/revert pass over one or more clients.

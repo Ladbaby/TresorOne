@@ -26,6 +26,9 @@ const copilotCliSpec = ClientProfileSpec(
   providerId: CopilotCliAdapter.providerId,
   // The folder is shared with Copilot's IDE plugins, so entries they write
   // (sign-in, caches) must not count as proof the CLI is installed.
+  // VS Code also ships a `copilot` launcher of its own, so a PATH hit inside an
+  // editor install does not count either.
+  binNotEditorLauncher: true,
   credentialOnlyFiles: {
     'config.json',
     'history.yml',

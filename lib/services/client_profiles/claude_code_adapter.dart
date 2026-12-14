@@ -33,17 +33,45 @@ const claudeCodeSpec = ClientProfileSpec(
   dirs: [EnvDirProbe('CLAUDE_CONFIG_DIR'), HomeProbe('.claude')],
   files: [FileSpec('settings.json', ConfigFileFormat.json, 'settings')],
   fields: [
-    JsonField('settings', ['env', 'ANTHROPIC_BASE_URL'], BaseUrl()),
-    JsonField('settings', ['env', 'ANTHROPIC_AUTH_TOKEN'], ApiKey()),
-    JsonField('settings', ['env', 'ANTHROPIC_MODEL'], ModelName()),
-    JsonField('settings', ['env', 'ANTHROPIC_DEFAULT_OPUS_MODEL'], ModelName()),
-    JsonField('settings', [
-      'env',
-      'ANTHROPIC_DEFAULT_SONNET_MODEL',
-    ], ModelName()),
-    JsonField('settings', [
-      'env',
-      'ANTHROPIC_DEFAULT_HAIKU_MODEL',
-    ], ModelName()),
+    // Claude Code also reads these from its own environment, so a user can be
+    // fully wired on the gateway with an empty `env` here. Each field names the
+    // variable it mirrors; the audit then treats an already-correct environment
+    // as wired rather than pending.
+    JsonField(
+      'settings',
+      ['env', 'ANTHROPIC_BASE_URL'],
+      BaseUrl(),
+      envVar: 'ANTHROPIC_BASE_URL',
+    ),
+    JsonField(
+      'settings',
+      ['env', 'ANTHROPIC_AUTH_TOKEN'],
+      ApiKey(),
+      envVar: 'ANTHROPIC_AUTH_TOKEN',
+    ),
+    JsonField(
+      'settings',
+      ['env', 'ANTHROPIC_MODEL'],
+      ModelName(),
+      envVar: 'ANTHROPIC_MODEL',
+    ),
+    JsonField(
+      'settings',
+      ['env', 'ANTHROPIC_DEFAULT_OPUS_MODEL'],
+      ModelName(),
+      envVar: 'ANTHROPIC_DEFAULT_OPUS_MODEL',
+    ),
+    JsonField(
+      'settings',
+      ['env', 'ANTHROPIC_DEFAULT_SONNET_MODEL'],
+      ModelName(),
+      envVar: 'ANTHROPIC_DEFAULT_SONNET_MODEL',
+    ),
+    JsonField(
+      'settings',
+      ['env', 'ANTHROPIC_DEFAULT_HAIKU_MODEL'],
+      ModelName(),
+      envVar: 'ANTHROPIC_DEFAULT_HAIKU_MODEL',
+    ),
   ],
 );

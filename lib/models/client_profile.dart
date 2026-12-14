@@ -63,16 +63,23 @@ class HostPaths {
 
   /// True when a file named [bin] (plus the platform's executable suffixes) is
   /// present in any PATH directory.
-  bool binOnPath(String bin) {
+  bool binOnPath(String bin) => binPathOnPath(bin) != null;
+
+  /// The path of the first [bin] found on PATH, or null.
+  ///
+  /// Detection sometimes has to look past the name: an editor can ship a
+  /// launcher called `copilot`. Callers that care use the path to check.
+  String? binPathOnPath(String bin) {
     final names = Platform.isWindows
         ? ['$bin.exe', '$bin.cmd', '$bin.bat', bin]
         : [bin];
     for (final dir in pathDirs) {
       for (final name in names) {
-        if (File(_join(dir, name)).existsSync()) return true;
+        final path = _join(dir, name);
+        if (File(path).existsSync()) return path;
       }
     }
-    return false;
+    return null;
   }
 
   /// True when any of the Windows GUI install locations for [bin] exists.
