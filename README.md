@@ -91,6 +91,7 @@ Architecture and conventions: see [CLAUDE.md](CLAUDE.md).
 ## Acknowledgement
 
 - [Tresor](https://github.com/Ladbaby/Tresor) — the gateway engine inside TresorOne.
+- [magpie](https://github.com/yetone/magpie) - LLM Apps, Skills, and MCP servers management reference.
 - [Cherry Studio](https://github.com/CherryHQ/cherry-studio) — UI design reference for the provider editor.
 - [LobeHub](https://github.com/lobehub/lobehub) — icons for models and providers.
 - [PiliPlus](https://github.com/p1lynx/PiliPlus) — color picker reference for the accent picker.
