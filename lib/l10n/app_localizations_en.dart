@@ -2468,6 +2468,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsTresorCoreTitle => 'Tresor Core';
 
   @override
+  String get settingsUtilitiesTitle => 'Utilities';
+
+  @override
+  String get settingsUtilitiesSubtitle => 'Tools that live on this machine.';
+
+  @override
   String get statsApply => 'Apply';
 
   @override
@@ -3146,4 +3152,394 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsClientProfilesModelSearchEmpty =>
       'No model matches that search.';
+
+  @override
+  String get settingsSkillsTitle => 'Skills';
+
+  @override
+  String get settingsSkillsSubtitle =>
+      'Author skills once, hand them to your agents';
+
+  @override
+  String get settingsSkillsTooltip =>
+      'Keep one library of skills on this machine and link it into the agents you pick.';
+
+  @override
+  String get settingsSkillsLibrarySection => 'Library';
+
+  @override
+  String get settingsSkillsFoundSection => 'In your agents';
+
+  @override
+  String get settingsSkillsFoundNote =>
+      'not in the library — bring one in to manage it here';
+
+  @override
+  String settingsSkillsFoundCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count skills in your agents',
+      one: '1 skill in your agents',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsSkillsFoundBringIn => 'Bring in';
+
+  @override
+  String get settingsSkillsFoundBringInAll => 'Bring in all';
+
+  @override
+  String settingsSkillsFoundTitles(String agents) {
+    return 'Keeps it in the library: $agents go on having it, and you can give it to the others';
+  }
+
+  @override
+  String get settingsSkillsFoundSharedNote =>
+      'It stays where it is in ~/.agents/skills and the library links to it.';
+
+  @override
+  String settingsSkillsFoundCopiesNote(String agents) {
+    return '$agents hold a copy of it; they get the library\'s in its place.';
+  }
+
+  @override
+  String settingsSkillsFoundOthersNote(String agents) {
+    return '$agents have a skill of their own by this name; theirs stays as it is.';
+  }
+
+  @override
+  String settingsSkillsFoundWhere(String path) {
+    return 'kept in $path';
+  }
+
+  @override
+  String settingsSkillsAdopted(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Brought $count skills into the library.',
+      one: 'Brought 1 skill into the library.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsSkillsInstallSection => 'Add skills';
+
+  @override
+  String get settingsSkillsAgentsSection => 'Agents';
+
+  @override
+  String get settingsSkillsRescan => 'Rescan';
+
+  @override
+  String settingsSkillsLoadError(String error) {
+    return 'Could not read the skill library: $error';
+  }
+
+  @override
+  String get settingsSkillsEmptyTitle => 'No skills yet';
+
+  @override
+  String get settingsSkillsEmptyBody =>
+      'Create a skill, import a folder, or install from GitHub.';
+
+  @override
+  String get settingsSkillsSearchHint => 'Search skills';
+
+  @override
+  String get settingsSkillsSearchEmpty => 'No skill matches that search.';
+
+  @override
+  String settingsSkillsSummary(int skills, int agents) {
+    return '$skills skills · $agents agents';
+  }
+
+  @override
+  String get settingsSkillsSharedTarget => 'Shared (~/.agents)';
+
+  @override
+  String get settingsSkillsUnsupportedSection => 'Not available here';
+
+  @override
+  String settingsSkillsUnsupportedCount(int count) {
+    return '$count supported agents were not found on this machine';
+  }
+
+  @override
+  String settingsSkillsTargetMissing(String agent) {
+    return 'Run $agent once to create its skills folder.';
+  }
+
+  @override
+  String get settingsSkillsTagManual => 'manual only';
+
+  @override
+  String get settingsSkillsInLibrary => 'in the library';
+
+  @override
+  String settingsSkillsFilesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count files',
+      one: '1 file',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsSkillsTagNoSource => 'local';
+
+  @override
+  String get settingsSkillsTagMissing => 'not found on disk';
+
+  @override
+  String get settingsSkillsTagCopied => 'copied';
+
+  @override
+  String get settingsSkillsTagForeign => 'yours already';
+
+  @override
+  String get settingsSkillsRead => 'Read';
+
+  @override
+  String get settingsSkillsEdit => 'Edit';
+
+  @override
+  String get settingsSkillsDelete => 'Delete';
+
+  @override
+  String settingsSkillsFilesOf(int shown, int total) {
+    return '$shown of $total files';
+  }
+
+  @override
+  String get settingsSkillsFileTooLarge =>
+      'This file is larger than 1 MB, so it is not shown.';
+
+  @override
+  String get settingsSkillsFrontmatterWarning =>
+      'front matter could not be read';
+
+  @override
+  String settingsSkillsNoSkillFile(String name) {
+    return '$name has no SKILL.md.';
+  }
+
+  @override
+  String settingsSkillsNameMismatch(String called, String name) {
+    return 'Its SKILL.md calls it $called, but the folder is $name. Agents use the file\'s name.';
+  }
+
+  @override
+  String settingsSkillsDirGone(String name) {
+    return 'The library folder for $name is gone. Remove it to clear the record.';
+  }
+
+  @override
+  String settingsSkillsForeignInWay(String agent, String path) {
+    return '$agent already has its own $path. TresorOne will not replace it.';
+  }
+
+  @override
+  String settingsSkillsCopyFallback(String agent) {
+    return '$agent could not be linked, so a copy was made instead.';
+  }
+
+  @override
+  String settingsSkillsOpOk(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Updated $count agents.',
+      one: 'Updated 1 agent.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String settingsSkillsOpFailed(String error) {
+    return 'Could not update the skills: $error';
+  }
+
+  @override
+  String get settingsSkillsNewTitle => 'New skill';
+
+  @override
+  String get settingsSkillsNameLabel => 'Name';
+
+  @override
+  String get settingsSkillsNameHint => 'e.g. my-skill';
+
+  @override
+  String get settingsSkillsNameHelper =>
+      'Letters, digits, - and _ — what the agents call it';
+
+  @override
+  String settingsSkillsNameTaken(String name) {
+    return 'There is a skill called $name already.';
+  }
+
+  @override
+  String get settingsSkillsNameBad => 'Use letters, digits, - and _ only.';
+
+  @override
+  String settingsSkillsNameReserved(String name) {
+    return '$name is a reserved folder name in the library.';
+  }
+
+  @override
+  String get settingsSkillsDescLabel => 'Description';
+
+  @override
+  String get settingsSkillsDescHint =>
+      'e.g. Writes release notes. Use when asked for a changelog.';
+
+  @override
+  String get settingsSkillsDescHelper =>
+      'What it does and when to use it: the agent reads this to decide when to load it';
+
+  @override
+  String get settingsSkillsDescRequired =>
+      'A skill needs a description: it is how an agent knows when to load it.';
+
+  @override
+  String get settingsSkillsDescTooLong =>
+      'The description is over 1024 characters.';
+
+  @override
+  String get settingsSkillsCreate => 'Create';
+
+  @override
+  String settingsSkillsConfirmSync(String agent, String skill) {
+    return 'Update $agent for $skill?';
+  }
+
+  @override
+  String settingsSkillsConfirmSyncMany(int count) {
+    return 'Apply to $count agents?';
+  }
+
+  @override
+  String settingsSkillsLinkAction(String path) {
+    return 'link into $path';
+  }
+
+  @override
+  String settingsSkillsCopyAction(String path) {
+    return 'copy into $path';
+  }
+
+  @override
+  String settingsSkillsRemoveAction(String path) {
+    return 'remove our entry at $path';
+  }
+
+  @override
+  String get settingsSkillsKeepAction => 'already in sync';
+
+  @override
+  String get settingsSkillsConfirmWrite => 'Write changes';
+
+  @override
+  String get settingsSkillsNoChanges => 'Nothing to change.';
+
+  @override
+  String get settingsSkillsWillCreate => 'will be created';
+
+  @override
+  String settingsSkillsDeleteTitle(String name) {
+    return 'Delete $name?';
+  }
+
+  @override
+  String settingsSkillsDeleteBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'It is given to $count agents, and our entries there are taken away; anything the agents have of their own stays.',
+      one:
+          'It is given to 1 agent, and our entry there is taken away; anything the agent has of its own stays.',
+      zero: 'It is not given to any agent.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsSkillsKeepBackup => 'Keep a copy in backups';
+
+  @override
+  String settingsSkillsDeleted(String name) {
+    return '$name deleted.';
+  }
+
+  @override
+  String get settingsSkillsSaved => 'Saved.';
+
+  @override
+  String settingsSkillsInstalled(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Installed $count skills into the library.',
+      one: 'Installed 1 skill into the library.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsSkillsInstallHint =>
+      'owner/repo, a GitHub or GitLab link, any git repository\'s address, or a folder on this computer';
+
+  @override
+  String get settingsSkillsPickFolder => 'Folder';
+
+  @override
+  String get settingsSkillsFind => 'Find skills';
+
+  @override
+  String get settingsSkillsFinding => 'Looking…';
+
+  @override
+  String settingsSkillsInstallCount(int count) {
+    return 'Install $count';
+  }
+
+  @override
+  String get settingsSkillsProbeNone => 'No SKILL.md was found there.';
+
+  @override
+  String get settingsSkillsProbeBadAddress =>
+      'That is not an address TresorOne can read.';
+
+  @override
+  String get settingsSkillsNeedsGit =>
+      'Installing from a git repository runs git, and git is not installed here (or is not on PATH). Install git and try again.';
+
+  @override
+  String get settingsSkillsNeedsNetwork =>
+      'GitHub sources need an internet connection; other git repositories need git on PATH.';
+
+  @override
+  String get settingsSkillsTooLarge =>
+      'That source is over 200 MB and cannot be installed.';
+
+  @override
+  String get settingsSkillsPrivateRepo =>
+      'TresorOne cannot read a private repository.';
+
+  @override
+  String settingsSkillsImportedFrom(String path) {
+    return 'imported from $path';
+  }
+
+  @override
+  String settingsSkillsInstalledFrom(String source) {
+    return 'installed from $source';
+  }
 }

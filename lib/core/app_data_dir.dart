@@ -25,3 +25,27 @@ Future<String> ensureTresorAppDataDir({String? override}) async {
   }
   return dir.path;
 }
+
+/// Directory holding the user's skill **library** — one folder per skill.
+///
+/// Sits at `<exe dir>/skills`, deliberately a *sibling* of `Tresor/` rather
+/// than inside it: `Tresor/` is daemon state that a "reset local mode" can
+/// remove, while skills are the user's own authored work. Two lifetimes, two
+/// folders.
+///
+/// Still not `path_provider` — same reasoning as [tresorAppDataDir].
+Directory tresorSkillsDir({String? override}) {
+  final path =
+      override ??
+      '${Directory(Platform.resolvedExecutable).parent.path}/skills';
+  return Directory(path);
+}
+
+/// [tresorSkillsDir], creating it if needed.
+Future<String> ensureTresorSkillsDir({String? override}) async {
+  final dir = tresorSkillsDir(override: override);
+  if (!await dir.exists()) {
+    await dir.create(recursive: true);
+  }
+  return dir.path;
+}

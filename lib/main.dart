@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'app.dart';
+import 'core/app_data_dir.dart';
 import 'core/platform.dart';
 import 'models/theme_props.dart';
 import 'providers/connection_provider.dart';
@@ -15,6 +16,7 @@ import 'providers/haptic_feedback_provider.dart';
 import 'providers/auto_launch_provider.dart';
 import 'providers/locale_settings_provider.dart';
 import 'providers/silent_launch_provider.dart';
+import 'providers/skills_provider.dart';
 import 'providers/local_mode_provider.dart';
 import 'providers/remote_connection_history_provider.dart';
 import 'providers/theme_settings_provider.dart';
@@ -125,6 +127,10 @@ void main() async {
         localeSettingsProvider.overrideWith(
           () => LocaleSettingsNotifier.withInitial(initialLanguage),
         ),
+        // `<exe dir>/skills`, resolved once at startup. Nothing awaits here:
+        // the library is scanned lazily when the Skills page opens.
+        if (isDesktop)
+          skillsLibraryDirProvider.overrideWithValue(tresorSkillsDir()),
       ],
       child: isDesktop
           ? SystemTrayWidget(child: AppInitializer(child: const TresorApp()))

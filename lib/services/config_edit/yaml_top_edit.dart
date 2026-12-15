@@ -9,6 +9,8 @@
 /// a scalar would silently destroy configuration.
 library;
 
+import '../../utils/text_lines.dart';
+
 /// The document cannot be edited safely by this scanner.
 class YamlEditException implements Exception {
   final String message;
@@ -23,29 +25,7 @@ class YamlEditException implements Exception {
 /// Marker comment placed above keys we introduce.
 const String yamlEditMarker = '# Added by TresorOne';
 
-class _YamlLine {
-  final int index;
-  final int start;
-  final int end;
-
-  const _YamlLine(this.index, this.start, this.end);
-
-  bool get isBlank => start == end;
-}
-
-List<_YamlLine> _lines(String text) {
-  final out = <_YamlLine>[];
-  var start = 0;
-  var index = 0;
-  for (var i = 0; i < text.length; i++) {
-    if (text[i] != '\n') continue;
-    final end = i > start && text[i - 1] == '\r' ? i - 1 : i;
-    out.add(_YamlLine(index++, start, end));
-    start = i + 1;
-  }
-  out.add(_YamlLine(index, start, text.length));
-  return out;
-}
+List<TextLine> _lines(String text) => splitTextLines(text);
 
 /// The raw scalar text of top-level [key], or null when absent.
 ///
@@ -123,12 +103,7 @@ String removeYamlTop(String text, String key) {
 
 /// Rejects `key:` followed by an indented block: we would have to rewrite the
 /// whole structure, not one line.
-void _assertNotBlock(
-  List<_YamlLine> lines,
-  int index,
-  String text,
-  String key,
-) {
+void _assertNotBlock(List<TextLine> lines, int index, String text, String key) {
   for (var j = index + 1; j < lines.length; j++) {
     final raw = text.substring(lines[j].start, lines[j].end);
     if (raw.trim().isEmpty) continue;

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
+import '../models/skill.dart';
 import '../services/client_profiles/client_adapter.dart';
 import '../utils/text_diff.dart';
 
@@ -17,6 +18,25 @@ Future<bool> showDiffPreviewDialog(
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (context) => _DiffPreviewDialog(title: title, previews: previews),
+  );
+  return confirmed ?? false;
+}
+
+/// Shows what a set of filesystem operations would do, and returns true only
+/// when the user confirms.
+///
+/// The directory sibling of [showDiffPreviewDialog]: linking a skill into an
+/// agent's `skills` folder touches a path, not a file's text, so it has nothing
+/// to diff. It shares the same chrome and the same confirm button on purpose —
+/// one place to look before anything is written outside the app.
+Future<bool> showOperationPreviewDialog(
+  BuildContext context, {
+  required String title,
+  required List<SkillOperationLine> lines,
+}) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (context) => _OperationPreviewDialog(title: title, lines: lines),
   );
   return confirmed ?? false;
 }
@@ -66,7 +86,6 @@ class _FileDiff extends StatelessWidget {
   final FilePreview preview;
 
   const _FileDiff({required this.preview});
-
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -174,6 +193,87 @@ class _Line extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Confirmation for a set of filesystem operations.
+///
+/// Same shape as [_DiffPreviewDialog] — one row per path with what would happen
+/// to it — because the point is the same: show exactly what will be written
+/// outside the app before writing it.
+class _OperationPreviewDialog extends StatelessWidget {
+  final String title;
+  final List<SkillOperationLine> lines;
+
+  const _OperationPreviewDialog({required this.title, required this.lines});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+
+    return AlertDialog(
+      title: Text(title),
+      content: SizedBox(
+        width: 640,
+        height: 420,
+        child: lines.isEmpty
+            ? Center(child: Text(l10n.settingsSkillsNoChanges))
+            : ListView.separated(
+                itemCount: lines.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 12),
+                itemBuilder: (context, index) {
+                  final line = lines[index];
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: SelectableText(
+                              line.path,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          if (line.creates)
+                            Padding(
+                              padding: const EdgeInsets.only(left: 8),
+                              child: Text(
+                                l10n.settingsSkillsWillCreate,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: theme.colorScheme.primary,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        line.description,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: Text(l10n.actionCancel),
+        ),
+        FilledButton(
+          onPressed: lines.isEmpty
+              ? null
+              : () => Navigator.of(context).pop(true),
+          child: Text(l10n.settingsSkillsConfirmWrite),
+        ),
+      ],
     );
   }
 }

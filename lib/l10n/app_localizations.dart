@@ -4244,6 +4244,18 @@ abstract class AppLocalizations {
   /// **'Tresor Core'**
   String get settingsTresorCoreTitle;
 
+  /// No description provided for @settingsUtilitiesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Utilities'**
+  String get settingsUtilitiesTitle;
+
+  /// No description provided for @settingsUtilitiesSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Tools that live on this machine.'**
+  String get settingsUtilitiesSubtitle;
+
   /// No description provided for @statsApply.
   ///
   /// In en, this message translates to:
@@ -5407,6 +5419,540 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No model matches that search.'**
   String get settingsClientProfilesModelSearchEmpty;
+
+  /// No description provided for @settingsSkillsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Skills'**
+  String get settingsSkillsTitle;
+
+  /// No description provided for @settingsSkillsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Author skills once, hand them to your agents'**
+  String get settingsSkillsSubtitle;
+
+  /// No description provided for @settingsSkillsTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep one library of skills on this machine and link it into the agents you pick.'**
+  String get settingsSkillsTooltip;
+
+  /// No description provided for @settingsSkillsLibrarySection.
+  ///
+  /// In en, this message translates to:
+  /// **'Library'**
+  String get settingsSkillsLibrarySection;
+
+  /// No description provided for @settingsSkillsFoundSection.
+  ///
+  /// In en, this message translates to:
+  /// **'In your agents'**
+  String get settingsSkillsFoundSection;
+
+  /// No description provided for @settingsSkillsFoundNote.
+  ///
+  /// In en, this message translates to:
+  /// **'not in the library — bring one in to manage it here'**
+  String get settingsSkillsFoundNote;
+
+  /// No description provided for @settingsSkillsFoundCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 skill in your agents} other{{count} skills in your agents}}'**
+  String settingsSkillsFoundCount(int count);
+
+  /// No description provided for @settingsSkillsFoundBringIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Bring in'**
+  String get settingsSkillsFoundBringIn;
+
+  /// No description provided for @settingsSkillsFoundBringInAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Bring in all'**
+  String get settingsSkillsFoundBringInAll;
+
+  /// No description provided for @settingsSkillsFoundTitles.
+  ///
+  /// In en, this message translates to:
+  /// **'Keeps it in the library: {agents} go on having it, and you can give it to the others'**
+  String settingsSkillsFoundTitles(String agents);
+
+  /// No description provided for @settingsSkillsFoundSharedNote.
+  ///
+  /// In en, this message translates to:
+  /// **'It stays where it is in ~/.agents/skills and the library links to it.'**
+  String get settingsSkillsFoundSharedNote;
+
+  /// No description provided for @settingsSkillsFoundCopiesNote.
+  ///
+  /// In en, this message translates to:
+  /// **'{agents} hold a copy of it; they get the library\'s in its place.'**
+  String settingsSkillsFoundCopiesNote(String agents);
+
+  /// No description provided for @settingsSkillsFoundOthersNote.
+  ///
+  /// In en, this message translates to:
+  /// **'{agents} have a skill of their own by this name; theirs stays as it is.'**
+  String settingsSkillsFoundOthersNote(String agents);
+
+  /// No description provided for @settingsSkillsFoundWhere.
+  ///
+  /// In en, this message translates to:
+  /// **'kept in {path}'**
+  String settingsSkillsFoundWhere(String path);
+
+  /// No description provided for @settingsSkillsAdopted.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Brought 1 skill into the library.} other{Brought {count} skills into the library.}}'**
+  String settingsSkillsAdopted(int count);
+
+  /// No description provided for @settingsSkillsInstallSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Add skills'**
+  String get settingsSkillsInstallSection;
+
+  /// No description provided for @settingsSkillsAgentsSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Agents'**
+  String get settingsSkillsAgentsSection;
+
+  /// No description provided for @settingsSkillsRescan.
+  ///
+  /// In en, this message translates to:
+  /// **'Rescan'**
+  String get settingsSkillsRescan;
+
+  /// No description provided for @settingsSkillsLoadError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read the skill library: {error}'**
+  String settingsSkillsLoadError(String error);
+
+  /// No description provided for @settingsSkillsEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No skills yet'**
+  String get settingsSkillsEmptyTitle;
+
+  /// No description provided for @settingsSkillsEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Create a skill, import a folder, or install from GitHub.'**
+  String get settingsSkillsEmptyBody;
+
+  /// No description provided for @settingsSkillsSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search skills'**
+  String get settingsSkillsSearchHint;
+
+  /// No description provided for @settingsSkillsSearchEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No skill matches that search.'**
+  String get settingsSkillsSearchEmpty;
+
+  /// No description provided for @settingsSkillsSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{skills} skills · {agents} agents'**
+  String settingsSkillsSummary(int skills, int agents);
+
+  /// No description provided for @settingsSkillsSharedTarget.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared (~/.agents)'**
+  String get settingsSkillsSharedTarget;
+
+  /// No description provided for @settingsSkillsUnsupportedSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Not available here'**
+  String get settingsSkillsUnsupportedSection;
+
+  /// No description provided for @settingsSkillsUnsupportedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} supported agents were not found on this machine'**
+  String settingsSkillsUnsupportedCount(int count);
+
+  /// No description provided for @settingsSkillsTargetMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Run {agent} once to create its skills folder.'**
+  String settingsSkillsTargetMissing(String agent);
+
+  /// No description provided for @settingsSkillsTagManual.
+  ///
+  /// In en, this message translates to:
+  /// **'manual only'**
+  String get settingsSkillsTagManual;
+
+  /// No description provided for @settingsSkillsInLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'in the library'**
+  String get settingsSkillsInLibrary;
+
+  /// No description provided for @settingsSkillsFilesCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 file} other{{count} files}}'**
+  String settingsSkillsFilesCount(int count);
+
+  /// No description provided for @settingsSkillsTagNoSource.
+  ///
+  /// In en, this message translates to:
+  /// **'local'**
+  String get settingsSkillsTagNoSource;
+
+  /// No description provided for @settingsSkillsTagMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'not found on disk'**
+  String get settingsSkillsTagMissing;
+
+  /// No description provided for @settingsSkillsTagCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'copied'**
+  String get settingsSkillsTagCopied;
+
+  /// No description provided for @settingsSkillsTagForeign.
+  ///
+  /// In en, this message translates to:
+  /// **'yours already'**
+  String get settingsSkillsTagForeign;
+
+  /// No description provided for @settingsSkillsRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Read'**
+  String get settingsSkillsRead;
+
+  /// No description provided for @settingsSkillsEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get settingsSkillsEdit;
+
+  /// No description provided for @settingsSkillsDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get settingsSkillsDelete;
+
+  /// No description provided for @settingsSkillsFilesOf.
+  ///
+  /// In en, this message translates to:
+  /// **'{shown} of {total} files'**
+  String settingsSkillsFilesOf(int shown, int total);
+
+  /// No description provided for @settingsSkillsFileTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'This file is larger than 1 MB, so it is not shown.'**
+  String get settingsSkillsFileTooLarge;
+
+  /// No description provided for @settingsSkillsFrontmatterWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'front matter could not be read'**
+  String get settingsSkillsFrontmatterWarning;
+
+  /// No description provided for @settingsSkillsNoSkillFile.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} has no SKILL.md.'**
+  String settingsSkillsNoSkillFile(String name);
+
+  /// No description provided for @settingsSkillsNameMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Its SKILL.md calls it {called}, but the folder is {name}. Agents use the file\'s name.'**
+  String settingsSkillsNameMismatch(String called, String name);
+
+  /// No description provided for @settingsSkillsDirGone.
+  ///
+  /// In en, this message translates to:
+  /// **'The library folder for {name} is gone. Remove it to clear the record.'**
+  String settingsSkillsDirGone(String name);
+
+  /// No description provided for @settingsSkillsForeignInWay.
+  ///
+  /// In en, this message translates to:
+  /// **'{agent} already has its own {path}. TresorOne will not replace it.'**
+  String settingsSkillsForeignInWay(String agent, String path);
+
+  /// No description provided for @settingsSkillsCopyFallback.
+  ///
+  /// In en, this message translates to:
+  /// **'{agent} could not be linked, so a copy was made instead.'**
+  String settingsSkillsCopyFallback(String agent);
+
+  /// No description provided for @settingsSkillsOpOk.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Updated 1 agent.} other{Updated {count} agents.}}'**
+  String settingsSkillsOpOk(int count);
+
+  /// No description provided for @settingsSkillsOpFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not update the skills: {error}'**
+  String settingsSkillsOpFailed(String error);
+
+  /// No description provided for @settingsSkillsNewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New skill'**
+  String get settingsSkillsNewTitle;
+
+  /// No description provided for @settingsSkillsNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get settingsSkillsNameLabel;
+
+  /// No description provided for @settingsSkillsNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. my-skill'**
+  String get settingsSkillsNameHint;
+
+  /// No description provided for @settingsSkillsNameHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Letters, digits, - and _ — what the agents call it'**
+  String get settingsSkillsNameHelper;
+
+  /// No description provided for @settingsSkillsNameTaken.
+  ///
+  /// In en, this message translates to:
+  /// **'There is a skill called {name} already.'**
+  String settingsSkillsNameTaken(String name);
+
+  /// No description provided for @settingsSkillsNameBad.
+  ///
+  /// In en, this message translates to:
+  /// **'Use letters, digits, - and _ only.'**
+  String get settingsSkillsNameBad;
+
+  /// No description provided for @settingsSkillsNameReserved.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is a reserved folder name in the library.'**
+  String settingsSkillsNameReserved(String name);
+
+  /// No description provided for @settingsSkillsDescLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Description'**
+  String get settingsSkillsDescLabel;
+
+  /// No description provided for @settingsSkillsDescHint.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. Writes release notes. Use when asked for a changelog.'**
+  String get settingsSkillsDescHint;
+
+  /// No description provided for @settingsSkillsDescHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'What it does and when to use it: the agent reads this to decide when to load it'**
+  String get settingsSkillsDescHelper;
+
+  /// No description provided for @settingsSkillsDescRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'A skill needs a description: it is how an agent knows when to load it.'**
+  String get settingsSkillsDescRequired;
+
+  /// No description provided for @settingsSkillsDescTooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'The description is over 1024 characters.'**
+  String get settingsSkillsDescTooLong;
+
+  /// No description provided for @settingsSkillsCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'Create'**
+  String get settingsSkillsCreate;
+
+  /// No description provided for @settingsSkillsConfirmSync.
+  ///
+  /// In en, this message translates to:
+  /// **'Update {agent} for {skill}?'**
+  String settingsSkillsConfirmSync(String agent, String skill);
+
+  /// No description provided for @settingsSkillsConfirmSyncMany.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply to {count} agents?'**
+  String settingsSkillsConfirmSyncMany(int count);
+
+  /// No description provided for @settingsSkillsLinkAction.
+  ///
+  /// In en, this message translates to:
+  /// **'link into {path}'**
+  String settingsSkillsLinkAction(String path);
+
+  /// No description provided for @settingsSkillsCopyAction.
+  ///
+  /// In en, this message translates to:
+  /// **'copy into {path}'**
+  String settingsSkillsCopyAction(String path);
+
+  /// No description provided for @settingsSkillsRemoveAction.
+  ///
+  /// In en, this message translates to:
+  /// **'remove our entry at {path}'**
+  String settingsSkillsRemoveAction(String path);
+
+  /// No description provided for @settingsSkillsKeepAction.
+  ///
+  /// In en, this message translates to:
+  /// **'already in sync'**
+  String get settingsSkillsKeepAction;
+
+  /// No description provided for @settingsSkillsConfirmWrite.
+  ///
+  /// In en, this message translates to:
+  /// **'Write changes'**
+  String get settingsSkillsConfirmWrite;
+
+  /// No description provided for @settingsSkillsNoChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to change.'**
+  String get settingsSkillsNoChanges;
+
+  /// No description provided for @settingsSkillsWillCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'will be created'**
+  String get settingsSkillsWillCreate;
+
+  /// No description provided for @settingsSkillsDeleteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete {name}?'**
+  String settingsSkillsDeleteTitle(String name);
+
+  /// No description provided for @settingsSkillsDeleteBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{It is not given to any agent.} =1{It is given to 1 agent, and our entry there is taken away; anything the agent has of its own stays.} other{It is given to {count} agents, and our entries there are taken away; anything the agents have of their own stays.}}'**
+  String settingsSkillsDeleteBody(int count);
+
+  /// No description provided for @settingsSkillsKeepBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep a copy in backups'**
+  String get settingsSkillsKeepBackup;
+
+  /// No description provided for @settingsSkillsDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} deleted.'**
+  String settingsSkillsDeleted(String name);
+
+  /// No description provided for @settingsSkillsSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved.'**
+  String get settingsSkillsSaved;
+
+  /// No description provided for @settingsSkillsInstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Installed 1 skill into the library.} other{Installed {count} skills into the library.}}'**
+  String settingsSkillsInstalled(int count);
+
+  /// No description provided for @settingsSkillsInstallHint.
+  ///
+  /// In en, this message translates to:
+  /// **'owner/repo, a GitHub or GitLab link, any git repository\'s address, or a folder on this computer'**
+  String get settingsSkillsInstallHint;
+
+  /// No description provided for @settingsSkillsPickFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Folder'**
+  String get settingsSkillsPickFolder;
+
+  /// No description provided for @settingsSkillsFind.
+  ///
+  /// In en, this message translates to:
+  /// **'Find skills'**
+  String get settingsSkillsFind;
+
+  /// No description provided for @settingsSkillsFinding.
+  ///
+  /// In en, this message translates to:
+  /// **'Looking…'**
+  String get settingsSkillsFinding;
+
+  /// No description provided for @settingsSkillsInstallCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Install {count}'**
+  String settingsSkillsInstallCount(int count);
+
+  /// No description provided for @settingsSkillsProbeNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No SKILL.md was found there.'**
+  String get settingsSkillsProbeNone;
+
+  /// No description provided for @settingsSkillsProbeBadAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'That is not an address TresorOne can read.'**
+  String get settingsSkillsProbeBadAddress;
+
+  /// No description provided for @settingsSkillsNeedsGit.
+  ///
+  /// In en, this message translates to:
+  /// **'Installing from a git repository runs git, and git is not installed here (or is not on PATH). Install git and try again.'**
+  String get settingsSkillsNeedsGit;
+
+  /// No description provided for @settingsSkillsNeedsNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'GitHub sources need an internet connection; other git repositories need git on PATH.'**
+  String get settingsSkillsNeedsNetwork;
+
+  /// No description provided for @settingsSkillsTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'That source is over 200 MB and cannot be installed.'**
+  String get settingsSkillsTooLarge;
+
+  /// No description provided for @settingsSkillsPrivateRepo.
+  ///
+  /// In en, this message translates to:
+  /// **'TresorOne cannot read a private repository.'**
+  String get settingsSkillsPrivateRepo;
+
+  /// No description provided for @settingsSkillsImportedFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'imported from {path}'**
+  String settingsSkillsImportedFrom(String path);
+
+  /// No description provided for @settingsSkillsInstalledFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'installed from {source}'**
+  String settingsSkillsInstalledFrom(String source);
 }
 
 class _AppLocalizationsDelegate

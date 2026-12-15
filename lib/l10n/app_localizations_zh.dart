@@ -2363,6 +2363,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsTresorCoreTitle => 'Tresor 核心';
 
   @override
+  String get settingsUtilitiesTitle => '实用工具';
+
+  @override
+  String get settingsUtilitiesSubtitle => '运行在本机的工具。';
+
+  @override
   String get statsApply => '应用';
 
   @override
@@ -3022,4 +3028,372 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsClientProfilesModelSearchEmpty => '没有匹配的模型。';
+
+  @override
+  String get settingsSkillsTitle => '技能';
+
+  @override
+  String get settingsSkillsSubtitle => '一次编写技能，分发给各个 LLM 应用';
+
+  @override
+  String get settingsSkillsTooltip => '在本机维护一份技能库，并按选择链接到相应 Agent。';
+
+  @override
+  String get settingsSkillsLibrarySection => '技能库';
+
+  @override
+  String get settingsSkillsFoundSection => '已有技能';
+
+  @override
+  String get settingsSkillsFoundNote => '尚未纳入技能库 —— 收入后即可在这里管理';
+
+  @override
+  String settingsSkillsFoundCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Agent 中已有 $count 个技能',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsSkillsFoundBringIn => '收入';
+
+  @override
+  String get settingsSkillsFoundBringInAll => '全部收入';
+
+  @override
+  String settingsSkillsFoundTitles(String agents) {
+    return '收入技能库：$agents 仍可继续使用，也可以再分配给其他 Agent';
+  }
+
+  @override
+  String get settingsSkillsFoundSharedNote =>
+      '它会留在 ~/.agents/skills 原处，技能库只做链接。';
+
+  @override
+  String settingsSkillsFoundCopiesNote(String agents) {
+    return '$agents 各存有一份副本，将替换为技能库的版本。';
+  }
+
+  @override
+  String settingsSkillsFoundOthersNote(String agents) {
+    return '$agents 有同名的自有技能，其原样保留。';
+  }
+
+  @override
+  String settingsSkillsFoundWhere(String path) {
+    return '位于 $path';
+  }
+
+  @override
+  String settingsSkillsAdopted(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '已将 $count 个技能收入技能库。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsSkillsInstallSection => '添加技能';
+
+  @override
+  String get settingsSkillsAgentsSection => 'Agent';
+
+  @override
+  String get settingsSkillsRescan => '重新扫描';
+
+  @override
+  String settingsSkillsLoadError(String error) {
+    return '无法读取技能库：$error';
+  }
+
+  @override
+  String get settingsSkillsEmptyTitle => '还没有技能';
+
+  @override
+  String get settingsSkillsEmptyBody => '新建技能、导入文件夹，或从 GitHub 安装。';
+
+  @override
+  String get settingsSkillsSearchHint => '搜索技能';
+
+  @override
+  String get settingsSkillsSearchEmpty => '没有匹配的技能。';
+
+  @override
+  String settingsSkillsSummary(int skills, int agents) {
+    return '$skills 个技能 · $agents 个 Agent';
+  }
+
+  @override
+  String get settingsSkillsSharedTarget => '共享（~/.agents）';
+
+  @override
+  String get settingsSkillsUnsupportedSection => '本机不可用';
+
+  @override
+  String settingsSkillsUnsupportedCount(int count) {
+    return '本机未找到 $count 个受支持的 Agent';
+  }
+
+  @override
+  String settingsSkillsTargetMissing(String agent) {
+    return '请先运行一次 $agent，以创建其技能文件夹。';
+  }
+
+  @override
+  String get settingsSkillsTagManual => '仅手动调用';
+
+  @override
+  String get settingsSkillsInLibrary => '已在库中';
+
+  @override
+  String settingsSkillsFilesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个文件',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsSkillsTagNoSource => '本地';
+
+  @override
+  String get settingsSkillsTagMissing => '磁盘上未找到';
+
+  @override
+  String get settingsSkillsTagCopied => '已复制';
+
+  @override
+  String get settingsSkillsTagForeign => '已有同名内容';
+
+  @override
+  String get settingsSkillsRead => '查看';
+
+  @override
+  String get settingsSkillsEdit => '编辑';
+
+  @override
+  String get settingsSkillsDelete => '删除';
+
+  @override
+  String settingsSkillsFilesOf(int shown, int total) {
+    return '$shown / $total 个文件';
+  }
+
+  @override
+  String get settingsSkillsFileTooLarge => '该文件超过 1 MB，无法显示。';
+
+  @override
+  String get settingsSkillsFrontmatterWarning => '无法读取 front matter';
+
+  @override
+  String settingsSkillsNoSkillFile(String name) {
+    return '$name 缺少 SKILL.md。';
+  }
+
+  @override
+  String settingsSkillsNameMismatch(String called, String name) {
+    return '它的 SKILL.md 里写的是 $called，但文件夹名是 $name。Agent 会采用文件里的名字。';
+  }
+
+  @override
+  String settingsSkillsDirGone(String name) {
+    return '$name 的技能库文件夹已不存在，请删除以清除记录。';
+  }
+
+  @override
+  String settingsSkillsForeignInWay(String agent, String path) {
+    return '$agent 已有 $path。TresorOne 不会替换它。';
+  }
+
+  @override
+  String settingsSkillsCopyFallback(String agent) {
+    return '无法为 $agent 创建链接，已改为复制。';
+  }
+
+  @override
+  String settingsSkillsOpOk(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '已更新 $count 个 Agent。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String settingsSkillsOpFailed(String error) {
+    return '无法更新技能：$error';
+  }
+
+  @override
+  String get settingsSkillsNewTitle => '新建技能';
+
+  @override
+  String get settingsSkillsNameLabel => '名称';
+
+  @override
+  String get settingsSkillsNameHint => '例如：my-skill';
+
+  @override
+  String get settingsSkillsNameHelper => '仅限字母、数字、- 和 _；Agent 用它调用';
+
+  @override
+  String settingsSkillsNameTaken(String name) {
+    return '已存在名为 $name 的技能。';
+  }
+
+  @override
+  String get settingsSkillsNameBad => '只能使用字母、数字、- 和 _。';
+
+  @override
+  String settingsSkillsNameReserved(String name) {
+    return '$name 是技能库中的保留名称。';
+  }
+
+  @override
+  String get settingsSkillsDescLabel => '描述';
+
+  @override
+  String get settingsSkillsDescHint => '例如：撰写发布说明。在需要变更日志时使用。';
+
+  @override
+  String get settingsSkillsDescHelper => '说明它做什么、何时用：Agent 依此决定是否加载';
+
+  @override
+  String get settingsSkillsDescRequired => '技能必须有描述：这是 Agent 判断何时加载的依据。';
+
+  @override
+  String get settingsSkillsDescTooLong => '描述超过 1024 个字符。';
+
+  @override
+  String get settingsSkillsCreate => '创建';
+
+  @override
+  String settingsSkillsConfirmSync(String agent, String skill) {
+    return '为 $agent 更新 $skill？';
+  }
+
+  @override
+  String settingsSkillsConfirmSyncMany(int count) {
+    return '应用到 $count 个 Agent？';
+  }
+
+  @override
+  String settingsSkillsLinkAction(String path) {
+    return '链接到 $path';
+  }
+
+  @override
+  String settingsSkillsCopyAction(String path) {
+    return '复制到 $path';
+  }
+
+  @override
+  String settingsSkillsRemoveAction(String path) {
+    return '移除我们写入的 $path';
+  }
+
+  @override
+  String get settingsSkillsKeepAction => '已同步';
+
+  @override
+  String get settingsSkillsConfirmWrite => '写入更改';
+
+  @override
+  String get settingsSkillsNoChanges => '没有需要更改的内容。';
+
+  @override
+  String get settingsSkillsWillCreate => '将被创建';
+
+  @override
+  String settingsSkillsDeleteTitle(String name) {
+    return '删除 $name？';
+  }
+
+  @override
+  String settingsSkillsDeleteBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '它已分发给 $count 个 Agent。分发内容会被移除，Agent 自己的内容保持不变。',
+      zero: '它尚未分发给任何 Agent。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsSkillsKeepBackup => '在备份中保留副本';
+
+  @override
+  String settingsSkillsDeleted(String name) {
+    return '已删除 $name。';
+  }
+
+  @override
+  String get settingsSkillsSaved => '已保存。';
+
+  @override
+  String settingsSkillsInstalled(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '已将 $count 个技能安装到技能库。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsSkillsInstallHint =>
+      'owner/repo、GitHub 或 GitLab 链接、任意 git 仓库地址，或本机文件夹';
+
+  @override
+  String get settingsSkillsPickFolder => '文件夹';
+
+  @override
+  String get settingsSkillsFind => '查找技能';
+
+  @override
+  String get settingsSkillsFinding => '查找中…';
+
+  @override
+  String settingsSkillsInstallCount(int count) {
+    return '安装 $count';
+  }
+
+  @override
+  String get settingsSkillsProbeNone => '未在那里找到 SKILL.md。';
+
+  @override
+  String get settingsSkillsProbeBadAddress => 'TresorOne 无法识别该地址。';
+
+  @override
+  String get settingsSkillsNeedsGit =>
+      '从 git 仓库安装需要调用 git，但本机没有 git（或不在 PATH 中）。请安装 git 后重试。';
+
+  @override
+  String get settingsSkillsNeedsNetwork =>
+      'GitHub 来源需要联网；其他 git 仓库需要 PATH 中有 git。';
+
+  @override
+  String get settingsSkillsTooLarge => '来源超过 200 MB，无法安装。';
+
+  @override
+  String get settingsSkillsPrivateRepo => 'TresorOne 无法读取私有仓库。';
+
+  @override
+  String settingsSkillsImportedFrom(String path) {
+    return '从 $path 导入';
+  }
+
+  @override
+  String settingsSkillsInstalledFrom(String source) {
+    return '从 $source 安装';
+  }
 }

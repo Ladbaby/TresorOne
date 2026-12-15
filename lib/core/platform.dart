@@ -22,3 +22,15 @@ bool get isDesktopOS =>
 /// Both platforms share the same UI contract: OS-provided status bar and
 /// home-indicator insets, no custom window chrome, and remote mode only.
 bool get isMobileOS => Platform.isIOS || Platform.isAndroid;
+
+/// One folder, spelled the way this OS spells folders.
+///
+/// Paths reach the UI from several places — `Platform.resolvedExecutable`,
+/// `ClientProfileAdapter.joinConfigPath`, a folder the user picked, a symlink
+/// target — and they do not agree on separators: a probe joined onto a home
+/// path that used a forward slash renders as `home/.agents` on Windows, and a
+/// symlink keeps whatever the OS stored (which on Windows can be `/c/Users/...`).
+/// A path shown to the user should look like one path, so it is normalised here
+/// and nowhere else.
+String toNativePath(String path) =>
+    path.replaceAll(RegExp(r'[/\\]+'), Platform.pathSeparator);

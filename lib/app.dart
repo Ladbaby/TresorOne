@@ -27,6 +27,7 @@ import 'screens/rules/rule_list.dart';
 import 'screens/settings/client_profiles_page.dart';
 import 'screens/settings/settings_screen.dart';
 import 'screens/settings/settings_pages.dart';
+import 'screens/settings/skills_page.dart';
 
 /// Build a [CustomTransitionPage] that fades its child into view. Used
 /// for the dashboard's tab branches so switching tabs cross-fades rather
@@ -352,6 +353,11 @@ final GoRouter appRouter = GoRouter(
                     state,
                     const ClientProfilesPage(),
                   ),
+                ),
+                GoRoute(
+                  path: 'skills',
+                  pageBuilder: (context, state) =>
+                      _slideSubRoutePage(context, state, const SkillsPage()),
                 ),
                 GoRoute(
                   path: 'tresor-core',

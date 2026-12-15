@@ -7,16 +7,56 @@ import '../../l10n/l10n.dart';
 import '../../providers/client_profiles_provider.dart';
 import '../../providers/config_provider.dart';
 import '../../providers/local_mode_provider.dart';
+import '../../providers/skills_provider.dart';
 import '../../widgets/more_section.dart';
 import '../../widgets/settings_entry.dart';
 import 'settings_pages.dart';
 
+/// One navigable settings row plus the route it pushes.
+class _SettingsNav {
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final String route;
+
+  const _SettingsNav(this.title, this.subtitle, this.icon, this.route);
+}
+
+/// Appends a titled section to [items].
+///
+/// Dividers go *between* rows rather than after each one, and a section whose
+/// entries were all filtered out by a capability gate vanishes entirely — no
+/// header, no divider. Both matter: the previous hand-spliced `items.add(const
+/// Divider())` calls happened to work for two sections and would not have
+/// survived a third.
+void _addSection(
+  List<Widget> items, {
+  required String title,
+  required String? subtitle,
+  required List<_SettingsNav> entries,
+  required void Function(_SettingsNav) onTap,
+}) {
+  if (entries.isEmpty) return;
+  items.add(MoreSectionHeader(title: title, subtitle: subtitle));
+  for (var i = 0; i < entries.length; i++) {
+    if (i > 0) items.add(const Divider(height: 1));
+    final row = entries[i];
+    items.add(
+      SettingsEntry(
+        title: row.title,
+        subtitle: row.subtitle,
+        icon: row.icon,
+        onTap: () => onTap(row),
+      ),
+    );
+  }
+}
+
 /// Settings screen with flat list layout.
 ///
-/// On mobile: "More" section at top (Logs, About), followed by all settings
-/// as entry tiles that navigate to sub-pages.
-/// On desktop/tablet: no "More" section; settings entries still navigate to
-/// sub-pages for consistency.
+/// On mobile: "More" section at top (Logs, About). On every platform:
+/// "Utilities" (machine-local tools: LLM Apps, Skills), then "Settings". Each
+/// entry navigates to a sub-page.
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
@@ -42,105 +82,95 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
     // Build the flat list of widgets for the ListView.
     final List<Widget> items = [];
+    void push(_SettingsNav row) => context.push<SettingsSubPage>(row.route);
 
-    // === More section (mobile only) ===
     if (isMobile) {
-      items.add(
-        MoreSectionHeader(
-          title: l10n.settingsMoreTitle,
-          subtitle: l10n.settingsMoreSubtitle,
-        ),
-      );
-      items.add(
-        MoreNavigationItem(
-          label: l10n.navLogs,
-          subtitle: l10n.settingsMoreLogsSubtitle,
-          icon: Icons.list_alt_outlined,
-          onTap: () => context.push('/settings/logs'),
-        ),
-      );
-      items.add(const Divider(height: 1));
-      items.add(
-        MoreNavigationItem(
-          label: l10n.navAbout,
-          subtitle: l10n.settingsMoreAboutSubtitle,
-          icon: Icons.info_outline,
-          onTap: () => context.push('/settings/about'),
-        ),
+      _addSection(
+        items,
+        title: l10n.settingsMoreTitle,
+        subtitle: l10n.settingsMoreSubtitle,
+        onTap: push,
+        entries: [
+          _SettingsNav(
+            l10n.navLogs,
+            l10n.settingsMoreLogsSubtitle,
+            Icons.list_alt_outlined,
+            '/settings/logs',
+          ),
+          _SettingsNav(
+            l10n.navAbout,
+            l10n.settingsMoreAboutSubtitle,
+            Icons.info_outline,
+            '/settings/about',
+          ),
+        ],
       );
     }
 
-    // === Settings section ===
-    items.add(
-      MoreSectionHeader(
-        title: l10n.navSettings,
-        subtitle: l10n.settingsSectionSubtitle,
-      ),
+    // === Utilities: tools that live on this machine, not in the daemon ===
+    _addSection(
+      items,
+      title: l10n.settingsUtilitiesTitle,
+      subtitle: l10n.settingsUtilitiesSubtitle,
+      onTap: push,
+      entries: [
+        if (ref.watch(clientProfilesSupportedProvider))
+          _SettingsNav(
+            l10n.settingsClientProfilesTitle,
+            l10n.settingsClientProfilesSubtitle,
+            Icons.terminal,
+            '/settings/client-profiles',
+          ),
+        if (ref.watch(skillsSupportedProvider))
+          _SettingsNav(
+            l10n.settingsSkillsTitle,
+            l10n.settingsSkillsSubtitle,
+            Icons.extension_outlined,
+            '/settings/skills',
+          ),
+      ],
     );
 
-    // Merged groups: each opens a sub-page listing its constituent controls.
-    items.add(
-      SettingsEntry(
-        title: l10n.settingsBasicConfigurationTitle,
-        subtitle: l10n.settingsBasicConfigurationSubtitle,
-        icon: Icons.settings_input_component,
-        onTap: () =>
-            context.push<SettingsSubPage>('/settings/basic-configuration'),
-      ),
-    );
-    items.add(const Divider(height: 1));
-
-    items.add(
-      SettingsEntry(
-        title: l10n.settingsAuthenticationTitle,
-        subtitle: l10n.settingsAuthenticationSubtitle,
-        icon: Icons.lock_outline,
-        onTap: () => context.push<SettingsSubPage>('/settings/authentication'),
-      ),
-    );
-    items.add(const Divider(height: 1));
-
-    items.add(
-      SettingsEntry(
-        title: l10n.settingsThemeTitle,
-        subtitle: l10n.settingsThemeSubtitle,
-        icon: Icons.palette,
-        onTap: () => context.push<SettingsSubPage>('/settings/theme'),
-      ),
-    );
-    items.add(const Divider(height: 1));
-
-    items.add(
-      SettingsEntry(
-        title: l10n.settingsApplicationTitle,
-        subtitle: l10n.settingsApplicationSubtitle,
-        icon: Icons.apps,
-        onTap: () => context.push<SettingsSubPage>('/settings/application'),
-      ),
-    );
-    if (ref.watch(clientProfilesSupportedProvider)) {
-      items.add(const Divider(height: 1));
-      items.add(
-        SettingsEntry(
-          title: l10n.settingsClientProfilesTitle,
-          subtitle: l10n.settingsClientProfilesSubtitle,
-          icon: Icons.terminal,
-          onTap: () =>
-              context.push<SettingsSubPage>('/settings/client-profiles'),
+    // === Settings ===
+    _addSection(
+      items,
+      title: l10n.navSettings,
+      subtitle: l10n.settingsSectionSubtitle,
+      onTap: push,
+      entries: [
+        _SettingsNav(
+          l10n.settingsBasicConfigurationTitle,
+          l10n.settingsBasicConfigurationSubtitle,
+          Icons.settings_input_component,
+          '/settings/basic-configuration',
         ),
-      );
-    }
-    if (ref.watch(localModeSupportedProvider)) {
-      items.add(const Divider(height: 1));
-      items.add(
-        SettingsEntry(
-          title: l10n.settingsTresorCoreTitle,
-          subtitle: l10n.settingsTresorCoreSubtitle,
-          icon: Icons.developer_board,
-          onTap: () => context.push<SettingsSubPage>('/settings/tresor-core'),
+        _SettingsNav(
+          l10n.settingsAuthenticationTitle,
+          l10n.settingsAuthenticationSubtitle,
+          Icons.lock_outline,
+          '/settings/authentication',
         ),
-      );
-    }
+        _SettingsNav(
+          l10n.settingsThemeTitle,
+          l10n.settingsThemeSubtitle,
+          Icons.palette,
+          '/settings/theme',
+        ),
+        _SettingsNav(
+          l10n.settingsApplicationTitle,
+          l10n.settingsApplicationSubtitle,
+          Icons.apps,
+          '/settings/application',
+        ),
+        if (ref.watch(localModeSupportedProvider))
+          _SettingsNav(
+            l10n.settingsTresorCoreTitle,
+            l10n.settingsTresorCoreSubtitle,
+            Icons.developer_board,
+            '/settings/tresor-core',
+          ),
+      ],
+    );
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.navSettings)),
