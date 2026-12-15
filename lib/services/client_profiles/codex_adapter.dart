@@ -25,7 +25,7 @@ const codexSpec = ClientProfileSpec(
   icon: IconKind.terminal,
   // No `openai` entry exists on Simple Icons (both it and `codex` 404), so this
   // falls back to the bundled glyph by design.
-  iconSlug: 'openai',
+  iconSlug: 'codex',
   credentialOnlyFiles: {'auth.json', 'version.json'},
   providerId: 'tresor',
   dirs: [EnvDirProbe('CODEX_HOME'), HomeProbe('.codex')],

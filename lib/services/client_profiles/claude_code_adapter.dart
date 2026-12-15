@@ -37,7 +37,7 @@ const claudeCodeSpec = ClientProfileSpec(
   displayName: 'Claude Code',
   binNames: ['claude'],
   icon: IconKind.terminal,
-  iconSlug: 'claude',
+  iconSlug: 'claudecode',
   dirs: [EnvDirProbe('CLAUDE_CONFIG_DIR'), HomeProbe('.claude')],
   files: [FileSpec('settings.json', ConfigFileFormat.json, 'settings')],
   fields: [

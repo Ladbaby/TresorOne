@@ -43,7 +43,7 @@ const vibeSpec = ClientProfileSpec(
   binNames: ['vibe'],
   icon: IconKind.terminal,
   // Simple Icons has `mistralai`, not `mistral` (which 404s).
-  iconSlug: 'mistralai',
+  iconSlug: 'mistral',
   providerId: VibeAdapter.providerId,
   credentialOnlyFiles: {'api_keys.json'},
   dirs: [EnvDirProbe('VIBE_HOME'), HomeProbe('.vibe')],

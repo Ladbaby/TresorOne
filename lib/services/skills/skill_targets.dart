@@ -103,7 +103,7 @@ List<SkillTarget> defaultSkillTargets() => [
     id: 'claude-code',
     displayName: 'Claude Code',
     icon: IconKind.terminal,
-    iconSlug: 'claude',
+    iconSlug: 'claudecode',
     dirs: [EnvDirProbe('CLAUDE_CONFIG_DIR'), HomeProbe('.claude')],
   ),
   const SkillTarget(
@@ -117,7 +117,7 @@ List<SkillTarget> defaultSkillTargets() => [
     id: 'gemini-cli',
     displayName: 'Gemini CLI',
     icon: IconKind.wand,
-    iconSlug: 'googlegemini',
+    iconSlug: 'geminicli',
     dirs: [EnvDirProbe('GEMINI_CONFIG_DIR'), HomeProbe('.gemini')],
   ),
   const SkillTarget(

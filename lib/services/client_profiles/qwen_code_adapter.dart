@@ -29,7 +29,7 @@ const qwenCodeSpec = ClientProfileSpec(
   displayName: 'Qwen Code',
   binNames: ['qwen'],
   icon: IconKind.terminal,
-  iconSlug: 'alibabacloud',
+  iconSlug: 'qwen',
   providerId: 'qwen',
   credentialOnlyFiles: {'oauth_creds.json'},
   dirs: [EnvDirProbe('QWEN_HOME'), HomeProbe('.qwen')],

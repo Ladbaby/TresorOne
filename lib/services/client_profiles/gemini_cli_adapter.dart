@@ -27,7 +27,7 @@ class GeminiCliAdapter extends CustomAdapter {
   IconKind get icon => IconKind.wand;
 
   @override
-  String? get iconSlug => 'googlegemini';
+  String? get iconSlug => 'geminicli';
 
   @override
   Set<String> get credentialOnlyFiles => const {

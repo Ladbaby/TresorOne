@@ -34,7 +34,7 @@ const kimiSpec = ClientProfileSpec(
   displayName: 'Kimi Code',
   binNames: ['kimi', 'kimi-code'],
   icon: IconKind.terminal,
-  iconSlug: 'moonshotai',
+  iconSlug: 'kimi',
   providerId: KimiAdapter.providerId,
   credentialOnlyFiles: {'credentials.json'},
   dirs: [
