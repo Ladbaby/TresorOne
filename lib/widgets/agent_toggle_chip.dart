@@ -5,8 +5,9 @@ import 'client_app_icon.dart';
 /// One agent's tick box, as a chip.
 ///
 /// Shared by the install card (pick agents for a fresh import), every skill row
-/// (pick agents for that skill) and the New skill dialog, so the brand mark and
-/// the tap target are the same wherever an agent is picked.
+/// (pick agents for that skill), the New skill dialog and the MCP server
+/// editor, so the brand mark and the tap target are the same wherever an agent
+/// is picked.
 ///
 /// The brand mark comes from [ClientAppIcon] with the same slug the client
 /// profiles page uses, which falls back to [Icons.widgets_outlined] for the

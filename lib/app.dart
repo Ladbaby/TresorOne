@@ -28,6 +28,7 @@ import 'screens/settings/client_profiles_page.dart';
 import 'screens/settings/settings_screen.dart';
 import 'screens/settings/settings_pages.dart';
 import 'screens/settings/skills_page.dart';
+import 'screens/settings/mcp_servers_page.dart';
 
 /// Build a [CustomTransitionPage] that fades its child into view. Used
 /// for the dashboard's tab branches so switching tabs cross-fades rather
@@ -358,6 +359,14 @@ final GoRouter appRouter = GoRouter(
                   path: 'skills',
                   pageBuilder: (context, state) =>
                       _slideSubRoutePage(context, state, const SkillsPage()),
+                ),
+                GoRoute(
+                  path: 'mcp-servers',
+                  pageBuilder: (context, state) => _slideSubRoutePage(
+                    context,
+                    state,
+                    const McpServersPage(),
+                  ),
                 ),
                 GoRoute(
                   path: 'tresor-core',

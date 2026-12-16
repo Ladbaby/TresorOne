@@ -49,3 +49,24 @@ Future<String> ensureTresorSkillsDir({String? override}) async {
   }
   return dir.path;
 }
+
+/// Directory holding the user's MCP server **library** index.
+///
+/// `<exe dir>/mcp`, a sibling of `skills/` and of `Tresor/` for the same
+/// reason: the link table is the user's own, and a "reset local mode" wipes
+/// `Tresor/` alone. The servers themselves live in the agents' own config
+/// files; this folder only remembers what TresorOne was told about them.
+Directory tresorMcpDir({String? override}) {
+  final path =
+      override ?? '${Directory(Platform.resolvedExecutable).parent.path}/mcp';
+  return Directory(path);
+}
+
+/// [tresorMcpDir], creating it if needed.
+Future<String> ensureTresorMcpDir({String? override}) async {
+  final dir = tresorMcpDir(override: override);
+  if (!await dir.exists()) {
+    await dir.create(recursive: true);
+  }
+  return dir.path;
+}

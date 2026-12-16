@@ -3396,4 +3396,328 @@ class AppLocalizationsZh extends AppLocalizations {
   String settingsSkillsInstalledFrom(String source) {
     return '从 $source 安装';
   }
+
+  @override
+  String get settingsMcpServersTitle => 'MCP 服务器';
+
+  @override
+  String get settingsMcpServersSubtitle => '添加一次，分发给你的 Agent';
+
+  @override
+  String get settingsMcpServersTooltip => '在本机维护一份 MCP 服务器列表，并写入你选中的 Agent 配置。';
+
+  @override
+  String get settingsMcpServersLibrarySection => '服务器';
+
+  @override
+  String get settingsMcpServersFoundSection => '已在你的 Agent 中';
+
+  @override
+  String get settingsMcpServersFoundNote => '尚未加入列表——引入后即可在此管理';
+
+  @override
+  String settingsMcpServersFoundCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '你的 Agent 中有 $count 个服务器',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsMcpServersFoundBringIn => '引入';
+
+  @override
+  String get settingsMcpServersFoundBringInAll => '全部引入';
+
+  @override
+  String settingsMcpServersFoundTitles(String agents) {
+    return '引入后 $agents 继续拥有它，你也可以分发给其他 Agent';
+  }
+
+  @override
+  String settingsMcpServersAdopted(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '已将 $count 个服务器加入列表。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsMcpServersAgentsSection => 'Agent';
+
+  @override
+  String get settingsMcpServersRescan => '重新扫描';
+
+  @override
+  String get settingsMcpServersCheckAll => '全部检查';
+
+  @override
+  String settingsMcpServersLoadError(String error) {
+    return '无法读取 MCP 服务器列表：$error';
+  }
+
+  @override
+  String get settingsMcpServersEmptyTitle => '还没有 MCP 服务器';
+
+  @override
+  String get settingsMcpServersEmptyBody => '添加一个服务器，并为需要它的 Agent 打开。';
+
+  @override
+  String get settingsMcpServersSearchHint => '搜索服务器';
+
+  @override
+  String get settingsMcpServersSearchEmpty => '没有匹配的服务器。';
+
+  @override
+  String settingsMcpServersSummary(int servers, int agents) {
+    String _temp0 = intl.Intl.pluralLogic(
+      servers,
+      locale: localeName,
+      other: '$servers 个服务器',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      agents,
+      locale: localeName,
+      other: '$agents 个 Agent',
+    );
+    return '$_temp0 · $_temp1';
+  }
+
+  @override
+  String get settingsMcpServersUnsupportedSection => '此处不可用';
+
+  @override
+  String settingsMcpServersUnsupportedCount(int count) {
+    return '$count 个支持的 Agent 在本机未找到';
+  }
+
+  @override
+  String settingsMcpServersTargetMissing(String agent) {
+    return '运行一次 $agent 以创建其配置目录。';
+  }
+
+  @override
+  String get settingsMcpServersTagOff => '已关闭';
+
+  @override
+  String get settingsMcpServersTagStale => '与列表不一致';
+
+  @override
+  String get settingsMcpServersTagUnsupported => '不支持 URL 服务器';
+
+  @override
+  String get settingsMcpServersAdd => '添加服务器';
+
+  @override
+  String get settingsMcpServersNewTitle => '新建 MCP 服务器';
+
+  @override
+  String settingsMcpServersEditTitle(String name) {
+    return '编辑 $name';
+  }
+
+  @override
+  String get settingsMcpServersNameLabel => '名称';
+
+  @override
+  String get settingsMcpServersNameHint => 'github';
+
+  @override
+  String get settingsMcpServersNameHelper => '字母、数字、- 和 _ —— Agent 用这个名字调用它';
+
+  @override
+  String get settingsMcpServersNameTaken => '列表中已有同名服务器。';
+
+  @override
+  String get settingsMcpServersNameBad => '仅限字母、数字、- 和 _，最多 64 个字符。';
+
+  @override
+  String get settingsMcpServersNoteLabel => '备注';
+
+  @override
+  String get settingsMcpServersNoteHelper => '仅供自己查看，不会写入任何 Agent。';
+
+  @override
+  String get settingsMcpServersNoteTooLong => '备注最多 200 个字符。';
+
+  @override
+  String get settingsMcpServersRunsAs => '运行方式';
+
+  @override
+  String get settingsMcpServersTransportStdio => '命令';
+
+  @override
+  String get settingsMcpServersTransportHttp => 'HTTP';
+
+  @override
+  String get settingsMcpServersTransportSse => 'SSE';
+
+  @override
+  String get settingsMcpServersCommandLabel => '命令';
+
+  @override
+  String get settingsMcpServersCommandHint =>
+      'npx -y @modelcontextprotocol/server-filesystem';
+
+  @override
+  String get settingsMcpServersCommandEmpty => '需要填写命令。';
+
+  @override
+  String get settingsMcpServersArgsLabel => '参数';
+
+  @override
+  String get settingsMcpServersArgsHelper => '每行一个';
+
+  @override
+  String get settingsMcpServersEnvLabel => '环境变量';
+
+  @override
+  String get settingsMcpServersUrlLabel => 'URL';
+
+  @override
+  String get settingsMcpServersUrlHint => 'https://example.com/mcp';
+
+  @override
+  String get settingsMcpServersUrlBad => 'URL 需要以 http:// 或 https:// 开头。';
+
+  @override
+  String get settingsMcpServersHeadersLabel => '请求头';
+
+  @override
+  String get settingsMcpServersPairsKey => '名称';
+
+  @override
+  String get settingsMcpServersPairsValue => '值';
+
+  @override
+  String get settingsMcpServersPairsAdd => '添加';
+
+  @override
+  String get settingsMcpServersSave => '保存';
+
+  @override
+  String get settingsMcpServersSaving => '保存中…';
+
+  @override
+  String get settingsMcpServersRemove => '移除';
+
+  @override
+  String get settingsMcpServersCopyConfig => '复制配置';
+
+  @override
+  String get settingsMcpServersCopied => '已复制。';
+
+  @override
+  String get settingsMcpServersConfirmWrite => '写入更改';
+
+  @override
+  String get settingsMcpServersWillCreate => '将被创建';
+
+  @override
+  String get settingsMcpServersNoChanges => '没有需要更改的内容。';
+
+  @override
+  String settingsMcpServersWillWrite(String name) {
+    return '将此服务器写入该 Agent 的配置';
+  }
+
+  @override
+  String settingsMcpServersWillRemove(String name) {
+    return '从该 Agent 的配置中移除此服务器';
+  }
+
+  @override
+  String settingsMcpServersDeleteTitle(String name) {
+    return '删除 $name？';
+  }
+
+  @override
+  String settingsMcpServersDeleteBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '它在 $count 个 Agent 的配置中，相应条目会被移除。',
+      zero: '它不在任何 Agent 的配置中。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String settingsMcpServersDeleted(String name) {
+    return '已删除 $name。';
+  }
+
+  @override
+  String settingsMcpServersOpOk(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '已更新 $count 个 Agent。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String settingsMcpServersOpFailed(String error) {
+    return '无法更新 MCP 服务器：$error';
+  }
+
+  @override
+  String settingsMcpServersCheckOk(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '已连接 · $count 个工具',
+      zero: '已连接',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsMcpServersCheckAuth => '需要登录或密钥';
+
+  @override
+  String settingsMcpServersCheckError(String why) {
+    return '无法连接：$why';
+  }
+
+  @override
+  String get settingsMcpServersCheckChecking => '检查中…';
+
+  @override
+  String get settingsMcpServersCheckTools => '工具';
+
+  @override
+  String get settingsMcpServersWhyNotfound => '未找到该命令';
+
+  @override
+  String get settingsMcpServersWhyStart => '无法启动';
+
+  @override
+  String get settingsMcpServersWhyExited => '尚未响应即已退出';
+
+  @override
+  String get settingsMcpServersWhyTimeout => '未在限定时间内响应';
+
+  @override
+  String get settingsMcpServersWhyHttp => '返回了错误响应';
+
+  @override
+  String get settingsMcpServersWhyRefused => '连接被拒绝';
+
+  @override
+  String get settingsMcpServersWhyUnreachable => '无法访问';
+
+  @override
+  String get settingsMcpServersWhyProtocol => '未使用 MCP 协议';
+
+  @override
+  String get settingsMcpServersWhyNovar => '其中引用的环境变量在本机未设置';
+
+  @override
+  String get settingsMcpServersWhyUnknown => '未知错误';
 }

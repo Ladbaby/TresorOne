@@ -480,17 +480,22 @@ class TomlBlockValue {
 /// `[[providers]]`, `provider` for `[[models]]`), so a user's own entries stay
 /// untouched and a second copy is never added. An array-of-tables block we don't
 /// recognize is appended beside, not overwritten.
+///
+/// Pass [replacePlainTable] to treat a plain `[key]` table as ours whenever the
+/// key matches — for a table whose name *is* its identity, like
+/// `[mcp_servers.github]`, which can appear only once.
 String setTomlBlock(
   String text,
   TomlBlockValue block, {
   String? identityKey,
   String? identityValue,
+  bool replacePlainTable = false,
 }) {
   final scanned = scanToml(text);
   final newline = text.contains('\r\n') ? '\r\n' : '\n';
   final rendered = block.render(newline);
 
-  if (identityKey != null) {
+  if (identityKey != null || (replacePlainTable && !block.isArray)) {
     final ours = _findOwnedBlock(
       text,
       scanned,
@@ -513,12 +518,14 @@ String setTomlBlock(
 
 /// Removes the block we own for [key], leaving a block we don't own alone.
 ///
-/// Returns [text] unchanged when no block carries our identity.
+/// Returns [text] unchanged when no block carries our identity. A null
+/// [identityKey] means the header itself is the identity — `[mcp_servers.x]`
+/// can appear only once, so the block with that key is the one to remove.
 String removeTomlBlock(
   String text,
   String key,
-  String identityKey,
-  String identityValue, {
+  String? identityKey,
+  String? identityValue, {
   bool isArray = false,
 }) {
   final scanned = scanToml(text);
@@ -569,11 +576,13 @@ TomlBlock? _findOwnedBlock(
   scanned,
   String key,
   bool isArray,
-  String identityKey,
+  String? identityKey,
   String? identityValue,
 ) {
   for (final block in scanned.blocks) {
     if (block.key != key || block.isArray != isArray) continue;
+    // The header is the identity: nothing inside the block to match.
+    if (identityKey == null) return block;
     for (final e in scanned.entries) {
       if (e.table != key) continue;
       if (e.lineStart < block.headerStart || e.lineStart >= block.bodyEnd) {

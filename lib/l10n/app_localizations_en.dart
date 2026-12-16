@@ -3542,4 +3542,348 @@ class AppLocalizationsEn extends AppLocalizations {
   String settingsSkillsInstalledFrom(String source) {
     return 'installed from $source';
   }
+
+  @override
+  String get settingsMcpServersTitle => 'MCP servers';
+
+  @override
+  String get settingsMcpServersSubtitle =>
+      'Add a server once, hand it to your agents';
+
+  @override
+  String get settingsMcpServersTooltip =>
+      'Keep one list of MCP servers on this machine and write each into the agents you pick.';
+
+  @override
+  String get settingsMcpServersLibrarySection => 'Servers';
+
+  @override
+  String get settingsMcpServersFoundSection => 'In your agents';
+
+  @override
+  String get settingsMcpServersFoundNote =>
+      'not in the library — bring one in to manage it here';
+
+  @override
+  String settingsMcpServersFoundCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count servers in your agents',
+      one: '1 server in your agents',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsMcpServersFoundBringIn => 'Bring in';
+
+  @override
+  String get settingsMcpServersFoundBringInAll => 'Bring in all';
+
+  @override
+  String settingsMcpServersFoundTitles(String agents) {
+    return 'Keeps it in the library: $agents go on having it, and you can give it to the others';
+  }
+
+  @override
+  String settingsMcpServersAdopted(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Brought $count servers into the library.',
+      one: 'Brought 1 server into the library.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsMcpServersAgentsSection => 'Agents';
+
+  @override
+  String get settingsMcpServersRescan => 'Rescan';
+
+  @override
+  String get settingsMcpServersCheckAll => 'Check all';
+
+  @override
+  String settingsMcpServersLoadError(String error) {
+    return 'Could not read the MCP server library: $error';
+  }
+
+  @override
+  String get settingsMcpServersEmptyTitle => 'No MCP servers yet';
+
+  @override
+  String get settingsMcpServersEmptyBody =>
+      'Add a server once and switch it on for the agents that should have it.';
+
+  @override
+  String get settingsMcpServersSearchHint => 'Search servers';
+
+  @override
+  String get settingsMcpServersSearchEmpty => 'No server matches that search.';
+
+  @override
+  String settingsMcpServersSummary(int servers, int agents) {
+    String _temp0 = intl.Intl.pluralLogic(
+      servers,
+      locale: localeName,
+      other: '$servers servers',
+      one: '1 server',
+      zero: 'No servers',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      agents,
+      locale: localeName,
+      other: '$agents agents',
+      one: '1 agent',
+    );
+    return '$_temp0 · $_temp1';
+  }
+
+  @override
+  String get settingsMcpServersUnsupportedSection => 'Not available here';
+
+  @override
+  String settingsMcpServersUnsupportedCount(int count) {
+    return '$count supported agents were not found on this machine';
+  }
+
+  @override
+  String settingsMcpServersTargetMissing(String agent) {
+    return 'Run $agent once to create its config folder.';
+  }
+
+  @override
+  String get settingsMcpServersTagOff => 'turned off';
+
+  @override
+  String get settingsMcpServersTagStale => 'out of date';
+
+  @override
+  String get settingsMcpServersTagUnsupported => 'cannot take a URL server';
+
+  @override
+  String get settingsMcpServersAdd => 'Add server';
+
+  @override
+  String get settingsMcpServersNewTitle => 'New MCP server';
+
+  @override
+  String settingsMcpServersEditTitle(String name) {
+    return 'Edit $name';
+  }
+
+  @override
+  String get settingsMcpServersNameLabel => 'Name';
+
+  @override
+  String get settingsMcpServersNameHint => 'github';
+
+  @override
+  String get settingsMcpServersNameHelper =>
+      'Letters, digits, - and _ — what the agents call it';
+
+  @override
+  String get settingsMcpServersNameTaken =>
+      'A server by that name is already in the library.';
+
+  @override
+  String get settingsMcpServersNameBad =>
+      'Use letters, digits, - and _ only, up to 64 characters.';
+
+  @override
+  String get settingsMcpServersNoteLabel => 'Note';
+
+  @override
+  String get settingsMcpServersNoteHelper =>
+      'For you only; never written to an agent.';
+
+  @override
+  String get settingsMcpServersNoteTooLong =>
+      'A note is at most 200 characters.';
+
+  @override
+  String get settingsMcpServersRunsAs => 'Runs as';
+
+  @override
+  String get settingsMcpServersTransportStdio => 'Command';
+
+  @override
+  String get settingsMcpServersTransportHttp => 'HTTP';
+
+  @override
+  String get settingsMcpServersTransportSse => 'SSE';
+
+  @override
+  String get settingsMcpServersCommandLabel => 'Command';
+
+  @override
+  String get settingsMcpServersCommandHint =>
+      'npx -y @modelcontextprotocol/server-filesystem';
+
+  @override
+  String get settingsMcpServersCommandEmpty => 'A command is needed.';
+
+  @override
+  String get settingsMcpServersArgsLabel => 'Arguments';
+
+  @override
+  String get settingsMcpServersArgsHelper => 'One per line';
+
+  @override
+  String get settingsMcpServersEnvLabel => 'Environment';
+
+  @override
+  String get settingsMcpServersUrlLabel => 'URL';
+
+  @override
+  String get settingsMcpServersUrlHint => 'https://example.com/mcp';
+
+  @override
+  String get settingsMcpServersUrlBad =>
+      'The URL has to start with http:// or https://.';
+
+  @override
+  String get settingsMcpServersHeadersLabel => 'Headers';
+
+  @override
+  String get settingsMcpServersPairsKey => 'Name';
+
+  @override
+  String get settingsMcpServersPairsValue => 'Value';
+
+  @override
+  String get settingsMcpServersPairsAdd => 'Add';
+
+  @override
+  String get settingsMcpServersSave => 'Save';
+
+  @override
+  String get settingsMcpServersSaving => 'Saving…';
+
+  @override
+  String get settingsMcpServersRemove => 'Remove';
+
+  @override
+  String get settingsMcpServersCopyConfig => 'Copy config';
+
+  @override
+  String get settingsMcpServersCopied => 'Copied.';
+
+  @override
+  String get settingsMcpServersConfirmWrite => 'Write changes';
+
+  @override
+  String get settingsMcpServersWillCreate => 'will be created';
+
+  @override
+  String get settingsMcpServersNoChanges => 'Nothing to change.';
+
+  @override
+  String settingsMcpServersWillWrite(String name) {
+    return 'Writes $name into this agent\'s config';
+  }
+
+  @override
+  String settingsMcpServersWillRemove(String name) {
+    return 'Takes $name out of this agent\'s config';
+  }
+
+  @override
+  String settingsMcpServersDeleteTitle(String name) {
+    return 'Delete $name?';
+  }
+
+  @override
+  String settingsMcpServersDeleteBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'It is in $count agents\' configs, and those entries are taken out.',
+      one: 'It is in 1 agent\'s config, and that entry is taken out.',
+      zero: 'It is not in any agent\'s config.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String settingsMcpServersDeleted(String name) {
+    return 'Deleted $name.';
+  }
+
+  @override
+  String settingsMcpServersOpOk(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Updated $count agents.',
+      one: 'Updated 1 agent.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String settingsMcpServersOpFailed(String error) {
+    return 'Could not update the MCP servers: $error';
+  }
+
+  @override
+  String settingsMcpServersCheckOk(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Connected · $count tools',
+      one: 'Connected · 1 tool',
+      zero: 'Connected',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsMcpServersCheckAuth => 'Needs a sign-in or a key';
+
+  @override
+  String settingsMcpServersCheckError(String why) {
+    return 'Could not connect: $why';
+  }
+
+  @override
+  String get settingsMcpServersCheckChecking => 'Checking…';
+
+  @override
+  String get settingsMcpServersCheckTools => 'Tools';
+
+  @override
+  String get settingsMcpServersWhyNotfound => 'the command was not found';
+
+  @override
+  String get settingsMcpServersWhyStart => 'it could not be started';
+
+  @override
+  String get settingsMcpServersWhyExited => 'it exited before answering';
+
+  @override
+  String get settingsMcpServersWhyTimeout => 'it did not answer in time';
+
+  @override
+  String get settingsMcpServersWhyHttp => 'it answered with an error';
+
+  @override
+  String get settingsMcpServersWhyRefused => 'the connection was refused';
+
+  @override
+  String get settingsMcpServersWhyUnreachable => 'it could not be reached';
+
+  @override
+  String get settingsMcpServersWhyProtocol => 'it did not speak MCP';
+
+  @override
+  String get settingsMcpServersWhyNovar =>
+      'a variable in it is not set on this machine';
+
+  @override
+  String get settingsMcpServersWhyUnknown => 'unknown error';
 }

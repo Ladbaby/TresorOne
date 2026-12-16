@@ -5953,6 +5953,510 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'installed from {source}'**
   String settingsSkillsInstalledFrom(String source);
+
+  /// No description provided for @settingsMcpServersTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'MCP servers'**
+  String get settingsMcpServersTitle;
+
+  /// No description provided for @settingsMcpServersSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a server once, hand it to your agents'**
+  String get settingsMcpServersSubtitle;
+
+  /// No description provided for @settingsMcpServersTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep one list of MCP servers on this machine and write each into the agents you pick.'**
+  String get settingsMcpServersTooltip;
+
+  /// No description provided for @settingsMcpServersLibrarySection.
+  ///
+  /// In en, this message translates to:
+  /// **'Servers'**
+  String get settingsMcpServersLibrarySection;
+
+  /// No description provided for @settingsMcpServersFoundSection.
+  ///
+  /// In en, this message translates to:
+  /// **'In your agents'**
+  String get settingsMcpServersFoundSection;
+
+  /// No description provided for @settingsMcpServersFoundNote.
+  ///
+  /// In en, this message translates to:
+  /// **'not in the library — bring one in to manage it here'**
+  String get settingsMcpServersFoundNote;
+
+  /// No description provided for @settingsMcpServersFoundCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 server in your agents} other{{count} servers in your agents}}'**
+  String settingsMcpServersFoundCount(int count);
+
+  /// No description provided for @settingsMcpServersFoundBringIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Bring in'**
+  String get settingsMcpServersFoundBringIn;
+
+  /// No description provided for @settingsMcpServersFoundBringInAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Bring in all'**
+  String get settingsMcpServersFoundBringInAll;
+
+  /// No description provided for @settingsMcpServersFoundTitles.
+  ///
+  /// In en, this message translates to:
+  /// **'Keeps it in the library: {agents} go on having it, and you can give it to the others'**
+  String settingsMcpServersFoundTitles(String agents);
+
+  /// No description provided for @settingsMcpServersAdopted.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Brought 1 server into the library.} other{Brought {count} servers into the library.}}'**
+  String settingsMcpServersAdopted(int count);
+
+  /// No description provided for @settingsMcpServersAgentsSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Agents'**
+  String get settingsMcpServersAgentsSection;
+
+  /// No description provided for @settingsMcpServersRescan.
+  ///
+  /// In en, this message translates to:
+  /// **'Rescan'**
+  String get settingsMcpServersRescan;
+
+  /// No description provided for @settingsMcpServersCheckAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Check all'**
+  String get settingsMcpServersCheckAll;
+
+  /// No description provided for @settingsMcpServersLoadError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read the MCP server library: {error}'**
+  String settingsMcpServersLoadError(String error);
+
+  /// No description provided for @settingsMcpServersEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No MCP servers yet'**
+  String get settingsMcpServersEmptyTitle;
+
+  /// No description provided for @settingsMcpServersEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a server once and switch it on for the agents that should have it.'**
+  String get settingsMcpServersEmptyBody;
+
+  /// No description provided for @settingsMcpServersSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search servers'**
+  String get settingsMcpServersSearchHint;
+
+  /// No description provided for @settingsMcpServersSearchEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No server matches that search.'**
+  String get settingsMcpServersSearchEmpty;
+
+  /// No description provided for @settingsMcpServersSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{servers, plural, =0{No servers} =1{1 server} other{{servers} servers}} · {agents, plural, =1{1 agent} other{{agents} agents}}'**
+  String settingsMcpServersSummary(int servers, int agents);
+
+  /// No description provided for @settingsMcpServersUnsupportedSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Not available here'**
+  String get settingsMcpServersUnsupportedSection;
+
+  /// No description provided for @settingsMcpServersUnsupportedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} supported agents were not found on this machine'**
+  String settingsMcpServersUnsupportedCount(int count);
+
+  /// No description provided for @settingsMcpServersTargetMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Run {agent} once to create its config folder.'**
+  String settingsMcpServersTargetMissing(String agent);
+
+  /// No description provided for @settingsMcpServersTagOff.
+  ///
+  /// In en, this message translates to:
+  /// **'turned off'**
+  String get settingsMcpServersTagOff;
+
+  /// No description provided for @settingsMcpServersTagStale.
+  ///
+  /// In en, this message translates to:
+  /// **'out of date'**
+  String get settingsMcpServersTagStale;
+
+  /// No description provided for @settingsMcpServersTagUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'cannot take a URL server'**
+  String get settingsMcpServersTagUnsupported;
+
+  /// No description provided for @settingsMcpServersAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add server'**
+  String get settingsMcpServersAdd;
+
+  /// No description provided for @settingsMcpServersNewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New MCP server'**
+  String get settingsMcpServersNewTitle;
+
+  /// No description provided for @settingsMcpServersEditTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit {name}'**
+  String settingsMcpServersEditTitle(String name);
+
+  /// No description provided for @settingsMcpServersNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get settingsMcpServersNameLabel;
+
+  /// No description provided for @settingsMcpServersNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'github'**
+  String get settingsMcpServersNameHint;
+
+  /// No description provided for @settingsMcpServersNameHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Letters, digits, - and _ — what the agents call it'**
+  String get settingsMcpServersNameHelper;
+
+  /// No description provided for @settingsMcpServersNameTaken.
+  ///
+  /// In en, this message translates to:
+  /// **'A server by that name is already in the library.'**
+  String get settingsMcpServersNameTaken;
+
+  /// No description provided for @settingsMcpServersNameBad.
+  ///
+  /// In en, this message translates to:
+  /// **'Use letters, digits, - and _ only, up to 64 characters.'**
+  String get settingsMcpServersNameBad;
+
+  /// No description provided for @settingsMcpServersNoteLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Note'**
+  String get settingsMcpServersNoteLabel;
+
+  /// No description provided for @settingsMcpServersNoteHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'For you only; never written to an agent.'**
+  String get settingsMcpServersNoteHelper;
+
+  /// No description provided for @settingsMcpServersNoteTooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'A note is at most 200 characters.'**
+  String get settingsMcpServersNoteTooLong;
+
+  /// No description provided for @settingsMcpServersRunsAs.
+  ///
+  /// In en, this message translates to:
+  /// **'Runs as'**
+  String get settingsMcpServersRunsAs;
+
+  /// No description provided for @settingsMcpServersTransportStdio.
+  ///
+  /// In en, this message translates to:
+  /// **'Command'**
+  String get settingsMcpServersTransportStdio;
+
+  /// No description provided for @settingsMcpServersTransportHttp.
+  ///
+  /// In en, this message translates to:
+  /// **'HTTP'**
+  String get settingsMcpServersTransportHttp;
+
+  /// No description provided for @settingsMcpServersTransportSse.
+  ///
+  /// In en, this message translates to:
+  /// **'SSE'**
+  String get settingsMcpServersTransportSse;
+
+  /// No description provided for @settingsMcpServersCommandLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Command'**
+  String get settingsMcpServersCommandLabel;
+
+  /// No description provided for @settingsMcpServersCommandHint.
+  ///
+  /// In en, this message translates to:
+  /// **'npx -y @modelcontextprotocol/server-filesystem'**
+  String get settingsMcpServersCommandHint;
+
+  /// No description provided for @settingsMcpServersCommandEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'A command is needed.'**
+  String get settingsMcpServersCommandEmpty;
+
+  /// No description provided for @settingsMcpServersArgsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Arguments'**
+  String get settingsMcpServersArgsLabel;
+
+  /// No description provided for @settingsMcpServersArgsHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'One per line'**
+  String get settingsMcpServersArgsHelper;
+
+  /// No description provided for @settingsMcpServersEnvLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Environment'**
+  String get settingsMcpServersEnvLabel;
+
+  /// No description provided for @settingsMcpServersUrlLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'URL'**
+  String get settingsMcpServersUrlLabel;
+
+  /// No description provided for @settingsMcpServersUrlHint.
+  ///
+  /// In en, this message translates to:
+  /// **'https://example.com/mcp'**
+  String get settingsMcpServersUrlHint;
+
+  /// No description provided for @settingsMcpServersUrlBad.
+  ///
+  /// In en, this message translates to:
+  /// **'The URL has to start with http:// or https://.'**
+  String get settingsMcpServersUrlBad;
+
+  /// No description provided for @settingsMcpServersHeadersLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Headers'**
+  String get settingsMcpServersHeadersLabel;
+
+  /// No description provided for @settingsMcpServersPairsKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get settingsMcpServersPairsKey;
+
+  /// No description provided for @settingsMcpServersPairsValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Value'**
+  String get settingsMcpServersPairsValue;
+
+  /// No description provided for @settingsMcpServersPairsAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get settingsMcpServersPairsAdd;
+
+  /// No description provided for @settingsMcpServersSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get settingsMcpServersSave;
+
+  /// No description provided for @settingsMcpServersSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving…'**
+  String get settingsMcpServersSaving;
+
+  /// No description provided for @settingsMcpServersRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get settingsMcpServersRemove;
+
+  /// No description provided for @settingsMcpServersCopyConfig.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy config'**
+  String get settingsMcpServersCopyConfig;
+
+  /// No description provided for @settingsMcpServersCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied.'**
+  String get settingsMcpServersCopied;
+
+  /// No description provided for @settingsMcpServersConfirmWrite.
+  ///
+  /// In en, this message translates to:
+  /// **'Write changes'**
+  String get settingsMcpServersConfirmWrite;
+
+  /// No description provided for @settingsMcpServersWillCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'will be created'**
+  String get settingsMcpServersWillCreate;
+
+  /// No description provided for @settingsMcpServersNoChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to change.'**
+  String get settingsMcpServersNoChanges;
+
+  /// No description provided for @settingsMcpServersWillWrite.
+  ///
+  /// In en, this message translates to:
+  /// **'Writes {name} into this agent\'s config'**
+  String settingsMcpServersWillWrite(String name);
+
+  /// No description provided for @settingsMcpServersWillRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Takes {name} out of this agent\'s config'**
+  String settingsMcpServersWillRemove(String name);
+
+  /// No description provided for @settingsMcpServersDeleteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete {name}?'**
+  String settingsMcpServersDeleteTitle(String name);
+
+  /// No description provided for @settingsMcpServersDeleteBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{It is not in any agent\'s config.} =1{It is in 1 agent\'s config, and that entry is taken out.} other{It is in {count} agents\' configs, and those entries are taken out.}}'**
+  String settingsMcpServersDeleteBody(int count);
+
+  /// No description provided for @settingsMcpServersDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted {name}.'**
+  String settingsMcpServersDeleted(String name);
+
+  /// No description provided for @settingsMcpServersOpOk.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Updated 1 agent.} other{Updated {count} agents.}}'**
+  String settingsMcpServersOpOk(int count);
+
+  /// No description provided for @settingsMcpServersOpFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not update the MCP servers: {error}'**
+  String settingsMcpServersOpFailed(String error);
+
+  /// No description provided for @settingsMcpServersCheckOk.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{Connected} =1{Connected · 1 tool} other{Connected · {count} tools}}'**
+  String settingsMcpServersCheckOk(int count);
+
+  /// No description provided for @settingsMcpServersCheckAuth.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs a sign-in or a key'**
+  String get settingsMcpServersCheckAuth;
+
+  /// No description provided for @settingsMcpServersCheckError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not connect: {why}'**
+  String settingsMcpServersCheckError(String why);
+
+  /// No description provided for @settingsMcpServersCheckChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking…'**
+  String get settingsMcpServersCheckChecking;
+
+  /// No description provided for @settingsMcpServersCheckTools.
+  ///
+  /// In en, this message translates to:
+  /// **'Tools'**
+  String get settingsMcpServersCheckTools;
+
+  /// No description provided for @settingsMcpServersWhyNotfound.
+  ///
+  /// In en, this message translates to:
+  /// **'the command was not found'**
+  String get settingsMcpServersWhyNotfound;
+
+  /// No description provided for @settingsMcpServersWhyStart.
+  ///
+  /// In en, this message translates to:
+  /// **'it could not be started'**
+  String get settingsMcpServersWhyStart;
+
+  /// No description provided for @settingsMcpServersWhyExited.
+  ///
+  /// In en, this message translates to:
+  /// **'it exited before answering'**
+  String get settingsMcpServersWhyExited;
+
+  /// No description provided for @settingsMcpServersWhyTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'it did not answer in time'**
+  String get settingsMcpServersWhyTimeout;
+
+  /// No description provided for @settingsMcpServersWhyHttp.
+  ///
+  /// In en, this message translates to:
+  /// **'it answered with an error'**
+  String get settingsMcpServersWhyHttp;
+
+  /// No description provided for @settingsMcpServersWhyRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'the connection was refused'**
+  String get settingsMcpServersWhyRefused;
+
+  /// No description provided for @settingsMcpServersWhyUnreachable.
+  ///
+  /// In en, this message translates to:
+  /// **'it could not be reached'**
+  String get settingsMcpServersWhyUnreachable;
+
+  /// No description provided for @settingsMcpServersWhyProtocol.
+  ///
+  /// In en, this message translates to:
+  /// **'it did not speak MCP'**
+  String get settingsMcpServersWhyProtocol;
+
+  /// No description provided for @settingsMcpServersWhyNovar.
+  ///
+  /// In en, this message translates to:
+  /// **'a variable in it is not set on this machine'**
+  String get settingsMcpServersWhyNovar;
+
+  /// No description provided for @settingsMcpServersWhyUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'unknown error'**
+  String get settingsMcpServersWhyUnknown;
 }
 
 class _AppLocalizationsDelegate

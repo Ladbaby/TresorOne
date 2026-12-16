@@ -17,6 +17,7 @@ import 'providers/auto_launch_provider.dart';
 import 'providers/locale_settings_provider.dart';
 import 'providers/silent_launch_provider.dart';
 import 'providers/skills_provider.dart';
+import 'providers/mcp_servers_provider.dart';
 import 'providers/local_mode_provider.dart';
 import 'providers/remote_connection_history_provider.dart';
 import 'providers/theme_settings_provider.dart';
@@ -131,6 +132,8 @@ void main() async {
         // the library is scanned lazily when the Skills page opens.
         if (isDesktop)
           skillsLibraryDirProvider.overrideWithValue(tresorSkillsDir()),
+        // `<exe dir>/mcp`, the same reasoning as the skills folder above.
+        if (isDesktop) mcpLibraryDirProvider.overrideWithValue(tresorMcpDir()),
       ],
       child: isDesktop
           ? SystemTrayWidget(child: AppInitializer(child: const TresorApp()))

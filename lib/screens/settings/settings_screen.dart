@@ -7,6 +7,7 @@ import '../../l10n/l10n.dart';
 import '../../providers/client_profiles_provider.dart';
 import '../../providers/config_provider.dart';
 import '../../providers/local_mode_provider.dart';
+import '../../providers/mcp_servers_provider.dart';
 import '../../providers/skills_provider.dart';
 import '../../widgets/more_section.dart';
 import '../../widgets/settings_entry.dart';
@@ -55,8 +56,8 @@ void _addSection(
 /// Settings screen with flat list layout.
 ///
 /// On mobile: "More" section at top (Logs, About). On every platform:
-/// "Utilities" (machine-local tools: LLM Apps, Skills), then "Settings". Each
-/// entry navigates to a sub-page.
+/// "Utilities" (machine-local tools: LLM Apps, Skills, MCP servers), then
+/// "Settings". Each entry navigates to a sub-page.
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
@@ -127,6 +128,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             l10n.settingsSkillsSubtitle,
             Icons.extension_outlined,
             '/settings/skills',
+          ),
+        if (ref.watch(mcpSupportedProvider))
+          _SettingsNav(
+            l10n.settingsMcpServersTitle,
+            l10n.settingsMcpServersSubtitle,
+            Icons.hub_outlined,
+            '/settings/mcp-servers',
           ),
       ],
     );
