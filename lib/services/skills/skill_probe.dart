@@ -81,10 +81,16 @@ class SkillProbeResult {
   /// Where the source was unpacked to. The caller deletes it when done.
   final String? tempDir;
 
+  /// The folder candidate paths are relative to: the repository's own root
+  /// inside [tempDir] for a GitHub tarball, [tempDir] itself for a clone, and
+  /// the folder for a local source.
+  final String? rootDir;
+
   const SkillProbeResult({
     required this.source,
     this.candidates = const [],
     this.tempDir,
+    this.rootDir,
   });
 
   bool get isEmpty => candidates.isEmpty;
@@ -239,7 +245,11 @@ SkillProbeResult _probeFolder(SkillSource source, List<String> existingNames) {
     root: source.dir,
     existingNames: existingNames,
   );
-  return SkillProbeResult(source: source.display, candidates: candidates);
+  return SkillProbeResult(
+    source: source.display,
+    candidates: candidates,
+    rootDir: source.dir,
+  );
 }
 
 Future<SkillProbeResult> _probeGithub(
@@ -296,6 +306,7 @@ Future<SkillProbeResult> _probeGithub(
       source: source.display,
       candidates: candidates,
       tempDir: temp.path,
+      rootDir: root,
     );
   } on SkillProbeException {
     _deleteQuietly(temp);
@@ -391,6 +402,7 @@ Future<SkillProbeResult> _probeGit(
       source: source.display,
       candidates: candidates,
       tempDir: temp.path,
+      rootDir: temp.path,
     );
   } on SkillProbeException {
     rethrow;
@@ -563,6 +575,58 @@ Future<void> installCandidate({
     }
   }
   _copyTreeInto(from, to);
+}
+
+/// Copies the skill [skillId] out of the GitHub repository [repo] into
+/// [libraryDir], and returns the candidate that was installed.
+///
+/// The catalog's one-skill install (`skills.sh` lists a skill by its repository
+/// and folder): the repository is fetched and unpacked like any GitHub source,
+/// then only the candidate for that folder is installed. Throws
+/// [SkillProbeException] with `probeNone` when the repository has no skill at
+/// [skillId].
+Future<SkillCandidate> installGithubSkill({
+  required String repo,
+  required String skillId,
+  required HostPaths host,
+  required String libraryDir,
+  required List<String> existingNames,
+  http.Client? client,
+  String? gitPath,
+  int maxDownloadBytes = maxProbeDownloadBytes,
+}) async {
+  final probe = await _probeGithub(
+    SkillSource(kind: SkillSource.kindGithub, repo: repo),
+    existingNames: existingNames,
+    client: client,
+    maxDownloadBytes: maxDownloadBytes,
+  );
+  final temp = probe.tempDir;
+  try {
+    SkillCandidate? picked;
+    for (final c in probe.candidates) {
+      final last = c.path.split('/').last;
+      if (c.name == skillId || last == skillId || c.path == skillId) {
+        picked = c;
+        break;
+      }
+    }
+    if (picked == null) {
+      throw SkillProbeException(
+        'probeNone',
+        detail: '$repo has no skill $skillId',
+      );
+    }
+    await installCandidate(
+      candidate: picked,
+      sourceRoot: probe.rootDir ?? temp ?? '',
+      libraryDir: libraryDir,
+      link: false,
+    );
+    return picked;
+  } finally {
+    if (temp != null) _deleteQuietly(Directory(temp));
+  }
 }
 
 void _copyTreeInto(Directory from, Directory to) {

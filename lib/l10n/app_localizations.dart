@@ -5558,23 +5558,17 @@ abstract class AppLocalizations {
   /// **'No skill matches that search.'**
   String get settingsSkillsSearchEmpty;
 
-  /// No description provided for @settingsSkillsSummary.
-  ///
-  /// In en, this message translates to:
-  /// **'{skills} skills · {agents} agents'**
-  String settingsSkillsSummary(int skills, int agents);
-
   /// No description provided for @settingsSkillsSharedTarget.
   ///
   /// In en, this message translates to:
   /// **'Shared (~/.agents)'**
   String get settingsSkillsSharedTarget;
 
-  /// No description provided for @settingsSkillsUnsupportedSection.
+  /// No description provided for @settingsSkillsUnavailableAgents.
   ///
   /// In en, this message translates to:
-  /// **'Not available here'**
-  String get settingsSkillsUnsupportedSection;
+  /// **'Unavailable agents'**
+  String get settingsSkillsUnavailableAgents;
 
   /// No description provided for @settingsSkillsUnsupportedCount.
   ///
@@ -5585,7 +5579,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsSkillsTargetMissing.
   ///
   /// In en, this message translates to:
-  /// **'Run {agent} once to create its skills folder.'**
+  /// **'{agent} is not set up on this machine.'**
   String settingsSkillsTargetMissing(String agent);
 
   /// No description provided for @settingsSkillsTagManual.
@@ -5954,6 +5948,114 @@ abstract class AppLocalizations {
   /// **'installed from {source}'**
   String settingsSkillsInstalledFrom(String source);
 
+  /// No description provided for @settingsSkillsDiscoverTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Discover skills'**
+  String get settingsSkillsDiscoverTitle;
+
+  /// No description provided for @settingsSkillsDiscoverTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Browse skills.sh\'s most-installed skills, or search it, and add one to the library.'**
+  String get settingsSkillsDiscoverTooltip;
+
+  /// No description provided for @settingsSkillsDiscoverHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search skills on skills.sh — react, pdf, testing…'**
+  String get settingsSkillsDiscoverHint;
+
+  /// No description provided for @settingsSkillsDiscoverPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Press Popular for skills.sh\'s most-installed skills, or type to search.'**
+  String get settingsSkillsDiscoverPrompt;
+
+  /// No description provided for @settingsSkillsDiscoverEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'skills.sh has no skill for that search.'**
+  String get settingsSkillsDiscoverEmpty;
+
+  /// No description provided for @settingsSkillsDiscoverOffersCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{installs} installs'**
+  String settingsSkillsDiscoverOffersCount(String installs);
+
+  /// No description provided for @settingsSkillsDiscoverInstalls.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} installs'**
+  String settingsSkillsDiscoverInstalls(String count);
+
+  /// No description provided for @settingsSkillsDiscoverOfficialTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Official — from the team that makes it'**
+  String get settingsSkillsDiscoverOfficialTooltip;
+
+  /// No description provided for @settingsSkillsDiscoverAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Added'**
+  String get settingsSkillsDiscoverAdded;
+
+  /// No description provided for @settingsSkillsDiscoverAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get settingsSkillsDiscoverAdd;
+
+  /// No description provided for @settingsSkillsDiscoverAdding.
+  ///
+  /// In en, this message translates to:
+  /// **'Adding…'**
+  String get settingsSkillsDiscoverAdding;
+
+  /// No description provided for @settingsSkillsDiscoverRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get settingsSkillsDiscoverRetry;
+
+  /// No description provided for @settingsSkillsDiscoverOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t reach the skills catalog.'**
+  String get settingsSkillsDiscoverOffline;
+
+  /// No description provided for @settingsSkillsDiscoverBadResponse.
+  ///
+  /// In en, this message translates to:
+  /// **'The skills catalog sent something TresorOne could not read.'**
+  String get settingsSkillsDiscoverBadResponse;
+
+  /// No description provided for @settingsSkillsDiscoverConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add this skill?'**
+  String get settingsSkillsDiscoverConfirmTitle;
+
+  /// No description provided for @settingsSkillsDiscoverWillLink.
+  ///
+  /// In en, this message translates to:
+  /// **'link it into {agent}\'s skills folder'**
+  String settingsSkillsDiscoverWillLink(String agent);
+
+  /// No description provided for @settingsSkillsDiscoverWillCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'copy the skill from {source} into the library'**
+  String settingsSkillsDiscoverWillCopy(String source);
+
+  /// No description provided for @settingsSkillsDiscoverInstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} added to the library.'**
+  String settingsSkillsDiscoverInstalled(Object name);
+
   /// No description provided for @settingsMcpServersTitle.
   ///
   /// In en, this message translates to:
@@ -6068,17 +6170,11 @@ abstract class AppLocalizations {
   /// **'No server matches that search.'**
   String get settingsMcpServersSearchEmpty;
 
-  /// No description provided for @settingsMcpServersSummary.
+  /// No description provided for @settingsMcpServersUnavailableAgents.
   ///
   /// In en, this message translates to:
-  /// **'{servers, plural, =0{No servers} =1{1 server} other{{servers} servers}} · {agents, plural, =1{1 agent} other{{agents} agents}}'**
-  String settingsMcpServersSummary(int servers, int agents);
-
-  /// No description provided for @settingsMcpServersUnsupportedSection.
-  ///
-  /// In en, this message translates to:
-  /// **'Not available here'**
-  String get settingsMcpServersUnsupportedSection;
+  /// **'Unavailable agents'**
+  String get settingsMcpServersUnavailableAgents;
 
   /// No description provided for @settingsMcpServersUnsupportedCount.
   ///
@@ -6089,7 +6185,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsMcpServersTargetMissing.
   ///
   /// In en, this message translates to:
-  /// **'Run {agent} once to create its config folder.'**
+  /// **'{agent} is not set up on this machine.'**
   String settingsMcpServersTargetMissing(String agent);
 
   /// No description provided for @settingsMcpServersTagOff.
@@ -6457,6 +6553,216 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'unknown error'**
   String get settingsMcpServersWhyUnknown;
+
+  /// No description provided for @settingsMcpServersDiscoverTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Discover MCP servers'**
+  String get settingsMcpServersDiscoverTitle;
+
+  /// No description provided for @settingsMcpServersDiscoverTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Search the official MCP Registry and add a server to the library.'**
+  String get settingsMcpServersDiscoverTooltip;
+
+  /// No description provided for @settingsMcpServersDiscoverHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search the MCP Registry — GitHub, Postgres, Figma…'**
+  String get settingsMcpServersDiscoverHint;
+
+  /// No description provided for @settingsMcpServersDiscoverPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Type at least two letters to search the MCP Registry.'**
+  String get settingsMcpServersDiscoverPrompt;
+
+  /// No description provided for @settingsMcpServersDiscoverEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'The MCP Registry has no server for \"{query}\".'**
+  String settingsMcpServersDiscoverEmpty(String query);
+
+  /// No description provided for @settingsMcpServersDiscoverOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t reach the MCP Registry.'**
+  String get settingsMcpServersDiscoverOffline;
+
+  /// No description provided for @settingsMcpServersDiscoverBadResponse.
+  ///
+  /// In en, this message translates to:
+  /// **'The MCP Registry sent something TresorOne could not read.'**
+  String get settingsMcpServersDiscoverBadResponse;
+
+  /// No description provided for @settingsMcpServersDiscoverRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get settingsMcpServersDiscoverRetry;
+
+  /// No description provided for @settingsMcpServersDiscoverAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get settingsMcpServersDiscoverAdd;
+
+  /// No description provided for @settingsMcpServersDiscoverAddWithInputs.
+  ///
+  /// In en, this message translates to:
+  /// **'Add…'**
+  String get settingsMcpServersDiscoverAddWithInputs;
+
+  /// No description provided for @settingsMcpServersDiscoverAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Added'**
+  String get settingsMcpServersDiscoverAdded;
+
+  /// No description provided for @settingsMcpServersDiscoverBadgeRemote.
+  ///
+  /// In en, this message translates to:
+  /// **'Remote'**
+  String get settingsMcpServersDiscoverBadgeRemote;
+
+  /// No description provided for @settingsMcpServersDiscoverBadgeInputs.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs setup'**
+  String get settingsMcpServersDiscoverBadgeInputs;
+
+  /// No description provided for @settingsMcpServersDiscoverOptional.
+  ///
+  /// In en, this message translates to:
+  /// **'{label} (optional)'**
+  String settingsMcpServersDiscoverOptional(String label);
+
+  /// No description provided for @settingsMcpServersDiscoverNeeded.
+  ///
+  /// In en, this message translates to:
+  /// **'{what} is needed.'**
+  String settingsMcpServersDiscoverNeeded(String what);
+
+  /// No description provided for @settingsMcpServersDiscoverSetAsEnv.
+  ///
+  /// In en, this message translates to:
+  /// **'Set as the {key} environment variable'**
+  String settingsMcpServersDiscoverSetAsEnv(String key);
+
+  /// No description provided for @settingsMcpServersDiscoverSentAsHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent as the {key} header'**
+  String settingsMcpServersDiscoverSentAsHeader(String key);
+
+  /// No description provided for @settingsMcpServersDiscoverAsArgument.
+  ///
+  /// In en, this message translates to:
+  /// **'Added as the {label} argument'**
+  String settingsMcpServersDiscoverAsArgument(String label);
+
+  /// No description provided for @settingsMcpServersDiscoverAddToLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to the library'**
+  String get settingsMcpServersDiscoverAddToLibrary;
+
+  /// No description provided for @settingsMcpServersDiscoverConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add this server?'**
+  String get settingsMcpServersDiscoverConfirmTitle;
+
+  /// No description provided for @settingsMcpServersDiscoverInstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} added to the library.'**
+  String settingsMcpServersDiscoverInstalled(Object name);
+
+  /// No description provided for @settingsSkillsUnsupportedTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'{agent} is not set up on this machine.'**
+  String settingsSkillsUnsupportedTooltip(String agent);
+
+  /// No description provided for @settingsMcpServersUnsupportedTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'{agent} is not set up on this machine.'**
+  String settingsMcpServersUnsupportedTooltip(String agent);
+
+  /// No description provided for @settingsSkillsDiscoverOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open {name} on skills.sh'**
+  String settingsSkillsDiscoverOpen(String name);
+
+  /// No description provided for @settingsMcpServersDiscoverOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open {name}\'s page'**
+  String settingsMcpServersDiscoverOpen(String name);
+
+  /// No description provided for @settingsSkillsDiscoverSheetAgents.
+  ///
+  /// In en, this message translates to:
+  /// **'Agents'**
+  String get settingsSkillsDiscoverSheetAgents;
+
+  /// No description provided for @settingsSkillsDiscoverSheetAgentsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Untick all to keep it in the library only.'**
+  String get settingsSkillsDiscoverSheetAgentsHint;
+
+  /// No description provided for @settingsSkillsDiscoverAddToLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to the library'**
+  String get settingsSkillsDiscoverAddToLibrary;
+
+  /// No description provided for @settingsMcpServersDiscoverHomepage.
+  ///
+  /// In en, this message translates to:
+  /// **'Homepage'**
+  String get settingsMcpServersDiscoverHomepage;
+
+  /// No description provided for @settingsCatalogPrevPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous page'**
+  String get settingsCatalogPrevPage;
+
+  /// No description provided for @settingsCatalogNextPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Next page'**
+  String get settingsCatalogNextPage;
+
+  /// No description provided for @settingsCatalogPageOf.
+  ///
+  /// In en, this message translates to:
+  /// **'Page {page} of {pages}'**
+  String settingsCatalogPageOf(int page, int pages);
+
+  /// No description provided for @settingsOpenFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Open folder'**
+  String get settingsOpenFolder;
+
+  /// No description provided for @settingsSkillsOpenFolderFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t open {path}'**
+  String settingsSkillsOpenFolderFailed(String path);
+
+  /// No description provided for @settingsMcpServersOpenFolderFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t open {path}'**
+  String settingsMcpServersOpenFolderFailed(String path);
 }
 
 class _AppLocalizationsDelegate

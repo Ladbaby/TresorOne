@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/app_data_dir.dart';
 import '../core/platform.dart';
+import '../models/catalog.dart';
 import '../models/client_profile.dart' show HostPaths;
 import '../models/mcp_server.dart';
 import '../services/mcp/mcp_check.dart';
@@ -510,6 +511,77 @@ class McpServersView extends AsyncNotifier<McpOverview> {
       await Future.wait(batch.map(check));
     }
   }
+
+  /// What installing the catalog's [entry] into [targetIds] would touch.
+  ///
+  /// The name is picked from the library ([catalogNameFor]), so the preview
+  /// lists the same paths [installCatalogServer] writes.
+  Future<List<McpWrite>> planCatalogInstall(
+    McpCatalogServer entry,
+    List<String> targetIds,
+  ) {
+    final server = _catalogServer(entry, targetIds);
+    if (server == null) return Future.value(const []);
+    return ref
+        .read(mcpServiceProvider)
+        .planApply(server, wantedTargetIds: targetIds);
+  }
+
+  /// Adds the catalog's [entry] to the library and writes it into [targetIds]
+  /// agents' config files.
+  Future<String> installCatalogServer(
+    McpCatalogServer entry,
+    List<String> targetIds,
+  ) async {
+    final server = _catalogServer(entry, targetIds);
+    if (server == null) return 'opFailed';
+    if (_overview.busy) return 'opFailed';
+    final tag = await _run(() async {
+      final store = ref.read(mcpStateStoreProvider);
+      final service = ref.read(mcpServiceProvider);
+      final index = await store.load();
+      await store.save(index.withServer(server));
+      final writes = await service.planApply(
+        server,
+        wantedTargetIds: targetIds,
+      );
+      await service.apply(writes);
+      return 'ok';
+    });
+    return tag ? 'ok' : 'opFailed';
+  }
+
+  /// The library name a catalog entry would get: what the registry calls it,
+  /// with `-2`, `-3`, … when the library already has that name.
+  String catalogNameFor(McpCatalogServer entry) {
+    final taken = {
+      for (final v in _overview.servers) v.server.name.toLowerCase(),
+    };
+    var candidate = entry.name;
+    if (!taken.contains(candidate.toLowerCase())) return candidate;
+    for (var i = 2; i < 1000; i++) {
+      final suffix = '-$i';
+      final trimmed = candidate.length + suffix.length > maxMcpNameLength
+          ? candidate.substring(0, maxMcpNameLength - suffix.length)
+          : candidate;
+      final next = '$trimmed$suffix';
+      if (!taken.contains(next.toLowerCase())) return next;
+    }
+    return candidate;
+  }
+
+  McpServer? _catalogServer(McpCatalogServer entry, List<String> targetIds) =>
+      _buildServer(
+        name: catalogNameFor(entry),
+        transport: McpTransport.parse(entry.transport),
+        command: entry.command,
+        args: entry.args,
+        env: entry.env,
+        url: entry.url,
+        headers: entry.headers,
+        note: '',
+        targetIds: targetIds,
+      );
 
   /// Validates and builds the server, or returns null when the input is bad.
   ///

@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/folder_open.dart';
 import '../../core/fonts.dart';
 import '../../core/platform.dart';
 import '../../l10n/app_localizations.dart';
@@ -17,6 +18,7 @@ import '../../widgets/diff_preview_dialog.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/settings_primitives.dart';
 import 'settings_pages.dart';
+import 'skills_discover_section.dart';
 import 'skill_editor_sheet.dart';
 
 /// Desktop-only skill management: one library of skills on this machine, handed
@@ -111,14 +113,10 @@ class _SkillsBodyState extends ConsumerState<_SkillsBody> {
           _Banner(message: message, isError: view.message == 'opFailed'),
           const SizedBox(height: 16),
         ],
-        _LibrarySummary(view: view),
-        const SizedBox(height: 24),
         if (view.found.isNotEmpty) ...[
           _FoundSkills(view: view),
           const SizedBox(height: 24),
         ],
-        _AddSkillsCard(view: view),
-        const SizedBox(height: 24),
         Row(
           children: [
             Expanded(
@@ -127,6 +125,24 @@ class _SkillsBodyState extends ConsumerState<_SkillsBody> {
                 icon: Icons.extension_outlined,
                 tooltip: l10n.settingsSkillsTooltip,
               ),
+            ),
+            TextButton.icon(
+              onPressed: () async {
+                final ok = await revealFolder(ref, view.libraryDir);
+                if (!ok && context.mounted) {
+                  ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        l10n.settingsSkillsOpenFolderFailed(
+                          toNativePath(view.libraryDir),
+                        ),
+                      ),
+                    ),
+                  );
+                }
+              },
+              icon: const Icon(Icons.folder_open_outlined, size: 16),
+              label: Text(l10n.settingsOpenFolder),
             ),
             IconButton(
               tooltip: l10n.settingsSkillsRescan,
@@ -177,8 +193,12 @@ class _SkillsBodyState extends ConsumerState<_SkillsBody> {
               padding: const EdgeInsets.only(bottom: 12),
               child: _SkillRow(skill: skill, view: view),
             ),
+        const SizedBox(height: 24),
+        _AddSkillsCard(view: view),
+        const SizedBox(height: 24),
+        const SkillsDiscoverSection(),
         if (view.unavailableTargets.isNotEmpty) ...[
-          const SizedBox(height: 8),
+          const SizedBox(height: 16),
           _UnavailableTargets(view: view),
         ],
       ],
@@ -218,55 +238,6 @@ class _Banner extends StatelessWidget {
             child: Text(
               message,
               style: theme.textTheme.bodySmall?.copyWith(color: ink),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Where the library lives, and what is in it.
-class _LibrarySummary extends StatelessWidget {
-  final SkillsOverview view;
-
-  const _LibrarySummary({required this.view});
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final theme = Theme.of(context);
-
-    return Container(
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SectionHeader(
-            label: l10n.settingsSkillsLibrarySection,
-            icon: Icons.folder_open,
-            tooltip: l10n.settingsSkillsTooltip,
-          ),
-          const SizedBox(height: 8),
-          SelectableText(
-            toNativePath(view.libraryDir),
-            style: theme.textTheme.bodySmall?.copyWith(
-              fontFamily: monoFontFamilyFor(theme.platform),
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            l10n.settingsSkillsSummary(
-              view.skills.length,
-              view.availableTargets.length,
-            ),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
         ],
@@ -1000,12 +971,18 @@ class _UnavailableTargets extends StatelessWidget {
     final theme = Theme.of(context);
     final missing = view.unavailableTargets;
 
+    // Folded away: the agents whose folders are not on this machine are a
+    // footnote to the list, so they stay behind a tile until asked for — then
+    // as the same muted chips the rows use, since a name pill says who at a
+    // glance where a sentence per agent read like a log line.
     return Theme(
       data: theme.copyWith(dividerColor: Colors.transparent),
       child: ExpansionTile(
         tilePadding: EdgeInsets.zero,
+        childrenPadding: const EdgeInsets.only(bottom: 8),
+        expandedCrossAxisAlignment: CrossAxisAlignment.start,
         title: Text(
-          l10n.settingsSkillsUnsupportedSection,
+          l10n.settingsSkillsUnavailableAgents,
           style: theme.textTheme.titleSmall?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
@@ -1017,16 +994,27 @@ class _UnavailableTargets extends StatelessWidget {
           ),
         ),
         children: [
-          for (final target in missing)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text(
-                l10n.settingsSkillsTargetMissing(target.displayName),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final target in missing)
+                Tooltip(
+                  message: l10n.settingsSkillsUnsupportedTooltip(
+                    target.displayName,
+                  ),
+                  child: AgentToggleChip(
+                    label: target.isShared
+                        ? l10n.settingsSkillsSharedTarget
+                        : target.displayName,
+                    iconSlug: target.iconSlug,
+                    selected: false,
+                    missing: true,
+                    onTap: null,
+                  ),
                 ),
-              ),
-            ),
+            ],
+          ),
         ],
       ),
     );

@@ -3254,15 +3254,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsSkillsSearchEmpty => 'No skill matches that search.';
 
   @override
-  String settingsSkillsSummary(int skills, int agents) {
-    return '$skills skills · $agents agents';
-  }
-
-  @override
   String get settingsSkillsSharedTarget => 'Shared (~/.agents)';
 
   @override
-  String get settingsSkillsUnsupportedSection => 'Not available here';
+  String get settingsSkillsUnavailableAgents => 'Unavailable agents';
 
   @override
   String settingsSkillsUnsupportedCount(int count) {
@@ -3271,7 +3266,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String settingsSkillsTargetMissing(String agent) {
-    return 'Run $agent once to create its skills folder.';
+    return '$agent is not set up on this machine.';
   }
 
   @override
@@ -3544,6 +3539,77 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get settingsSkillsDiscoverTitle => 'Discover skills';
+
+  @override
+  String get settingsSkillsDiscoverTooltip =>
+      'Browse skills.sh\'s most-installed skills, or search it, and add one to the library.';
+
+  @override
+  String get settingsSkillsDiscoverHint =>
+      'Search skills on skills.sh — react, pdf, testing…';
+
+  @override
+  String get settingsSkillsDiscoverPrompt =>
+      'Press Popular for skills.sh\'s most-installed skills, or type to search.';
+
+  @override
+  String get settingsSkillsDiscoverEmpty =>
+      'skills.sh has no skill for that search.';
+
+  @override
+  String settingsSkillsDiscoverOffersCount(String installs) {
+    return '$installs installs';
+  }
+
+  @override
+  String settingsSkillsDiscoverInstalls(String count) {
+    return '$count installs';
+  }
+
+  @override
+  String get settingsSkillsDiscoverOfficialTooltip =>
+      'Official — from the team that makes it';
+
+  @override
+  String get settingsSkillsDiscoverAdded => 'Added';
+
+  @override
+  String get settingsSkillsDiscoverAdd => 'Add';
+
+  @override
+  String get settingsSkillsDiscoverAdding => 'Adding…';
+
+  @override
+  String get settingsSkillsDiscoverRetry => 'Retry';
+
+  @override
+  String get settingsSkillsDiscoverOffline =>
+      'Couldn\'t reach the skills catalog.';
+
+  @override
+  String get settingsSkillsDiscoverBadResponse =>
+      'The skills catalog sent something TresorOne could not read.';
+
+  @override
+  String get settingsSkillsDiscoverConfirmTitle => 'Add this skill?';
+
+  @override
+  String settingsSkillsDiscoverWillLink(String agent) {
+    return 'link it into $agent\'s skills folder';
+  }
+
+  @override
+  String settingsSkillsDiscoverWillCopy(String source) {
+    return 'copy the skill from $source into the library';
+  }
+
+  @override
+  String settingsSkillsDiscoverInstalled(Object name) {
+    return '$name added to the library.';
+  }
+
+  @override
   String get settingsMcpServersTitle => 'MCP servers';
 
   @override
@@ -3625,25 +3691,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsMcpServersSearchEmpty => 'No server matches that search.';
 
   @override
-  String settingsMcpServersSummary(int servers, int agents) {
-    String _temp0 = intl.Intl.pluralLogic(
-      servers,
-      locale: localeName,
-      other: '$servers servers',
-      one: '1 server',
-      zero: 'No servers',
-    );
-    String _temp1 = intl.Intl.pluralLogic(
-      agents,
-      locale: localeName,
-      other: '$agents agents',
-      one: '1 agent',
-    );
-    return '$_temp0 · $_temp1';
-  }
-
-  @override
-  String get settingsMcpServersUnsupportedSection => 'Not available here';
+  String get settingsMcpServersUnavailableAgents => 'Unavailable agents';
 
   @override
   String settingsMcpServersUnsupportedCount(int count) {
@@ -3652,7 +3700,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String settingsMcpServersTargetMissing(String agent) {
-    return 'Run $agent once to create its config folder.';
+    return '$agent is not set up on this machine.';
   }
 
   @override
@@ -3886,4 +3934,143 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsMcpServersWhyUnknown => 'unknown error';
+
+  @override
+  String get settingsMcpServersDiscoverTitle => 'Discover MCP servers';
+
+  @override
+  String get settingsMcpServersDiscoverTooltip =>
+      'Search the official MCP Registry and add a server to the library.';
+
+  @override
+  String get settingsMcpServersDiscoverHint =>
+      'Search the MCP Registry — GitHub, Postgres, Figma…';
+
+  @override
+  String get settingsMcpServersDiscoverPrompt =>
+      'Type at least two letters to search the MCP Registry.';
+
+  @override
+  String settingsMcpServersDiscoverEmpty(String query) {
+    return 'The MCP Registry has no server for \"$query\".';
+  }
+
+  @override
+  String get settingsMcpServersDiscoverOffline =>
+      'Couldn\'t reach the MCP Registry.';
+
+  @override
+  String get settingsMcpServersDiscoverBadResponse =>
+      'The MCP Registry sent something TresorOne could not read.';
+
+  @override
+  String get settingsMcpServersDiscoverRetry => 'Retry';
+
+  @override
+  String get settingsMcpServersDiscoverAdd => 'Add';
+
+  @override
+  String get settingsMcpServersDiscoverAddWithInputs => 'Add…';
+
+  @override
+  String get settingsMcpServersDiscoverAdded => 'Added';
+
+  @override
+  String get settingsMcpServersDiscoverBadgeRemote => 'Remote';
+
+  @override
+  String get settingsMcpServersDiscoverBadgeInputs => 'Needs setup';
+
+  @override
+  String settingsMcpServersDiscoverOptional(String label) {
+    return '$label (optional)';
+  }
+
+  @override
+  String settingsMcpServersDiscoverNeeded(String what) {
+    return '$what is needed.';
+  }
+
+  @override
+  String settingsMcpServersDiscoverSetAsEnv(String key) {
+    return 'Set as the $key environment variable';
+  }
+
+  @override
+  String settingsMcpServersDiscoverSentAsHeader(String key) {
+    return 'Sent as the $key header';
+  }
+
+  @override
+  String settingsMcpServersDiscoverAsArgument(String label) {
+    return 'Added as the $label argument';
+  }
+
+  @override
+  String get settingsMcpServersDiscoverAddToLibrary => 'Add to the library';
+
+  @override
+  String get settingsMcpServersDiscoverConfirmTitle => 'Add this server?';
+
+  @override
+  String settingsMcpServersDiscoverInstalled(Object name) {
+    return '$name added to the library.';
+  }
+
+  @override
+  String settingsSkillsUnsupportedTooltip(String agent) {
+    return '$agent is not set up on this machine.';
+  }
+
+  @override
+  String settingsMcpServersUnsupportedTooltip(String agent) {
+    return '$agent is not set up on this machine.';
+  }
+
+  @override
+  String settingsSkillsDiscoverOpen(String name) {
+    return 'Open $name on skills.sh';
+  }
+
+  @override
+  String settingsMcpServersDiscoverOpen(String name) {
+    return 'Open $name\'s page';
+  }
+
+  @override
+  String get settingsSkillsDiscoverSheetAgents => 'Agents';
+
+  @override
+  String get settingsSkillsDiscoverSheetAgentsHint =>
+      'Untick all to keep it in the library only.';
+
+  @override
+  String get settingsSkillsDiscoverAddToLibrary => 'Add to the library';
+
+  @override
+  String get settingsMcpServersDiscoverHomepage => 'Homepage';
+
+  @override
+  String get settingsCatalogPrevPage => 'Previous page';
+
+  @override
+  String get settingsCatalogNextPage => 'Next page';
+
+  @override
+  String settingsCatalogPageOf(int page, int pages) {
+    return 'Page $page of $pages';
+  }
+
+  @override
+  String get settingsOpenFolder => 'Open folder';
+
+  @override
+  String settingsSkillsOpenFolderFailed(String path) {
+    return 'Couldn\'t open $path';
+  }
+
+  @override
+  String settingsMcpServersOpenFolderFailed(String path) {
+    return 'Couldn\'t open $path';
+  }
 }

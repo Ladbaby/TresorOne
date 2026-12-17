@@ -8,10 +8,12 @@ library;
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
+import 'package:http/http.dart' as http;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/app_data_dir.dart';
 import '../core/platform.dart';
+import '../models/catalog.dart';
 import '../models/client_profile.dart' show HostPaths;
 import '../models/skill.dart';
 import '../services/skills/skill_probe.dart';
@@ -47,6 +49,10 @@ final skillsServiceProvider = Provider<SkillsService>(
     targets: ref.watch(skillTargetsProvider),
   ),
 );
+
+/// The HTTP client GitHub tarball fetches use, injectable so a test never
+/// opens a socket; null means the package's own client.
+final skillsGithubClientProvider = Provider<http.Client?>((ref) => null);
 
 /// The folder picker, injectable so a widget test never opens a real dialog.
 /// Mirrors `pluginBundlePickerProvider`.
@@ -370,6 +376,7 @@ class SkillsView extends AsyncNotifier<SkillsOverview> {
         source: parsed,
         host: ref.read(skillsServiceProvider).host,
         existingNames: [for (final skill in _overview.skills) skill.name],
+        client: ref.read(skillsGithubClientProvider),
       );
       if (!_current(generation)) {
         disposeProbeTemp(probe);
@@ -379,9 +386,14 @@ class SkillsView extends AsyncNotifier<SkillsOverview> {
         _overview.copyWith(
           busy: false,
           candidates: probe.candidates,
-          probeSource: parsed.kind == SkillSource.kindFolder
-              ? parsed.dir
-              : (probe.tempDir ?? ''),
+          // The folder candidate paths are relative to — the tarball's own
+          // root for GitHub, the temp folder for a clone — so installing a
+          // candidate finds its files.
+          probeSource:
+              probe.rootDir ??
+              (parsed.kind == SkillSource.kindFolder
+                  ? parsed.dir
+                  : (probe.tempDir ?? '')),
           probeTempDir: probe.tempDir,
         ),
       );
@@ -451,6 +463,68 @@ class SkillsView extends AsyncNotifier<SkillsOverview> {
     } catch (error) {
       if (!_current(generation)) return;
       await _refresh('opFailed:$error');
+    }
+  }
+
+  /// Installs one skill from the skills.sh catalog and gives it to
+  /// [targetIds].
+  ///
+  /// Same path as [installPicked], for a skill that has to be fetched by its
+  /// repository and folder rather than by a source the user typed: the probe
+  /// downloads the repository, the one skill folder is copied in, then the
+  /// record remembers where it came from and which agents have it.
+  Future<bool> installCatalogSkill({
+    required SkillsCatalogEntry entry,
+    required List<String> targetIds,
+  }) async {
+    if (_disposed) return false;
+    if (_overview.busy) return false;
+    final generation = _generation;
+    final overview = _overview;
+    _message = null;
+    state = AsyncData(overview.copyWith(busy: true, clearMessage: true));
+    final service = ref.read(skillsServiceProvider);
+    final store = ref.read(skillsStateStoreProvider);
+    try {
+      final candidate = await installGithubSkill(
+        repo: entry.source,
+        skillId: entry.skillId,
+        host: service.host,
+        libraryDir: service.libraryDir,
+        existingNames: [for (final skill in overview.skills) skill.name],
+        client: ref.read(skillsGithubClientProvider),
+      );
+      final skill = Skill(
+        name: candidate.name,
+        dir: '${service.libraryDir}${Platform.pathSeparator}${candidate.name}',
+        description: candidate.description,
+        source: SkillSource(
+          kind: SkillSource.kindGithub,
+          repo: entry.source,
+          path: candidate.path,
+        ),
+      );
+      final result = await service.applySync(
+        skill: skill,
+        wantedTargetIds: targetIds,
+      );
+      final index = await store.load();
+      await store.save(
+        index.withRecord(
+          service.recordAfterSync(
+            skill: skill,
+            wantedTargetIds: targetIds,
+            problems: result.problems,
+          ),
+        ),
+      );
+      if (!_current(generation)) return true;
+      await _refresh('installed:1');
+      return true;
+    } catch (error) {
+      if (!_current(generation)) return false;
+      await _refresh('opFailed:$error');
+      return false;
     }
   }
 

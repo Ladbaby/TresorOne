@@ -1,0 +1,321 @@
+/// The Discover sections' state: what one catalog query answered, and how much
+/// of it is on screen.
+///
+/// Hand-written providers like the two library providers: the catalogs are
+/// plain HTTP, nothing here generates code.
+///
+/// Neither catalog is stored: a query is asked live, and the session's skills.sh
+/// popular list is the only thing kept, in memory.
+library;
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../models/catalog.dart';
+import '../services/catalog/mcp_registry.dart';
+import '../services/catalog/skills_sh.dart';
+
+/// The MCP Registry client the Discover section asks.
+final mcpRegistryClientProvider = Provider<McpRegistryClient>(
+  (ref) => McpRegistryClient(),
+);
+
+/// The skills.sh client the Discover section asks.
+final skillsShClientProvider = Provider<SkillsShClient>(
+  (ref) => SkillsShClient(),
+);
+
+/// How many cards a catalog puts on one page of its grid (magpie's
+/// `MARKET_PAGE`). The rest is a click away instead of a long scroll.
+const int catalogPageSize = 60;
+
+/// How many cards one page of the grid holds when the visible page is drawn:
+/// a fixed 12, so a page is a glance rather than a scroll.
+const int catalogGridPage = 12;
+
+/// One catalog's answer, as the section renders it.
+class CatalogState<T> {
+  /// What the catalog listed.
+  final List<T> items;
+
+  /// True while a request is in flight.
+  final bool loading;
+
+  /// What [items] answers: a search string, or `''` for the popular list. Null
+  /// when nothing was asked yet.
+  final String? query;
+
+  /// A machine tag when the last request failed: `offline` or `badResponse`.
+  final String? error;
+
+  /// How many of [items] are on the page being shown: its start index is
+  /// [first], and it holds at most [shown] cards.
+  final int shown;
+
+  /// The index of the first card on the page.
+  final int first;
+
+  const CatalogState({
+    this.items = const [],
+    this.loading = false,
+    this.query,
+    this.error,
+    this.shown = catalogGridPage,
+    this.first = 0,
+  });
+
+  bool get asked => query != null;
+
+  /// The part of [items] the section renders: one page of the grid.
+  List<T> get visible {
+    if (items.isEmpty) return items;
+    final start = first.clamp(0, items.length - 1);
+    final end = (start + shown).clamp(start, items.length);
+    return items.sublist(start, end);
+  }
+
+  /// How many cards the catalog listed in all.
+  int get total => items.length;
+
+  /// The page number being shown, counting from 1.
+  int get page => items.isEmpty ? 1 : (first ~/ shown) + 1;
+
+  /// How many pages the catalog has.
+  int get pages => items.isEmpty
+      ? 1
+      : ((items.length + shown - 1) ~/ shown).clamp(1, 1 << 30);
+
+  bool get hasPrev => first > 0;
+
+  bool get hasNext => items.isNotEmpty && first + shown < items.length;
+
+  CatalogState<T> copyWith({
+    List<T>? items,
+    bool? loading,
+    String? query,
+    String? error,
+    int? shown,
+    int? first,
+    bool clearError = false,
+    bool clearQuery = false,
+  }) => CatalogState<T>(
+    items: items ?? this.items,
+    loading: loading ?? this.loading,
+    query: clearQuery ? null : (query ?? this.query),
+    error: clearError ? null : (error ?? this.error),
+    shown: shown ?? this.shown,
+    first: first ?? this.first,
+  );
+}
+
+/// Which tag a catalog failure is shown as.
+String catalogErrorTag(Object error) {
+  if (error is CatalogException) {
+    return error.kind == 'offline' ? 'offline' : 'badResponse';
+  }
+  return 'badResponse';
+}
+
+final mcpCatalogProvider =
+    NotifierProvider<McpCatalogNotifier, CatalogState<McpCatalogServer>>(
+      McpCatalogNotifier.new,
+    );
+
+final skillsCatalogProvider =
+    NotifierProvider<SkillsCatalogNotifier, CatalogState<SkillsCatalogEntry>>(
+      SkillsCatalogNotifier.new,
+    );
+
+/// The MCP Registry search's state.
+///
+/// No popular list on purpose: the registry only answers a search, so the
+/// section shows nothing until the user types something.
+class McpCatalogNotifier extends Notifier<CatalogState<McpCatalogServer>> {
+  int _seq = 0;
+  bool _disposed = false;
+
+  @override
+  CatalogState<McpCatalogServer> build() {
+    ref.onDispose(() {
+      _disposed = true;
+      _seq++;
+    });
+    return const CatalogState();
+  }
+
+  /// Searches the registry for [query]. A blank query clears the results.
+  Future<void> search(String query) async {
+    final q = query.trim();
+    if (q.isEmpty) {
+      _seq++;
+      state = const CatalogState();
+      return;
+    }
+    final seq = ++_seq;
+    state = state.copyWith(
+      loading: true,
+      clearError: true,
+      query: q,
+      shown: catalogGridPage,
+      first: 0,
+    );
+    try {
+      final items = await ref.read(mcpRegistryClientProvider).search(q);
+      if (_disposed || seq != _seq) return;
+      state = CatalogState(items: items, loading: false, query: q);
+    } catch (error) {
+      if (_disposed || seq != _seq) return;
+      state = state.copyWith(
+        items: const [],
+        loading: false,
+        error: catalogErrorTag(error),
+      );
+    }
+  }
+
+  /// Asks the last query again.
+  Future<void> retry() {
+    final q = state.query;
+    if (q == null || q.isEmpty) return Future.value();
+    return search(q);
+  }
+
+  /// Shows page [index], counting from 0.
+  void goToPage(int index) {
+    if (_disposed) return;
+    final pages = state.pages;
+    if (index < 0 || index >= pages) return;
+    state = state.copyWith(first: index * state.shown);
+  }
+}
+
+/// The skills.sh list's state: the popular list, or a search's results.
+class SkillsCatalogNotifier extends Notifier<CatalogState<SkillsCatalogEntry>> {
+  int _seq = 0;
+
+  /// The session's popular list. Kept after it loads so reopening the section
+  /// is instant.
+  List<SkillsCatalogEntry>? _popular;
+
+  /// Which popular entries already had their descriptions asked for.
+  final Set<String> _described = {};
+
+  bool _disposed = false;
+
+  @override
+  CatalogState<SkillsCatalogEntry> build() {
+    ref.onDispose(() {
+      _disposed = true;
+      _seq++;
+    });
+    return const CatalogState();
+  }
+
+  /// Loads skills.sh's most-installed list, unless already loaded this session.
+  Future<void> popular() async {
+    if (_popular != null) {
+      _seq++;
+      state = CatalogState(items: _popular!, query: '');
+      _describeLoaded();
+      return;
+    }
+    final seq = ++_seq;
+    state = state.copyWith(
+      loading: true,
+      clearError: true,
+      query: '',
+      shown: catalogGridPage,
+      first: 0,
+    );
+    try {
+      final items = await ref.read(skillsShClientProvider).popular();
+      if (_disposed || seq != _seq) return;
+      _popular = items;
+      state = CatalogState(items: items, loading: false, query: '');
+      _describeLoaded();
+    } catch (error) {
+      if (_disposed || seq != _seq) return;
+      state = state.copyWith(
+        items: const [],
+        loading: false,
+        error: catalogErrorTag(error),
+      );
+    }
+  }
+
+  /// Searches skills.sh for [query].
+  Future<void> search(String query) async {
+    final q = query.trim();
+    if (q.isEmpty) {
+      _seq++;
+      state = _popular == null
+          ? const CatalogState()
+          : CatalogState(items: _popular!, query: '');
+      if (_popular != null) _describeLoaded();
+      return;
+    }
+    final seq = ++_seq;
+    state = state.copyWith(
+      loading: true,
+      clearError: true,
+      query: q,
+      shown: catalogGridPage,
+      first: 0,
+    );
+    try {
+      final items = await ref.read(skillsShClientProvider).search(q);
+      if (_disposed || seq != _seq) return;
+      state = CatalogState(items: items, loading: false, query: q);
+      _describeLoaded();
+    } catch (error) {
+      if (_disposed || seq != _seq) return;
+      state = state.copyWith(
+        items: const [],
+        loading: false,
+        error: catalogErrorTag(error),
+      );
+    }
+  }
+
+  /// Asks the last query (or the popular list) again.
+  Future<void> retry() {
+    final q = state.query;
+    if (q == null) return Future.value();
+    return q.isEmpty ? popular() : search(q);
+  }
+
+  /// Shows page [index], counting from 0.
+  void goToPage(int index) {
+    if (_disposed) return;
+    final pages = state.pages;
+    if (index < 0 || index >= pages) return;
+    state = state.copyWith(first: index * state.shown);
+  }
+
+  /// Reads the descriptions of what is on screen, once per batch.
+  ///
+  /// Not awaited: the rows are usable with just their name and install count,
+  /// and the descriptions fill in a moment later.
+  void _describeLoaded() {
+    final visible = state.visible;
+    final ids = [
+      for (final e in visible)
+        if (e.description.isEmpty && _described.add(e.id)) e.id,
+    ];
+    if (ids.isEmpty) return;
+    final seq = _seq;
+    final client = ref.read(skillsShClientProvider);
+    client
+        .descriptions(ids)
+        .then((found) {
+          if (_disposed || seq != _seq || found.isEmpty) return;
+          final items = [
+            for (final e in state.items)
+              found[e.id] == null ? e : e.copyWith(description: found[e.id]!),
+          ];
+          state = state.copyWith(items: items);
+        })
+        .catchError((Object _) {
+          // Descriptions are a nicety; a failure leaves rows as they were.
+        });
+  }
+}

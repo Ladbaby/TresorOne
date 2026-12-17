@@ -3124,15 +3124,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsSkillsSearchEmpty => '没有匹配的技能。';
 
   @override
-  String settingsSkillsSummary(int skills, int agents) {
-    return '$skills 个技能 · $agents 个 Agent';
-  }
-
-  @override
   String get settingsSkillsSharedTarget => '共享（~/.agents）';
 
   @override
-  String get settingsSkillsUnsupportedSection => '本机不可用';
+  String get settingsSkillsUnavailableAgents => '不可用的 Agent';
 
   @override
   String settingsSkillsUnsupportedCount(int count) {
@@ -3141,7 +3136,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String settingsSkillsTargetMissing(String agent) {
-    return '请先运行一次 $agent，以创建其技能文件夹。';
+    return '本机尚未配置 $agent。';
   }
 
   @override
@@ -3398,6 +3393,73 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get settingsSkillsDiscoverTitle => '发现技能';
+
+  @override
+  String get settingsSkillsDiscoverTooltip =>
+      '浏览 skills.sh 上安装最多的技能，或搜索它，并把技能加入库中。';
+
+  @override
+  String get settingsSkillsDiscoverHint =>
+      '在 skills.sh 上搜索技能——react、pdf、testing…';
+
+  @override
+  String get settingsSkillsDiscoverPrompt =>
+      '点击“热门”查看 skills.sh 安装最多的技能，或输入内容搜索。';
+
+  @override
+  String get settingsSkillsDiscoverEmpty => 'skills.sh 没有与该搜索匹配的技能。';
+
+  @override
+  String settingsSkillsDiscoverOffersCount(String installs) {
+    return '$installs 次安装';
+  }
+
+  @override
+  String settingsSkillsDiscoverInstalls(String count) {
+    return '$count 次安装';
+  }
+
+  @override
+  String get settingsSkillsDiscoverOfficialTooltip => '官方——由制作它的团队发布';
+
+  @override
+  String get settingsSkillsDiscoverAdded => '已添加';
+
+  @override
+  String get settingsSkillsDiscoverAdd => '添加';
+
+  @override
+  String get settingsSkillsDiscoverAdding => '正在添加…';
+
+  @override
+  String get settingsSkillsDiscoverRetry => '重试';
+
+  @override
+  String get settingsSkillsDiscoverOffline => '无法连接技能目录。';
+
+  @override
+  String get settingsSkillsDiscoverBadResponse => '技能目录返回了 TresorOne 无法读取的内容。';
+
+  @override
+  String get settingsSkillsDiscoverConfirmTitle => '添加这个技能？';
+
+  @override
+  String settingsSkillsDiscoverWillLink(String agent) {
+    return '链接到 $agent 的技能目录';
+  }
+
+  @override
+  String settingsSkillsDiscoverWillCopy(String source) {
+    return '把 $source 中的技能复制到库中';
+  }
+
+  @override
+  String settingsSkillsDiscoverInstalled(Object name) {
+    return '$name 已加入库中。';
+  }
+
+  @override
   String get settingsMcpServersTitle => 'MCP 服务器';
 
   @override
@@ -3473,22 +3535,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsMcpServersSearchEmpty => '没有匹配的服务器。';
 
   @override
-  String settingsMcpServersSummary(int servers, int agents) {
-    String _temp0 = intl.Intl.pluralLogic(
-      servers,
-      locale: localeName,
-      other: '$servers 个服务器',
-    );
-    String _temp1 = intl.Intl.pluralLogic(
-      agents,
-      locale: localeName,
-      other: '$agents 个 Agent',
-    );
-    return '$_temp0 · $_temp1';
-  }
-
-  @override
-  String get settingsMcpServersUnsupportedSection => '此处不可用';
+  String get settingsMcpServersUnavailableAgents => '不可用的 Agent';
 
   @override
   String settingsMcpServersUnsupportedCount(int count) {
@@ -3497,7 +3544,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String settingsMcpServersTargetMissing(String agent) {
-    return '运行一次 $agent 以创建其配置目录。';
+    return '本机尚未配置 $agent。';
   }
 
   @override
@@ -3720,4 +3767,140 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsMcpServersWhyUnknown => '未知错误';
+
+  @override
+  String get settingsMcpServersDiscoverTitle => '发现 MCP 服务器';
+
+  @override
+  String get settingsMcpServersDiscoverTooltip =>
+      '搜索官方 MCP Registry 并把服务器加入库中。';
+
+  @override
+  String get settingsMcpServersDiscoverHint =>
+      '搜索 MCP Registry——GitHub、Postgres、Figma…';
+
+  @override
+  String get settingsMcpServersDiscoverPrompt => '至少输入两个字符以搜索 MCP Registry。';
+
+  @override
+  String settingsMcpServersDiscoverEmpty(String query) {
+    return 'MCP Registry 中没有“$query”的服务器。';
+  }
+
+  @override
+  String get settingsMcpServersDiscoverOffline => '无法连接 MCP Registry。';
+
+  @override
+  String get settingsMcpServersDiscoverBadResponse =>
+      'MCP Registry 返回了 TresorOne 无法读取的内容。';
+
+  @override
+  String get settingsMcpServersDiscoverRetry => '重试';
+
+  @override
+  String get settingsMcpServersDiscoverAdd => '添加';
+
+  @override
+  String get settingsMcpServersDiscoverAddWithInputs => '添加…';
+
+  @override
+  String get settingsMcpServersDiscoverAdded => '已添加';
+
+  @override
+  String get settingsMcpServersDiscoverBadgeRemote => '远程';
+
+  @override
+  String get settingsMcpServersDiscoverBadgeInputs => '需要配置';
+
+  @override
+  String settingsMcpServersDiscoverOptional(String label) {
+    return '$label（可选）';
+  }
+
+  @override
+  String settingsMcpServersDiscoverNeeded(String what) {
+    return '需要填写 $what。';
+  }
+
+  @override
+  String settingsMcpServersDiscoverSetAsEnv(String key) {
+    return '设为 $key 环境变量';
+  }
+
+  @override
+  String settingsMcpServersDiscoverSentAsHeader(String key) {
+    return '作为 $key 请求头发送';
+  }
+
+  @override
+  String settingsMcpServersDiscoverAsArgument(String label) {
+    return '作为 $label 参数添加';
+  }
+
+  @override
+  String get settingsMcpServersDiscoverAddToLibrary => '加入库中';
+
+  @override
+  String get settingsMcpServersDiscoverConfirmTitle => '添加这个服务器？';
+
+  @override
+  String settingsMcpServersDiscoverInstalled(Object name) {
+    return '$name 已加入库中。';
+  }
+
+  @override
+  String settingsSkillsUnsupportedTooltip(String agent) {
+    return '本机尚未配置 $agent。';
+  }
+
+  @override
+  String settingsMcpServersUnsupportedTooltip(String agent) {
+    return '本机尚未配置 $agent。';
+  }
+
+  @override
+  String settingsSkillsDiscoverOpen(String name) {
+    return '在 skills.sh 上打开 $name';
+  }
+
+  @override
+  String settingsMcpServersDiscoverOpen(String name) {
+    return '打开 $name 的页面';
+  }
+
+  @override
+  String get settingsSkillsDiscoverSheetAgents => 'Agent';
+
+  @override
+  String get settingsSkillsDiscoverSheetAgentsHint => '全部取消勾选即仅保存到库中。';
+
+  @override
+  String get settingsSkillsDiscoverAddToLibrary => '加入库中';
+
+  @override
+  String get settingsMcpServersDiscoverHomepage => '主页';
+
+  @override
+  String get settingsCatalogPrevPage => '上一页';
+
+  @override
+  String get settingsCatalogNextPage => '下一页';
+
+  @override
+  String settingsCatalogPageOf(int page, int pages) {
+    return '第 $page / $pages 页';
+  }
+
+  @override
+  String get settingsOpenFolder => '打开文件夹';
+
+  @override
+  String settingsSkillsOpenFolderFailed(String path) {
+    return '无法打开 $path';
+  }
+
+  @override
+  String settingsMcpServersOpenFolderFailed(String path) {
+    return '无法打开 $path';
+  }
 }

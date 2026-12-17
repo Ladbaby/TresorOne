@@ -25,9 +25,13 @@ class AgentToggleChip extends StatelessWidget {
   /// someone else's folder.
   final bool foreign;
 
+  /// Set when the agent's folder is not on this machine: the chip is drawn
+  /// muted, never ticked, and not tappable.
+  final bool missing;
+
   final bool busy;
   final String? tooltip;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   const AgentToggleChip({
     super.key,
@@ -36,6 +40,7 @@ class AgentToggleChip extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.foreign = false,
+    this.missing = false,
     this.busy = false,
     this.tooltip,
   });
@@ -44,17 +49,24 @@ class AgentToggleChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    // A missing agent's mark stays its own colours: the brand does the
+    // identifying, the muted name and the un-ticked chip do the saying.
+    final ink = missing
+        ? scheme.onSurfaceVariant.withValues(alpha: 0.55)
+        : (selected ? scheme.onSecondaryContainer : scheme.onSurfaceVariant);
 
     return Tooltip(
       message: tooltip ?? label,
       child: InkWell(
-        onTap: busy || foreign ? null : onTap,
+        onTap: busy || foreign || missing ? null : onTap,
         borderRadius: BorderRadius.circular(999),
         child: Container(
           decoration: BoxDecoration(
             color: selected ? scheme.secondaryContainer : Colors.transparent,
             border: Border.all(
-              color: selected ? scheme.primary : scheme.outlineVariant,
+              color: selected
+                  ? scheme.primary
+                  : scheme.outlineVariant.withValues(alpha: missing ? 0.5 : 1),
             ),
             borderRadius: BorderRadius.circular(999),
           ),
@@ -62,19 +74,18 @@ class AgentToggleChip extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              ClientAppIcon(
-                slug: iconSlug,
-                fallback: Icons.widgets_outlined,
-                size: 14,
+              Opacity(
+                opacity: missing ? 0.6 : 1,
+                child: ClientAppIcon(
+                  slug: iconSlug,
+                  fallback: Icons.widgets_outlined,
+                  size: 14,
+                ),
               ),
               const SizedBox(width: 6),
               Text(
                 label,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: selected
-                      ? scheme.onSecondaryContainer
-                      : scheme.onSurfaceVariant,
-                ),
+                style: theme.textTheme.labelSmall?.copyWith(color: ink),
               ),
               if (foreign) ...[
                 const SizedBox(width: 4),
