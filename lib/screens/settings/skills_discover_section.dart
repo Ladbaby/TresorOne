@@ -342,13 +342,20 @@ class _CatalogSkillCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 10),
-              Text(
-                entry.description,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                  height: 1.45,
+              // Always two lines tall, even when the description is one line:
+              // a card's height must not depend on how long its text happens to
+              // be, or a row of cards ends up ragged (same reason an Added card
+              // and an Add card got one fixed footer height).
+              SizedBox(
+                height: _descriptionHeight(theme),
+                child: Text(
+                  entry.description,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    height: 1.45,
+                  ),
                 ),
               ),
               const SizedBox(height: 8),
@@ -489,4 +496,13 @@ String _targetName(AppLocalizations l10n, String id) {
     if (target.id == id) return target.displayName;
   }
   return id;
+}
+
+/// The height of two lines of a text style with [height], so a fixed-height
+/// text block can hold two lines of any text without depending on the text.
+double _descriptionHeight(ThemeData theme) {
+  final style = theme.textTheme.bodySmall?.copyWith(height: 1.45);
+  final size = style?.fontSize ?? 14;
+  final factor = style?.height ?? 1.2;
+  return size * factor * 2;
 }

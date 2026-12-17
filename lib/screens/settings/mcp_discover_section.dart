@@ -328,24 +328,35 @@ class _CatalogServerCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 8),
-              Text(
-                server.display,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                  fontFamily: monoFontFamilyFor(theme.platform),
+              // Both text blocks are always two lines tall, even when the text
+              // is one line: a card's height must not depend on how long its
+              // address or description happens to be, or a row of cards ends
+              // up ragged (the same reason an Added card and an Add card got
+              // one fixed footer height).
+              SizedBox(
+                height: _addressHeight(theme),
+                child: Text(
+                  server.display,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    fontFamily: monoFontFamilyFor(theme.platform),
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                 ),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
               ),
               const SizedBox(height: 6),
-              Text(
-                server.description,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                  height: 1.45,
+              SizedBox(
+                height: _descriptionHeight(theme),
+                child: Text(
+                  server.description,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    height: 1.45,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                 ),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
               ),
               const SizedBox(height: 8),
               // One fixed row height so an Added card and an Add card line up:
@@ -498,3 +509,18 @@ class _Badge extends StatelessWidget {
     );
   }
 }
+
+/// The height of two lines of a [Text] style with [height] (or the line
+/// height the style's own font implies), so a fixed-height text block can hold
+/// two lines of any text without depending on what the text is.
+double _twoLines(TextStyle? style, ThemeData theme) {
+  final size = style?.fontSize ?? 14;
+  final factor = style?.height ?? 1.2;
+  return size * factor * 2;
+}
+
+double _addressHeight(ThemeData theme) =>
+    _twoLines(theme.textTheme.labelSmall, theme);
+
+double _descriptionHeight(ThemeData theme) =>
+    _twoLines(theme.textTheme.bodySmall?.copyWith(height: 1.45), theme);
