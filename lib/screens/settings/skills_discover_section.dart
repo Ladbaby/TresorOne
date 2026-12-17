@@ -352,65 +352,70 @@ class _CatalogSkillCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 8),
-              Row(
-                children: [
-                  if (entry.installs > 0)
-                    Tooltip(
-                      message: l10n.settingsSkillsDiscoverInstalls(
-                        _grouped(entry.installs),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.download_outlined,
-                            size: 12,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                          const SizedBox(width: 3),
-                          Text(
-                            _compact(entry.installs),
-                            style: theme.textTheme.labelSmall?.copyWith(
+              // One fixed row height so an Added card and an Add card line up:
+              // the button is 26, and a bare label would make its card shorter.
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 26),
+                child: Row(
+                  children: [
+                    if (entry.installs > 0)
+                      Tooltip(
+                        message: l10n.settingsSkillsDiscoverInstalls(
+                          _grouped(entry.installs),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.download_outlined,
+                              size: 12,
                               color: scheme.onSurfaceVariant,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
                             ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  const Spacer(),
-                  if (added)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 4),
-                      child: Text(
-                        l10n.settingsSkillsDiscoverAdded,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: scheme.primary,
-                          fontWeight: FontWeight.w600,
+                            const SizedBox(width: 3),
+                            Text(
+                              _compact(entry.installs),
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    )
-                  else
-                    SizedBox(
-                      height: 26,
-                      child: FilledButton.tonal(
-                        onPressed: busy ? null : onAdd,
-                        style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          minimumSize: const Size(0, 26),
-                          visualDensity: VisualDensity.compact,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
+                    const Spacer(),
+                    if (added)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 4),
                         child: Text(
-                          busy
-                              ? l10n.settingsSkillsDiscoverAdding
-                              : l10n.settingsSkillsDiscoverAdd,
+                          l10n.settingsSkillsDiscoverAdded,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: scheme.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      )
+                    else
+                      SizedBox(
+                        height: 26,
+                        child: FilledButton.tonal(
+                          onPressed: busy ? null : onAdd,
+                          style: FilledButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            minimumSize: const Size(0, 26),
+                            visualDensity: VisualDensity.compact,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: Text(
+                            busy
+                                ? l10n.settingsSkillsDiscoverAdding
+                                : l10n.settingsSkillsDiscoverAdd,
+                          ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),

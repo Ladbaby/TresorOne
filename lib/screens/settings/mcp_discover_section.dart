@@ -331,39 +331,44 @@ class _CatalogServerCard extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
               ),
               const SizedBox(height: 8),
-              Row(
-                children: [
-                  const Spacer(),
-                  if (added)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 4),
-                      child: Text(
-                        l10n.settingsMcpServersDiscoverAdded,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: scheme.primary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    )
-                  else
-                    SizedBox(
-                      height: 26,
-                      child: FilledButton.tonal(
-                        onPressed: busy ? null : onAdd,
-                        style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          minimumSize: const Size(0, 26),
-                          visualDensity: VisualDensity.compact,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
+              // One fixed row height so an Added card and an Add card line up:
+              // the button is 26, and a bare label would make its card shorter.
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 26),
+                child: Row(
+                  children: [
+                    const Spacer(),
+                    if (added)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 4),
                         child: Text(
-                          server.needsInputs
-                              ? l10n.settingsMcpServersDiscoverAddWithInputs
-                              : l10n.settingsMcpServersDiscoverAdd,
+                          l10n.settingsMcpServersDiscoverAdded,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: scheme.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      )
+                    else
+                      SizedBox(
+                        height: 26,
+                        child: FilledButton.tonal(
+                          onPressed: busy ? null : onAdd,
+                          style: FilledButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            minimumSize: const Size(0, 26),
+                            visualDensity: VisualDensity.compact,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: Text(
+                            server.needsInputs
+                                ? l10n.settingsMcpServersDiscoverAddWithInputs
+                                : l10n.settingsMcpServersDiscoverAdd,
+                          ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),
