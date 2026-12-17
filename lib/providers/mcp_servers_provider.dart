@@ -11,6 +11,7 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/app_data_dir.dart';
+import '../core/detached_work.dart';
 import '../core/platform.dart';
 import '../models/catalog.dart';
 import '../models/client_profile.dart' show HostPaths;
@@ -161,14 +162,23 @@ class McpServersView extends AsyncNotifier<McpOverview> {
     final message = _message;
     final service = ref.read(mcpServiceProvider);
     final index = await ref.read(mcpStateStoreProvider).load();
-    final servers = await service.scan(index);
-    final found = await service.foundServers(index);
-    final available = <String>{};
-    for (final target in service.targets) {
-      if (resolveMcpFile(target, service.host) != null) {
-        available.add(target.id);
-      }
-    }
+    // Scanning the library and reading every agent's MCP file are blocking
+    // disk calls; run them off the UI isolate so the page paints while they
+    // work (same reason as `SkillsView._read`).
+    final (servers, found, available) =
+        await ref.read(
+          detachedRunnerProvider,
+        )<(List<McpServerView>, List<FoundMcpServer>, Set<String>)>(() async {
+          final servers = await service.scan(index);
+          final found = await service.foundServers(index);
+          final available = <String>{};
+          for (final target in service.targets) {
+            if (resolveMcpFile(target, service.host) != null) {
+              available.add(target.id);
+            }
+          }
+          return (servers, found, available);
+        });
     return McpOverview(
       libraryDir: service.libraryDir,
       servers: servers,

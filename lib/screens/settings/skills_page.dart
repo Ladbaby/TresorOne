@@ -360,9 +360,14 @@ class _FoundRow extends StatelessWidget {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    // The agents that already have this skill, as the same brand chips the
+    // library rows use: a name pill says who at a glance, where a comma list
+    // left the reader matching names against icons.
     final holders = [
-      for (final id in skill.holders) _targetName(l10n, id),
-    ].where((n) => n.isNotEmpty).toList();
+      for (final id in skill.holders)
+        for (final target in defaultSkillTargets())
+          if (target.id == id) target,
+    ];
 
     return Container(
       decoration: BoxDecoration(
@@ -430,15 +435,35 @@ class _FoundRow extends StatelessWidget {
           ),
           if (holders.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Tooltip(
-                message: l10n.settingsSkillsFoundTitles(holders.join(', ')),
-                child: Text(
-                  holders.join(', '),
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: scheme.primary,
+              padding: const EdgeInsets.only(top: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.settingsMigrationAgents,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
-                ),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      for (final target in holders)
+                        // Status, not a choice: the chip shows the brand mark and
+                        // stays unticked, with no tap of its own.
+                        AgentToggleChip(
+                          label: target.isShared
+                              ? l10n.settingsSkillsSharedTarget
+                              : target.displayName,
+                          iconSlug: target.iconSlug,
+                          selected: false,
+                          onTap: null,
+                        ),
+                    ],
+                  ),
+                ],
               ),
             ),
           if (skill.copies.isNotEmpty)

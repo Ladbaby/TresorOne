@@ -5447,13 +5447,13 @@ abstract class AppLocalizations {
   /// No description provided for @settingsSkillsFoundSection.
   ///
   /// In en, this message translates to:
-  /// **'In your agents'**
+  /// **'Migration'**
   String get settingsSkillsFoundSection;
 
   /// No description provided for @settingsSkillsFoundNote.
   ///
   /// In en, this message translates to:
-  /// **'not in the library — bring one in to manage it here'**
+  /// **'Not managed by TresorOne — click the Migrate button to let TresorOne manage it'**
   String get settingsSkillsFoundNote;
 
   /// No description provided for @settingsSkillsFoundCount.
@@ -5465,19 +5465,19 @@ abstract class AppLocalizations {
   /// No description provided for @settingsSkillsFoundBringIn.
   ///
   /// In en, this message translates to:
-  /// **'Bring in'**
+  /// **'Migrate'**
   String get settingsSkillsFoundBringIn;
 
   /// No description provided for @settingsSkillsFoundBringInAll.
   ///
   /// In en, this message translates to:
-  /// **'Bring in all'**
+  /// **'Migrate all'**
   String get settingsSkillsFoundBringInAll;
 
   /// No description provided for @settingsSkillsFoundTitles.
   ///
   /// In en, this message translates to:
-  /// **'Keeps it in the library: {agents} go on having it, and you can give it to the others'**
+  /// **'Migrating keeps it in the library: {agents} go on having it, and you can give it to the others'**
   String settingsSkillsFoundTitles(String agents);
 
   /// No description provided for @settingsSkillsFoundSharedNote.
@@ -6083,13 +6083,13 @@ abstract class AppLocalizations {
   /// No description provided for @settingsMcpServersFoundSection.
   ///
   /// In en, this message translates to:
-  /// **'In your agents'**
+  /// **'Migration'**
   String get settingsMcpServersFoundSection;
 
   /// No description provided for @settingsMcpServersFoundNote.
   ///
   /// In en, this message translates to:
-  /// **'not in the library — bring one in to manage it here'**
+  /// **'Not managed by TresorOne — click the Migrate button to let TresorOne manage it'**
   String get settingsMcpServersFoundNote;
 
   /// No description provided for @settingsMcpServersFoundCount.
@@ -6101,19 +6101,19 @@ abstract class AppLocalizations {
   /// No description provided for @settingsMcpServersFoundBringIn.
   ///
   /// In en, this message translates to:
-  /// **'Bring in'**
+  /// **'Migrate'**
   String get settingsMcpServersFoundBringIn;
 
   /// No description provided for @settingsMcpServersFoundBringInAll.
   ///
   /// In en, this message translates to:
-  /// **'Bring in all'**
+  /// **'Migrate all'**
   String get settingsMcpServersFoundBringInAll;
 
   /// No description provided for @settingsMcpServersFoundTitles.
   ///
   /// In en, this message translates to:
-  /// **'Keeps it in the library: {agents} go on having it, and you can give it to the others'**
+  /// **'Migrating keeps it in the library: {agents} go on having it, and you can give it to the others'**
   String settingsMcpServersFoundTitles(String agents);
 
   /// No description provided for @settingsMcpServersAdopted.
@@ -6763,6 +6763,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t open {path}'**
   String settingsMcpServersOpenFolderFailed(String path);
+
+  /// No description provided for @settingsMigrationAgents.
+  ///
+  /// In en, this message translates to:
+  /// **'Available in'**
+  String get settingsMigrationAgents;
 }
 
 class _AppLocalizationsDelegate

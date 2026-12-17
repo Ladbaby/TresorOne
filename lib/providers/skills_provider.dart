@@ -12,6 +12,7 @@ import 'package:http/http.dart' as http;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/app_data_dir.dart';
+import '../core/detached_work.dart';
 import '../core/platform.dart';
 import '../models/catalog.dart';
 import '../models/client_profile.dart' show HostPaths;
@@ -190,14 +191,22 @@ class SkillsView extends AsyncNotifier<SkillsOverview> {
     final message = _message;
     final service = ref.read(skillsServiceProvider);
     final index = await ref.read(skillsStateStoreProvider).load();
-    final skills = await service.scan(index);
-    final found = service.findInstalledSkills(index);
-    final available = <String>{};
-    for (final target in service.targets) {
-      if (resolveSkillsRoot(target, service.host) != null) {
-        available.add(target.id);
-      }
-    }
+    // Reading the library and probing every agent's folder are blocking disk
+    // calls; run them off the UI isolate so the page paints while they work.
+    final (skills, found, available) =
+        await ref.read(
+          detachedRunnerProvider,
+        )<(List<Skill>, List<FoundSkill>, Set<String>)>(() async {
+          final skills = await service.scan(index);
+          final found = service.findInstalledSkills(index);
+          final available = <String>{};
+          for (final target in service.targets) {
+            if (resolveSkillsRoot(target, service.host) != null) {
+              available.add(target.id);
+            }
+          }
+          return (skills, found, available);
+        });
     return SkillsOverview(
       libraryDir: service.libraryDir,
       skills: skills,

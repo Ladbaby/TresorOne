@@ -3168,11 +3168,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsSkillsLibrarySection => 'Library';
 
   @override
-  String get settingsSkillsFoundSection => 'In your agents';
+  String get settingsSkillsFoundSection => 'Migration';
 
   @override
   String get settingsSkillsFoundNote =>
-      'not in the library — bring one in to manage it here';
+      'Not managed by TresorOne — click the Migrate button to let TresorOne manage it';
 
   @override
   String settingsSkillsFoundCount(int count) {
@@ -3186,14 +3186,14 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get settingsSkillsFoundBringIn => 'Bring in';
+  String get settingsSkillsFoundBringIn => 'Migrate';
 
   @override
-  String get settingsSkillsFoundBringInAll => 'Bring in all';
+  String get settingsSkillsFoundBringInAll => 'Migrate all';
 
   @override
   String settingsSkillsFoundTitles(String agents) {
-    return 'Keeps it in the library: $agents go on having it, and you can give it to the others';
+    return 'Migrating keeps it in the library: $agents go on having it, and you can give it to the others';
   }
 
   @override
@@ -3624,11 +3624,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsMcpServersLibrarySection => 'Servers';
 
   @override
-  String get settingsMcpServersFoundSection => 'In your agents';
+  String get settingsMcpServersFoundSection => 'Migration';
 
   @override
   String get settingsMcpServersFoundNote =>
-      'not in the library — bring one in to manage it here';
+      'Not managed by TresorOne — click the Migrate button to let TresorOne manage it';
 
   @override
   String settingsMcpServersFoundCount(int count) {
@@ -3642,14 +3642,14 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get settingsMcpServersFoundBringIn => 'Bring in';
+  String get settingsMcpServersFoundBringIn => 'Migrate';
 
   @override
-  String get settingsMcpServersFoundBringInAll => 'Bring in all';
+  String get settingsMcpServersFoundBringInAll => 'Migrate all';
 
   @override
   String settingsMcpServersFoundTitles(String agents) {
-    return 'Keeps it in the library: $agents go on having it, and you can give it to the others';
+    return 'Migrating keeps it in the library: $agents go on having it, and you can give it to the others';
   }
 
   @override
@@ -4073,4 +4073,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String settingsMcpServersOpenFolderFailed(String path) {
     return 'Couldn\'t open $path';
   }
+
+  @override
+  String get settingsMigrationAgents => 'Available in';
 }

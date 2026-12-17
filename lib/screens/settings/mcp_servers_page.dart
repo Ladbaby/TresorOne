@@ -365,6 +365,13 @@ class _FoundRow extends StatelessWidget {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    // The agents that already have this server, as the same brand chips the
+    // library rows use.
+    final holders = [
+      for (final id in found.agents)
+        for (final target in defaultMcpTargets())
+          if (target.id == id) target,
+    ];
 
     return Container(
       decoration: BoxDecoration(
@@ -402,13 +409,31 @@ class _FoundRow extends StatelessWidget {
               fontFamily: monoFontFamilyFor(theme.platform),
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            _agentNames(l10n, found.agents),
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: scheme.onSurfaceVariant,
+          if (holders.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              l10n.settingsMigrationAgents,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
             ),
-          ),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                for (final target in holders)
+                  // Status, not a choice: the chip shows the brand mark and stays
+                  // unticked, with no tap of its own.
+                  AgentToggleChip(
+                    label: target.displayName,
+                    iconSlug: target.iconSlug,
+                    selected: false,
+                    onTap: null,
+                  ),
+              ],
+            ),
+          ],
         ],
       ),
     );

@@ -3042,10 +3042,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsSkillsLibrarySection => '技能库';
 
   @override
-  String get settingsSkillsFoundSection => '已有技能';
+  String get settingsSkillsFoundSection => '迁移';
 
   @override
-  String get settingsSkillsFoundNote => '尚未纳入技能库 —— 收入后即可在这里管理';
+  String get settingsSkillsFoundNote =>
+      '未被 TresorOne 管理 —— 点击「迁移」按钮，交给 TresorOne 来管理';
 
   @override
   String settingsSkillsFoundCount(int count) {
@@ -3058,14 +3059,14 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get settingsSkillsFoundBringIn => '收入';
+  String get settingsSkillsFoundBringIn => '迁移';
 
   @override
-  String get settingsSkillsFoundBringInAll => '全部收入';
+  String get settingsSkillsFoundBringInAll => '全部迁移';
 
   @override
   String settingsSkillsFoundTitles(String agents) {
-    return '收入技能库：$agents 仍可继续使用，也可以再分配给其他 Agent';
+    return '迁移后纳入技能库：$agents 仍可继续使用，也可以再分配给其他 Agent';
   }
 
   @override
@@ -3472,10 +3473,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsMcpServersLibrarySection => '服务器';
 
   @override
-  String get settingsMcpServersFoundSection => '已在你的 Agent 中';
+  String get settingsMcpServersFoundSection => '迁移';
 
   @override
-  String get settingsMcpServersFoundNote => '尚未加入列表——引入后即可在此管理';
+  String get settingsMcpServersFoundNote =>
+      '未被 TresorOne 管理 —— 点击「迁移」按钮，交给 TresorOne 来管理';
 
   @override
   String settingsMcpServersFoundCount(int count) {
@@ -3488,14 +3490,14 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get settingsMcpServersFoundBringIn => '引入';
+  String get settingsMcpServersFoundBringIn => '迁移';
 
   @override
-  String get settingsMcpServersFoundBringInAll => '全部引入';
+  String get settingsMcpServersFoundBringInAll => '全部迁移';
 
   @override
   String settingsMcpServersFoundTitles(String agents) {
-    return '引入后 $agents 继续拥有它，你也可以分发给其他 Agent';
+    return '迁移后 $agents 继续拥有它，你也可以分发给其他 Agent';
   }
 
   @override
@@ -3903,4 +3905,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String settingsMcpServersOpenFolderFailed(String path) {
     return '无法打开 $path';
   }
+
+  @override
+  String get settingsMigrationAgents => '以下 Agent 已有';
 }

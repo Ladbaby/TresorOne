@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../core/app_data_dir.dart';
+import '../core/detached_work.dart';
 import '../core/platform.dart';
 import '../models/client_profile.dart';
 import '../providers/alias_provider.dart';
@@ -195,7 +196,7 @@ class ClientProfilesView extends _$ClientProfilesView {
       // Still audit so the page can show what is installed while disconnected;
       // every row will report "not connected" rather than "no changes".
       return ClientProfilesOverview(
-        audits: _sorted(service.auditAll(snapshot, null)),
+        audits: _sorted(await _auditOffThread(ref, service, snapshot, null)),
         apiKeys: const [],
         snapshot: snapshot,
       );
@@ -237,7 +238,7 @@ class ClientProfilesView extends _$ClientProfilesView {
           );
 
     return ClientProfilesOverview(
-      audits: _sorted(service.auditAll(snapshot, target)),
+      audits: _sorted(await _auditOffThread(ref, service, snapshot, target)),
       apiKeys: apiKeys,
       snapshot: snapshot,
       baseUrl: baseUrl,
@@ -246,6 +247,22 @@ class ClientProfilesView extends _$ClientProfilesView {
       selectedModel: selectedModel,
     );
   }
+
+  /// Audits every client on a background isolate.
+  ///
+  /// `auditAll` reads each installed tool's config file synchronously, which
+  /// measured ~800 ms on a Windows home directory — enough to stall the route
+  /// transition before the page could even paint. The service is plain data
+  /// (adapter specs plus the host probe) so it travels with the closure; only
+  /// the read-only audit runs there, never a write.
+  Future<List<ClientAudit>> _auditOffThread(
+    Ref ref,
+    ClientProfilesService service,
+    ClientProfilesSnapshot snapshot,
+    ClientTarget? target,
+  ) => ref.read(detachedRunnerProvider)<List<ClientAudit>>(
+    () async => service.auditAll(snapshot, target),
+  );
 
   /// Re-audits from disk, picking up files changed by other programs.
   void rescan() => ref.invalidateSelf();
