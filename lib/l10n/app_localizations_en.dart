@@ -3940,7 +3940,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsMcpServersDiscoverTooltip =>
-      'Search the official MCP Registry and add a server to the library.';
+      'The MCP Registry\'s most popular servers, and a search — add one to the library.';
 
   @override
   String get settingsMcpServersDiscoverHint =>
@@ -3948,7 +3948,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsMcpServersDiscoverPrompt =>
-      'Type at least two letters to search the MCP Registry.';
+      'Showing the most popular MCP servers. Type to search the registry.';
 
   @override
   String settingsMcpServersDiscoverEmpty(String query) {

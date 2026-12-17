@@ -9,6 +9,11 @@
 /// safety filter (`market_docker.go`), which only exists to make a published
 /// `docker run` line safe to run.
 ///
+/// The default (no search) list comes from a crawl of the registry shipped in
+/// magpie (`market_servers.json`, the ~500 most-starred servers). It is read
+/// over HTTP at run time and cached under `<exe dir>/Tresor/`, so a new crawl
+/// needs no release here and no list is compiled into the binary.
+///
 /// Pure decode off a JSON map, so every rule here is unit-tested without a
 /// socket; [McpRegistryClient] is the only part that touches the network.
 library;
@@ -34,6 +39,22 @@ const Duration mcpRegistryTimeout = Duration(seconds: 20);
 /// The most entries one request asks for (the registry's own cap).
 const int mcpRegistryLimit = 100;
 
+/// Where the popular list is read from: our own copy of a crawl of the
+/// registry's most-starred servers (`assets/mcp_market.json` in this
+/// repository).
+///
+/// The file is *not* a bundled Flutter asset on purpose: it is fetched at run
+/// time and cached under `Tresor/`, so refreshing the list is a commit to that
+/// file and nothing else — no release, no recompile. The seeded copy came from
+/// magpie's `internal/library/market_servers.json`; its recipe is recorded in
+/// the script we will add when the list next needs refreshing.
+const String mcpPopularUrl =
+    'https://raw.githubusercontent.com/Ladbaby/TresorOne/main/'
+    'assets/mcp_market.json';
+
+/// The directory the downloaded list is cached in, and its file name.
+const String mcpPopularCacheFile = 'mcp-market.json';
+
 /// Why a catalog request failed. [kind] is a machine tag the page localizes.
 class CatalogException implements Exception {
   final String kind;
@@ -48,13 +69,114 @@ class CatalogException implements Exception {
       'CatalogException($kind${detail == null ? '' : ': $detail'})';
 }
 
-/// Talks to the MCP Registry.
+/// Talks to the MCP Registry, and to the popular list's copy of it.
 class McpRegistryClient {
   final http.Client _client;
   final String baseUrl;
 
-  McpRegistryClient({http.Client? client, this.baseUrl = mcpRegistryUrl})
-    : _client = client ?? http.Client();
+  /// Where the downloaded popular list is cached (a file path), or null to
+  /// keep it in memory only. [popular] reads it when the download fails and
+  /// writes it after a successful one.
+  final String? popularCachePath;
+
+  /// Where the popular list is downloaded from.
+  final String popularUrl;
+
+  McpRegistryClient({
+    http.Client? client,
+    this.baseUrl = mcpRegistryUrl,
+    this.popularUrl = mcpPopularUrl,
+    this.popularCachePath,
+  }) : _client = client ?? http.Client();
+
+  /// The registry's most-starred servers, most first — the list the section
+  /// shows before the user types anything.
+  ///
+  /// Read from [popularUrl] and decoded with the same rules as a live search.
+  /// A cached copy ([popularCachePath]) is used when the download fails, and
+  /// written after a good one; a failed download with a readable cache is not
+  /// an error. Throws [CatalogException] when neither is available.
+  Future<List<McpCatalogServer>> popular() async {
+    var unreachable = true;
+    try {
+      final body = await _getText(Uri.parse(popularUrl));
+      final rows = parsePopularSnapshot(body);
+      // A body that is not a JSON array at all (an error page served with a
+      // 200, say) is not a list with nothing in it: treat it as a failed
+      // download and fall through to whatever was cached.
+      if (rows != null) {
+        final items = catalogServersFromSnapshot(rows);
+        await _cachePopular(body);
+        return items;
+      }
+      unreachable = false;
+    } on CatalogException {
+      // Fall through to the cache; rethrown below when there is none.
+    }
+    final cached = await _readCachedPopular();
+    if (cached != null) return cached;
+    if (unreachable) {
+      throw const CatalogException(
+        'offline',
+        detail: 'popular list unavailable',
+      );
+    }
+    throw const CatalogException(
+      'badResponse',
+      detail: 'popular list not a JSON array',
+    );
+  }
+
+  Future<String> _getText(Uri uri) async {
+    final http.Response response;
+    try {
+      response = await _client
+          .get(uri, headers: const {'Accept': 'application/json'})
+          .timeout(mcpRegistryTimeout);
+    } on TimeoutException catch (e) {
+      throw CatalogException('offline', detail: '$e');
+    } on SocketException catch (e) {
+      throw CatalogException('offline', detail: e.message);
+    } on http.ClientException catch (e) {
+      throw CatalogException('offline', detail: e.message);
+    } on HandshakeException catch (e) {
+      throw CatalogException('offline', detail: e.message);
+    }
+    if (response.statusCode != 200) {
+      throw CatalogException(
+        'badResponse',
+        detail: 'HTTP ${response.statusCode}',
+      );
+    }
+    return utf8.decode(response.bodyBytes, allowMalformed: true);
+  }
+
+  Future<void> _cachePopular(String body) async {
+    final path = popularCachePath;
+    if (path == null || path.isEmpty) return;
+    try {
+      final file = File(path);
+      await file.parent.create(recursive: true);
+      await file.writeAsString(body);
+    } on FileSystemException {
+      // A cache we could not write is only a slower next launch.
+    }
+  }
+
+  Future<List<McpCatalogServer>?> _readCachedPopular() async {
+    final path = popularCachePath;
+    if (path == null || path.isEmpty) return null;
+    final file = File(path);
+    try {
+      if (!await file.exists()) return null;
+      final body = await file.readAsString();
+      final rows = parsePopularSnapshot(body);
+      if (rows == null || rows.isEmpty) return null;
+      return catalogServersFromSnapshot(rows);
+    } on FileSystemException {
+      return null;
+    }
+  }
 
   /// The registry's servers matching [query], best first.
   ///
@@ -103,6 +225,47 @@ class McpRegistryClient {
   }
 
   void close() => _client.close();
+}
+
+/// The rows of a popular-list snapshot: a bare JSON array of registry
+/// `server` objects (magpie's `market_servers.json`), in the order they were
+/// crawled — most stars first.
+///
+/// Null when [body] is not a JSON array at all — an empty array is a valid
+/// (if useless) list, an HTML error page is not.
+List<Map<String, dynamic>>? parsePopularSnapshot(String body) {
+  final Object? decoded;
+  try {
+    decoded = jsonDecode(body);
+  } on FormatException {
+    return null;
+  }
+  if (decoded is! List) return null;
+  return [
+    for (final row in decoded)
+      if (row is Map) {for (final e in row.entries) '${e.key}': e.value},
+  ];
+}
+
+/// Decodes a popular-list snapshot, keeping its order.
+///
+/// Unlike a live search this does not re-rank: the crawl is already ordered
+/// by popularity, and a re-rank would put whatever happens to have an icon
+/// first. Entries the decoder cannot turn into a command or a URL are skipped
+/// (an OCI-only package, a templated remote), and a server listed twice is
+/// offered once.
+List<McpCatalogServer> catalogServersFromSnapshot(
+  List<Map<String, dynamic>> rows,
+) {
+  final out = <McpCatalogServer>[];
+  final seen = <String>{};
+  for (final raw in rows) {
+    final server = catalogServerFromRegistry(raw);
+    if (server == null) continue;
+    if (!seen.add(catalogServerKey(server))) continue;
+    out.add(server);
+  }
+  return out;
 }
 
 /// Every server [body] lists, as catalog entries, best first.

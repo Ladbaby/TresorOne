@@ -21,10 +21,11 @@ import 'mcp_catalog_install_dialog.dart';
 
 /// Browsing the official MCP Registry from the servers page.
 ///
-/// The registry only answers a search — it has no list of "featured" servers —
-/// so this section shows a prompt until the user types, then the registry's
-/// results as a page of cards at a time, with the arrows a search engine puts
-/// under its results.
+/// The registry only answers a search, so the section opens on the popular
+/// list — a crawl of its most-starred servers, downloaded and cached rather
+/// than compiled in — and swaps to the registry's live results as soon as the
+/// user types. Either way it draws a page of cards at a time, with the arrows
+/// a search engine puts under its results.
 ///
 /// A server the library already has says so; a card's title opens the project's
 /// own page; the card opens its sheet, which asks for any values the server
@@ -45,6 +46,20 @@ class _McpDiscoverSectionState extends ConsumerState<McpDiscoverSection> {
   static const _wait = Duration(milliseconds: 320);
 
   @override
+  void initState() {
+    super.initState();
+    // The popular list is what the section is about, so it loads with the
+    // section rather than behind a button.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final catalog = ref.read(mcpCatalogProvider);
+      if (!catalog.asked && !catalog.loading) {
+        ref.read(mcpCatalogProvider.notifier).popular();
+      }
+    });
+  }
+
+  @override
   void dispose() {
     _debounce?.cancel();
     _query.dispose();
@@ -56,7 +71,7 @@ class _McpDiscoverSectionState extends ConsumerState<McpDiscoverSection> {
     final q = value.trim();
     // One character is not a search worth a request; leave the last result set
     // alone until there is enough to ask with. A cleared field goes back to the
-    // prompt at once.
+    // popular list at once.
     if (q.isEmpty) {
       ref.read(mcpCatalogProvider.notifier).search('');
       return;
@@ -182,11 +197,13 @@ class _McpDiscoverSectionState extends ConsumerState<McpDiscoverSection> {
             tag: catalog.error!,
             onRetry: () => ref.read(mcpCatalogProvider.notifier).retry(),
           )
-        else if (!catalog.asked || catalog.items.isEmpty)
+        else if (catalog.items.isEmpty)
           Text(
-            catalog.asked
-                ? l10n.settingsMcpServersDiscoverEmpty(catalog.query ?? '')
-                : l10n.settingsMcpServersDiscoverPrompt,
+            // A search that found nothing names what was searched for; an
+            // empty popular list still says what the section is for.
+            (catalog.query ?? '').isEmpty
+                ? l10n.settingsMcpServersDiscoverPrompt
+                : l10n.settingsMcpServersDiscoverEmpty(catalog.query ?? ''),
             style: theme.textTheme.bodySmall?.copyWith(
               color: scheme.onSurfaceVariant,
             ),

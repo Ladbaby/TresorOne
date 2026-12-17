@@ -2210,9 +2210,9 @@
   "settingsMcpServersWhyUnknown": "unknown error",
 
   "settingsMcpServersDiscoverTitle": "Discover MCP servers",
-  "settingsMcpServersDiscoverTooltip": "Search the official MCP Registry and add a server to the library.",
+  "settingsMcpServersDiscoverTooltip": "The MCP Registry's most popular servers, and a search — add one to the library.",
   "settingsMcpServersDiscoverHint": "Search the MCP Registry — GitHub, Postgres, Figma…",
-  "settingsMcpServersDiscoverPrompt": "Type at least two letters to search the MCP Registry.",
+  "settingsMcpServersDiscoverPrompt": "Showing the most popular MCP servers. Type to search the registry.",
   "settingsMcpServersDiscoverEmpty": "The MCP Registry has no server for \"{query}\".",
   "@settingsMcpServersDiscoverEmpty": {"placeholders": {"query": {"type": "String"}}},
   "settingsMcpServersDiscoverOffline": "Couldn't reach the MCP Registry.",

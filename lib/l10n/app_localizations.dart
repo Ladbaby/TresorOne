@@ -6563,7 +6563,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsMcpServersDiscoverTooltip.
   ///
   /// In en, this message translates to:
-  /// **'Search the official MCP Registry and add a server to the library.'**
+  /// **'The MCP Registry\'s most popular servers, and a search — add one to the library.'**
   String get settingsMcpServersDiscoverTooltip;
 
   /// No description provided for @settingsMcpServersDiscoverHint.
@@ -6575,7 +6575,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsMcpServersDiscoverPrompt.
   ///
   /// In en, this message translates to:
-  /// **'Type at least two letters to search the MCP Registry.'**
+  /// **'Showing the most popular MCP servers. Type to search the registry.'**
   String get settingsMcpServersDiscoverPrompt;
 
   /// No description provided for @settingsMcpServersDiscoverEmpty.

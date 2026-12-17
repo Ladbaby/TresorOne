@@ -4,20 +4,29 @@
 /// Hand-written providers like the two library providers: the catalogs are
 /// plain HTTP, nothing here generates code.
 ///
-/// Neither catalog is stored: a query is asked live, and the session's skills.sh
-/// popular list is the only thing kept, in memory.
+/// Neither catalog is stored: a query is asked live, and each section's popular
+/// list is kept for the session in memory. The MCP popular list is also
+/// cached to disk by its client (see `McpRegistryClient.popularCachePath`).
 library;
+
+import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/app_data_dir.dart';
 import '../models/catalog.dart';
 import '../services/catalog/mcp_registry.dart';
 import '../services/catalog/skills_sh.dart';
 
 /// The MCP Registry client the Discover section asks.
-final mcpRegistryClientProvider = Provider<McpRegistryClient>(
-  (ref) => McpRegistryClient(),
-);
+///
+/// The popular list is cached under `<exe dir>/Tresor/` so a second launch
+/// with no network still lists the servers.
+final mcpRegistryClientProvider = Provider<McpRegistryClient>((ref) {
+  final path =
+      '${tresorAppDataDir().path}${Platform.pathSeparator}$mcpPopularCacheFile';
+  return McpRegistryClient(popularCachePath: path);
+});
 
 /// The skills.sh client the Discover section asks.
 final skillsShClientProvider = Provider<SkillsShClient>(
@@ -125,13 +134,17 @@ final skillsCatalogProvider =
       SkillsCatalogNotifier.new,
     );
 
-/// The MCP Registry search's state.
+/// The MCP Registry's state: the popular list, or a search's results.
 ///
-/// No popular list on purpose: the registry only answers a search, so the
-/// section shows nothing until the user types something.
+/// The list shown before anything is typed comes from the popular snapshot,
+/// not from the registry (which answers no list, only a search).
 class McpCatalogNotifier extends Notifier<CatalogState<McpCatalogServer>> {
   int _seq = 0;
   bool _disposed = false;
+
+  /// The session's popular list, kept after it loads so reopening the section
+  /// is instant.
+  List<McpCatalogServer>? _popular;
 
   @override
   CatalogState<McpCatalogServer> build() {
@@ -142,12 +155,45 @@ class McpCatalogNotifier extends Notifier<CatalogState<McpCatalogServer>> {
     return const CatalogState();
   }
 
-  /// Searches the registry for [query]. A blank query clears the results.
+  /// Loads the popular list, unless already loaded this session.
+  Future<void> popular() async {
+    if (_popular != null) {
+      _seq++;
+      state = CatalogState(items: _popular!, query: '');
+      return;
+    }
+    final seq = ++_seq;
+    state = state.copyWith(
+      loading: true,
+      clearError: true,
+      query: '',
+      shown: catalogGridPage,
+      first: 0,
+    );
+    try {
+      final items = await ref.read(mcpRegistryClientProvider).popular();
+      if (_disposed || seq != _seq) return;
+      _popular = items;
+      state = CatalogState(items: items, loading: false, query: '');
+    } catch (error) {
+      if (_disposed || seq != _seq) return;
+      state = state.copyWith(
+        items: const [],
+        loading: false,
+        error: catalogErrorTag(error),
+      );
+    }
+  }
+
+  /// Searches the registry for [query]. A blank query goes back to the
+  /// popular list.
   Future<void> search(String query) async {
     final q = query.trim();
     if (q.isEmpty) {
       _seq++;
-      state = const CatalogState();
+      state = _popular == null
+          ? const CatalogState()
+          : CatalogState(items: _popular!, query: '');
       return;
     }
     final seq = ++_seq;
@@ -172,11 +218,11 @@ class McpCatalogNotifier extends Notifier<CatalogState<McpCatalogServer>> {
     }
   }
 
-  /// Asks the last query again.
+  /// Asks the last query (or the popular list) again.
   Future<void> retry() {
     final q = state.query;
-    if (q == null || q.isEmpty) return Future.value();
-    return search(q);
+    if (q == null) return Future.value();
+    return q.isEmpty ? popular() : search(q);
   }
 
   /// Shows page [index], counting from 0.

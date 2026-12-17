@@ -3775,14 +3775,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsMcpServersDiscoverTooltip =>
-      '搜索官方 MCP Registry 并把服务器加入库中。';
+      'MCP Registry 中最受欢迎的服务器与搜索——可加入库中。';
 
   @override
   String get settingsMcpServersDiscoverHint =>
       '搜索 MCP Registry——GitHub、Postgres、Figma…';
 
   @override
-  String get settingsMcpServersDiscoverPrompt => '至少输入两个字符以搜索 MCP Registry。';
+  String get settingsMcpServersDiscoverPrompt =>
+      '当前显示最受欢迎的 MCP 服务器，输入即可搜索 Registry。';
 
   @override
   String settingsMcpServersDiscoverEmpty(String query) {

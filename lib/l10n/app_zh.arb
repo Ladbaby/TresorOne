@@ -1093,9 +1093,9 @@
   "settingsMcpServersWhyUnknown": "未知错误",
 
   "settingsMcpServersDiscoverTitle": "发现 MCP 服务器",
-  "settingsMcpServersDiscoverTooltip": "搜索官方 MCP Registry 并把服务器加入库中。",
+  "settingsMcpServersDiscoverTooltip": "MCP Registry 中最受欢迎的服务器与搜索——可加入库中。",
   "settingsMcpServersDiscoverHint": "搜索 MCP Registry——GitHub、Postgres、Figma…",
-  "settingsMcpServersDiscoverPrompt": "至少输入两个字符以搜索 MCP Registry。",
+  "settingsMcpServersDiscoverPrompt": "当前显示最受欢迎的 MCP 服务器，输入即可搜索 Registry。",
   "settingsMcpServersDiscoverEmpty": "MCP Registry 中没有“{query}”的服务器。",
   "settingsMcpServersDiscoverOffline": "无法连接 MCP Registry。",
   "settingsMcpServersDiscoverBadResponse": "MCP Registry 返回了 TresorOne 无法读取的内容。",
