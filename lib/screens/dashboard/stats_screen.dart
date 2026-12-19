@@ -10,6 +10,7 @@ import '../../models/usage_stats.dart';
 import '../../providers/stats_provider.dart';
 import '../../utils/number_format.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/get_started_guide.dart';
 import '../../widgets/model_icon.dart';
 import '../../widgets/token_flow_graph.dart';
 import '../../widgets/token_usage_chart.dart';
@@ -95,14 +96,26 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
           ),
         ],
       ),
-      body: statsAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => EmptyState(
-          title: context.l10n.statsErrorLoading,
-          message: '$e',
-          icon: Icons.error_outline,
-        ),
-        data: (stats) => _buildContent(context, stats),
+      body: Column(
+        children: [
+          // Sits above the stats (and above their loading/error states) so a
+          // fresh user is guided even before the first stats response.
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: GetStartedGuide(),
+          ),
+          Expanded(
+            child: statsAsync.when(
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (e, _) => EmptyState(
+                title: context.l10n.statsErrorLoading,
+                message: '$e',
+                icon: Icons.error_outline,
+              ),
+              data: (stats) => _buildContent(context, stats),
+            ),
+          ),
+        ],
       ),
     );
   }

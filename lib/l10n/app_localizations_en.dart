@@ -1029,6 +1029,55 @@ class AppLocalizationsEn extends AppLocalizations {
   String get fetchTitle => 'Fetch Models from Provider';
 
   @override
+  String get getStartedTitle => 'Get started';
+
+  @override
+  String getStartedProgress(int done, int total) {
+    return '$done of $total done';
+  }
+
+  @override
+  String get getStartedHide => 'Hide Get started';
+
+  @override
+  String get getStartedDoneLabel => 'Done';
+
+  @override
+  String get getStartedStepSourceTitle => 'Add a model source';
+
+  @override
+  String get getStartedStepSourceBody =>
+      'A provider, a subscription you already pay for, or an API key';
+
+  @override
+  String getStartedStepSourceDone(int n) {
+    return '$n models ready to use';
+  }
+
+  @override
+  String get getStartedAddProvider => 'Add provider';
+
+  @override
+  String get getStartedStepAppsTitle => 'Configure LLM Apps';
+
+  @override
+  String get getStartedStepAppsBody =>
+      'Point the LLM apps installed on this machine at this gateway';
+
+  @override
+  String get getStartedStepAppsAction => 'Open LLM Apps';
+
+  @override
+  String get getStartedStepAliasTitle => 'Set up alias (optional)';
+
+  @override
+  String get getStartedStepAliasBody =>
+      'Route requests across providers, or fall back when a model fails';
+
+  @override
+  String get getStartedStepAliasAction => 'Open Aliases';
+
+  @override
   String headerAvailableVars(String vars) {
     return 'Available variables: $vars';
   }

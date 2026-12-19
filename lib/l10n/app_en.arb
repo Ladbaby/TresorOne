@@ -682,6 +682,37 @@
     }
   },
   "fetchTitle": "Fetch Models from Provider",
+  "getStartedTitle": "Get started",
+  "getStartedProgress": "{done} of {total} done",
+  "@getStartedProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "getStartedHide": "Hide Get started",
+  "getStartedDoneLabel": "Done",
+  "getStartedStepSourceTitle": "Add a model source",
+  "getStartedStepSourceBody": "A provider, a subscription you already pay for, or an API key",
+  "getStartedStepSourceDone": "{n} models ready to use",
+  "@getStartedStepSourceDone": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "getStartedAddProvider": "Add provider",
+  "getStartedStepAppsTitle": "Configure LLM Apps",
+  "getStartedStepAppsBody": "Point the LLM apps installed on this machine at this gateway",
+  "getStartedStepAppsAction": "Open LLM Apps",
+  "getStartedStepAliasTitle": "Set up alias (optional)",
+  "getStartedStepAliasBody": "Route requests across providers, or fall back when a model fails",
+  "getStartedStepAliasAction": "Open Aliases",
   "headerAvailableVars": "Available variables: {vars}",
   "@headerAvailableVars": {
     "placeholders": {

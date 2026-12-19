@@ -993,6 +993,52 @@ class AppLocalizationsZh extends AppLocalizations {
   String get fetchTitle => '从供应商获取模型';
 
   @override
+  String get getStartedTitle => '入门指南';
+
+  @override
+  String getStartedProgress(int done, int total) {
+    return '已完成 $done / $total';
+  }
+
+  @override
+  String get getStartedHide => '隐藏入门指南';
+
+  @override
+  String get getStartedDoneLabel => '已完成';
+
+  @override
+  String get getStartedStepSourceTitle => '添加模型来源';
+
+  @override
+  String get getStartedStepSourceBody => '供应商、已付费的订阅，或 API 密钥';
+
+  @override
+  String getStartedStepSourceDone(int n) {
+    return '$n 个模型已就绪';
+  }
+
+  @override
+  String get getStartedAddProvider => '添加供应商';
+
+  @override
+  String get getStartedStepAppsTitle => '配置 LLM 应用';
+
+  @override
+  String get getStartedStepAppsBody => '把本机已安装的 LLM 应用指向当前网关';
+
+  @override
+  String get getStartedStepAppsAction => '打开 LLM 应用';
+
+  @override
+  String get getStartedStepAliasTitle => '设置别名（可选）';
+
+  @override
+  String get getStartedStepAliasBody => '在多个供应商之间路由请求，或在模型失败时自动切换';
+
+  @override
+  String get getStartedStepAliasAction => '打开别名';
+
+  @override
   String headerAvailableVars(String vars) {
     return '可用变量：$vars';
   }

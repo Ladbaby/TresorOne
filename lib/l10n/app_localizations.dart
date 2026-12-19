@@ -1778,6 +1778,90 @@ abstract class AppLocalizations {
   /// **'Fetch Models from Provider'**
   String get fetchTitle;
 
+  /// No description provided for @getStartedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Get started'**
+  String get getStartedTitle;
+
+  /// No description provided for @getStartedProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'{done} of {total} done'**
+  String getStartedProgress(int done, int total);
+
+  /// No description provided for @getStartedHide.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide Get started'**
+  String get getStartedHide;
+
+  /// No description provided for @getStartedDoneLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get getStartedDoneLabel;
+
+  /// No description provided for @getStartedStepSourceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a model source'**
+  String get getStartedStepSourceTitle;
+
+  /// No description provided for @getStartedStepSourceBody.
+  ///
+  /// In en, this message translates to:
+  /// **'A provider, a subscription you already pay for, or an API key'**
+  String get getStartedStepSourceBody;
+
+  /// No description provided for @getStartedStepSourceDone.
+  ///
+  /// In en, this message translates to:
+  /// **'{n} models ready to use'**
+  String getStartedStepSourceDone(int n);
+
+  /// No description provided for @getStartedAddProvider.
+  ///
+  /// In en, this message translates to:
+  /// **'Add provider'**
+  String get getStartedAddProvider;
+
+  /// No description provided for @getStartedStepAppsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Configure LLM Apps'**
+  String get getStartedStepAppsTitle;
+
+  /// No description provided for @getStartedStepAppsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Point the LLM apps installed on this machine at this gateway'**
+  String get getStartedStepAppsBody;
+
+  /// No description provided for @getStartedStepAppsAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Open LLM Apps'**
+  String get getStartedStepAppsAction;
+
+  /// No description provided for @getStartedStepAliasTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up alias (optional)'**
+  String get getStartedStepAliasTitle;
+
+  /// No description provided for @getStartedStepAliasBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Route requests across providers, or fall back when a model fails'**
+  String get getStartedStepAliasBody;
+
+  /// No description provided for @getStartedStepAliasAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Aliases'**
+  String get getStartedStepAliasAction;
+
   /// No description provided for @headerAvailableVars.
   ///
   /// In en, this message translates to:

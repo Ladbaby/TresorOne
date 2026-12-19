@@ -14,6 +14,7 @@ import 'models/theme_props.dart';
 import 'providers/connection_provider.dart';
 import 'providers/haptic_feedback_provider.dart';
 import 'providers/auto_launch_provider.dart';
+import 'providers/get_started_provider.dart';
 import 'providers/locale_settings_provider.dart';
 import 'providers/silent_launch_provider.dart';
 import 'providers/skills_provider.dart';
@@ -257,6 +258,9 @@ class _AppInitializerState extends ConsumerState<AppInitializer> {
 
       // Load persisted silent-launch preference
       await ref.read(silentLaunchProvider.notifier).loadPersisted();
+
+      // Load the dismissed "Get started" guide flag
+      await ref.read(getStartedHiddenProvider.notifier).loadPersisted();
 
       // Load known remotes
       ref.read(remoteConnectionHistoryProvider.notifier).load();

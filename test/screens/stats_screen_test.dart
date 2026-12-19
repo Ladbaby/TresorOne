@@ -1141,4 +1141,24 @@ void main() {
       reason: 'returning to the bars should grow them again',
     );
   });
+
+  testWidgets('Get started guide sits above the stats sections', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [statsProvider.overrideWith(FakeStats.new)],
+        child: const MaterialApp(home: Scaffold(body: StatsScreen())),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // With no providers, apps or aliases in this test environment the guide is
+    // in its fresh state and leads the body, above the range filter.
+    expect(find.text('Get started'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Get started')).dy,
+      lessThan(tester.getTopLeft(find.text('Overview')).dy),
+    );
+  });
 }
