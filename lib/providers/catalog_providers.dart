@@ -335,6 +335,8 @@ class SkillsCatalogNotifier extends Notifier<CatalogState<SkillsCatalogEntry>> {
     final pages = state.pages;
     if (index < 0 || index >= pages) return;
     state = state.copyWith(first: index * state.shown);
+    // The new page's entries need their descriptions read too.
+    _describeLoaded();
   }
 
   /// Reads the descriptions of what is on screen, once per batch.
@@ -354,11 +356,14 @@ class SkillsCatalogNotifier extends Notifier<CatalogState<SkillsCatalogEntry>> {
         .descriptions(ids)
         .then((found) {
           if (_disposed || seq != _seq || found.isEmpty) return;
-          final items = [
-            for (final e in state.items)
+          List<SkillsCatalogEntry> fill(List<SkillsCatalogEntry> rows) => [
+            for (final e in rows)
               found[e.id] == null ? e : e.copyWith(description: found[e.id]!),
           ];
-          state = state.copyWith(items: items);
+          state = state.copyWith(items: fill(state.items));
+          // Keep the session cache in step so coming back to the popular list
+          // does not lose the descriptions it already read.
+          if (_popular != null) _popular = fill(_popular!);
         })
         .catchError((Object _) {
           // Descriptions are a nicety; a failure leaves rows as they were.
