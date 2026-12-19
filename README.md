@@ -10,11 +10,8 @@
 
 Your personal LLM gateway with a native app on every device.
 
-[![Flutter](https://img.shields.io/badge/Flutter-3.45-blue)](https://flutter.dev/)
-[![Dart](https://img.shields.io/badge/Dart-3.12-0175C2)](https://dart.dev/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20iOS%20%7C%20Android-9abede)](https://github.com/Ladbaby/TresorOne/releases/latest)
-[![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
-[![Docs](https://img.shields.io/badge/docs-TresorOne-71bedf)](https://ladbaby.github.io/TresorOne-docs/)
+![](https://img.shields.io/github/downloads/Ladbaby/TresorOne/total)
 
 <img src="assets/images/token_flow.svg" alt="Token flow: apps → TresorOne → providers → models" width="860">
 
