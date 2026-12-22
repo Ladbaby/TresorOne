@@ -1373,7 +1373,7 @@ abstract class AppLocalizations {
   /// No description provided for @downstreamEmptyNone.
   ///
   /// In en, this message translates to:
-  /// **'No providers yet. Click + Add Provider below.'**
+  /// **'No providers yet. Click Fetch Providers below.'**
   String get downstreamEmptyNone;
 
   /// No description provided for @downstreamEnableProvider.

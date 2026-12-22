@@ -775,7 +775,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get downstreamEmptyNone =>
-      'No providers yet. Click + Add Provider below.';
+      'No providers yet. Click Fetch Providers below.';
 
   @override
   String get downstreamEnableProvider => 'Enable provider';

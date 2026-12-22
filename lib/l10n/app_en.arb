@@ -468,7 +468,7 @@
       }
     }
   },
-  "downstreamEmptyNone": "No providers yet. Click + Add Provider below.",
+  "downstreamEmptyNone": "No providers yet. Click Fetch Providers below.",
   "downstreamEnableProvider": "Enable provider",
   "downstreamErrorLoading": "Error loading providers",
   "downstreamFetchFailed": "Fetch failed: {error}",

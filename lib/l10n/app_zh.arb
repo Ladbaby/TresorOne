@@ -212,7 +212,7 @@
   "downstreamEditCustomHeaders": "{count, plural, other{编辑 {count} 个自定义请求头}}",
   "downstreamEditorClosed": "认证编辑器已关闭。",
   "downstreamEmptyNoMatch": "没有匹配“{query}”的供应商。",
-  "downstreamEmptyNone": "还没有供应商。点击下方的“添加供应商”。",
+  "downstreamEmptyNone": "还没有供应商。点击下方的“获取供应商”。",
   "downstreamEnableProvider": "启用供应商",
   "downstreamErrorLoading": "加载供应商出错",
   "downstreamFetchFailed": "获取失败：{error}",

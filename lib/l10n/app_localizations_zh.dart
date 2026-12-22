@@ -743,7 +743,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get downstreamEmptyNone => '还没有供应商。点击下方的“添加供应商”。';
+  String get downstreamEmptyNone => '还没有供应商。点击下方的“获取供应商”。';
 
   @override
   String get downstreamEnableProvider => '启用供应商';
