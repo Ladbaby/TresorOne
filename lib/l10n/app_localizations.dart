@@ -686,6 +686,96 @@ abstract class AppLocalizations {
   /// **'{count} selected: {names}'**
   String aliasSelectedCount(int count, String names);
 
+  /// No description provided for @aliasTemplateAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Added alias group \"{name}\"'**
+  String aliasTemplateAdded(String name);
+
+  /// No description provided for @aliasTemplateEditFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit first'**
+  String get aliasTemplateEditFirst;
+
+  /// No description provided for @aliasTemplateEvenDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'The strongest model, taken in turn over every provider that serves it'**
+  String get aliasTemplateEvenDescription;
+
+  /// No description provided for @aliasTemplateEvenName.
+  ///
+  /// In en, this message translates to:
+  /// **'Spread evenly'**
+  String get aliasTemplateEvenName;
+
+  /// No description provided for @aliasTemplateFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not add alias template: {error}'**
+  String aliasTemplateFailed(String error);
+
+  /// No description provided for @aliasTemplateIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Start from an alias template: made of your own models, added in a click'**
+  String get aliasTemplateIntro;
+
+  /// No description provided for @aliasTemplateRemoveOption.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {modelId} from this template'**
+  String aliasTemplateRemoveOption(String modelId);
+
+  /// No description provided for @aliasTemplateNeedCheap.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs a model cheap beside {name}'**
+  String aliasTemplateNeedCheap(String name);
+
+  /// No description provided for @aliasTemplateNeedProvider.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a provider first'**
+  String get aliasTemplateNeedProvider;
+
+  /// No description provided for @aliasTemplateNeedProviders.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs models from two providers: {name} is the only one'**
+  String aliasTemplateNeedProviders(String name);
+
+  /// No description provided for @aliasTemplateNeedShared.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs one model from two providers: {name} is the only one that serves it'**
+  String aliasTemplateNeedShared(String name);
+
+  /// No description provided for @aliasTemplateSteadyDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'The strongest model of each provider, each behind the other: one down doesn\'t stop the agent'**
+  String get aliasTemplateSteadyDescription;
+
+  /// No description provided for @aliasTemplateSteadyName.
+  ///
+  /// In en, this message translates to:
+  /// **'Never stuck'**
+  String get aliasTemplateSteadyName;
+
+  /// No description provided for @aliasTemplateThriftyDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'A cheap model first, the strongest behind it'**
+  String get aliasTemplateThriftyDescription;
+
+  /// No description provided for @aliasTemplateThriftyName.
+  ///
+  /// In en, this message translates to:
+  /// **'Cheap first'**
+  String get aliasTemplateThriftyName;
+
   /// No description provided for @aliasViewCards.
   ///
   /// In en, this message translates to:

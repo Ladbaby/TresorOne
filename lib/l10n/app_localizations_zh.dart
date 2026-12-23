@@ -354,6 +354,63 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String aliasTemplateAdded(String name) {
+    return '已添加别名分组“$name”';
+  }
+
+  @override
+  String get aliasTemplateEditFirst => '先编辑';
+
+  @override
+  String get aliasTemplateEvenDescription => '最强模型，在所有提供它的供应商之间轮流使用';
+
+  @override
+  String get aliasTemplateEvenName => '均匀分担';
+
+  @override
+  String aliasTemplateFailed(String error) {
+    return '无法添加别名模板：$error';
+  }
+
+  @override
+  String get aliasTemplateIntro => '从别名模板开始：用你自己的模型组成，一键添加';
+
+  @override
+  String aliasTemplateRemoveOption(String modelId) {
+    return '从该模板中移除 $modelId';
+  }
+
+  @override
+  String aliasTemplateNeedCheap(String name) {
+    return '需要一个比 $name 便宜的模型';
+  }
+
+  @override
+  String get aliasTemplateNeedProvider => '请先添加供应商';
+
+  @override
+  String aliasTemplateNeedProviders(String name) {
+    return '需要两家供应商的模型：目前只有 $name';
+  }
+
+  @override
+  String aliasTemplateNeedShared(String name) {
+    return '需要两家供应商提供同一个模型：目前只有 $name 提供';
+  }
+
+  @override
+  String get aliasTemplateSteadyDescription => '每家供应商最强的模型依次互为后备：一家挂了，智能体照样能用';
+
+  @override
+  String get aliasTemplateSteadyName => '永不卡住';
+
+  @override
+  String get aliasTemplateThriftyDescription => '先用便宜模型，最强的模型排在后面';
+
+  @override
+  String get aliasTemplateThriftyName => '便宜优先';
+
+  @override
   String get aliasViewCards => '卡片';
 
   @override

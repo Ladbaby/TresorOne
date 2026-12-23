@@ -222,6 +222,63 @@
       }
     }
   },
+  "aliasTemplateAdded": "Added alias group \"{name}\"",
+  "@aliasTemplateAdded": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "aliasTemplateEditFirst": "Edit first",
+  "aliasTemplateEvenDescription": "The strongest model, taken in turn over every provider that serves it",
+  "aliasTemplateEvenName": "Spread evenly",
+  "aliasTemplateFailed": "Could not add alias template: {error}",
+  "@aliasTemplateFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "aliasTemplateIntro": "Start from an alias template: made of your own models, added in a click",
+  "aliasTemplateRemoveOption": "Remove {modelId} from this template",
+  "@aliasTemplateRemoveOption": {
+    "placeholders": {
+      "modelId": {
+        "type": "String"
+      }
+    }
+  },
+  "aliasTemplateNeedCheap": "Needs a model cheap beside {name}",
+  "@aliasTemplateNeedCheap": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "aliasTemplateNeedProvider": "Add a provider first",
+  "aliasTemplateNeedProviders": "Needs models from two providers: {name} is the only one",
+  "@aliasTemplateNeedProviders": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "aliasTemplateNeedShared": "Needs one model from two providers: {name} is the only one that serves it",
+  "@aliasTemplateNeedShared": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "aliasTemplateSteadyDescription": "The strongest model of each provider, each behind the other: one down doesn't stop the agent",
+  "aliasTemplateSteadyName": "Never stuck",
+  "aliasTemplateThriftyDescription": "A cheap model first, the strongest behind it",
+  "aliasTemplateThriftyName": "Cheap first",
   "aliasViewCards": "Cards",
   "aliasViewGraph": "Routing graph",
   "appNotFoundBody": "Page not found",

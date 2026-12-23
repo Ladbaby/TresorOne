@@ -6,8 +6,11 @@ import '../../core/fonts.dart';
 import '../../core/theme.dart';
 import '../../l10n/l10n.dart';
 import '../../models/alias.dart';
+import '../../models/alias_template.dart';
 import '../../providers/alias_provider.dart';
+import '../../providers/downstream_provider.dart';
 import '../../utils/haptic_feedback.dart';
+import '../../widgets/alias_template_card.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/help_icon.dart';
 import '../../widgets/model_icon.dart';
@@ -48,11 +51,18 @@ class _AliasListScreenState extends ConsumerState<AliasListScreen> {
   /// Selected group, by `inputModelId` (the group's identity).
   String? _selectedId;
 
+  /// True while a template is being turned into a group, so its buttons are
+  /// disabled and a double tap cannot create the group twice.
+  bool _addingTemplate = false;
+
   @override
   void initState() {
     super.initState();
     Future.microtask(() {
       ref.read(aliasesProvider.notifier).refresh();
+      // The empty tab's templates are made of the user's providers, so the
+      // list has to be there before the card can be built.
+      ref.read(downstreamsProvider.notifier).refresh().catchError((_) {});
     });
   }
 
@@ -70,6 +80,73 @@ class _AliasListScreenState extends ConsumerState<AliasListScreen> {
 
   void _select(AliasGroup group) {
     setState(() => _selectedId = group.inputModelId);
+  }
+
+  /// Create the group a template describes, as the user's models make it now.
+  Future<void> _addTemplate(AliasTemplate template) async {
+    if (_addingTemplate) return;
+    feedBack();
+    setState(() => _addingTemplate = true);
+    final messenger = ScaffoldMessenger.of(context);
+    final l10n = context.l10n;
+    try {
+      await ref.read(aliasesProvider.notifier).createFromTemplate(template);
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(l10n.aliasTemplateAdded(template.inputModelId)),
+          backgroundColor: context.accent,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(l10n.aliasTemplateFailed('$e')),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _addingTemplate = false);
+    }
+  }
+
+  /// Open the alias form filled in with the template's picks, so the user can
+  /// change them before anything is written.
+  void _editTemplate(AliasTemplate template) {
+    feedBack();
+    context.push('/aliases/new', extra: template);
+  }
+
+  /// The empty tab: the alias templates card above the tab's own empty
+  /// message. The templates are built from the providers already cached, so
+  /// while that list is still loading the plain empty state shows and the card
+  /// takes its place once the providers arrive.
+  Widget _buildEmpty(BuildContext context) {
+    final l10n = context.l10n;
+    final downstreams = ref.watch(downstreamsProvider).valueOrNull;
+    final empty = EmptyState(
+      title: l10n.aliasEmptyTitle,
+      message: l10n.aliasEmptyMessage,
+      icon: Icons.label_outline,
+    );
+    if (downstreams == null) return empty;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AliasTemplateSuggestion(
+            templates: buildAliasTemplates(downstreams),
+            busy: _addingTemplate,
+            onAdd: _addTemplate,
+            onEdit: _editTemplate,
+          ),
+          const SizedBox(height: 24),
+          empty,
+        ],
+      ),
+    );
   }
 
   @override
@@ -122,11 +199,7 @@ class _AliasListScreenState extends ConsumerState<AliasListScreen> {
         ),
         data: (groups) {
           if (groups.isEmpty) {
-            return EmptyState(
-              title: l10n.aliasEmptyTitle,
-              message: l10n.aliasEmptyMessage,
-              icon: Icons.label_outline,
-            );
+            return _buildEmpty(context);
           }
           if (_view == AliasViewMode.cards) {
             return AliasListView(groups: groups);

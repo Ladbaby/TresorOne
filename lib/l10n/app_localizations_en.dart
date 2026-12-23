@@ -367,6 +367,67 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String aliasTemplateAdded(String name) {
+    return 'Added alias group \"$name\"';
+  }
+
+  @override
+  String get aliasTemplateEditFirst => 'Edit first';
+
+  @override
+  String get aliasTemplateEvenDescription =>
+      'The strongest model, taken in turn over every provider that serves it';
+
+  @override
+  String get aliasTemplateEvenName => 'Spread evenly';
+
+  @override
+  String aliasTemplateFailed(String error) {
+    return 'Could not add alias template: $error';
+  }
+
+  @override
+  String get aliasTemplateIntro =>
+      'Start from an alias template: made of your own models, added in a click';
+
+  @override
+  String aliasTemplateRemoveOption(String modelId) {
+    return 'Remove $modelId from this template';
+  }
+
+  @override
+  String aliasTemplateNeedCheap(String name) {
+    return 'Needs a model cheap beside $name';
+  }
+
+  @override
+  String get aliasTemplateNeedProvider => 'Add a provider first';
+
+  @override
+  String aliasTemplateNeedProviders(String name) {
+    return 'Needs models from two providers: $name is the only one';
+  }
+
+  @override
+  String aliasTemplateNeedShared(String name) {
+    return 'Needs one model from two providers: $name is the only one that serves it';
+  }
+
+  @override
+  String get aliasTemplateSteadyDescription =>
+      'The strongest model of each provider, each behind the other: one down doesn\'t stop the agent';
+
+  @override
+  String get aliasTemplateSteadyName => 'Never stuck';
+
+  @override
+  String get aliasTemplateThriftyDescription =>
+      'A cheap model first, the strongest behind it';
+
+  @override
+  String get aliasTemplateThriftyName => 'Cheap first';
+
+  @override
   String get aliasViewCards => 'Cards';
 
   @override

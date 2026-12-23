@@ -5,11 +5,13 @@ import 'package:go_router/go_router.dart';
 import '../../core/theme.dart';
 import '../../l10n/l10n.dart';
 import '../../models/alias.dart';
+import '../../models/alias_template.dart';
 import '../../models/downstream.dart';
 import '../../providers/alias_provider.dart';
 import '../../providers/downstream_provider.dart';
 import '../../utils/haptic_feedback.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/alias_group_widgets.dart';
 import '../../widgets/model_icon.dart';
 import '../../widgets/section_header.dart';
 import '../../core/fonts.dart';
@@ -30,7 +32,12 @@ class AliasFormScreen extends ConsumerStatefulWidget {
   /// the input model field is pre-filled and read-only.
   final String? prefilledInputModelId;
 
-  const AliasFormScreen({super.key, this.prefilledInputModelId});
+  /// When non-null, the form starts filled in from an alias template: the
+  /// input model id, one option per pick (in the template's order) and the
+  /// template's routing mode. Saving writes the group as the user edited it.
+  final AliasTemplate? template;
+
+  const AliasFormScreen({super.key, this.prefilledInputModelId, this.template});
 
   @override
   ConsumerState<AliasFormScreen> createState() => _AliasFormScreenState();
@@ -54,6 +61,26 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
   /// we create one alias per selected id). Empty set means the user
   /// hasn't picked anything yet.
   final Set<String> _selectedOutputModelIds = <String>{};
+
+  /// The template's options, in its priority order, when the form was opened
+  /// from a template card. Empty otherwise: a free-form group has no priority
+  /// until the user orders it.
+  ///
+  /// This list *is* the selection in template mode — [AliasTemplatePick.key]
+  /// names a provider and a model together, because the same model id on two
+  /// providers is two options.
+  List<AliasTemplatePick> _templatePicks = const [];
+
+  /// The template's routing mode, applied when the template's group is saved.
+  AliasRouteMode _routeMode = AliasRouteMode.defaultMode;
+
+  /// True when the form was opened from a template card, whose picks replace
+  /// the provider dropdown and output-model grid.
+  bool get _fromTemplate => _templatePicks.isNotEmpty;
+
+  /// True when there is something to save: the template's picks, or the
+  /// free-form selection.
+  bool get _hasSelection => _fromTemplate || _selectedOutputModelIds.isNotEmpty;
 
   /// True when the input model id is fixed (add-to-group mode).
   bool get _inputModelIsLocked =>
@@ -90,6 +117,12 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
     Future.microtask(() => ref.read(downstreamsProvider.notifier).refresh());
     if (_inputModelIsLocked) {
       _inputModelController.text = widget.prefilledInputModelId!;
+    }
+    final template = widget.template;
+    if (template != null) {
+      _inputModelController.text = template.inputModelId;
+      _templatePicks = template.picks;
+      _routeMode = template.routeMode;
     }
   }
 
@@ -204,68 +237,75 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                   // Provider dropdown
                   SectionHeader(title: l10n.aliasProviderSection),
                   const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    initialValue: _selectedDownstreamId,
-                    hint: Text(l10n.aliasSelectProvider),
-                    isDense: true,
-                    items: downstreams.map((d) {
-                      final isCurrent = d.id == _selectedDownstreamId;
-                      return DropdownMenuItem(
-                        value: d.id,
-                        enabled: d.isEnabled,
-                        child: Text(
-                          d.isEnabled
-                              ? d.name
-                              : '${d.name}${l10n.aliasDisabledSuffix}',
-                          style: TextStyle(
-                            fontWeight: isCurrent ? FontWeight.bold : null,
-                            color: isCurrent ? context.accent : null,
+                  if (_fromTemplate) ...[
+                    // The template's picks are the group's options, each with
+                    // its own provider, so there is no provider dropdown and
+                    // no output-model grid to fill in.
+                    _buildTemplatePicks(context),
+                  ] else ...[
+                    DropdownButtonFormField<String>(
+                      initialValue: _selectedDownstreamId,
+                      hint: Text(l10n.aliasSelectProvider),
+                      isDense: true,
+                      items: downstreams.map((d) {
+                        final isCurrent = d.id == _selectedDownstreamId;
+                        return DropdownMenuItem(
+                          value: d.id,
+                          enabled: d.isEnabled,
+                          child: Text(
+                            d.isEnabled
+                                ? d.name
+                                : '${d.name}${l10n.aliasDisabledSuffix}',
+                            style: TextStyle(
+                              fontWeight: isCurrent ? FontWeight.bold : null,
+                              color: isCurrent ? context.accent : null,
+                            ),
                           ),
-                        ),
-                      );
-                    }).toList(),
-                    onChanged: (v) {
-                      if (v != null) {
-                        setState(() {
-                          _selectedDownstreamId = v;
-                          // Reset the output model — the new downstream
-                          // exposes a different set of model IDs.
-                          _selectedOutputModelIds.clear();
-                        });
-                      }
-                    },
-                    decoration: const InputDecoration(
-                      prefixIcon: Icon(Icons.cloud_outlined),
-                      border: OutlineInputBorder(),
+                        );
+                      }).toList(),
+                      onChanged: (v) {
+                        if (v != null) {
+                          setState(() {
+                            _selectedDownstreamId = v;
+                            // Reset the output model — the new downstream
+                            // exposes a different set of model IDs.
+                            _selectedOutputModelIds.clear();
+                          });
+                        }
+                      },
+                      decoration: const InputDecoration(
+                        prefixIcon: Icon(Icons.cloud_outlined),
+                        border: OutlineInputBorder(),
+                      ),
+                      validator: (v) {
+                        if (v == null || v.isEmpty) {
+                          return l10n.aliasSelectProviderRequired;
+                        }
+                        final current = ref.read(downstreamsProvider).value;
+                        if (current == null ||
+                            !current.any((d) => d.id == v && d.isEnabled)) {
+                          return l10n.aliasProviderUnavailable;
+                        }
+                        return null;
+                      },
                     ),
-                    validator: (v) {
-                      if (v == null || v.isEmpty) {
-                        return l10n.aliasSelectProviderRequired;
-                      }
-                      final current = ref.read(downstreamsProvider).value;
-                      if (current == null ||
-                          !current.any((d) => d.id == v && d.isEnabled)) {
-                        return l10n.aliasProviderUnavailable;
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 24),
+                    const SizedBox(height: 24),
 
-                  // Output Model ID — selectable list of known model IDs
-                  // exposed by the selected downstream. Falls back to a
-                  // text field if the downstream has no output_model_ids
-                  // configured (rare; the user can still type one).
-                  SectionHeader(
-                    title: l10n.aliasOutputModelTitle,
-                    subtitle: l10n.aliasOutputModelSubtitle,
-                    tooltip: l10n.aliasOutputModelTooltip,
-                  ),
-                  const SizedBox(height: 8),
-                  _buildOutputModelField(
-                    selectedDownstreamId: _selectedDownstreamId,
-                    downstreams: downstreams,
-                  ),
+                    // Output Model ID — selectable list of known model IDs
+                    // exposed by the selected downstream. Falls back to a
+                    // text field if the downstream has no output_model_ids
+                    // configured (rare; the user can still type one).
+                    SectionHeader(
+                      title: l10n.aliasOutputModelTitle,
+                      subtitle: l10n.aliasOutputModelSubtitle,
+                      tooltip: l10n.aliasOutputModelTooltip,
+                    ),
+                    const SizedBox(height: 8),
+                    _buildOutputModelField(
+                      selectedDownstreamId: _selectedDownstreamId,
+                      downstreams: downstreams,
+                    ),
+                  ],
 
                   // Action buttons. The confirm button only appears once the
                   // user has picked at least one model, so an empty selection
@@ -279,7 +319,7 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
                           child: Text(l10n.actionCancel),
                         ),
                       ),
-                      if (_selectedOutputModelIds.isNotEmpty) ...[
+                      if (_hasSelection) ...[
                         const SizedBox(width: 12),
                         Expanded(
                           child: FilledButton(
@@ -323,15 +363,6 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
     final inputModelId = _inputModelIsLocked
         ? widget.prefilledInputModelId!
         : _inputModelController.text.trim();
-    final downstreamId = _selectedDownstreamId!;
-
-    // Build the list of output model IDs to save. The form's
-    // multi-select set is the source of truth. For the text-field
-    // fallback (downstream has no `output_model_ids`) the user types
-    // one model per line; we split, trim, and dedupe.
-    List<String> outputModelIds = _selectedOutputModelIds
-        .where((id) => id.isNotEmpty)
-        .toList(growable: false);
 
     // Create one alias row per selected output model. The daemon stores one
     // Alias per (input_model_id, output_model_id) pair, so a multi-select
@@ -357,6 +388,12 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
         }
       }
 
+      // From a template the options are the template's picks, in its order:
+      // each pick keeps its own provider instead of sharing one dropdown.
+      final templatePicks = _fromTemplate
+          ? _templatePicks
+          : const <AliasTemplatePick>[];
+
       // Track the id of the first created alias so we can activate it
       // if the group is brand new. The daemon doesn't automatically
       // mark the first row of a fresh group as active (a new group
@@ -365,22 +402,53 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
       // explicit activate, the new group's options all render in the
       // inactive style and the user has to tap one to select it.
       String? firstCreatedId;
-      for (var i = 0; i < outputModelIds.length; i++) {
-        final alias = Alias(
-          id: '',
-          inputModelId: inputModelId,
-          downstreamId: downstreamId,
-          downstreamName: null,
-          outputModelId: outputModelIds[i],
-          isActive: i == 0, // hint, but server may ignore — see activate below
-          // Existing groups inherit their flag daemon-side; the toggle only
-          // applies to a brand-new group.
-          isRegex: !isAddToGroup && _isRegex,
-          groupOrder: baseGroupOrder + 1 + i,
-          createdAt: DateTime.now(),
-        );
-        final created = await notifier.create(alias);
-        if (i == 0) firstCreatedId = created?.id;
+      if (templatePicks.isNotEmpty) {
+        for (var i = 0; i < templatePicks.length; i++) {
+          final pick = templatePicks[i];
+          final created = await notifier.create(
+            Alias(
+              id: '',
+              inputModelId: inputModelId,
+              downstreamId: pick.downstreamId,
+              downstreamName: pick.providerName,
+              outputModelId: pick.modelId,
+              isActive: false,
+              isRegex: false,
+              groupOrder: baseGroupOrder + 1 + i,
+              createdAt: DateTime.now(),
+            ),
+          );
+          if (i == 0) firstCreatedId = created?.id;
+        }
+        if (_routeMode != AliasRouteMode.defaultMode) {
+          await notifier.updateGroup(inputModelId, routeMode: _routeMode);
+        }
+      } else {
+        final downstreamId = _selectedDownstreamId!;
+        // The form's multi-select set is the source of truth. For the
+        // text-field fallback (downstream has no `output_model_ids`) the
+        // user types one model per line; we split, trim, and dedupe.
+        final outputModelIds = _selectedOutputModelIds
+            .where((id) => id.isNotEmpty)
+            .toList(growable: false);
+        for (var i = 0; i < outputModelIds.length; i++) {
+          final alias = Alias(
+            id: '',
+            inputModelId: inputModelId,
+            downstreamId: downstreamId,
+            downstreamName: null,
+            outputModelId: outputModelIds[i],
+            isActive:
+                i == 0, // hint, but server may ignore — see activate below
+            // Existing groups inherit their flag daemon-side; the toggle only
+            // applies to a brand-new group.
+            isRegex: !isAddToGroup && _isRegex,
+            groupOrder: baseGroupOrder + 1 + i,
+            createdAt: DateTime.now(),
+          );
+          final created = await notifier.create(alias);
+          if (i == 0) firstCreatedId = created?.id;
+        }
       }
 
       // If this created a brand-new group, activate the first option
@@ -390,14 +458,21 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
       // there's no other choice, and for a multi-create on a fresh
       // group the user has just chosen a set of models and the first
       // is a reasonable default until they pick a different active.
-      if (!groupExists && firstCreatedId != null && firstCreatedId.isNotEmpty) {
+      // Non-default route modes have no active option at all, so the
+      // daemon would reject the call.
+      if (!groupExists &&
+          _routeMode == AliasRouteMode.defaultMode &&
+          firstCreatedId != null &&
+          firstCreatedId.isNotEmpty) {
         await notifier.activate(firstCreatedId);
       }
 
       if (!mounted) return;
       feedBack();
       final l10n = context.l10n;
-      final count = outputModelIds.length;
+      final count = templatePicks.isNotEmpty
+          ? templatePicks.length
+          : _selectedOutputModelIds.length;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -421,6 +496,108 @@ class _AliasFormScreenState extends ConsumerState<AliasFormScreen> {
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  /// The template's options, one row per provider and model, in the order the
+  /// group will route them.
+  Widget _buildTemplatePicks(BuildContext context) {
+    final theme = Theme.of(context);
+    final l10n = context.l10n;
+    final picks = _templatePicks;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < picks.length; i++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerHighest.withValues(
+                  alpha: 0.3,
+                ),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: theme.colorScheme.outline.withValues(alpha: 0.2),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Text(
+                    '${i + 1}',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  ModelIcon(modelId: picks[i].modelId, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          picks[i].modelId,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontFamily: monoFontFamily,
+                            fontFamilyFallback: kMonoFontFamilyFallback,
+                            fontWeight: FontWeight.w600,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(
+                          picks[i].providerName,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurface.withValues(
+                              alpha: 0.6,
+                            ),
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: l10n.aliasTemplateRemoveOption(picks[i].modelId),
+                    icon: const Icon(Icons.close, size: 16),
+                    onPressed: _isLoading
+                        ? null
+                        : () => setState(() {
+                            _templatePicks = [
+                              for (final pick in _templatePicks)
+                                if (pick.key != picks[i].key) pick,
+                            ];
+                          }),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        // Routing mode the template saves with, shown rather than hidden so
+        // the user knows what "Create" will write.
+        Row(
+          children: [
+            Text(
+              l10n.aliasRoutingLabel,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              aliasRouteModeLabel(l10n, _routeMode),
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
   }
 
   /// Build the Output Model ID widget. Prefers a multi-selectable grid

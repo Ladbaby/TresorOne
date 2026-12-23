@@ -7,6 +7,7 @@ import 'core/platform.dart';
 import 'core/theme.dart';
 import 'l10n/app_localizations.dart';
 import 'l10n/l10n.dart';
+import 'models/alias_template.dart';
 import 'models/rule.dart';
 import 'providers/connection_provider.dart';
 import 'providers/locale_settings_provider.dart';
@@ -197,8 +198,11 @@ final GoRouter appRouter = GoRouter(
                   pageBuilder: (context, state) {
                     // If ?inputModel=<id> is present, the form is in
                     // "add to existing group" mode: the input model id
-                    // is pre-filled and locked.
+                    // is pre-filled and locked. A template card's
+                    // "Edit first" passes the resolved template instead,
+                    // filling the whole group in.
                     final prefilled = state.uri.queryParameters['inputModel'];
+                    final extra = state.extra;
                     return _slideSubRoutePage(
                       context,
                       state,
@@ -207,6 +211,7 @@ final GoRouter appRouter = GoRouter(
                             (prefilled != null && prefilled.isNotEmpty)
                             ? prefilled
                             : null,
+                        template: extra is AliasTemplate ? extra : null,
                       ),
                     );
                   },

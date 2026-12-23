@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../models/alias.dart';
+import '../models/alias_template.dart';
 import '../models/downstream.dart';
 import '../services/alias_service.dart';
 import 'connection_provider.dart';
@@ -74,6 +75,54 @@ class Aliases extends _$Aliases {
     } catch (e, st) {
       state = AsyncValue.error(e, st);
     }
+  }
+
+  /// Create an alias group from one of the empty tab's alias templates.
+  ///
+  /// One alias row per pick, in the template's priority order (the daemon
+  /// assigns `option_order` from insertion order), then the group's routing
+  /// mode. Errors propagate so the caller can report them inline without
+  /// replacing the tab with an error view; a half-made group is removed again
+  /// so the user is never left with a template's first option alone.
+  Future<String> createFromTemplate(AliasTemplate template) async {
+    if (!template.available) {
+      throw StateError('Template ${template.kind.name} cannot be made');
+    }
+    final service = AliasService(ref.read(apiClientProvider));
+    var created = 0;
+    try {
+      for (final pick in template.picks) {
+        await service.create(
+          Alias(
+            id: '',
+            inputModelId: template.inputModelId,
+            downstreamId: pick.downstreamId,
+            downstreamName: pick.providerName,
+            outputModelId: pick.modelId,
+            isActive: false,
+            groupOrder: 0,
+            createdAt: DateTime.now(),
+          ),
+        );
+        created++;
+      }
+      await service.updateGroup(
+        template.inputModelId,
+        routeMode: template.routeMode,
+      );
+    } catch (_) {
+      if (created > 0) {
+        try {
+          await service.deleteGroup(template.inputModelId);
+        } catch (_) {
+          // Best effort: the original failure is what the user needs to see.
+        }
+      }
+      rethrow;
+    }
+    _kickIconRefresh();
+    await refresh();
+    return template.inputModelId;
   }
 
   Future<void> delete(String id) async {
