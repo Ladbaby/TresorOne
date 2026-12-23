@@ -11,6 +11,7 @@ import 'package:tresor_one/models/rule.dart';
 import 'package:tresor_one/providers/alias_provider.dart';
 import 'package:tresor_one/providers/downstream_provider.dart';
 import 'package:tresor_one/models/plugin_package.dart';
+import 'package:tresor_one/providers/catalog_providers.dart';
 import 'package:tresor_one/providers/plugin_package_provider.dart';
 import 'package:tresor_one/providers/plugin_provider.dart';
 import 'package:tresor_one/providers/rule_provider.dart';
@@ -52,6 +53,14 @@ class _Packages extends PluginPackages {
     capability: PackageCapability.supported,
     packages: packages,
   );
+}
+
+/// The Rules tab's discover section asks GitHub for the official plugin list on
+/// open; this test is not about it, and a real socket request would keep
+/// `pumpAndSettle` spinning.
+class _OfflinePluginsCatalog extends PluginsCatalogNotifier {
+  @override
+  Future<void> official() async {}
 }
 
 class _SavedRules extends Rules {
@@ -303,6 +312,7 @@ void main() {
             downstreamsProvider.overrideWith(() => targets),
             pluginsProvider.overrideWith(_Plugins.new),
             rulesProvider.overrideWith(() => rules),
+            pluginsCatalogProvider.overrideWith(_OfflinePluginsCatalog.new),
           ],
           child: const MaterialApp(home: RuleListScreen()),
         ),
@@ -334,6 +344,34 @@ void main() {
       expect(rule.matchDownstreams, ['off']);
     });
   }
+
+  testWidgets('rules tab puts discover plugins above the manual installer', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          downstreamsProvider.overrideWith(_Targets.new),
+          pluginsProvider.overrideWith(_Plugins.new),
+          rulesProvider.overrideWith(_SavedRules.new),
+          pluginsCatalogProvider.overrideWith(_OfflinePluginsCatalog.new),
+          pluginPackagesProvider.overrideWith(_Packages.new),
+        ],
+        child: const MaterialApp(home: RuleListScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final installed = tester.getTopLeft(find.text('Plugins')).dy;
+    final discover = tester.getTopLeft(find.text('Discover plugins')).dy;
+    final installer = tester.getTopLeft(find.text('Install a plugin')).dy;
+    expect(installed, lessThan(discover));
+    expect(discover, lessThan(installer));
+  });
 
   testWidgets(
     'rule target drafts survive catalog loading and failure recovery',

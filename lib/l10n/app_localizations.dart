@@ -3272,6 +3272,96 @@ abstract class AppLocalizations {
   /// **'Disable {package}?'**
   String pluginDisableConfirmTitle(String package);
 
+  /// No description provided for @pluginDiscoverAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get pluginDiscoverAdd;
+
+  /// No description provided for @pluginDiscoverAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Installed'**
+  String get pluginDiscoverAdded;
+
+  /// No description provided for @pluginDiscoverAdding.
+  ///
+  /// In en, this message translates to:
+  /// **'Adding…'**
+  String get pluginDiscoverAdding;
+
+  /// No description provided for @pluginDiscoverBadResponse.
+  ///
+  /// In en, this message translates to:
+  /// **'Tresor-plugins sent something TresorOne could not read.'**
+  String get pluginDiscoverBadResponse;
+
+  /// No description provided for @pluginDiscoverEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No official plugin matches \"{query}\".'**
+  String pluginDiscoverEmpty(String query);
+
+  /// No description provided for @pluginDiscoverHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search the official plugins — streaming, thinking, masking…'**
+  String get pluginDiscoverHint;
+
+  /// No description provided for @pluginDiscoverInstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'{id} {version} installed and enabled.'**
+  String pluginDiscoverInstalled(String id, String version);
+
+  /// No description provided for @pluginDiscoverOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t reach the Tresor-plugins repository.'**
+  String get pluginDiscoverOffline;
+
+  /// No description provided for @pluginDiscoverOfficialTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Official — published in the Tresor-plugins repository'**
+  String get pluginDiscoverOfficialTooltip;
+
+  /// No description provided for @pluginDiscoverOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open {id} on GitHub'**
+  String pluginDiscoverOpen(String id);
+
+  /// No description provided for @pluginDiscoverPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing the official plugins. Type to filter the list.'**
+  String get pluginDiscoverPrompt;
+
+  /// No description provided for @pluginDiscoverRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get pluginDiscoverRetry;
+
+  /// No description provided for @pluginDiscoverTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Discover plugins'**
+  String get pluginDiscoverTitle;
+
+  /// No description provided for @pluginDiscoverTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'The official plugins published in the Tresor-plugins repository. Adding one installs its pinned release bundle and enables it.'**
+  String get pluginDiscoverTooltip;
+
+  /// No description provided for @pluginDiscoverVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'v{version}'**
+  String pluginDiscoverVersion(String version);
+
   /// No description provided for @pluginEnableSemantics.
   ///
   /// In en, this message translates to:

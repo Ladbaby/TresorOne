@@ -1246,6 +1246,52 @@
       }
     }
   },
+  "pluginDiscoverAdd": "Add",
+  "pluginDiscoverAdded": "Installed",
+  "pluginDiscoverAdding": "Adding…",
+  "pluginDiscoverBadResponse": "Tresor-plugins sent something TresorOne could not read.",
+  "pluginDiscoverEmpty": "No official plugin matches \"{query}\".",
+  "@pluginDiscoverEmpty": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "pluginDiscoverHint": "Search the official plugins — streaming, thinking, masking…",
+  "pluginDiscoverInstalled": "{id} {version} installed and enabled.",
+  "@pluginDiscoverInstalled": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      },
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "pluginDiscoverOffline": "Couldn't reach the Tresor-plugins repository.",
+  "pluginDiscoverOfficialTooltip": "Official — published in the Tresor-plugins repository",
+  "pluginDiscoverOpen": "Open {id} on GitHub",
+  "@pluginDiscoverOpen": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "pluginDiscoverPrompt": "Showing the official plugins. Type to filter the list.",
+  "pluginDiscoverRetry": "Retry",
+  "pluginDiscoverTitle": "Discover plugins",
+  "pluginDiscoverTooltip": "The official plugins published in the Tresor-plugins repository. Adding one installs its pinned release bundle and enables it.",
+  "pluginDiscoverVersion": "v{version}",
+  "@pluginDiscoverVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
   "pluginEnableSemantics": "Enable {package}",
   "@pluginEnableSemantics": {
     "placeholders": {

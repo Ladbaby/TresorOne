@@ -1836,6 +1836,61 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get pluginDiscoverAdd => '添加';
+
+  @override
+  String get pluginDiscoverAdded => '已安装';
+
+  @override
+  String get pluginDiscoverAdding => '添加中…';
+
+  @override
+  String get pluginDiscoverBadResponse =>
+      'Tresor-plugins 返回了 TresorOne 无法读取的内容。';
+
+  @override
+  String pluginDiscoverEmpty(String query) {
+    return '没有与“$query”匹配的官方插件。';
+  }
+
+  @override
+  String get pluginDiscoverHint => '搜索官方插件——流式、思考、脱敏…';
+
+  @override
+  String pluginDiscoverInstalled(String id, String version) {
+    return '$id $version 已安装并启用。';
+  }
+
+  @override
+  String get pluginDiscoverOffline => '无法连接 Tresor-plugins 仓库。';
+
+  @override
+  String get pluginDiscoverOfficialTooltip => '官方——由 Tresor-plugins 仓库发布';
+
+  @override
+  String pluginDiscoverOpen(String id) {
+    return '在 GitHub 上打开 $id';
+  }
+
+  @override
+  String get pluginDiscoverPrompt => '当前显示官方插件，输入即可筛选。';
+
+  @override
+  String get pluginDiscoverRetry => '重试';
+
+  @override
+  String get pluginDiscoverTitle => '发现插件';
+
+  @override
+  String get pluginDiscoverTooltip =>
+      'Tresor-plugins 仓库发布的官方插件。添加后会安装其固定版本的发布包并启用。';
+
+  @override
+  String pluginDiscoverVersion(String version) {
+    return 'v$version';
+  }
+
+  @override
   String pluginEnableSemantics(String package) {
     return '启用 $package';
   }

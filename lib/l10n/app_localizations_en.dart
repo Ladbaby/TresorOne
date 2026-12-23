@@ -1907,6 +1907,65 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get pluginDiscoverAdd => 'Add';
+
+  @override
+  String get pluginDiscoverAdded => 'Installed';
+
+  @override
+  String get pluginDiscoverAdding => 'Adding…';
+
+  @override
+  String get pluginDiscoverBadResponse =>
+      'Tresor-plugins sent something TresorOne could not read.';
+
+  @override
+  String pluginDiscoverEmpty(String query) {
+    return 'No official plugin matches \"$query\".';
+  }
+
+  @override
+  String get pluginDiscoverHint =>
+      'Search the official plugins — streaming, thinking, masking…';
+
+  @override
+  String pluginDiscoverInstalled(String id, String version) {
+    return '$id $version installed and enabled.';
+  }
+
+  @override
+  String get pluginDiscoverOffline =>
+      'Couldn\'t reach the Tresor-plugins repository.';
+
+  @override
+  String get pluginDiscoverOfficialTooltip =>
+      'Official — published in the Tresor-plugins repository';
+
+  @override
+  String pluginDiscoverOpen(String id) {
+    return 'Open $id on GitHub';
+  }
+
+  @override
+  String get pluginDiscoverPrompt =>
+      'Showing the official plugins. Type to filter the list.';
+
+  @override
+  String get pluginDiscoverRetry => 'Retry';
+
+  @override
+  String get pluginDiscoverTitle => 'Discover plugins';
+
+  @override
+  String get pluginDiscoverTooltip =>
+      'The official plugins published in the Tresor-plugins repository. Adding one installs its pinned release bundle and enables it.';
+
+  @override
+  String pluginDiscoverVersion(String version) {
+    return 'v$version';
+  }
+
+  @override
   String pluginEnableSemantics(String package) {
     return 'Enable $package';
   }

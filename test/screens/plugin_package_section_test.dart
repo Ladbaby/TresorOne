@@ -9,6 +9,7 @@ import 'package:tresor_one/core/http_client.dart';
 import 'package:tresor_one/models/connection_config.dart';
 import 'package:tresor_one/providers/api_client_provider.dart';
 import 'package:tresor_one/providers/connection_provider.dart';
+import 'package:tresor_one/screens/rules/plugin_install_section.dart';
 import 'package:tresor_one/screens/rules/plugin_package_section.dart';
 
 class _Connection extends ConnectionNotifier {
@@ -102,7 +103,11 @@ void main() {
           ],
           child: const MaterialApp(
             home: Scaffold(
-              body: SingleChildScrollView(child: PluginPackageSection()),
+              body: SingleChildScrollView(
+                child: Column(
+                  children: [PluginPackageSection(), PluginInstallSection()],
+                ),
+              ),
             ),
           ),
         ),

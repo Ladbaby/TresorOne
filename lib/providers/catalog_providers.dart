@@ -17,6 +17,7 @@ import '../core/app_data_dir.dart';
 import '../models/catalog.dart';
 import '../services/catalog/mcp_registry.dart';
 import '../services/catalog/skills_sh.dart';
+import '../services/catalog/tresor_plugins.dart';
 
 /// The MCP Registry client the Discover section asks.
 ///
@@ -32,6 +33,16 @@ final mcpRegistryClientProvider = Provider<McpRegistryClient>((ref) {
 final skillsShClientProvider = Provider<SkillsShClient>(
   (ref) => SkillsShClient(),
 );
+
+/// The Tresor-plugins client the Rules tab's Discover section asks.
+///
+/// The resolved official catalog is cached under `<exe dir>/Tresor/` so a
+/// second launch with no network still lists the plugins.
+final tresorPluginsClientProvider = Provider<TresorPluginsClient>((ref) {
+  final path =
+      '${tresorAppDataDir().path}${Platform.pathSeparator}$pluginsCacheFile';
+  return TresorPluginsClient(cachePath: path);
+});
 
 /// How many cards a catalog puts on one page of its grid (magpie's
 /// `MARKET_PAGE`). The rest is a click away instead of a long scroll.
@@ -132,6 +143,13 @@ final mcpCatalogProvider =
 final skillsCatalogProvider =
     NotifierProvider<SkillsCatalogNotifier, CatalogState<SkillsCatalogEntry>>(
       SkillsCatalogNotifier.new,
+    );
+
+/// The Rules tab's official-plugin list: the newest release of
+/// Tresor-plugins, filtered as the user types.
+final pluginsCatalogProvider =
+    NotifierProvider<PluginsCatalogNotifier, CatalogState<PluginCatalogEntry>>(
+      PluginsCatalogNotifier.new,
     );
 
 /// The MCP Registry's state: the popular list, or a search's results.
@@ -368,5 +386,104 @@ class SkillsCatalogNotifier extends Notifier<CatalogState<SkillsCatalogEntry>> {
         .catchError((Object _) {
           // Descriptions are a nicety; a failure leaves rows as they were.
         });
+  }
+}
+
+/// The official-plugin list's state: Tresor-plugins' newest release, narrowed
+/// locally by the search field.
+///
+/// The repository has no search API, and a release holds a handful of plugins,
+/// so the search filters the list already loaded instead of asking anyone.
+class PluginsCatalogNotifier
+    extends Notifier<CatalogState<PluginCatalogEntry>> {
+  int _seq = 0;
+  bool _disposed = false;
+
+  /// The session's official list, kept after it loads so reopening the section
+  /// is instant.
+  List<PluginCatalogEntry>? _official;
+
+  @override
+  CatalogState<PluginCatalogEntry> build() {
+    ref.onDispose(() {
+      _disposed = true;
+      _seq++;
+    });
+    return const CatalogState();
+  }
+
+  /// Loads the newest release's plugin list, unless already loaded this session.
+  Future<void> official() async {
+    if (_official != null) {
+      _seq++;
+      state = CatalogState(items: _official!, query: '');
+      return;
+    }
+    final seq = ++_seq;
+    state = state.copyWith(
+      loading: true,
+      clearError: true,
+      query: '',
+      shown: catalogGridPage,
+      first: 0,
+    );
+    try {
+      final items = await ref.read(tresorPluginsClientProvider).official();
+      if (_disposed || seq != _seq) return;
+      final sorted = [...items]..sort((a, b) => a.id.compareTo(b.id));
+      _official = sorted;
+      state = CatalogState(items: sorted, loading: false, query: '');
+    } catch (error) {
+      if (_disposed || seq != _seq) return;
+      state = state.copyWith(
+        items: const [],
+        loading: false,
+        error: catalogErrorTag(error),
+      );
+    }
+  }
+
+  /// Narrows the official list to what matches [query]. A blank query shows the
+  /// whole list again.
+  void search(String query) {
+    final q = query.trim();
+    if (q.isEmpty) {
+      _seq++;
+      state = _official == null
+          ? const CatalogState()
+          : CatalogState(items: _official!, query: '');
+      return;
+    }
+    final base = _official ?? state.items;
+    final needle = q.toLowerCase();
+    final matches = [
+      for (final e in base)
+        if (e.id.toLowerCase().contains(needle) ||
+            e.description.toLowerCase().contains(needle))
+          e,
+    ];
+    state = CatalogState(items: matches, query: q, first: 0);
+  }
+
+  /// Asks the official list again, keeping the search the user typed.
+  Future<void> retry() async {
+    final q = state.query;
+    await official();
+    if (q != null && q.isNotEmpty && state.error == null) search(q);
+  }
+
+  /// Asks the newest release again — the Rules tab's Refresh — keeping the
+  /// search the user typed.
+  Future<void> refresh() async {
+    _official = null;
+    await retry();
+  }
+
+  /// Shows page [index], counting from 0.
+  void goToPage(int index) {
+    if (_disposed) return;
+    final pages = state.pages;
+    if (index < 0 || index >= pages) return;
+    state = state.copyWith(first: index * state.shown);
   }
 }

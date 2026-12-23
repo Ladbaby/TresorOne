@@ -6,9 +6,12 @@ import '../../core/constants.dart';
 import '../../core/theme.dart';
 import '../../l10n/l10n.dart';
 import '../../models/rule.dart';
+import '../../providers/catalog_providers.dart';
 import '../../providers/downstream_provider.dart';
 import '../../providers/plugin_package_provider.dart';
 import '../../providers/plugin_provider.dart';
+import 'plugin_discover_section.dart';
+import 'plugin_install_section.dart';
 import 'plugin_package_section.dart';
 import '../../providers/rule_provider.dart';
 import '../../utils/haptic_feedback.dart';
@@ -66,6 +69,7 @@ class _RuleListScreenState extends ConsumerState<RuleListScreen> {
               ref.read(rulesProvider.notifier).refresh();
               ref.read(pluginsProvider.notifier).refresh();
               ref.read(pluginPackagesProvider.notifier).refresh();
+              ref.read(pluginsCatalogProvider.notifier).refresh();
             },
           ),
         ],
@@ -107,6 +111,12 @@ class _RuleListScreenState extends ConsumerState<RuleListScreen> {
             const SizedBox(height: 16),
 
             const PluginPackageSection(),
+
+            const SizedBox(height: 24),
+            const PluginDiscoverSection(),
+
+            const SizedBox(height: 24),
+            const PluginInstallSection(),
           ],
         ),
       ),

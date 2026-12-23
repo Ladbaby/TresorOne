@@ -233,3 +233,39 @@ class SkillsCatalogEntry {
 /// A GitHub owner's avatar URL, the one magpie asks for (`gh` in
 /// `internal/library/market.go:81`).
 String githubAvatar(String owner) => 'https://github.com/$owner.png?size=96';
+
+/// One official plugin from the Tresor-plugins repository, as its published
+/// release bundle describes it.
+///
+/// Only the fields a card and an install need: the identity and version the
+/// daemon reports after installing, the bundle to fetch, the canonical source
+/// digest to pin it to, and what it does.
+class PluginCatalogEntry {
+  /// The package id the manifest declares, e.g. `remove-thinking` or
+  /// `tresorbot/bridge`.
+  final String id;
+
+  /// The release version of [bundleUrl].
+  final String version;
+
+  final String description;
+
+  /// The plugin API version the manifest requires (2 or 3; 0 when unknown).
+  final int apiVersion;
+
+  /// The HTTPS bundle the daemon installs from.
+  final String bundleUrl;
+
+  /// The canonical source digest the release lists for this bundle, or empty
+  /// when the release does not carry one.
+  final String sha256;
+
+  const PluginCatalogEntry({
+    required this.id,
+    required this.version,
+    required this.description,
+    this.apiVersion = 0,
+    required this.bundleUrl,
+    this.sha256 = '',
+  });
+}
