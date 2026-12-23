@@ -7,6 +7,7 @@ import '../models/client_profile.dart';
 import '../models/downstream.dart';
 import '../providers/alias_provider.dart';
 import '../providers/client_profiles_provider.dart';
+import '../providers/connection_provider.dart';
 import '../providers/downstream_provider.dart';
 import '../providers/get_started_provider.dart';
 
@@ -61,11 +62,15 @@ class GetStartedPlan {
 ///
 /// [appsApplied] is the persisted client-profile snapshot's applied map —
 /// deliberately not the audited overview, whose disk scan must not run just
-/// because the Dashboard was opened.
+/// because the Dashboard was opened. [serverIdentity] is the endpoint the guide
+/// is rendering for; applied records written for a different gateway do not
+/// tick the apps step (a profile applied to one server is not applied to
+/// another).
 @visibleForTesting
 GetStartedPlan planGetStarted({
   required List<Downstream>? downstreams,
   required Map<String, ClientApplyRecord>? appsApplied,
+  String? serverIdentity,
   required bool appsSupported,
   required bool hasAliasGroup,
   required bool hidden,
@@ -76,7 +81,12 @@ GetStartedPlan planGetStarted({
     modelCount += d.outputModelIds.length;
   }
   final sourceDone = modelCount > 0;
-  final appsDone = appsSupported && (appsApplied?.isNotEmpty ?? false);
+  final appliedForServer =
+      appsApplied?.values.where(
+        (r) => serverIdentity == null || r.endpoint == serverIdentity,
+      ) ??
+      const Iterable<ClientApplyRecord>.empty();
+  final appsDone = appsSupported && appliedForServer.isNotEmpty;
 
   final requiredTotal = appsSupported ? 2 : 1;
   final requiredDone = (sourceDone ? 1 : 0) + (appsDone ? 1 : 0);
@@ -125,7 +135,15 @@ class GetStartedGuide extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final hidden = ref.watch(getStartedHiddenProvider);
+    final connection = ref.watch(connectionNotifierProvider);
+    final serverIdentity = connection.isConnected
+        ? connection.config.serverIdentity
+        : null;
+    // A disconnected state has no server to have been dismissed on, so the
+    // guide stays available rather than inheriting the last server's answer.
+    final hidden =
+        serverIdentity != null &&
+        ref.watch(getStartedHiddenServersProvider).contains(serverIdentity);
     final downstreamsAsync = ref.watch(downstreamsProvider);
     final aliasesAsync = ref.watch(aliasesProvider);
     final appsSupported = ref.watch(clientProfilesSupportedProvider);
@@ -134,6 +152,7 @@ class GetStartedGuide extends ConsumerWidget {
     final plan = planGetStarted(
       downstreams: downstreamsAsync.valueOrNull,
       appsApplied: snapshotAsync.valueOrNull?.applied,
+      serverIdentity: serverIdentity,
       appsSupported: appsSupported,
       hasAliasGroup: aliasesAsync.valueOrNull?.isNotEmpty ?? false,
       hidden: hidden,
@@ -177,8 +196,11 @@ class GetStartedGuide extends ConsumerWidget {
                 iconSize: 18,
                 visualDensity: VisualDensity.compact,
                 icon: const Icon(Icons.close),
-                onPressed: () =>
-                    ref.read(getStartedHiddenProvider.notifier).dismiss(),
+                onPressed: serverIdentity == null
+                    ? null
+                    : () => ref
+                          .read(getStartedHiddenServersProvider.notifier)
+                          .dismiss(serverIdentity),
               ),
             ],
           ),

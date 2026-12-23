@@ -31,11 +31,18 @@ class LogState {
   final int newEntryCount;
   final bool autoScroll;
 
+  /// True once the initial REST backfill (or the first live SSE entry) for the
+  /// current connection has resolved. While false and the buffer is empty the
+  /// Logs tab shows its loading spinner; once true it shows the empty state
+  /// instead, so a daemon with no log history does not spin forever.
+  final bool backfilled;
+
   const LogState({
     this.entries = const [],
     this.isStreaming = false,
     this.newEntryCount = 0,
     this.autoScroll = true,
+    this.backfilled = false,
   });
 
   LogState copyWith({
@@ -43,12 +50,14 @@ class LogState {
     bool? isStreaming,
     int? newEntryCount,
     bool? autoScroll,
+    bool? backfilled,
   }) {
     return LogState(
       entries: entries ?? this.entries,
       isStreaming: isStreaming ?? this.isStreaming,
       newEntryCount: newEntryCount ?? this.newEntryCount,
       autoScroll: autoScroll ?? this.autoScroll,
+      backfilled: backfilled ?? this.backfilled,
     );
   }
 }
@@ -206,11 +215,11 @@ class LogNotifier extends _$LogNotifier {
       // endpoint's results into the new session.
       if (_streamBaseUrl != null && _streamBaseUrl != baseUrl) return;
       if (!_canStream) return;
-      state = state.copyWith(entries: entries);
+      state = state.copyWith(entries: entries, backfilled: true);
     } catch (_) {
       if (_streamBaseUrl != null && _streamBaseUrl != baseUrl) return;
       if (!_canStream) return;
-      state = state.copyWith(entries: []);
+      state = state.copyWith(entries: [], backfilled: true);
     }
     if (_userPaused || !_canStream) return;
     await _beginStream(client, baseUrl);
@@ -232,11 +241,11 @@ class LogNotifier extends _$LogNotifier {
       // endpoint's results into the new session.
       final now = ref.read(connectionNotifierProvider);
       if (!now.isConnected || now.config.baseUrl != baseUrl) return;
-      state = state.copyWith(entries: entries);
+      state = state.copyWith(entries: entries, backfilled: true);
     } catch (_) {
       final now = ref.read(connectionNotifierProvider);
       if (!now.isConnected || now.config.baseUrl != baseUrl) return;
-      state = state.copyWith(entries: []);
+      state = state.copyWith(entries: [], backfilled: true);
     }
   }
 
@@ -294,11 +303,17 @@ class LogNotifier extends _$LogNotifier {
         entries.removeRange(Constants.logBufferSize, entries.length);
       }
       if (state.autoScroll) {
-        state = LogState(entries: entries, isStreaming: true, autoScroll: true);
+        state = state.copyWith(
+          entries: entries,
+          isStreaming: true,
+          autoScroll: true,
+          backfilled: true,
+        );
       } else {
         state = state.copyWith(
           entries: entries,
           newEntryCount: state.newEntryCount + 1,
+          backfilled: true,
         );
       }
     });
@@ -352,6 +367,9 @@ class LogNotifier extends _$LogNotifier {
       isStreaming: _isStreaming,
       newEntryCount: 0,
       autoScroll: state.autoScroll,
+      // Clearing is deliberate: the resulting empty buffer is the answer, not
+      // "still loading", so the empty state shows instead of a spinner.
+      backfilled: true,
     );
   }
 

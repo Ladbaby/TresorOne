@@ -160,12 +160,14 @@ class _LogViewerState extends ConsumerState<LogViewer> {
   }
 
   Widget _buildLogContent(LogState logState, List<LogEntry> filteredEntries) {
-    // Show loading spinner during initial fetch — once the first
-    // entries arrive (either from the REST backfill or a live SSE push),
-    // the spinner yields to the list view.
+    // Show a loading spinner only until the initial backfill resolves — once
+    // it has, an empty buffer is a real answer (the daemon has no logs yet) and
+    // the empty state takes over instead of spinning forever.
     final l10n = context.l10n;
     final connection = ref.read(connectionNotifierProvider);
-    if (connection.isConnected && logState.entries.isEmpty) {
+    if (connection.isConnected &&
+        logState.entries.isEmpty &&
+        !logState.backfilled) {
       return const Center(child: CircularProgressIndicator());
     }
 

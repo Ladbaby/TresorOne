@@ -75,6 +75,14 @@ class ConnectionConfig {
   String get baseUrl =>
       endpoint ?? '${useTls ? 'https' : 'http'}://$host:$port';
 
+  /// Identity of the server this config points at.
+  ///
+  /// Every server has a distinct base URL — remote endpoints differ, and each
+  /// local daemon binds its own port — so the base URL is the natural key. The
+  /// applied-record endpoint (written from [baseUrl]) therefore compares
+  /// directly against it without extra normalization.
+  String get serverIdentity => baseUrl;
+
   ConnectionConfig copyWith({
     String? host,
     int? port,

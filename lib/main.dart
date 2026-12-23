@@ -259,8 +259,8 @@ class _AppInitializerState extends ConsumerState<AppInitializer> {
       // Load persisted silent-launch preference
       await ref.read(silentLaunchProvider.notifier).loadPersisted();
 
-      // Load the dismissed "Get started" guide flag
-      await ref.read(getStartedHiddenProvider.notifier).loadPersisted();
+      // Load the per-server "Get started" guide dismissals
+      await ref.read(getStartedHiddenServersProvider.notifier).loadPersisted();
 
       // Load known remotes
       ref.read(remoteConnectionHistoryProvider.notifier).load();
@@ -278,6 +278,10 @@ class _AppInitializerState extends ConsumerState<AppInitializer> {
       final landingPath = await resolveDefaultTabPath();
 
       if (conn.isConnected) {
+        // Migrate a pre-per-server dismissal onto the restored server.
+        await ref
+            .read(getStartedHiddenServersProvider.notifier)
+            .adoptLegacyDismissal(conn.config.serverIdentity);
         // Remote connection restored — go to the user's default tab
         appRouter.go(landingPath);
         return;
@@ -288,6 +292,10 @@ class _AppInitializerState extends ConsumerState<AppInitializer> {
 
       // Local mode: if binary exists and daemon is running, navigate
       if (localState.isRunning) {
+        final currentConn = ref.read(connectionNotifierProvider);
+        await ref
+            .read(getStartedHiddenServersProvider.notifier)
+            .adoptLegacyDismissal(currentConn.config.serverIdentity);
         appRouter.go(landingPath);
         return;
       }
@@ -296,6 +304,10 @@ class _AppInitializerState extends ConsumerState<AppInitializer> {
       if (localState.hasBinary && conn.config.isLocalMode) {
         await ref.read(localModeNotifierProvider.notifier).start();
         if (context.mounted && ref.read(localModeNotifierProvider).isRunning) {
+          final currentConn = ref.read(connectionNotifierProvider);
+          await ref
+              .read(getStartedHiddenServersProvider.notifier)
+              .adoptLegacyDismissal(currentConn.config.serverIdentity);
           appRouter.go(landingPath);
         }
       }

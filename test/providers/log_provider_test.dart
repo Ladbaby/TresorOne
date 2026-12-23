@@ -389,6 +389,22 @@ void main() {
       },
     );
 
+    test('an empty backfill marks the buffer resolved', () async {
+      await container
+          .read(connectionNotifierProvider.notifier)
+          .switchToLocal(port: 11511, adminPassword: 'pass');
+      container.read(logNotifierProvider);
+      await pump(5);
+
+      final state = container.read(logNotifierProvider);
+      expect(state.entries, isEmpty);
+      expect(
+        state.backfilled,
+        isTrue,
+        reason: 'an empty REST answer is a result, not a pending load',
+      );
+    });
+
     test('rapid successive switches do not leave a broken stream', () async {
       await container
           .read(connectionNotifierProvider.notifier)

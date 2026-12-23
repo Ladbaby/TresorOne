@@ -103,7 +103,7 @@ void main() {
       expect(find.byType(CircularProgressIndicator), findsNothing);
     });
 
-    testWidgets('connected with an empty buffer shows a loading spinner', (
+    testWidgets('connected before backfill shows a loading spinner', (
       tester,
     ) async {
       await _pumpViewer(
@@ -115,6 +115,25 @@ void main() {
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
       expect(find.byType(LogEntryCard), findsNothing);
     });
+
+    testWidgets(
+      'connected with an empty backfilled buffer shows the empty state',
+      (tester) async {
+        await _pumpViewer(
+          tester,
+          connectionState: _connectedState(),
+          logState: const LogState(backfilled: true),
+        );
+
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+        expect(find.byType(LogEntryCard), findsNothing);
+        expect(find.text('No log entries'), findsOneWidget);
+        expect(
+          find.text('Logs will appear here when requests are processed'),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets('renders one card per buffered entry', (tester) async {
       await _pumpViewer(
@@ -196,6 +215,7 @@ void main() {
           _entry(id: 2, path: '/v1/messages'),
           _entry(id: 1, path: '/v1/embeddings'),
         ],
+        backfilled: true,
       );
       await _pumpViewer(
         tester,
@@ -210,10 +230,11 @@ void main() {
       await tester.tap(find.byIcon(Icons.delete_outline));
       await tester.pump();
 
-      // Buffer is cleared, so the connected-but-empty spinner takes over and
-      // the filter text field was reset alongside it.
+      // Buffer is cleared, so the empty state takes over (no spinner) and the
+      // filter text field was reset alongside it.
       expect(find.byType(LogEntryCard), findsNothing);
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.text('No log entries'), findsOneWidget);
       final field = tester.widget<TextField>(find.byType(TextField));
       expect(field.controller?.text, isEmpty);
       expect(tester.takeException(), isNull);
@@ -255,7 +276,7 @@ void main() {
       await _pumpViewer(
         tester,
         connectionState: _connectedState(),
-        logState: LogState(entries: [_entry(id: 1)]),
+        logState: LogState(entries: [_entry(id: 1)], backfilled: true),
       );
 
       expect(find.text('Offline'), findsOneWidget);
