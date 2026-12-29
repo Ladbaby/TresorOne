@@ -46,6 +46,10 @@ ThemeData _themeFor(
     // Null on non-Windows platforms, which leaves ThemeData on the platform's
     // own UI font instead of naming one that does not exist there.
     fontFamily: uiFontFamilyFor(platform ?? defaultTargetPlatform),
+    // Pin the CJK fallback stack so Han characters always come from the same
+    // Simplified Chinese face instead of whatever the system fallback chain
+    // picks first (on Windows that mixes Meiryo with Microsoft YaHei).
+    fontFamilyFallback: uiFontFamilyFallback,
     floatingActionButtonTheme: _fabThemeFor(scheme),
     pageTransitionsTheme: _sharedPageTransitions,
     appBarTheme: AppBarTheme(

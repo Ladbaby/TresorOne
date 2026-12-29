@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/fonts.dart';
 import '../l10n/l10n.dart';
 import '../models/skill.dart';
 import '../services/client_profiles/client_adapter.dart';
@@ -90,10 +91,7 @@ class _FileDiff extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
-    final mono = theme.textTheme.bodySmall?.copyWith(
-      fontFamily: 'monospace',
-      height: 1.45,
-    );
+    final mono = monoStyle(theme.textTheme.bodySmall?.copyWith(height: 1.45));
     final diff = computeTextDiff(preview.before, preview.after);
 
     return Column(

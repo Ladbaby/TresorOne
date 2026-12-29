@@ -13,6 +13,29 @@ String? uiFontFamilyFor(TargetPlatform platform) => switch (platform) {
   _ => null,
 };
 
+/// Families tried, in order, when the primary UI font lacks a glyph.
+///
+/// On Windows the engine resolves CJK fallback through the system font
+/// fallback chain, which happily mixes Japanese faces (Meiryo, Yu Gothic, MS
+/// Gothic) into Chinese text — on a machine with both zh and ja fonts
+/// installed that shows up as mixed glyph forms, drifting weights and
+/// baselines within the same line. Pinning the Simplified Chinese face first
+/// keeps every Han character in one family.
+///
+/// The list is safe on every platform: families that are not installed are
+/// skipped. The non-Windows entries cover macOS (PingFang SC), Linux/Android
+/// (Noto Sans CJK SC) and the default Roboto/Segoe UI for Latin text.
+const List<String> uiFontFamilyFallback = <String>[
+  'Microsoft YaHei UI',
+  'Microsoft YaHei',
+  'PingFang SC',
+  'Noto Sans CJK SC',
+  'Noto Sans SC',
+  'Source Han Sans SC',
+  'Roboto',
+  'Segoe UI',
+];
+
 /// Family used for identifiers, JSON, HTTP payloads and log lines on
 /// [platform] — anything where column alignment carries meaning.
 ///
@@ -39,14 +62,21 @@ String get monoFontFamily => monoFontFamilyFor(defaultTargetPlatform);
 ///
 /// None of these are guaranteed to exist, so they only ever widen coverage;
 /// the platform family above is what actually renders.
+///
+/// The CJK entries mirror [uiFontFamilyFallback] so Chinese inside code blocks,
+/// identifiers and JSON never falls back to a Japanese face either.
 const List<String> kMonoFontFamilyFallback = <String>[
   'monospace',
+  'Cascadia Mono',
+  'Consolas',
   'Roboto Mono',
   'DejaVu Sans Mono',
   'Liberation Mono',
   'Noto Sans Mono',
-  'Cascadia Mono',
   'Courier New',
+  'Microsoft YaHei UI',
+  'Microsoft YaHei',
+  'Noto Sans CJK SC',
 ];
 
 /// [base] restyled as monospace, keeping its size, weight and colour.

@@ -1520,19 +1520,19 @@ class _BodySection extends StatelessWidget {
                 child: pretty.length > 24000
                     ? _PagedInspectText(
                         text: pretty,
-                        style: TextStyle(
-                          fontFamily: isSse ? 'monospace' : null,
-                          fontSize: 12,
-                          height: 1.4,
-                        ),
+                        style: isSse
+                            ? monoStyle(
+                                const TextStyle(fontSize: 12, height: 1.4),
+                              )
+                            : const TextStyle(fontSize: 12, height: 1.4),
                       )
                     : SelectableText(
                         pretty,
-                        style: TextStyle(
-                          fontFamily: isSse ? 'monospace' : null,
-                          fontSize: 12,
-                          height: 1.4,
-                        ),
+                        style: isSse
+                            ? monoStyle(
+                                const TextStyle(fontSize: 12, height: 1.4),
+                              )
+                            : const TextStyle(fontSize: 12, height: 1.4),
                       ),
               ),
           ],

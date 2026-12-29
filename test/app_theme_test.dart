@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tresor_one/core/fonts.dart';
 import 'package:tresor_one/core/theme.dart';
 import 'package:tresor_one/models/theme_props.dart';
 import 'package:tresor_one/providers/theme_settings_provider.dart';
@@ -82,6 +83,26 @@ void main() {
       );
     },
   );
+
+  test('themes pin one Simplified Chinese fallback stack', () {
+    // Windows is where the system fallback chain mixes Japanese faces into
+    // Chinese text; every text style must name a single CJK family stack.
+    final theme = lightThemeFor(
+      ThemeProps.defaults(),
+      platform: TargetPlatform.windows,
+    );
+    for (final style in <TextStyle?>[
+      theme.textTheme.bodyMedium,
+      theme.textTheme.titleMedium,
+      theme.textTheme.labelSmall,
+    ]) {
+      expect(style?.fontFamily, 'Segoe UI');
+      expect(style?.fontFamilyFallback, uiFontFamilyFallback);
+      expect(style?.fontFamilyFallback?.first, 'Microsoft YaHei UI');
+    }
+    // The mono stack keeps CJK out of Japanese faces too.
+    expect(kMonoFontFamilyFallback, contains('Microsoft YaHei UI'));
+  });
 
   testWidgets('changing accent seed regenerates the Material ColorScheme', (
     tester,
