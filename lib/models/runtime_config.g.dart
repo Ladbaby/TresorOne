@@ -20,6 +20,8 @@ RuntimeConfig _$RuntimeConfigFromJson(Map<String, dynamic> json) =>
       logLevel: json['log_level'] as String?,
       capturePayloads: json['capture_payloads'] as bool? ?? false,
       retryOnEmpty: json['retry_on_empty'] as bool? ?? false,
+      dashboardIncludeCacheTokens:
+          json['dashboard_include_cache_tokens'] as bool? ?? true,
     );
 
 Map<String, dynamic> _$RuntimeConfigToJson(RuntimeConfig instance) =>
@@ -32,4 +34,5 @@ Map<String, dynamic> _$RuntimeConfigToJson(RuntimeConfig instance) =>
       'log_level': instance.logLevel,
       'capture_payloads': instance.capturePayloads,
       'retry_on_empty': instance.retryOnEmpty,
+      'dashboard_include_cache_tokens': instance.dashboardIncludeCacheTokens,
     };

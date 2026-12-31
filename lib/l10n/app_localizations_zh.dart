@@ -2345,6 +2345,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsConfirmPasswordHint => '确认密码';
 
   @override
+  String get settingsDashboardCacheTokensOff => '已隐藏——总计仅统计未命中缓存的提示词 token。';
+
+  @override
+  String get settingsDashboardCacheTokensOn => '已计入——总计包含缓存命中的提示词 token。';
+
+  @override
+  String get settingsDashboardCacheTokensTitle => '计入缓存 token';
+
+  @override
   String settingsDefaultTabSet(String tab) {
     return '默认标签页已设为$tab';
   }

@@ -4172,6 +4172,24 @@ abstract class AppLocalizations {
   /// **'Confirm password'**
   String get settingsConfirmPasswordHint;
 
+  /// No description provided for @settingsDashboardCacheTokensOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden — totals count fresh prompt tokens only.'**
+  String get settingsDashboardCacheTokensOff;
+
+  /// No description provided for @settingsDashboardCacheTokensOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Counted — totals include cache-hit prompt tokens.'**
+  String get settingsDashboardCacheTokensOn;
+
+  /// No description provided for @settingsDashboardCacheTokensTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Include Cached Tokens'**
+  String get settingsDashboardCacheTokensTitle;
+
   /// No description provided for @settingsDefaultTabSet.
   ///
   /// In en, this message translates to:

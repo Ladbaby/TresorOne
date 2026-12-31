@@ -766,6 +766,26 @@ void main() {
       expect(cfg.capturePayloads, false);
     });
 
+    test('RuntimeConfig round-trips dashboardIncludeCacheTokens', () {
+      final original = RuntimeConfig(
+        proxyMode: 'auto',
+        dashboardIncludeCacheTokens: false,
+      );
+      final json = original.toJson();
+      final copied = RuntimeConfig.fromJson(json);
+      expect(copied.dashboardIncludeCacheTokens, false);
+
+      // An absent field must read as the default (on) rather than false:
+      // older daemons always counted cache hits, and a config response that
+      // omits the key should not silently switch the dashboard to exclusive.
+      expect(
+        RuntimeConfig.fromJson({
+          'proxy_mode': 'auto',
+        }).dashboardIncludeCacheTokens,
+        true,
+      );
+    });
+
     test('RuntimeConfig defaults retryOnEmpty to false when missing', () {
       // Old daemons (pre-retry-on-empty) don't return retry_on_empty.
       // The deserializer should still succeed and treat the missing
@@ -774,7 +794,6 @@ void main() {
       final cfg = RuntimeConfig.fromJson(json);
       expect(cfg.retryOnEmpty, false);
     });
-
     test('LogInspect deserializes the v0.6.0+ schema', () {
       final json = {
         'id': 42,

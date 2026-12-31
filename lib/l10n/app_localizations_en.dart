@@ -2451,6 +2451,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsConfirmPasswordHint => 'Confirm password';
 
   @override
+  String get settingsDashboardCacheTokensOff =>
+      'Hidden — totals count fresh prompt tokens only.';
+
+  @override
+  String get settingsDashboardCacheTokensOn =>
+      'Counted — totals include cache-hit prompt tokens.';
+
+  @override
+  String get settingsDashboardCacheTokensTitle => 'Include Cached Tokens';
+
+  @override
   String settingsDefaultTabSet(String tab) {
     return 'Default tab set to $tab';
   }

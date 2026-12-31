@@ -53,6 +53,16 @@ void main() {
           expect(bodies.single, {'bind_addr': '127.0.0.1:9001'});
           await notifier.patch(RuntimeConfigPatch(capturePayloads: true));
           expect(bodies.last, {'capture_payloads': true});
+          await notifier.patch(
+            RuntimeConfigPatch(dashboardIncludeCacheTokens: false),
+          );
+          expect(bodies.last, {'dashboard_include_cache_tokens': false});
+          // An explicit true must also be sent: it is the daemon's default, but
+          // after the user turns the setting off it is the only way back.
+          await notifier.patch(
+            RuntimeConfigPatch(dashboardIncludeCacheTokens: true),
+          );
+          expect(bodies.last, {'dashboard_include_cache_tokens': true});
         } finally {
           container.dispose();
           client.dispose();

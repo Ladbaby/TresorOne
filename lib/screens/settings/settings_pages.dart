@@ -559,6 +559,62 @@ class RetryControl extends ConsumerWidget {
   }
 }
 
+/// Dashboard cached-token toggle.
+///
+/// Only changes how the daemon adds up the counts it returns for the
+/// Dashboard — nothing about the stored usage rows or the cache-hit-rate
+/// denominator depends on it.
+class DashboardCacheTokensControl extends ConsumerWidget {
+  final AsyncValue<RuntimeConfig> configAsync;
+
+  const DashboardCacheTokensControl({required this.configAsync});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    return configAsync.when(
+      loading: () => const CircularProgressIndicator(),
+      error: (e, _) => Text(
+        l10n.widgetError(e.toString()),
+        style: Theme.of(
+          context,
+        ).textTheme.bodyMedium?.copyWith(color: Colors.red),
+      ),
+      data: (config) {
+        final isConnected = ref.watch(connectionNotifierProvider).isConnected;
+        return SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(l10n.settingsDashboardCacheTokensTitle),
+          subtitle: Text(
+            config.dashboardIncludeCacheTokens
+                ? l10n.settingsDashboardCacheTokensOn
+                : l10n.settingsDashboardCacheTokensOff,
+          ),
+          value: config.dashboardIncludeCacheTokens,
+          onChanged: !isConnected
+              ? null
+              : (v) {
+                  _saveConfigPatch(
+                    context,
+                    ref,
+                    RuntimeConfigPatch(dashboardIncludeCacheTokens: v),
+                  );
+                },
+          thumbColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) return context.accent;
+            return null;
+          }),
+          trackColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected))
+              return context.accent.withValues(alpha: 0.5);
+            return null;
+          }),
+        );
+      },
+    );
+  }
+}
+
 /// Proxy API keys editor.
 class ProxyApiKeysControl extends ConsumerStatefulWidget {
   final AsyncValue<RuntimeConfig> configAsync;
@@ -1617,6 +1673,14 @@ class BasicConfigurationPage extends SettingsSubPage {
         SectionHeader(label: l10n.settingsRetryTitle, icon: Icons.replay),
         const SizedBox(height: 8),
         RetryControl(configAsync: configAsync),
+        const SizedBox(height: 20),
+
+        SectionHeader(
+          label: l10n.settingsDashboardCacheTokensTitle,
+          icon: Icons.cached_outlined,
+        ),
+        const SizedBox(height: 8),
+        DashboardCacheTokensControl(configAsync: configAsync),
       ],
     );
   }

@@ -8,6 +8,7 @@ part of 'usage_stats.dart';
 
 UsageStats _$UsageStatsFromJson(Map<String, dynamic> json) => UsageStats(
   capturePayloads: json['capture_payloads'] as bool,
+  includeCacheTokens: json['dashboard_include_cache_tokens'] as bool? ?? true,
   range: StatsRangeInfo.fromJson(json['range'] as Map<String, dynamic>),
   bucketSize: json['bucket_size'] as String?,
   total: StatsTotal.fromJson(json['total'] as Map<String, dynamic>),
@@ -36,6 +37,7 @@ UsageStats _$UsageStatsFromJson(Map<String, dynamic> json) => UsageStats(
 Map<String, dynamic> _$UsageStatsToJson(UsageStats instance) =>
     <String, dynamic>{
       'capture_payloads': instance.capturePayloads,
+      'dashboard_include_cache_tokens': instance.includeCacheTokens,
       'range': instance.range,
       'bucket_size': instance.bucketSize,
       'total': instance.total,
@@ -85,6 +87,7 @@ ModelStatsRow _$ModelStatsRowFromJson(
   cacheReadTokens: (json['cache_read_tokens'] as num?)?.toInt() ?? 0,
   requestCount: (json['request_count'] as num?)?.toInt() ?? 0,
   cacheHitCount: (json['cache_hit_count'] as num?)?.toInt() ?? 0,
+  cacheHitRateValue: (json['cache_hit_rate'] as num?)?.toDouble(),
   decodeTokens: (json['decode_tokens'] as num?)?.toInt(),
   decodeDurationMs: (json['decode_duration_ms'] as num?)?.toDouble(),
   decodeRequestCount: (json['decode_request_count'] as num?)?.toInt(),
@@ -101,6 +104,7 @@ Map<String, dynamic> _$ModelStatsRowToJson(ModelStatsRow instance) =>
       'cache_read_tokens': instance.cacheReadTokens,
       'request_count': instance.requestCount,
       'cache_hit_count': instance.cacheHitCount,
+      'cache_hit_rate': instance.cacheHitRateValue,
       'decode_tokens': instance.decodeTokens,
       'decode_duration_ms': instance.decodeDurationMs,
       'decode_request_count': instance.decodeRequestCount,
@@ -119,6 +123,7 @@ ProviderStatsRow _$ProviderStatsRowFromJson(
   cacheReadTokens: (json['cache_read_tokens'] as num?)?.toInt() ?? 0,
   requestCount: (json['request_count'] as num?)?.toInt() ?? 0,
   cacheHitCount: (json['cache_hit_count'] as num?)?.toInt() ?? 0,
+  cacheHitRateValue: (json['cache_hit_rate'] as num?)?.toDouble(),
   decodeTokens: (json['decode_tokens'] as num?)?.toInt(),
   decodeDurationMs: (json['decode_duration_ms'] as num?)?.toDouble(),
   decodeRequestCount: (json['decode_request_count'] as num?)?.toInt(),
@@ -136,6 +141,7 @@ Map<String, dynamic> _$ProviderStatsRowToJson(ProviderStatsRow instance) =>
       'cache_read_tokens': instance.cacheReadTokens,
       'request_count': instance.requestCount,
       'cache_hit_count': instance.cacheHitCount,
+      'cache_hit_rate': instance.cacheHitRateValue,
       'decode_tokens': instance.decodeTokens,
       'decode_duration_ms': instance.decodeDurationMs,
       'decode_request_count': instance.decodeRequestCount,
@@ -150,6 +156,7 @@ IpStatsRow _$IpStatsRowFromJson(Map<String, dynamic> json) => IpStatsRow(
   cacheReadTokens: (json['cache_read_tokens'] as num?)?.toInt() ?? 0,
   requestCount: (json['request_count'] as num?)?.toInt() ?? 0,
   cacheHitCount: (json['cache_hit_count'] as num?)?.toInt() ?? 0,
+  cacheHitRateValue: (json['cache_hit_rate'] as num?)?.toDouble(),
 );
 
 Map<String, dynamic> _$IpStatsRowToJson(IpStatsRow instance) =>
@@ -161,6 +168,7 @@ Map<String, dynamic> _$IpStatsRowToJson(IpStatsRow instance) =>
       'cache_read_tokens': instance.cacheReadTokens,
       'request_count': instance.requestCount,
       'cache_hit_count': instance.cacheHitCount,
+      'cache_hit_rate': instance.cacheHitRateValue,
     };
 
 TimeSeriesPoint _$TimeSeriesPointFromJson(Map<String, dynamic> json) =>

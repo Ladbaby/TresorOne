@@ -1567,6 +1567,9 @@
   "settingsChangePassword": "Change",
   "settingsClearPassword": "Clear password (allow login without password)",
   "settingsConfirmPasswordHint": "Confirm password",
+  "settingsDashboardCacheTokensOff": "Hidden — totals count fresh prompt tokens only.",
+  "settingsDashboardCacheTokensOn": "Counted — totals include cache-hit prompt tokens.",
+  "settingsDashboardCacheTokensTitle": "Include Cached Tokens",
   "settingsDefaultTabSet": "Default tab set to {tab}",
   "@settingsDefaultTabSet": {
     "placeholders": {

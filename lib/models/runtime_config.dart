@@ -25,6 +25,13 @@ class RuntimeConfig {
   @JsonKey(name: 'retry_on_empty')
   final bool retryOnEmpty;
 
+  /// Whether the daemon's Dashboard token counts include the cache-hit part of
+  /// the prompt. Defaults to `true` — the daemon's own default — so a config
+  /// response from an older daemon (which omits the field) reads as inclusive,
+  /// matching what its totals already do.
+  @JsonKey(name: 'dashboard_include_cache_tokens')
+  final bool dashboardIncludeCacheTokens;
+
   const RuntimeConfig({
     required this.proxyMode,
     this.bindAddr,
@@ -34,6 +41,7 @@ class RuntimeConfig {
     this.logLevel,
     this.capturePayloads = false,
     this.retryOnEmpty = false,
+    this.dashboardIncludeCacheTokens = true,
   });
 
   factory RuntimeConfig.fromJson(Map<String, dynamic> json) =>
@@ -50,6 +58,7 @@ class RuntimeConfig {
     String? logLevel,
     bool? capturePayloads,
     bool? retryOnEmpty,
+    bool? dashboardIncludeCacheTokens,
   }) {
     return RuntimeConfig(
       proxyMode: proxyMode ?? this.proxyMode,
@@ -60,6 +69,8 @@ class RuntimeConfig {
       logLevel: logLevel ?? this.logLevel,
       capturePayloads: capturePayloads ?? this.capturePayloads,
       retryOnEmpty: retryOnEmpty ?? this.retryOnEmpty,
+      dashboardIncludeCacheTokens:
+          dashboardIncludeCacheTokens ?? this.dashboardIncludeCacheTokens,
     );
   }
 }

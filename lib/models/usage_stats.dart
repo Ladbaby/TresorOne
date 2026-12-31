@@ -12,6 +12,14 @@ part 'usage_stats.g.dart';
 class UsageStats {
   @JsonKey(name: 'capture_payloads')
   final bool capturePayloads;
+
+  /// Whether the token counts in this response include the cache-hit part of
+  /// the prompt. Defaults to `true` (the daemon's default, and what an older
+  /// daemon's totals already do), so a response that omits the field reads as
+  /// cache-inclusive.
+  @JsonKey(name: 'dashboard_include_cache_tokens')
+  final bool includeCacheTokens;
+
   final StatsRangeInfo range;
   @JsonKey(name: 'bucket_size')
   final String? bucketSize;
@@ -23,6 +31,7 @@ class UsageStats {
 
   const UsageStats({
     required this.capturePayloads,
+    this.includeCacheTokens = true,
     required this.range,
     this.bucketSize,
     required this.total,
@@ -113,6 +122,8 @@ class ModelStatsRow {
   final int requestCount;
   @JsonKey(name: 'cache_hit_count')
   final int cacheHitCount;
+  @JsonKey(name: 'cache_hit_rate')
+  final double? cacheHitRateValue;
   @JsonKey(name: 'decode_tokens')
   final int? decodeTokens;
   @JsonKey(name: 'decode_duration_ms')
@@ -131,6 +142,7 @@ class ModelStatsRow {
     this.cacheReadTokens = 0,
     this.requestCount = 0,
     this.cacheHitCount = 0,
+    this.cacheHitRateValue,
     this.decodeTokens,
     this.decodeDurationMs,
     this.decodeRequestCount,
@@ -144,10 +156,19 @@ class ModelStatsRow {
 
   int get totalTokens => inputTokens + outputTokens;
 
-  /// Cache-hit rate as a fraction in [0.0, 1.0]. `null` when there is no
-  /// cache-relevant data (denominator is zero).
+  /// Cache-hit rate as a fraction in [0.0, 1.0], or `null` when the row has no
+  /// cache data.
+  ///
+  /// Taken from the server rather than derived here. The server folds the
+  /// cache-hit part of the prompt into [inputTokens] when the Dashboard's
+  /// cache-token setting is on, which makes the fraction unrecoverable from
+  /// this row's own counts. The local formula stays as the fallback for older
+  /// daemons that do not send the field; it mirrors the server's definition,
+  /// where cache writes were processed rather than served from cache and so
+  /// belong in the denominator.
   double? get cacheHitRate {
-    final denom = inputTokens + cacheReadTokens;
+    if (cacheHitRateValue != null) return cacheHitRateValue;
+    final denom = inputTokens + cacheReadTokens + cacheCreationTokens;
     if (denom <= 0) return null;
     return cacheReadTokens / denom;
   }
@@ -177,6 +198,10 @@ class ProviderStatsRow {
   final int requestCount;
   @JsonKey(name: 'cache_hit_count')
   final int cacheHitCount;
+
+  /// Server-computed cache-hit rate; see [ModelStatsRow.cacheHitRate].
+  @JsonKey(name: 'cache_hit_rate')
+  final double? cacheHitRateValue;
   @JsonKey(name: 'decode_tokens')
   final int? decodeTokens;
   @JsonKey(name: 'decode_duration_ms')
@@ -196,6 +221,7 @@ class ProviderStatsRow {
     this.cacheReadTokens = 0,
     this.requestCount = 0,
     this.cacheHitCount = 0,
+    this.cacheHitRateValue,
     this.decodeTokens,
     this.decodeDurationMs,
     this.decodeRequestCount,
@@ -209,10 +235,12 @@ class ProviderStatsRow {
 
   int get totalTokens => inputTokens + outputTokens;
 
-  /// Cache-hit rate as a fraction in [0.0, 1.0]. `null` when there is no
-  /// cache-relevant data (denominator is zero).
+  /// Cache-hit rate as a fraction in [0.0, 1.0], or `null` when the row has no
+  /// cache data. Prefers the server's value; see [ModelStatsRow.cacheHitRate]
+  /// for why it cannot always be derived locally.
   double? get cacheHitRate {
-    final denom = inputTokens + cacheReadTokens;
+    if (cacheHitRateValue != null) return cacheHitRateValue;
+    final denom = inputTokens + cacheReadTokens + cacheCreationTokens;
     if (denom <= 0) return null;
     return cacheReadTokens / denom;
   }
@@ -236,6 +264,10 @@ class IpStatsRow {
   @JsonKey(name: 'cache_hit_count')
   final int cacheHitCount;
 
+  /// Server-computed cache-hit rate; see [ModelStatsRow.cacheHitRate].
+  @JsonKey(name: 'cache_hit_rate')
+  final double? cacheHitRateValue;
+
   const IpStatsRow({
     required this.clientIp,
     required this.inputTokens,
@@ -244,6 +276,7 @@ class IpStatsRow {
     this.cacheReadTokens = 0,
     this.requestCount = 0,
     this.cacheHitCount = 0,
+    this.cacheHitRateValue,
   });
 
   factory IpStatsRow.fromJson(Map<String, dynamic> json) =>
@@ -253,10 +286,12 @@ class IpStatsRow {
 
   int get totalTokens => inputTokens + outputTokens;
 
-  /// Cache-hit rate as a fraction in [0.0, 1.0]. `null` when there is no
-  /// cache-relevant data (denominator is zero).
+  /// Cache-hit rate as a fraction in [0.0, 1.0], or `null` when the row has no
+  /// cache data. Prefers the server's value; see [ModelStatsRow.cacheHitRate]
+  /// for why it cannot always be derived locally.
   double? get cacheHitRate {
-    final denom = inputTokens + cacheReadTokens;
+    if (cacheHitRateValue != null) return cacheHitRateValue;
+    final denom = inputTokens + cacheReadTokens + cacheCreationTokens;
     if (denom <= 0) return null;
     return cacheReadTokens / denom;
   }

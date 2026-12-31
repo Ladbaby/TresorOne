@@ -56,6 +56,7 @@ class RuntimeConfigPatch {
   final String? adminPassword;
   final bool? capturePayloads;
   final bool? retryOnEmpty;
+  final bool? dashboardIncludeCacheTokens;
 
   RuntimeConfigPatch({
     this.bindAddr,
@@ -66,6 +67,7 @@ class RuntimeConfigPatch {
     this.adminPassword,
     this.capturePayloads,
     this.retryOnEmpty,
+    this.dashboardIncludeCacheTokens,
   }) : proxyApiKeys = proxyApiKeys == null
            ? null
            : List.unmodifiable(proxyApiKeys);
@@ -110,6 +112,8 @@ class RuntimeConfigPatch {
       if (adminPassword != null) 'admin_password': adminPassword,
       if (capturePayloads != null) 'capture_payloads': capturePayloads,
       if (retryOnEmpty != null) 'retry_on_empty': retryOnEmpty,
+      if (dashboardIncludeCacheTokens != null)
+        'dashboard_include_cache_tokens': dashboardIncludeCacheTokens,
     };
   }
 }
